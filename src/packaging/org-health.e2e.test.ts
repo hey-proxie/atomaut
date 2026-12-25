@@ -8,12 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/org-health/gate-project.ts";
 import { gateAsAProcess } from "./fixtures/org-health/gate-as-a-process.ts";
+import type { GateStdoutOrder } from "./index.types.ts";
 
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 
-type Order = { session: string; cause: string; subject: string; causeKey: string };
-
-const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
+const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as GateStdoutOrder);
 
 test("THE GATE AS A PROCESS runs the question: a refused merge read is said on stderr as an UNKNOWN, and is not offered as a stall", () => {
   const ran = gateAsAProcess("operational");

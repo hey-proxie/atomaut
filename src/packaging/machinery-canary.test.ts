@@ -26,17 +26,20 @@ import { deferredWakeCount, incidentSuppressions, machineryCanaryNow } from "../
 import { EXIT } from "../work-gate/reads/read-memo-and-exit.ts";
 import { pacedUnread } from "../work-gate/pacing.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { FactsOverrides, FiledIncident, MemoryIoOptions, SampledLanes, WakesHeldSetup, WakesHeldTick } from "./machinery-canary.types.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-10-11T12:00:00Z");
 const FLAG = "claim-offer-order";
 const OPTIONS = { ...DEFAULT_CANARY_OPTIONS };
+const run = () => "";
 
 /**
  * A tick's facts: `refusals` claim refusals at the given times (ms), every other signal read as `0`/none unless overridden.
  * @param over the facts set over the defaults, with `refusalsAt` the times (ms) of the claim refusals
  */
-const facts = (over: Partial<CanaryFacts> & { refusalsAt?: number[] } = {}): CanaryFacts => ({
+const facts = (over: FactsOverrides = {}): CanaryFacts => ({
   claimRefusals: (over.refusalsAt ?? []).map((at) => ({ at, reason: "B4: the row's Region is held by another claim" })),
   unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any, ...over,
 });
@@ -84,13 +87,13 @@ function assertMistypedOptionRefused(bad: object): void {
 
 /**
  * The IO of a tick on a state held in memory; `filed` collects incidents, `logs` what it said.
- * @param initial the state text the store starts with, or null for none
- * @param options the optional settings of the incident filer
+ * @param options the state text the store starts with, and the optional settings of the incident filer
+ * @param options.initial the state text the store starts with, or null for none
  * @param options.refuseIncident true makes filing an incident fail, as a refused request does
  */
-function memoryIo(initial: string | null = null, { refuseIncident = false }: { refuseIncident?: boolean } = {}) {
+function memoryIo({ initial = null, refuseIncident = false }: MemoryIoOptions = {}) {
   const store = { text: initial };
-  const filed: { title: string; body: string }[] = [];
+  const filed: FiledIncident[] = [];
   const logs: string[] = [];
   const io: CanaryIo = {
     read: () => store.text,
@@ -106,12 +109,12 @@ function memoryIo(initial: string | null = null, { refuseIncident = false }: { r
   return { io, store, filed, logs, state: () => parseCanaryState(store.text), setFlag };
 }
 
-/** The hour before the flag: a tick every 10 minutes from -60 to 0 with `perTick` refusals each, then the flag is turned on, and its first tick starts the hour. */
-function withHourBefore({ perTick }: { perTick: number }) {
+/** The hour before the flag: a tick every 10 minutes from -60 to 0 with one refusal each, then the flag is turned on, and its first tick starts the hour. */
+function withHourBefore() {
   const memory = memoryIo();
   const refusals: number[] = [];
   for (let minute = -60; minute <= -10; minute += 10) {
-    for (let i = 0; i < perTick; i += 1) refusals.push(T0 + (minute + 5) * MINUTE);
+    refusals.push(T0 + (minute + 5) * MINUTE);
     tickAt(memory, minute + 10, facts({ refusalsAt: [...refusals] }));
   }
   memory.setFlag({ name: FLAG, on: true, signals: [MACHINERY_SIGNALS.CLAIMS_REFUSED, MACHINERY_SIGNALS.BLIND_TICKS] });
@@ -120,7 +123,7 @@ function withHourBefore({ perTick }: { perTick: number }) {
 }
 
 test("#5100 (1) DOUBLED CLAIMS REFUSED: a flagged change whose hour doubles `claims-refused` is turned OFF, with an incident carrying both readings and an order to ceo", () => {
-  const { memory, refusals } = withHourBefore({ perTick: 1 });
+  const { memory, refusals } = withHourBefore();
   assert.equal(memory.state().flags[FLAG].verdict, "watching");
   assert.equal(machineryFlagOn(memory.state(), FLAG), true, "the hour has begun with the flag on");
 
@@ -147,9 +150,9 @@ test("#5100 (1) DOUBLED CLAIMS REFUSED: a flagged change whose hour doubles `cla
 });
 
 test("#5100 (1b) A REFUSED INCIDENT FILING IS RETRIED NEXT TICK and the order says so; the flag is off either way", () => {
-  const { memory, refusals } = withHourBefore({ perTick: 1 });
+  const { memory, refusals } = withHourBefore();
   const flood = [...refusals, ...Array.from({ length: 12 }, () => T0 + 5 * MINUTE)];
-  const refusing = memoryIo(memory.store.text, { refuseIncident: true });
+  const refusing = memoryIo({ initial: memory.store.text, refuseIncident: true });
   const first = machineryCanaryTick({ now: T0 + 10 * MINUTE, facts: facts({ refusalsAt: flood }), dir: "/state", options: OPTIONS, io: refusing.io });
   assert.equal(refusing.state().flags[FLAG].on, false);
   assert.equal(refusing.state().flags[FLAG].incident, "unfiled");
@@ -161,7 +164,7 @@ test("#5100 (1b) A REFUSED INCIDENT FILING IS RETRIED NEXT TICK and the order sa
 });
 
 test("#5100 (2) A CLEAN CANARY LEAVES THE FLAG ON: a steady hour is PASSED, and nothing is filed", () => {
-  const { memory, refusals } = withHourBefore({ perTick: 1 });
+  const { memory, refusals } = withHourBefore();
   const after = [...refusals];
   let last: Record<string, any>[] = [];
   for (let minute = 10; minute <= 60; minute += 10) {
@@ -176,7 +179,7 @@ test("#5100 (2) A CLEAN CANARY LEAVES THE FLAG ON: a steady hour is PASSED, and 
 });
 
 test("#5100 (2b) A SIGNAL THE TICK COULD NOT READ IS UNKNOWN, NOT CLEAN: a flag that names only an unsourced signal is not PASSED on it", () => {
-  assert.deepEqual([...UNSOURCED_MACHINERY_SIGNALS].sort(), [MACHINERY_SIGNALS.INCIDENTS_NOT_REAL, MACHINERY_SIGNALS.RATE_LIMIT_REFUSALS].sort());
+  assert.deepEqual([...UNSOURCED_MACHINERY_SIGNALS].toSorted(compareCodeUnits), [MACHINERY_SIGNALS.INCIDENTS_NOT_REAL, MACHINERY_SIGNALS.RATE_LIMIT_REFUSALS].toSorted(compareCodeUnits));
   const memory = memoryIo();
   for (let minute = -60; minute <= 0; minute += 10) tickAt(memory, minute, facts());
   memory.setFlag({ name: "unsourced", on: true, signals: [MACHINERY_SIGNALS.RATE_LIMIT_REFUSALS] });
@@ -196,19 +199,22 @@ test("#5100 (2c) A BASELINE FROM TEN MINUTES IS NOT A BASELINE: a flag turned on
   assert.ok(reading.status === "unknown" || reading.status === "degraded", `a reading is never silently clean without a baseline: ${reading.status}`);
 });
 
-/** a11ign#5497: the gate's account record, held until `until` (ms), as `pausedNow` reads it from `dir`. */
-const writePause = (dir: string, until: number) =>
-  writeFileSync(join(dir, ACCOUNT_LIMIT_FILE), JSON.stringify({ [homedir()]: { limitedUntil: until, seenOn: "2026-10-15", text: "usage limit reached" } }));
+/** A canary state whose only flag is the account-limit one, on with no signals: where the account-pause tests start. */
+const accountLimitStateText = (): string => JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] }));
+
+/** a11ign#5497: the gate's account record, held until `until` (ms), as `pausedNow` reads it from `directory`. */
+const writePause = (directory: string, until: number) =>
+  writeFileSync(join(directory, ACCOUNT_LIMIT_FILE), JSON.stringify({ [homedir()]: { limitedUntil: until, seenOn: "2026-10-15", text: "usage limit reached" } }));
 
 /**
  * a11ign#5497: `wakes-held` on a flag turned on at T0. The account pause is recorded over the hour before it (`pausedBefore`), so every tick there is HELD; then the flag is on and
  * `wakes-held` reads 23 in its first ten minutes, which is the surge the first hour after a pause read as a regression.
  */
-function wakesHeldCanary({ pausedBefore }: { pausedBefore: boolean; }) {
-  const dir = temporaryDirectory("machinery-canary-");
-  const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
-  if (pausedBefore) writePause(dir, T0 - 5 * MINUTE);
-  const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir, options: OPTIONS, io: memory.io });
+function wakesHeldCanary({ pausedBefore }: WakesHeldSetup) {
+  const directory = temporaryDirectory("machinery-canary-");
+  const memory = memoryIo({ initial: accountLimitStateText() });
+  if (pausedBefore) writePause(directory, T0 - 5 * MINUTE);
+  const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir: directory, options: OPTIONS, io: memory.io });
   watchWakesHeld(memory, tickWith);
   tickWith(10, 23);
   for (let minute = 20; minute <= 60 && machineryFlagOn(memory.state(), FLAG); minute += 10) tickWith(minute, 0);
@@ -220,7 +226,7 @@ function wakesHeldCanary({ pausedBefore }: { pausedBefore: boolean; }) {
  * @param memory the state and io the ticks write to
  * @param tickWith runs one tick at a minute, given that tick's deferred-wake count
  */
-function watchWakesHeld(memory: ReturnType<typeof memoryIo>, tickWith: (minute: number, deferredWakes: number) => unknown) {
+function watchWakesHeld(memory: ReturnType<typeof memoryIo>, tickWith: WakesHeldTick) {
   for (let minute = -60; minute <= -10; minute += 10) tickWith(minute, 0);
   memory.setFlag({ name: FLAG, on: true, signals: [MACHINERY_SIGNALS.WAKES_HELD] });
   tickWith(0, 0);
@@ -245,12 +251,12 @@ test("#5497 (1b) THE SAME NUMBERS WITH NO PAUSE ARE DEGRADED: a flag on a stock 
 });
 
 test("#5497 (1c) A PAUSE THAT BEGINS INSIDE THE HOUR AFTER THE FLAG IS ON IS READ: only the hour BEFORE is held, so the pause that starts after the switch is not unknown", () => {
-  const dir = temporaryDirectory("machinery-canary-");
-  const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
-  const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir, options: OPTIONS, io: memory.io });
+  const directory = temporaryDirectory("machinery-canary-");
+  const memory = memoryIo({ initial: accountLimitStateText() });
+  const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir: directory, options: OPTIONS, io: memory.io });
   watchWakesHeld(memory, tickWith);
   tickWith(10, 0);
-  writePause(dir, T0 + 60 * MINUTE);
+  writePause(directory, T0 + 60 * MINUTE);
   tickWith(20, 23);
   const record = memory.state().flags[FLAG];
   assert.equal(record.readings[0].status, "degraded", "the before-hour was quiet and unheld, so it is a baseline");
@@ -259,13 +265,13 @@ test("#5497 (1c) A PAUSE THAT BEGINS INSIDE THE HOUR AFTER THE FLAG IS ON IS REA
 });
 
 test("#5497 (1d) AN UNREADABLE ACCOUNT RECORD HOLDS THE HOUR, the gate's fail-closed rule: a sample taken while the file cannot be read is held, and a flag OFF holds nothing", () => {
-  const dir = temporaryDirectory("machinery-canary-");
-  writeFileSync(join(dir, ACCOUNT_LIMIT_FILE), "{not json");
-  const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
-  machineryCanaryTick({ now: T0, facts: facts(), dir, options: OPTIONS, io: memory.io });
+  const directory = temporaryDirectory("machinery-canary-");
+  writeFileSync(join(directory, ACCOUNT_LIMIT_FILE), "{not json");
+  const memory = memoryIo({ initial: accountLimitStateText() });
+  machineryCanaryTick({ now: T0, facts: facts(), dir: directory, options: OPTIONS, io: memory.io });
   assert.equal(memory.state().samples.at(-1)?.held, true, "flag on, the record cannot be read: held");
-  const off = memoryIo(JSON.stringify(emptyCanaryState()));
-  machineryCanaryTick({ now: T0, facts: facts(), dir, options: OPTIONS, io: off.io });
+  const off = memoryIo({ initial: JSON.stringify(emptyCanaryState()) });
+  machineryCanaryTick({ now: T0, facts: facts(), dir: directory, options: OPTIONS, io: off.io });
   assert.deepEqual(off.state().samples.filter((sample) => sample.held), [], "flag off: no sample is held, whatever the file says");
 });
 
@@ -309,10 +315,9 @@ test("#5100 (3c) THE GATE'S OWN HOLD IS THE SUPPRESSION: `incidentSuppressions` 
   assert.equal(suppression.order, order, "matched on session AND subject AND cause");
   assert.equal(suppression.claimedRow, null, "no row can be working a GitHub incident");
 
-  const dir = temporaryDirectory("machinery-canary-");
+  const directory = temporaryDirectory("machinery-canary-");
   const memory = memoryIo();
-  const run = () => "";
-  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, suppressions: [suppression], now: nowMs, dir, run, io: memory.io });
+  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, suppressions: [suppression], now: nowMs, dir: directory, run, io: memory.io });
   assert.deepEqual(call(T0).filter((o) => o.cause === "pr-checks-failing"), []);
   assert.equal(call(T0 + 16 * MINUTE).filter((o) => o.cause === "pr-checks-failing").length, 1, "the gate's call delivers it");
 });
@@ -346,7 +351,7 @@ test("#5100 DISABLED: with the canary off the tick records nothing and orders no
 });
 
 test("#5100 A STATE FILE THAT IS NOT THE SHAPE STOPS THE CANARY AND SAYS SO: the tick does not throw", () => {
-  const memory = memoryIo("{\"hello\": 1}");
+  const memory = memoryIo({ initial: "{\"hello\": 1}" });
   const orders = machineryCanaryTick({ now: T0, facts: facts(), dir: "/state", options: OPTIONS, io: memory.io });
   assert.deepEqual(orders, []);
   assert.match(memory.logs.join(""), /machinery-canary: could not run/);
@@ -354,9 +359,9 @@ test("#5100 A STATE FILE THAT IS NOT THE SHAPE STOPS THE CANARY AND SAYS SO: the
 });
 
 test("#5100 THE STATE LANDS IN THE STATE DIRECTORY through the real IO, whole", () => {
-  const dir = temporaryDirectory("machinery-canary-");
-  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, now: T0, dir, run: () => "" });
-  const state = parseCanaryState(readFileSync(join(dir, CANARY_STATE_FILE), "utf8"));
+  const directory = temporaryDirectory("machinery-canary-");
+  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, now: T0, dir: directory, run: () => "" });
+  const state = parseCanaryState(readFileSync(join(directory, CANARY_STATE_FILE), "utf8"));
   assert.equal(state.samples.length, 1);
   assert.equal(state.samples[0].values[MACHINERY_SIGNALS.RELEASE_FAILURES], null, "a release read that was not made is null, not 0");
   assert.equal(state.samples[0].values[MACHINERY_SIGNALS.BLIND_TICKS], 0);
@@ -387,7 +392,7 @@ test("#5100 THE TICK CALLS IT: the gate's `main` takes the canary's orders from 
  * @param lanes.others the other repositories' reads that were refused
  * @param lanes.pacedSkips the repositories the gate paced out, with what each left unread
  */
-const sampledTick = (lanes: { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; pacedSkips: { refused: string[]; }[]; }) => {
+const sampledTick = (lanes: SampledLanes) => {
   const memory = memoryIo();
   const { unread } = tickLanes({ ...lanes, unarmed: [], releaseRuns: null, run: () => "", now: T0, dir: "/state", io: memory.io });
   return { blind: memory.state().samples[0].values[MACHINERY_SIGNALS.BLIND_TICKS], unread };
@@ -413,20 +418,19 @@ const ACCOUNT = () => ({ login: "worker-agent-org-1332", source: "test" });
  * A tick whose two primary lanes were refused, through the seam `main` exits by: the one sample it owes the canary, and its report.
  * @param h the memory the tick writes its sample to, from `memoryIo`
  * @param now the time of the tick (ms)
- * @param dir the state directory, `/state` by default
  */
-const blindTick = (h: ReturnType<typeof memoryIo>, now: number, dir = "/state") => cannotAskExit({ prs: null, readyRows: null, identity: ACCOUNT, run: () => "", now, dir, io: h.io, write: () => {} });
+const blindTick = (h: ReturnType<typeof memoryIo>, now: number) => cannotAskExit({ prs: null, readyRows: null, identity: ACCOUNT, run: () => "", now, dir: "/state", io: h.io, write: () => {} });
 
 test("#1332 (1) A CANNOT_ASK TICK RECORDS ONE BLIND SAMPLE AND EXITS CANNOT_ASK: both lanes refused reads `blind-ticks` 1 and says so on stderr; a tick that read a lane does neither", () => {
   const memory = memoryIo();
   const said: string[] = [];
-  const code = cannotAskExit({ prs: null, readyRows: null, identity: ACCOUNT, run: () => "", now: T0, dir: "/state", io: memory.io, write: (text) => said.push(text) });
+  const code = cannotAskExit({ prs: null, readyRows: null, identity: ACCOUNT, run: () => "", now: T0, dir: "/state", io: memory.io, write: (text) => { said.push(text); } });
   assert.equal(code, EXIT.CANNOT_ASK, "the exit `main` takes");
   assert.match(said.join(""), /^CANNOT ASK: /, "the report says the tick examined nothing");
   assert.equal(memory.state().samples.length, 1, "the one sample the exit owes the canary");
   assert.equal(memory.state().samples[0].values[MACHINERY_SIGNALS.BLIND_TICKS], 1, "it was nothing before this change");
 
-  const read = cannotAskExit({ prs: [], readyRows: null, identity: ACCOUNT, run: () => "", now: T0 + 10 * MINUTE, dir: "/state", io: memory.io, write: (text) => said.push(text) });
+  const read = cannotAskExit({ prs: [], readyRows: null, identity: ACCOUNT, run: () => "", now: T0 + 10 * MINUTE, dir: "/state", io: memory.io, write: (text) => { said.push(text); } });
   assert.equal(read, null, "a tick that read the pull-request list is not CANNOT_ASK");
   assert.equal(memory.state().samples.length, 1, "and the exit records no sample for it");
   assert.equal(said.length, 1, "and says nothing");

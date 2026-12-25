@@ -12,6 +12,10 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ClaimMoves } from "../work-gate/claim-stall-tick.ts";
+import type { OrgHealthOrder } from "./index.types.ts";
+import type { ClockReads, ClockShape, HeldRowOptions, HoldersIn, NamedLabel, PrWait, WiredReads } from "./outcome-clock.types.ts";
 
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
@@ -53,9 +57,6 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const label = (...names: string[]) => names.map((name) => ({ name }));
 const BOT = { login: "a11ign-ai-workers" };
 
-type Moves = import("../work-gate/claim-stall-tick.ts").ClaimMoves;
-type HoldersIn = { moves: Map<number, Moves> | null; agents: { label: string; status: string }[] | null };
-type Order = { session: string; cause: string; subject: string; discriminator: string; prompt: string };
 type Items = ReturnType<typeof overdueFacts>["items"];
 
 /**
@@ -74,12 +75,10 @@ const claimComment = (session: string, at: number) => ({ body: claimRecordCommen
   createdAt: iso(at), author: BOT });
 
 const base = { isDraft: false, statusCheckRollup: GREEN, headRefOid: HEAD, labels: label("session:worker-9"), reviews: [] as unknown[] };
-type Shape = { name: string; boundMs: number; reason: string; kind: "pr" | "row";
-  at: (ageMs: number) => { prs?: Record<string, unknown>[]; rows?: Record<string, unknown>[]; comments?: Record<string, unknown>[]; holders?: HoldersIn } };
 
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const listing = (worker: string, status: string) => [...STANDING, { label: worker, status }];
-const NOTHING_DONE = (claimedAt: number): Moves => ({ claimedAt, comment: null, commit: null, push: null, openPrs: [], mergedAt: null });
+const NOTHING_DONE = (claimedAt: number): ClaimMoves => ({ claimedAt, comment: null, commit: null, push: null, openPrs: [], mergedAt: null });
 function assertUnreadListingReadsUnknown(what: string, agents: HoldersIn["agents"]): void {
   const at = 100 * MINUTE_MS;
   const held = { ...heldRow(3495, at), holders: { ...heldRow(3495, at).holders, agents } };
@@ -100,8 +99,7 @@ function assertUnreadListingReadsUnknown(what: string, agents: HoldersIn["agents
  * @param options.holder the session that holds the row
  * @param options.others herdr instances that are not the holder
  */
-function heldRow(number: number, age: number, { status = "idle", body = "", moves = {}, holder = `worker-${number}`, others = [] }: { status?: string; body?: string; moves?: Partial<Moves>;
-  holder?: string; others?: { label: string; status: string }[] } = {}) {
+function heldRow(number: number, age: number, { status = "idle", body = "", moves = {}, holder = `worker-${number}`, others = [] }: HeldRowOptions = {}) {
   const claimedAt = NOW - age;
   return { rows: [{ number, body, labels: label("in-progress", `session:${holder}`) }], comments: [{ number, comments: [claimComment(holder, claimedAt)] }],
     holders: { moves: new Map([[number, { ...NOTHING_DONE(claimedAt), ...moves }]]), agents: [...listing(holder, status).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...others] } };
@@ -113,7 +111,7 @@ const FUTURE_NOT_BEFORE = "## When\nNot-before: 2026-10-04T20:00:00Z\n";
  * Each shape is built through the real classifier and fact readers, so a fixture is the state the gate sees and not a hand-written reason.
  * A row shape's comment is the claim's own minute, since the idle reading counts 80 minutes from the last move and a later comment would move the shape past its bound.
  */
-const SHAPES: Shape[] = [
+const SHAPES: ClockShape[] = [
   { name: "#3406: an APPROVED DRAFT with no stamp, which nobody was told to mark ready (about 2 h 15 min)", boundMs: PR_BOUND_MS, kind: "pr", reason: STALL_REASON.AWAITING_AUTHOR_DRAFT,
     at: (age) => ({ prs: [{ ...base, number: 3406, isDraft: true, reviewDecision: "APPROVED", createdAt: iso(NOW - age), comments: [] }] }) },
   { name: "#3460: a test pinned to main's hashes, EJECTED by the queue and RE-QUEUED by auto-arm, the bot commenting every few minutes", boundMs: PR_BOUND_MS, kind: "pr",
@@ -155,7 +153,7 @@ for (const shape of SHAPES) {
     assert.equal(orders.length, 1, "overdue at EXACTLY the bound, whatever the state");
     assert.equal(orders[0].session, "ceo");
     assert.equal(orders[0].cause, "org-health");
-    assert.match(orders[0].prompt, new RegExp(`#${item?.number} \\(${shape.kind === "pr" ? "PR" : "row"}, ${shape.reason}, open `));
+    assert.match(orders[0].prompt, new RegExp(String.raw`#${item?.number} \(${shape.kind === "pr" ? "PR" : "row"}, ${shape.reason}, open `));
   });
 
   test(`NOT RAISED ONE MILLISECOND UNDER THE BOUND (the control): ${shape.name}`, () => {
@@ -166,34 +164,33 @@ for (const shape of SHAPES) {
 
 test("THE SEVEN SHAPES ARE THE SET: a PR shape and a row shape are both here, and an emptiness above would be caught by this count", () => {
   assert.equal(SHAPES.length, 7);
-  assert.deepEqual(SHAPES.map((s) => s.kind).sort(), ["pr", "pr", "pr", "pr", "row", "row", "row"]);
-  assert.deepEqual(SHAPES.filter((s) => s.kind === "row").map((s) => s.reason).sort(), ["claimed", IDLE_CLAIM_REASON.NEVER_STARTED, IDLE_CLAIM_REASON.WAIT_PREMISE_GONE].sort());
-  assert.deepEqual(SHAPES.filter((s) => s.boundMs === IDLE_BOUND_MS).map((s) => s.reason).sort(), [IDLE_CLAIM_REASON.NEVER_STARTED, IDLE_CLAIM_REASON.WAIT_PREMISE_GONE].sort(),
+  assert.deepEqual(SHAPES.map((s) => s.kind).toSorted(compareCodeUnits), ["pr", "pr", "pr", "pr", "row", "row", "row"]);
+  assert.deepEqual(SHAPES.filter((s) => s.kind === "row").map((s) => s.reason).toSorted(compareCodeUnits), ["claimed", IDLE_CLAIM_REASON.NEVER_STARTED, IDLE_CLAIM_REASON.WAIT_PREMISE_GONE].toSorted(compareCodeUnits));
+  assert.deepEqual(SHAPES.filter((s) => s.boundMs === IDLE_BOUND_MS).map((s) => s.reason).toSorted(compareCodeUnits), [IDLE_CLAIM_REASON.NEVER_STARTED, IDLE_CLAIM_REASON.WAIT_PREMISE_GONE].toSorted(compareCodeUnits),
     "#3569: the two shapes of #193 are the ones raised at their OWN bound, and the other five keep their kind's");
 });
 
 /**
  * The reason the clock gives the one row in these facts, and whether the tick offers an order for it.
- * @param args the PRs, rows, claimed-row comments and holders that `clock` reads
+ * @param fixture the PRs, rows, claimed-row comments and holders that `clock` reads
  */
-function rowReading(args: Parameters<typeof clock>[0]) {
-  const { facts, orders } = clock(args);
+function rowReading(fixture: ClockReads) {
+  const { facts, orders } = clock(fixture);
   return { reason: (facts.items as NonNullable<Items>).find((i) => i.kind === "row")?.reason, raised: orders.length, unread: facts.unread };
 }
 
 /**
  * What the gate hands the tick for these PRs and rows, through the real classifier and fact readers, and what the tick OFFERS for the clock.
- * @param args the PRs, rows, claimed-row comments and holders the gate hands the tick
- * @param args.prs the open pull requests as the gate read them
- * @param args.rows the open rows as the gate read them
- * @param args.comments the claimed rows' comments, one entry per row
- * @param args.holders the claim-stall tick's moves and herdr's listing, or none when the caller passes none
+ * @param reads the PRs, rows, claimed-row comments and holders the gate hands the tick
+ * @param reads.prs the open pull requests as the gate read them
+ * @param reads.rows the open rows as the gate read them
+ * @param reads.comments the claimed rows' comments, one entry per row
+ * @param reads.holders the claim-stall tick's moves and herdr's listing, or none when the caller passes none
  */
-function clock({ prs = [], rows = [], comments = [], holders }: { prs?: Record<string, unknown>[]; rows?: Record<string, unknown>[]; comments?: Record<string, unknown>[];
-  holders?: HoldersIn }) {
+function clock({ prs = [], rows = [], comments = [], holders }: ClockReads) {
   const facts = overdueFacts({ prsRead: prs, openRowsRead: rows, claimedComments: comments, required: REQUIRED, now: NOW,
     ...(holders === undefined ? {} : { holders: { ...holders, now: NOW } as never }) });
-  const orders = orgHealthTick(quiet({ overdue: facts }) as never, { log: () => undefined }) as Order[];
+  const orders = orgHealthTick(quiet({ overdue: facts }) as never, { log: () => undefined }) as OrgHealthOrder[];
   return { facts, orders: orders.filter((o) => o.subject === SIGNALS.OVERDUE) };
 }
 
@@ -251,8 +248,8 @@ test("NOT NAMED `never-started`: a row that has MOVED (a commit, or a comment) o
 });
 
 /** A pull request the holder owns, as the tick's moves carry it: ready, checks done, a review required, nothing on it. */
-const QUIET_PR = { number: 77, createdAt: iso(NOW - 30 * MINUTE_MS), labels: [] as { name?: string }[], reviewDecision: "REVIEW_REQUIRED", checksPending: false };
-const WAITS_ON_PR: Record<string, { pr: Record<string, unknown>; others?: { label: string; status: string }[] }> = {
+const QUIET_PR = { number: 77, createdAt: iso(NOW - 30 * MINUTE_MS), labels: [] as NamedLabel[], reviewDecision: "REVIEW_REQUIRED", checksPending: false };
+const WAITS_ON_PR: Record<string, PrWait> = {
   "review-requested": { pr: QUIET_PR, others: [{ label: "reviewer-77", status: "working" }] },
   "checks-pending": { pr: { ...QUIET_PR, checksPending: true } },
   "review-approved": { pr: { ...QUIET_PR, reviewDecision: "APPROVED" } },
@@ -270,8 +267,8 @@ for (const [kind, { pr, others }] of Object.entries(WAITS_ON_PR)) {
 }
 
 test("#3569 (a) THE SET: every pull-request kind the idle reading knows has a case here, so a kind added without one is red", () => {
-  const prKinds = Object.entries(WAIT_FIELDS).filter(([, f]) => f.on === "pr").map(([kind]) => kind).sort();
-  assert.deepEqual(Object.keys(WAITS_ON_PR).sort(), prKinds);
+  const prKinds = Object.entries(WAIT_FIELDS).filter(([, f]) => f.on === "pr").map(([kind]) => kind).toSorted(compareCodeUnits);
+  assert.deepEqual(Object.keys(WAITS_ON_PR).toSorted(compareCodeUnits), prKinds);
   assert.ok(prKinds.length >= 5, "the population is not empty, so the loop above ran");
 });
 
@@ -311,13 +308,13 @@ test("#3569 (e) #3495'S 100 MINUTES IS NAMED AND RAISED: `boundOf` reads the ite
   assert.deepEqual(clock(SHAPES[3].at(100 * MINUTE_MS)).orders, [], "an ordinary claimed row at 100 minutes still keeps the row's 135");
 });
 
-function wired({ rows, comments, claimFacts, agents }: { rows: Record<string, unknown>[]; comments: Record<string, unknown>[]; claimFacts: unknown; agents: HoldersIn["agents"] }) {
+function wired({ rows, comments, claimFacts, agents }: WiredReads) {
   const asked: string[] = [];
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [], claimFacts };
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, claimedComments: comments, decideArgs, decided: [] } as never,
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [], claimFacts };
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, claimedComments: comments, decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW - 60 * MINUTE_MS, log: () => undefined, readCaptures: (() => undefined) as never,
       readWaits: (() => null) as never, release: (() => false) as never, readHolderAgents: (() => { asked.push("herdr"); return agents; }) as never });
-  return { orders: (orders as Order[]).filter((o) => o.subject === SIGNALS.OVERDUE), asked };
+  return { orders: (orders as OrgHealthOrder[]).filter((o) => o.subject === SIGNALS.OVERDUE), asked };
 }
 
 test("THE TICK: `orgHealthNow` reads the claim-stall tick's moves from `decideArgs.claimFacts` and herdr's listing ONLY for a row in question, and names #3495 at the row bound", () => {
@@ -363,7 +360,7 @@ test("NO STATE EXEMPTS: every reason the classifier can give has a PR that is ov
     [STALL_REASON.PROGRESSING]: { ...base, statusCheckRollup: [] },
     [STALL_REASON.HELD_ON_PURPOSE]: { ...base, labels: label("hold:ceo") },
   };
-  assert.deepEqual(Object.keys(byReason).sort(), Object.values(STALL_REASON).sort(), "a reason added to the classifier has no case here until one is written");
+  assert.deepEqual(Object.keys(byReason).toSorted(compareCodeUnits), Object.values(STALL_REASON).toSorted(compareCodeUnits), "a reason added to the classifier has no case here until one is written");
   for (const [reason, pr] of Object.entries(byReason)) assertOverdueAtPrBound(reason, pr);
 });
 
@@ -421,40 +418,40 @@ test("a row and a PR are judged against THEIR OWN bound: a row at 100 minutes is
   assert.equal(clock(SHAPES[0].at(ROW_BOUND_MS)).orders.length, 1, "135 min is far over the PR bound");
 });
 
-function assertHeldPrRaisedToCeo(dir: string): void {
-  const ran = runGateOnHeldPr(dir);
-  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
+function assertHeldPrRaisedToCeo(directory: string): void {
+  const ran = runGateOnHeldPr(directory);
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as OrgHealthOrder);
   const offered = orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE);
   assert.equal(offered.length, 1, ran.stderr);
   assert.match(offered[0].prompt, /#149 \(PR, held-on-purpose, open 3 h, owner worker-149\)/);
-  const calls = readFileSync(join(dir, "calls.log"), "utf8").split("\n").filter(Boolean);
+  const calls = readFileSync(join(directory, "calls.log"), "utf8").split("\n").filter(Boolean);
   assert.equal(calls.some((c) => c.startsWith("api repos/") && c.includes("/commits/")), false, "the clock needs no head-commit read");
 }
 
-function runGateOnHeldPr(dir: string) {
+function runGateOnHeldPr(directory: string) {
   const now = Date.now();
   const pr = { ...base, number: 149, labels: label("session:worker-149", "hold:ceo"), createdAt: iso(now - 3 * 60 * MINUTE_MS), headRefName: "agent/x-149",
     comments: [{ createdAt: iso(now - MINUTE_MS), author: BOT }], author: BOT };
-  stubHostCommands(dir, pr);
-  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
+  stubHostCommands(directory, pr);
+  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}` } });
 }
 
-function stubHostCommands(dir: string, pr: Record<string, unknown>): void {
-  writeFileSync(join(dir, "pr.json"), JSON.stringify([pr]));
-  writeFileSync(join(dir, "calls.log"), "");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${dir}/calls.log"\ncase "$*" in\n  "pr list --state open"*) cat "${dir}/pr.json" ;;\n`
+function stubHostCommands(directory: string, pr: Record<string, unknown>): void {
+  writeFileSync(join(directory, "pr.json"), JSON.stringify([pr]));
+  writeFileSync(join(directory, "calls.log"), "");
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$*" >> "${directory}/calls.log"\ncase "$*" in\n  "pr list --state open"*) cat "${directory}/pr.json" ;;\n`
     + `  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
-  writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  chmodSync(join(dir, "journalctl"), STUB_MODE);
+  writeFileSync(join(directory, "journalctl"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(directory, "gh"), STUB_MODE);
+  chmodSync(join(directory, "journalctl"), STUB_MODE);
 }
 
 test("THE GATE AS A PROCESS raises #149's shape -- a HELD PR with a fresh comment -- to ceo from a stub `gh`, and makes NO call to read a head commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "outcome-clock-gate-"));
+  const directory = mkdtempSync(join(tmpdir(), "outcome-clock-gate-"));
   try {
-    assertHeldPrRaisedToCeo(dir);
+    assertHeldPrRaisedToCeo(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

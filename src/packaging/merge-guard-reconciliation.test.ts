@@ -12,13 +12,14 @@ import { join } from "node:path";
 import {
   recordVerdict, latestVerdictFor, realOutcomeFor, reconcile,
 } from "../merge-guard/reconciliation.ts";
+import type { UseLogDirectory } from "./merge-guard-reconciliation.types.ts";
 
-function withTempLogDir(fn: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "merge-guard-log-"));
+function withTemporaryLogDirectory(useLogDirectory: UseLogDirectory): void {
+  const directory = mkdtempSync(join(tmpdir(), "merge-guard-log-"));
   try {
-    fn(dir);
+    useLogDirectory(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -32,8 +33,8 @@ function recordOf(result: ReturnType<typeof reconcile>) {
 }
 
 test("recordVerdict appends one entry with its reason KINDS, not just READY/REFUSED", () => {
-  withTempLogDir((dir) => {
-    const log = join(dir, "log.jsonl");
+  withTemporaryLogDirectory((directory) => {
+    const log = join(directory, "log.jsonl");
     recordVerdict(log, 165, { code: 1, reasons: ["THIS HEAD DOES NOT CONTAIN main's TIP — it is 2 commit(s) behind.\n  more"] });
     const entry = latestVerdictFor(log, 165);
     assert.ok(entry);
@@ -44,14 +45,14 @@ test("recordVerdict appends one entry with its reason KINDS, not just READY/REFU
 });
 
 test("latestVerdictFor returns null for a PR nothing ever recorded, never an empty-but-present entry", () => {
-  withTempLogDir((dir) => {
-    assert.equal(latestVerdictFor(join(dir, "does-not-exist.jsonl"), 165), null);
+  withTemporaryLogDirectory((directory) => {
+    assert.equal(latestVerdictFor(join(directory, "does-not-exist.jsonl"), 165), null);
   });
 });
 
 test("latestVerdictFor picks the MOST RECENT entry when a PR was checked more than once", () => {
-  withTempLogDir((dir) => {
-    const log = join(dir, "log.jsonl");
+  withTemporaryLogDirectory((directory) => {
+    const log = join(directory, "log.jsonl");
     recordVerdict(log, 165, { code: 1, reasons: ["THIS HEAD DOES NOT CONTAIN main's TIP — it is 2 commit(s) behind."] });
     recordVerdict(log, 165, { code: 0, reasons: [] });
     const entry = latestVerdictFor(log, 165);
@@ -129,8 +130,8 @@ test("reconcile REFUSES a verdict recorded AFTER the PR already resolved — a s
 });
 
 test("MUTATION: a write failure is never a silent no-op", () => {
-  withTempLogDir((dir) => {
-    assert.throws(() => recordVerdict(dir, 165, { code: 0, reasons: [] }),
+  withTemporaryLogDirectory((directory) => {
+    assert.throws(() => recordVerdict(directory, 165, { code: 0, reasons: [] }),
       /could not write the log/,
       "a log that cannot write must say so loudly, not swallow the error and continue silently");
   });

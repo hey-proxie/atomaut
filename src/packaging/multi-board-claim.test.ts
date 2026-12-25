@@ -15,6 +15,8 @@ import { checkBody, checkRegion, main } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { FakeWorldSpec, RefusedClaim, TaggedPull } from "./multi-board-claim.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
@@ -34,6 +36,8 @@ const TWO_TRACKERS = declaration(
     { key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } }],
   [FIRST, { key: "agent-org", repo: "a11ign/agent-org" }],
 );
+
+const refusal = (key: string, session: string, worktree: string) => trackerClaimRefusal({ mode: "claim", key, number: 575, session, worktree }, TWO_TRACKERS) ?? "";
 
 /**
  * A Region in the fenced shape `region-paths.ts` reads, so the prefix goes through the real extractor.
@@ -62,23 +66,21 @@ const eligibility = (fake: ReturnType<typeof fakeWorld>, repos: typeof BOTH) => 
  * @param spec.prs the open pull requests of each repository, keyed by repository
  * @param spec.failing the repositories whose pull requests cannot be listed
  * @param spec.row the asking row
- * @param spec.row.repo the repository the asking row lives in
- * @param spec.row.number the asking row's number
  */
-function fakeWorld({ region, prs, failing = [], row = { repo: FIRST.repo, number: 2617 } }: { region: string; prs: Record<string, object[]>; failing?: string[]; row?: { repo: string; number: number } }) {
+function fakeWorld({ region, prs, failing = [], row = { repo: FIRST.repo, number: 2617 } }: FakeWorldSpec) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = FIRST.repo;
   const held = fakeRow(world, row.number, { title: "A row", body: region, labels: [] });
   if (row.repo === FIRST.repo) world.rows.set(row.number, held);
   else world.foreignRows.set(`${row.repo}#${row.number}`, held);
-  for (const [repo, list] of Object.entries(prs)) {
+  for (const [repository, list] of Object.entries(prs)) {
     const pulls = new Map((list as ReturnType<typeof ghPr>[]).map((pr): [number, FakeRowPull] => [pr.number, { number: pr.number, body: pr.body, headRefName: `agent/x-${pr.number}`, labels: [], isDraft: false, armed: false,
       merged: false, mergedAt: null, createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file) => file.path) }]));
-    if (repo === FIRST.repo) pulls.forEach((pull, number) => world.pulls.set(number, pull));
-    else world.rules.otherRepos.set(repo, pulls);
+    if (repository === FIRST.repo) pulls.forEach((pull, number) => world.pulls.set(number, pull));
+    else world.rules.otherRepos.set(repository, pulls);
   }
-  for (const repo of failing) world.rules.listRefused.set(repo, new Error(`HTTP 502 from ${repo}`));
+  for (const repository of failing) world.rules.listRefused.set(repository, new Error(`HTTP 502 from ${repository}`));
   return { host, world, calls: world.calls };
 }
 
@@ -112,8 +114,8 @@ test("#2617 done-when 1b: `nvda-worker:src/x.ts` is read as the second repositor
   const entries = declaredRegionFiles(regionBody("nvda-worker:src/x.ts", "nvda-worker:src/lib/", "packages/agent-org/src/row-claim.ts"),
     { rootFiles: NO_ROOT_FILES });
   const split = (entries ?? []).map(splitRegionEntry);
-  assert.deepEqual(split.filter((e) => e.key === "").map((e) => e.path), ["packages/agent-org/src/row-claim.ts"], "a bare path is the first's");
-  assert.deepEqual(split.filter((e) => e.key === "nvda-worker").map((e) => e.path).sort(), ["src/lib/", "src/x.ts"], "a prefixed one is that key's");
+  assert.deepEqual(split.filter((entry) => entry.key === "").map((entry) => entry.path), ["packages/agent-org/src/row-claim.ts"], "a bare path is the first's");
+  assert.deepEqual(split.filter((entry) => entry.key === "nvda-worker").map((entry) => entry.path).toSorted(compareCodeUnits), ["src/lib/", "src/x.ts"], "a prefixed one is that key's");
   assert.equal(entries?.length, 3, "all three declared -- an extractor that dropped the prefixed lines would leave one");
 });
 
@@ -138,7 +140,7 @@ test("#2617: B4 does not cross the repositories on a shared PATH -- the same fil
 test("#2617: a file list that does not match its count is refused as NOT COMPARABLE, naming the repository", () => {
   const { reason } = fileOverlapReason(["nvda-worker:src/x.ts"],
     [{ number: 9, files: ["src/a.ts"], changedFiles: 130, repo: SECOND.repo, repoKey: SECOND.key }]);
-  assert.match(reason ?? "", /cannot compare with #9 in a11ign\/nvda-worker: its file list came back with 1 of its 130 changed files/);
+  assert.match(String(reason), /cannot compare with #9 in a11ign\/nvda-worker: its file list came back with 1 of its 130 changed files/);
 });
 
 test("#2617: an open pull request of the SECOND repository that reads as touching no files is NAMED with its repository in `check`'s note", () => {
@@ -154,21 +156,21 @@ test("#2617: an entry read from the FIRST repository carries no `repo` or `repoK
   substituteCodeHost(fakeWorld({ region: "", prs: { [FIRST.repo]: [ghPr(1, ["a.mjs"])], [SECOND.repo]: [ghPr(2, ["b.ts"])] } }).host);
   const prs = lookupOpenPrFiles({ log: () => {}, repos: BOTH }) ?? [];
   assert.equal(prs.length, 2, "control: both were read");
-  assert.deepEqual(Object.keys(prs[0]).sort(), ["branch", "changedFiles", "closes", "files", "held", "number"], "the first's shape is what it always was");
+  assert.deepEqual(Object.keys(prs[0]).toSorted(compareCodeUnits), ["branch", "changedFiles", "closes", "files", "held", "number"], "the first's shape is what it always was");
   assert.ok(!("repo" in prs[0]) && !("repoKey" in prs[0]), "and names no repository: it is the claim's own");
-  assert.equal((prs[1] as { repo?: string }).repo, SECOND.repo);
-  assert.equal((prs[1] as { repoKey?: string }).repoKey, SECOND.key);
+  assert.equal((prs[1] as TaggedPull).repo, SECOND.repo);
+  assert.equal((prs[1] as TaggedPull).repoKey, SECOND.key);
 });
 
 test("#2617 done-when 1c: a failed read of the SECOND repository is INCONCLUSIVE -- null, named aloud with the repository, never `no overlap`", () => {
   const said: string[] = [];
   substituteCodeHost(fakeWorld({ region: regionBody("nvda-worker:src/x.ts"), prs: { [FIRST.repo]: [] }, failing: [SECOND.repo] }).host);
-  const prs = lookupOpenPrFiles({ log: (line) => said.push(line), repos: BOTH });
+  const prs = lookupOpenPrFiles({ log: (line) => { said.push(line); }, repos: BOTH });
   assert.equal(prs, null, "the first repository answering must not turn the second's failure into a quiet pass");
   assert.equal(said.length, 1);
   assert.match(said[0], /could not read a11ign\/nvda-worker's open pull requests .*INCONCLUSIVE, never "no overlap"/);
   const out: string[] = [];
-  reportB4(2617, { write: (text) => out.push(text), mine: () => ["nvda-worker:src/x.ts"], others: () => prs });
+  reportB4(2617, { write: (text) => { out.push(text); }, mine: () => ["nvda-worker:src/x.ts"], others: () => prs });
   assert.match(out.join(""), /B4 COULD NOT BE ASKED/);
   assert.match(out.join(""), /INCONCLUSIVE, not clear/);
   assert.doesNotMatch(out.join(""), /no open pull request holds any file/, "the clear sentence must not print for a read that was never made");
@@ -184,7 +186,7 @@ test("#2617 POSITIVE CONTROL for the above: with the second repository answering
 test("#2617: a failure of the FIRST repository is INCONCLUSIVE too, and says which", () => {
   const said: string[] = [];
   substituteCodeHost(fakeWorld({ region: "", prs: {}, failing: [FIRST.repo] }).host);
-  assert.equal(lookupOpenPrFiles({ log: (line) => said.push(line), repos: BOTH }), null);
+  assert.equal(lookupOpenPrFiles({ log: (line) => { said.push(line); }, repos: BOTH }), null);
   assert.match(said[0], /could not read a11ign\/a11ign's open pull requests/);
 });
 
@@ -254,7 +256,7 @@ test("#2617: a row of another tracker is read from THAT tracker -- the same numb
   const fake = fakeWorld({ region: regionBody("scripts/x.mjs"), prs: {}, row: { repo: "a11ign/agent-org", number: 7 } });
   substituteCodeHost(fake.host);
   sessionEligibilityReason(7, "worker-agent-org-7", { repo: "a11ign/agent-org", repos: [FIRST] });
-  const rowReads = fake.calls.filter((c) => c.startsWith("bodyAndLabelsOf ") || c.startsWith("blockedByOf ")).map((c) => c.split(" ")[1].split("#")[0]);
+  const rowReads = fake.calls.filter((c) => c.startsWith("bodyAndLabelsOf ") || c.startsWith("blockedByOf ")).map((c) => c.split(" ", 2)[1].split("#", 1)[0]);
   assert.ok(rowReads.length > 0);
   assert.deepEqual([...new Set(rowReads)], ["a11ign/agent-org"], "every row read went to the tracker the claim named");
 });
@@ -310,12 +312,12 @@ test("#2617 done-when 2: `pr-open` reads the Region of a qualified row from THAT
   const sent: string[][] = [];
   const out: string[] = [];
   const code = main(["create", "--repo", SECOND.repo, "--body", `${ACCEPTANCE}\nCloses a11ign/a11ign#7\n`], {
-    run: (args: string[]) => { sent.push(args); },
-    git: (args: string[]) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts") : args.includes("--abbrev-ref") ? "agent/x" : "deadbeef"),
+    run: (commandArguments: string[]) => { sent.push(commandArguments); },
+    git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? (commandArguments.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts") : (commandArguments.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => 0,
     readFile: acceptanceFileSeams.readFile,
-    rowBody: (number: number, repo?: string) => { asked.push([number, repo]); return rows[number]; },
+    rowBody: (number: number, repository?: string) => { asked.push([number, repository]); return rows[number]; },
     rootFiles: NO_ROOT_FILES,
     code: BOTH,
     owner: () => "ceo",
@@ -327,7 +329,7 @@ test("#2617 done-when 2: `pr-open` reads the Region of a qualified row from THAT
   assert.deepEqual(sent[0]?.slice(0, 2), ["fake-pull-write", "create"], "the PR was sent");
   assert.match(out.join(""), /REGION: 1 changed path\(s\) against a11ign\/a11ign#7's Region .*1 inside/,
     "src/x.ts is inside `nvda-worker:src/x.ts` because THIS tree is nvda-worker (--repo)");
-  const bare = checkRegion(`${ACCEPTANCE}\nCloses #5\n`, [], { git: () => "src/x.ts", code: BOTH, rowBody: (n: number, repo?: string) => { asked.push([n, repo]); return rows[n]; }, rootFiles: NO_ROOT_FILES });
+  const bare = checkRegion(`${ACCEPTANCE}\nCloses #5\n`, [], { git: () => "src/x.ts", code: BOTH, rowBody: (n: number, repository?: string) => { asked.push([n, repository]); return rows[n]; }, rootFiles: NO_ROOT_FILES });
   assert.deepEqual(asked.at(-1), [5, undefined], "a bare row is asked with the number alone, exactly as before");
   assert.equal(bare.refusal, null);
 });
@@ -366,7 +368,7 @@ test("a11ign/a11ign#4737 item 4: a keyed row's `blockedBy` edge is read from the
   substituteCodeHost(fake.host);
   const keyed = sessionEligibilityReason(575, "worker-agent-org-575", { repo: KEYED.repo, repos: [FIRST, KEYED] }) ?? "";
   assert.match(keyed, /^blocked by still-open a11ign\/agent-org#12:/, "the repository is named, so #12 is not read as the first tracker's row 12");
-  const rowReads = fake.calls.filter((c) => c.startsWith("bodyAndLabelsOf ") || c.startsWith("blockedByOf ")).map((c) => c.split(" ")[1].split("#")[0]);
+  const rowReads = fake.calls.filter((c) => c.startsWith("bodyAndLabelsOf ") || c.startsWith("blockedByOf ")).map((c) => c.split(" ", 2)[1].split("#", 1)[0]);
   assert.ok(rowReads.length > 0);
   assert.deepEqual([...new Set(rowReads)], [KEYED.repo], "and every row read was the keyed repository's");
   const firstRow = fakeWorld({ region: regionBody("agent-org:src/row-claim.ts"), prs: {}, row: { repo: FIRST.repo, number: 575 } });
@@ -391,20 +393,19 @@ test("a11ign/a11ign#4737 item 4: B4 for a keyed row reads the KEYED repository's
 
 test("a11ign/a11ign#4737 item 3: a keyed claim whose worktree path or branch exists is REFUSED before any write, naming what exists", () => {
   const calls: string[][] = [];
-  const run = ((cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }) as never;
+  const run = ((command: string, commandArguments: string[]) => { calls.push([command, ...commandArguments]); return ""; }) as never;
   const claim = (() => { throw new Error("the claim must not run"); }) as never;
   const path = claimWithWorktree(575, "worker-agent-org-575", { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run, claim,
     exists: (p: string) => p === "/clones/wt-agent-org-575", owner: () => "worker-agent-org-575", claimDeps: { tracker: { ...KEYED, board: { owner: "a11ign", number: 2 } } },
     clone: "/clones/agent-org", stamp: () => {} });
   assert.equal(path.claimed, false);
-  assert.match((path as { reason: string }).reason, /--worktree=\/clones\/wt-agent-org-575 ALREADY EXISTS.*Refusing before any write/);
-  assert.deepEqual(calls.filter(([cmd, ...rest]) => cmd === "gh" || rest.includes("worktree") && rest.includes("add") || rest.includes("fetch")), [],
+  assert.match((path as RefusedClaim).reason, /--worktree=\/clones\/wt-agent-org-575 ALREADY EXISTS.*Refusing before any write/);
+  assert.deepEqual(calls.filter(([command, ...rest]) => command === "gh" || rest.includes("worktree") && rest.includes("add") || rest.includes("fetch")), [],
     "no gh call, no fetch and no `worktree add` happened");
-  assert.ok(calls.every(([cmd, ...rest]) => cmd !== "git" || (rest[0] === "-C" && rest[1] === "/clones/agent-org")), "every git read named the keyed clone");
+  assert.ok(calls.every(([command, ...rest]) => command !== "git" || (rest[0] === "-C" && rest[1] === "/clones/agent-org")), "every git read named the keyed clone");
 });
 
 test("a11ign/a11ign#4737: the three refusals that exist today still refuse in a keyed tracker, for their own reasons -- undeclared key, `wt-<n>` worktree, `worker-<n>` session", () => {
-  const refusal = (key: string, session: string, worktree: string) => trackerClaimRefusal({ mode: "claim", key, number: 575, session, worktree }, TWO_TRACKERS) ?? "";
   assert.match(refusal("nope", "worker-nope-575", "../wt-nope-575"), /no tracker with key `nope`/);
   assert.match(refusal("agent-org", "worker-agent-org-575", "../wt-575"), /names its worktree `wt-agent-org-575`, not `\.\.\/wt-575`/);
   assert.match(refusal("agent-org", "worker-575", "../wt-agent-org-575"), /`worker-575` is the name of the session that holds the FIRST tracker's row 575/);

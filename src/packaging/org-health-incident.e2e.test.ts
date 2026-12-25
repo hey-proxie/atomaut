@@ -8,12 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/org-health/gate-project.ts";
 import { gateAsAProcess } from "./fixtures/org-health/gate-as-a-process.ts";
+import type { GateStdoutOrder } from "./index.types.ts";
 
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 
-type Order = { session: string; cause: string; subject: string; causeKey: string };
-
-const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
+const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as GateStdoutOrder);
 
 test("THE GATE AS A PROCESS, agent-org#1178: a GitHub incident IS offered as its own order, and it is the only org-health order a refused merge read leaves", () => {
   const ran = gateAsAProcess("incident");

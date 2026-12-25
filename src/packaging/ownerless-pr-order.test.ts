@@ -18,9 +18,7 @@ import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../org-health/flee
 import { type DeclaredIdentities } from "../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { testEach } from "../lib/test-each.ts";
-
-type Order = { session: string; cause: string; subject?: string; causeKey: string; prompt: string; };
-type Pr = Record<string, unknown>;
+import type { Order, OwnerlessAskSwitch, PullRequestFixture } from "./ownerless-pr-order.types.ts";
 
 const NOW = Date.parse("2026-10-16T17:04:00Z");
 const HEAD = "ab698778cafe0000";
@@ -39,13 +37,13 @@ const CHAIRMAN_AUTHOR = { isCrossRepository: false, author: { login: "DanBeckDev
 /** A pull request a declared worker opened: the control that an ordinary red build is never touched by the ask. */
 const ORG_AUTHOR = { isCrossRepository: false, author: { login: "a11ign-ai-workers" } };
 
-const prOf = (number: number, over: Pr = {}): Pr => ({
+const prOf = (number: number, over: PullRequestFixture = {}): PullRequestFixture => ({
   number, repo: "a11ign/agent-org", repoKey: "agent-org", headRefOid: HEAD, headRefName: `contrib-branch-${number}`, isDraft: false,
   statusCheckRollup: RED, updatedAt: "2026-10-16T16:30:00Z", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
   labels: [], closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...CHAIRMAN_AUTHOR, ...over,
 });
 
-const decided = (prs: Pr[], { ownerlessAsk, prOwnerRouting = true }: { ownerlessAsk: boolean; prOwnerRouting?: boolean }) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting, ownerlessAsk }) as Order[];
+const decided = (prs: PullRequestFixture[], { ownerlessAsk, prOwnerRouting = true }: OwnerlessAskSwitch) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting, ownerlessAsk }) as Order[];
 const onSubject = (orders: Order[], number: number) => orders.filter((o) => o.subject === `pr-agent-org#${number}`);
 const asked = (orders: Order[]) => orders.filter((o) => o.session === OWNERLESS_ASK_SESSION);
 
@@ -68,7 +66,7 @@ test("POSITIVE: a chairman's red pull request with no session is asked of orches
   assert.ok(ask, `an order is addressed to ${OWNERLESS_ASK_SESSION}; got ${JSON.stringify(orders)}`);
   assert.equal(ask.cause, "pr-checks-failing");
   assert.ok(ask.causeKey.startsWith(`${OWNERLESS_ASK_SESSION}/`), `the causeKey moves with the session: ${ask.causeKey}`);
-  assert.ok(!orders.some((o) => o.session === "ceo"), "nothing is still addressed to ceo");
+  assert.ok(orders.every((o) => o.session !== "ceo"), "nothing is still addressed to ceo");
 });
 
 test("CONTROL: the same pull request with the ask off is withheld, and the producer still orders it with routing off", () => {
@@ -150,10 +148,14 @@ test("CONTROL: an approved pull request inside UNQUEUED_MINUTES is not asked yet
   assert.equal(asked(decided(prs, { ownerlessAsk: true })).length, 0, "5 minutes approved is inside the clock");
 });
 
+/** A pull request the chairman opened and an approval submitted at `submittedAt`, with its checks green. */
+const approvedAt = (submittedAt: string) => [prOf(1656, { armed: false, reviewDecision: "APPROVED", statusCheckRollup: GREEN, reviews: [{ state: "APPROVED", submittedAt }] })];
+
 test("CLOCK: an approved pull request is asked at 15 minutes and one second, and not at 14 minutes and a half", () => {
-  const approvedAt = (submittedAt: string) => [prOf(1656, { armed: false, reviewDecision: "APPROVED", statusCheckRollup: GREEN, reviews: [{ state: "APPROVED", submittedAt }] })];
-  assert.equal(asked(decided(approvedAt("2026-10-16T16:49:30Z"), { ownerlessAsk: true })).length, 0, "14 minutes 30 seconds approved is inside UNQUEUED_MINUTES");
-  assert.equal(asked(decided(approvedAt("2026-10-16T16:48:59Z"), { ownerlessAsk: true })).length, 1, "15 minutes 1 second approved is past UNQUEUED_MINUTES");
+  const inside = asked(decided(approvedAt("2026-10-16T16:49:30Z"), { ownerlessAsk: true }));
+  assert.equal(inside.length, 0, "14 minutes 30 seconds approved is inside UNQUEUED_MINUTES");
+  const past = asked(decided(approvedAt("2026-10-16T16:48:59Z"), { ownerlessAsk: true }));
+  assert.equal(past.length, 1, "15 minutes 1 second approved is past UNQUEUED_MINUTES");
 });
 
 test("GREEN EJECTION: a green pull request the queue ejected, with no label, is asked of orchestrator; with a live label it is not", () => {
@@ -172,7 +174,7 @@ test("CONTROL: flag OFF leaves every order as it was, the ownerless pull request
   const prs = [prOf(1639), prOf(1642, ORG_AUTHOR)];
   const off = decided(prs, { ownerlessAsk: false });
   assert.equal(asked(off).length, 0, "no order is addressed to orchestrator");
-  assert.ok(!off.some((o) => o.causeKey.startsWith(`${OWNERLESS_ASK_SESSION}/`)));
+  assert.ok(off.every((o) => !o.causeKey.startsWith(`${OWNERLESS_ASK_SESSION}/`)));
 });
 
 test("the dependency bot's pull request keeps its own worker, and the ask does not take it", () => {
@@ -180,9 +182,14 @@ test("the dependency bot's pull request keeps its own worker, and the ask does n
   assert.equal(asked(decided(prs, { ownerlessAsk: true })).length, 0);
 });
 
+/**
+ * The facts a machinery read takes, with only the ownerless pull requests varying.
+ * @param ownerless the numbers of the ownerless pull requests, or null when the pull requests are unread
+ */
+const facts = (ownerless: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ownerless });
+
 test("CLOCK: the signal counts a pull request unreached at 15 minutes and not at 14", () => {
   const T0 = Date.parse("2026-10-16T17:00:00Z");
-  const facts = (ownerless: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ownerless });
   const first = machineryValues({ facts: facts([1639]), since: T0 - 60_000, now: T0, memo: {} });
   assert.equal(first.values[MACHINERY_SIGNALS.OWNERLESS_PR_UNREACHED], 0, "a first sighting has no age");
   const beforeLimit = machineryValues({ facts: facts([1639]), since: T0, now: T0 + (UNQUEUED_MINUTES - 1) * 60_000, memo: first.memo });

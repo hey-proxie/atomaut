@@ -20,14 +20,15 @@ import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import { readArmingOf } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { forgetActivation, messagingHost } from "../plugins/fakes/messaging-world.test.support.ts";
+import type { VerdictRequest } from "./outside-refusals.types.ts";
 
 const REPO = "owner/project";
-const dir = mkdtempSync(join(tmpdir(), "outside-refusals-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-let stateCount = 0;
-const fresh = (): string => join(dir, `state-${stateCount++}`);
+const directory = mkdtempSync(join(tmpdir(), "outside-refusals-"));
+after(() => rmSync(directory, { recursive: true, force: true }));
+const stateCounter = { next: 0 };
+const fresh = (): string => join(directory, `state-${stateCounter.next++}`);
 const declared = (name: string, text: string | null): string => {
-  const path = join(dir, name);
+  const path = join(directory, name);
   if (text !== null) writeFileSync(path, text);
   return path;
 };
@@ -42,9 +43,13 @@ const records = (stateDir: string): any[] => (existsSync(join(stateDir, REFUSALS
   ? readFileSync(join(stateDir, REFUSALS_SHADOW_FILE), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
   : []);
 const verdicts = (table: Record<number, DeliberateRefusal>, asked: number[] = []) =>
-  ((({ number }: { number: number | string; }) => { asked.push(Number(number)); return table[Number(number)] ?? { kind: "clear" }; }) as never);
+  ((({ number }: VerdictRequest) => { asked.push(Number(number)); return table[Number(number)] ?? { kind: "clear" }; }) as never);
 afterEach(() => forgetActivation());
-const never = (args: string[]): string => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
+const never = (commandArguments: string[]): string => { throw new Error(`no gh expected, got ${commandArguments.join(" ")}`); };
+const gh = (commandArguments: string[]): string => {
+  if (commandArguments[0] === "fake-open-pull-nodes") return JSON.stringify(rows().readOpenPullNodes({ repo: commandArguments[1] }));
+  throw new Error(`no gh expected, got ${commandArguments.join(" ")}`);
+};
 const base = (stateDir: string, over: Record<string, unknown> = {}) => ({ scope: REPO, run: never, log: (line: string) => { lines.push(line); }, stateDir, now: () => "2026-10-16T12:00:00Z", ...over });
 const on = declared("on.json", '{ "outside.refusals": true }');
 const off = declared("off.json", '{ "outside.refusals": false }');
@@ -95,7 +100,7 @@ test("ON records the home's verdict beside the job's, with the reason line, and 
 });
 
 /** The operations the real verdict reads a pull request through: the pass may ask the code host for these and for nothing else. */
-const VERDICT_READS = ["pullTextOf", "branchRefTextOf", "approvalFactsOf", "addedFilesTextOf", "fileAtTextOf", "defaultBranchFileTextOf"];
+const VERDICT_READS = new Set(["pullTextOf", "branchRefTextOf", "approvalFactsOf", "addedFilesTextOf", "fileAtTextOf", "defaultBranchFileTextOf"]);
 
 test("ON BLOCKS NOTHING: the pass returns no list for the gate to act on, and what it asks of the code host is only the verdict's reads", () => {
   const stateDir = fresh();
@@ -103,7 +108,7 @@ test("ON BLOCKS NOTHING: the pass returns no list for the gate to act on, and wh
   const result = settleOutsideRefusals([pr(5, { statusCheckRollup: [jobRun("FAILURE")] })], base(stateDir, { switchesPath: on }));
   assert.deepEqual(Object.keys(result), ["recorded"], "the only output is the record");
   assert.equal(result.recorded[0].home, "refuse", "the REAL verdict, with every read refused, refuses (cannot ask) and does not throw");
-  assert.ok(calls.length > 0 && calls.every((call) => VERDICT_READS.includes(call.op)), `only reads: ${calls.map((call) => call.op).join(", ")}`);
+  assert.ok(calls.length > 0 && calls.every((call) => VERDICT_READS.has(call.op)), `only reads: ${calls.map((call) => call.op).join(", ")}`);
   assert.deepEqual([world.calls, world.rows.size, world.pulls.size], [[], 0, 0], "and the world it asked of was not touched");
 });
 
@@ -159,10 +164,10 @@ test("one tick computes at most MAX_REFUSAL_SHADOWS_PER_TICK verdicts; the rest 
 
 test("a record file that cannot be read records nothing and says so, rather than asking again every tick", () => {
   const stateDir = fresh();
-  writeFileSync(join(dir, "plain-file"), "x");
+  writeFileSync(join(directory, "plain-file"), "x");
   const asked: number[] = [];
   lines.length = 0;
-  const result = settleOutsideRefusals([pr(40)], base(join(dir, "plain-file"), { switchesPath: on, verdictOf: verdicts({}, asked) }));
+  const result = settleOutsideRefusals([pr(40)], base(join(directory, "plain-file"), { switchesPath: on, verdictOf: verdicts({}, asked) }));
   assert.deepEqual(result.recorded, []);
   assert.deepEqual(asked, []);
   assert.ok(lines.some((line) => line.includes("COULD NOT READ")));
@@ -174,10 +179,6 @@ test("the host gate's own chain, `readArmingOf`, runs the pass once, records, an
   messagingHost(REPO, (world) => {
     world.pulls.set(7, { number: 7, body: "", headRefName: "agent/seven", labels: [], isDraft: false, armed: true, merged: false, mergedAt: null, createdAt: "2026-10-10T10:00:00Z", comments: [] });
   });
-  const gh = (args: string[]): string => {
-    if (args[0] === "fake-open-pull-nodes") return JSON.stringify(rows().readOpenPullNodes({ repo: args[1] }));
-    throw new Error(`no gh expected, got ${args.join(" ")}`);
-  };
   const tick = (refusals: Record<string, unknown>) => readArmingOf(prs, ["gate"], {
     scope: REPO, run: gh, env: {}, log: (line: string) => { lines.push(line); }, portFor: (() => { throw new Error("no port expected"); }) as never, refusals,
   });

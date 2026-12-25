@@ -15,6 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ReadTeamAccessFact, TeamAccessSeam, TeamAccessTeams, TickOrder } from "./org-health-access.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-access-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -38,13 +39,14 @@ afterEach(() => forgetActivation());
 const mustNotAsk = () => { throw new Error("must not ask"); };
 
 const DECLARED = ["a11ign/a11ign", "a11ign/agent-org", "a11ign/screenreader-worker"];
-const listing = (rows: Record<string, string>) => Object.entries(rows).map(([repo, level]) => ({ repo, level }));
+const listing = (rows: Record<string, string>) => Object.entries(rows).map(([repository, level]) => ({ repo: repository, level }));
 const clean = listing({ "a11ign/a11ign": "push", "a11ign/agent-org": "push", "a11ign/screenreader-worker": "push" });
-const access = (reached: unknown, why = "", exceptions?: Record<string, string>) => ({ teams: [{ team: "bots", layer: "push", exceptions, declared: DECLARED, reached, why }] }) as never;
-const read = (reached: unknown, why?: string, exceptions?: Record<string, string>) => teamAccessReading({ access: access(reached, why, exceptions) });
+const access = (reached: unknown, why = "") => ({ teams: [{ team: "bots", layer: "push", exceptions: undefined, declared: DECLARED, reached, why }] }) as never;
+const read = (reached: unknown, why?: string) => teamAccessReading({ access: access(reached, why) });
 
 test("#3634: an admin team level on a declared repository trips and names it", () => {
-  const declaredAdmin = read(listing({ ...Object.fromEntries(clean.map((r) => [r.repo, r.level])), "a11ign/screenreader-worker": "admin" }));
+  const levels = Object.fromEntries(clean.map((r) => [r.repo, r.level]));
+  const declaredAdmin = read(listing({ ...levels, "a11ign/screenreader-worker": "admin" }));
   assert.equal(declaredAdmin.status, "tripped");
   assert.match(declaredAdmin.detail, /a11ign\/screenreader-worker: the bots team holds admin, declared push/);
 });
@@ -85,7 +87,7 @@ test("#3634: a read that could not run, an empty listing and an unreadable decla
   assert.match(empty.detail, /reaches no repository/);
   assert.equal(teamAccessReading({ access: { unreadable: "the declaration could not be read (CANNOT_TELL)" } }).status, "unknown");
   assert.equal(teamAccessReading({ access: { teams: [] } }).status, "unknown");
-  const mixed = { teams: [...(access(clean) as { teams: unknown[] }).teams, { team: "ci", layer: "push", declared: DECLARED, reached: null, why: "HTTP 404" }] } as never;
+  const mixed = { teams: [...(access(clean) as TeamAccessTeams).teams, { team: "ci", layer: "push", declared: DECLARED, reached: null, why: "HTTP 404" }] } as never;
   assert.equal(teamAccessReading({ access: mixed }).status, "unknown");
 });
 
@@ -160,9 +162,14 @@ const FILES: Record<string, string> = {
   "/p/docs/access.json": JSON.stringify({ _prose: "x", teams: { _n: "x", bots: { layer: "push" } }, repositories: { _n: "x", "a11ign/a11ign": {}, "a11ign/agent-org": {} } }),
 };
 const fakeRead = (files: Record<string, string>) => (path: string) => {
-  if (!(path in files)) throw new Error(`ENOENT: ${path}`);
+  if (!Object.hasOwn(files, path)) throw new Error(`ENOENT: ${path}`);
   return files[path];
 };
+/**
+ * The stand-in for `gh` that a fake code host answers instead: it must never be called.
+ * @param arguments_ the `gh` arguments that were asked for
+ */
+const run = (arguments_: string[]): string => { throw new Error(`the code host answers this, not a gh: ${arguments_.join(" ")}`); };
 /**
  * The fake code host in place, watched, holding what each team reaches (`org/team` -> repository -> level); a team it holds nothing of cannot be asked about, which is a refused read. `run` is never used by it.
  * @param teams each team's reach: repository to level, keyed by `org/team`
@@ -171,8 +178,7 @@ function codeHostWith(teams: Record<string, Record<string, string>>) {
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
   const code = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
-  for (const [team, reached] of Object.entries(teams)) code.reports.health.teamRepositories.set(team, Object.entries(reached).map(([repo, level]) => ({ repo, level })));
-  const run = (args: string[]): string => { throw new Error(`the code host answers this, not a gh: ${args.join(" ")}`); };
+  for (const [team, reached] of Object.entries(teams)) code.reports.health.teamRepositories.set(team, Object.entries(reached).map(([repository, level]) => ({ repo: repository, level })));
   return { run, code, asked: () => watched.calls.map((call) => ({ op: call.op, ...call.request })) };
 }
 
@@ -181,7 +187,7 @@ test("#3634: the reader follows the project's key to the declaration and asks th
   const fact = readTeamAccess(run, { root: "/p", read: fakeRead(FILES) });
   assert.deepEqual(asked().map(({ op, org, team }) => [op, org, team]), [["teamRepositoriesTextOf", "a11ign", "bots"]]);
   assert.equal(teamAccessReading({ access: fact as never }).status, "tripped");
-  assert.deepEqual((fact as { teams: { reached: unknown }[] }).teams[0].reached, [{ repo: "a11ign/a11ign", level: "push" }, { repo: "a11ign/agent-org", level: "admin" }]);
+  assert.deepEqual((fact as ReadTeamAccessFact).teams[0].reached, [{ repo: "a11ign/a11ign", level: "push" }, { repo: "a11ign/agent-org", level: "admin" }]);
 });
 
 test("#3634: a 404 on the team read is unknown, and a project with no teamAccess key makes no call at all", () => {
@@ -192,13 +198,20 @@ test("#3634: a 404 on the team read is unknown, and a project with no teamAccess
   assert.equal(reading.status, "unknown");
   assert.match(reading.detail, /HTTP 404/);
   refusing.code.failures.clear();
-  assert.equal(teamAccessReading({ access: readTeamAccess(refusing.run, { root: "/p", read: fakeRead(FILES) }) as never }).status, "clear", "CONTROL: the same team, read, is clear");
+  const recovered = readTeamAccess(refusing.run, { root: "/p", read: fakeRead(FILES) });
+  assert.equal(teamAccessReading({ access: recovered as never }).status, "clear", "CONTROL: the same team, read, is clear");
 
   const idle = codeHostWith({});
   const none = readTeamAccess(idle.run, { root: "/p", read: fakeRead({ "/p/.agent-org/project.json": "{}" }) });
   assert.equal(none, undefined);
   assert.deepEqual(idle.asked(), []);
 });
+
+/**
+ * The project file for a given teamAccess key, over the same fixture files.
+ * @param key the teamAccess value the project file carries
+ */
+const project = (key: unknown) => ({ ...FILES, "/p/.agent-org/project.json": JSON.stringify({ teamAccess: key }) });
 
 function assertDeclarationUnknown(files: Record<string, string>): void {
   const fact = readTeamAccess(mustNotAsk, { root: "/p", read: fakeRead(files) });
@@ -207,7 +220,6 @@ function assertDeclarationUnknown(files: Record<string, string>): void {
 }
 
 test("#3634: a malformed key, a path out of the project, a missing file and a declaration of two orgs are named unknowns, never off", () => {
-  const project = (key: unknown) => ({ ...FILES, "/p/.agent-org/project.json": JSON.stringify({ teamAccess: key }) });
   for (const files of [project("docs/access.json"), project({ declaration: "../../etc/x" }), project({ declaration: "docs/gone.json" }),
     { ...FILES, "/p/docs/access.json": JSON.stringify({ teams: { bots: { layer: "push" } }, repositories: { "a/x": {}, "b/y": {} } }) },
     { ...FILES, "/p/docs/access.json": JSON.stringify({ teams: { bots: {} }, repositories: { "a/x": {} } }) }]) {
@@ -221,11 +233,11 @@ test("#3634: the tick carries the reading, omits it when not asked, and the orde
   assert.equal(orgHealthReadings({ ...facts, teamAccess: access(clean) } as never).find((r) => r.signal === SIGNALS.TEAM_ACCESS)?.status, "clear");
 
   const NOW = Date.parse("2026-10-05T12:00:00Z");
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const drifted = access([...clean, ...listing({ "a11ign/auth-capture-check": "admin" })]);
-  const tick = (teamAccess: () => unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
+  const tick = (teamAccess: TeamAccessSeam) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as { subject: string; session: string; prompt: string }[];
+      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as TickOrder[];
   const order = tick(() => drifted).find((o) => o.subject === SIGNALS.TEAM_ACCESS);
   assert.deepEqual(tick(() => access(clean)).filter((o) => o.subject === SIGNALS.TEAM_ACCESS), [], "clear offers nothing");
   assert.deepEqual(tick(() => undefined).filter((o) => o.subject === SIGNALS.TEAM_ACCESS), [], "not asked offers nothing");

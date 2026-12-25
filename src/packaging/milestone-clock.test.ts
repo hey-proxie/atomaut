@@ -17,6 +17,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { orgHealthNow } from "../work-gate/org-health.ts";
 import * as health_0 from "../org-health/fleet-build-readings.ts";
+import type { BoardRow, OrderSubject } from "./index.types.ts";
+import type { ClockTickInputs, RowOptions, SignalReading, StateCase } from "./milestone-clock.types.ts";
 
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-08T22:00:00Z");
@@ -35,11 +37,9 @@ const ORDINARY = { number: 7, title: "Out of release", dueOn: null, description:
 const ADOPTER_REGION = "## Region\n\n```\npackages/cli/src/example.ts\n```\n";
 const withRegion = (body: string) => (body === "" ? ADOPTER_REGION : `${body}\n\n${ADOPTER_REGION}`);
 
-type Row = Record<string, unknown> & { number: number };
-const row = (number: number, { labels = [], createdMinutesAgo, body = "", milestone = PRIMARY, blockedBy }:
-  { labels?: string[]; createdMinutesAgo: number; body?: string; milestone?: unknown; blockedBy?: number[] }): Row => ({
+const row = (number: number, { labels = [], createdMinutesAgo, body = "", milestone = PRIMARY, blockedBy = [] }: RowOptions): BoardRow => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: withRegion(body), milestone, createdAt: iso(ago(createdMinutesAgo)), updatedAt: iso(ago(1)),
-  blockedBy: { nodes: (blockedBy ?? []).map((n) => ({ number: n, state: "OPEN" })) },
+  blockedBy: { nodes: blockedBy.map((n) => ({ number: n, state: "OPEN" })) },
 });
 
 /**
@@ -47,7 +47,7 @@ const row = (number: number, { labels = [], createdMinutesAgo, body = "", milest
  * @param idle minutes since the newest of the three rows was opened
  * @param milestone the milestone the rows belong to
  */
-const threeRows = (idle: number, milestone: unknown = PRIMARY): Row[] => [
+const threeRows = (idle: number, milestone: unknown = PRIMARY): BoardRow[] => [
   row(101, { labels: ["parked", "lane:any"], createdMinutesAgo: idle + 300, milestone }),
   row(102, { labels: ["ready", "lane:any"], createdMinutesAgo: idle + 200, body: "Not-before: 2026-10-20", milestone }),
   row(103, { labels: ["backlog", "lane:any"], createdMinutesAgo: idle, milestone }),
@@ -62,17 +62,15 @@ const pr = (number: number, body: string) => ({ number, isDraft: false, headRefO
   comments: [], labels: [], files: [], changedFiles: 0, body, reviewDecision: "", headRefName: `agent/x-${number}`, title: `pr ${number}`, createdAt: iso(ago(5)), updatedAt: iso(ago(5)),
   mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", reviews: [], closingIssuesReferences: [] });
 
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const QUIET_FLEET = { captures24h: 3, lastCaptureAt: ago(10) };
-
-type StateCase = [string, Row, RegExp, RegExp];
 
 function assertOldestRowSaid([name, oldest, state, owes]: StateCase) {
   const { clock } = tick({ rows: [oldest, row(202, { labels: ["backlog"], createdMinutesAgo: 130 })] });
   assert.equal(clock.length, 1, name);
   assert.match(clock[0].prompt, /#201\b/, name);
   assert.match(clock[0].prompt, state, `${name}: state`);
-  assert.match(clock[0].prompt, new RegExp(`owed by[^\\n]*${owes.source}`), `${name}: who owes the next move`);
+  assert.match(clock[0].prompt, new RegExp(String.raw`owed by[^\n]*${owes.source}`), `${name}: who owes the next move`);
 }
 
 /**
@@ -82,14 +80,14 @@ function assertOldestRowSaid([name, oldest, state, owes]: StateCase) {
  * @param given.prs the open pull requests the tick read, or null for a refused read
  * @param given.lastMerge minutes since the last merge, or null for a refused read of it
  */
-function tick({ rows, prs = [], lastMerge = 600 }: { rows: Row[] | null; prs?: Record<string, unknown>[] | null; lastMerge?: number | null }) {
+function tick({ rows, prs = [], lastMerge = 600 }: ClockTickInputs) {
   const said: string[] = [];
   const orders = orgHealthNow(
-    { prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs, decided: [] } as never,
-    { now: NOW, lastMergedAt: () => (lastMerge === null ? null : ago(lastMerge)), log: (line: string) => said.push(line), 
+    { prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided: [] } as never,
+    { now: NOW, lastMergedAt: () => (lastMerge === null ? null : ago(lastMerge)), log: (line: string) => { said.push(line); }, 
       readCaptures: (() => QUIET_FLEET) as never, readLabJobs: () => [], readWaits: (() => null) as never, teamAccess: () => undefined },
   );
-  return { clock: orders.filter((order: { subject: string }) => order.subject === SUBJECT), said };
+  return { clock: orders.filter((order: OrderSubject) => order.subject === SUBJECT), said };
 }
 
 
@@ -211,7 +209,7 @@ test("an unreadable PR list, once the idle time has passed, is UNKNOWN and not a
 test("an unreadable PR list BEFORE the idle time has passed says nothing: a refusal cannot make a healthy tick unknown", () => {
   const { clock, said } = tick({ rows: threeRows(119), prs: null });
   assert.deepEqual(clock, []);
-  assert.ok(!said.some((line) => line.includes(SUBJECT)), said.join(""));
+  assert.ok(said.every((line) => !line.includes(SUBJECT)), said.join(""));
 });
 
 test("an unreadable last merge, once the rows alone are past the bound, is UNKNOWN: a merge may have restarted the clock", () => {
@@ -237,5 +235,5 @@ test("a row with no creation time makes the start unknown rather than guessed", 
 
 test("the milestone clock is OFFERED only when the caller asks: an `orgHealthReadings` call without the fact has no such reading", () => {
   const readings = health_0.orgHealthReadings({ now: NOW, lastMergedAt: ago(10), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null });
-  assert.ok(!readings.some((reading: { signal: string }) => reading.signal === SUBJECT));
+  assert.ok(readings.every((reading: SignalReading) => reading.signal !== SUBJECT));
 });

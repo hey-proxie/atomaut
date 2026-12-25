@@ -21,19 +21,20 @@ import { settledVerdictOrder } from "../work-gate/pr-orders/pr-gate-readings.ts"
 import { holderOrdersOf } from "../pulls/pr-hold-state.ts";
 import { AT_2328, HEAD, PERSON_READIED } from "../holds/person-hold.fixtures.ts";
 import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
+import type { VerdictCase } from "./outside-arm-person-hold.types.ts";
 
 const REPO = "a11ign/a11ign";
-const dir = mkdtempSync(join(tmpdir(), "person-hold-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
+const directory = mkdtempSync(join(tmpdir(), "person-hold-"));
+after(() => rmSync(directory, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-const switches = join(dir, "decisions.json");
+const switches = join(directory, "decisions.json");
 writeFileSync(switches, '{ "outside.arm": true }');
 
 const APPROVED_DRAFT: OutsideArmPr = { number: 2603, state: "OPEN", isDraft: true, baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", labels: [] };
 
 function pass(held: ReturnType<typeof world>) {
   const said: string[] = [];
-  const result = outsideArmPass({ repo: REPO, switchesPath: switches, prs: [APPROVED_DRAFT], log: (line) => said.push(line), arm: (number) => { held.host.rowsWorld.calls.push(`arm ${number}`); markArmed(held, number); return 0; } });
+  const result = outsideArmPass({ repo: REPO, switchesPath: switches, prs: [APPROVED_DRAFT], log: (line) => { said.push(line); }, arm: (number) => { held.host.rowsWorld.calls.push(`arm ${number}`); markArmed(held, number); return 0; } });
   return { result, said };
 }
 
@@ -76,7 +77,7 @@ test("HEY-305: `arm-pr` does not arm a ready pull request a person took out of t
     rowsWorld.rows.set(1, fakeRow(rowsWorld, 1));
     fakePull(rowsWorld, 2603, { body: "Closes #1", author: "worker-1", headRefOid: HEAD, holdEvents: [...events] });
     const said: string[] = [];
-    runArmPr({ argv: ["--pr=2603", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const, log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
+    runArmPr({ argv: ["--pr=2603", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const, log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
     return { writes: queued.writes(), said: said.join("\n") };
   };
   const held = drive(AT_2328);
@@ -91,7 +92,7 @@ const readyOrder = { session: "product-manager", cause: "draft-convinced-not-rea
 test("HEY-305: the gate's ready action neither readies a held draft nor asks a session to", () => {
   const held = world(AT_2328);
   const lines: string[] = [];
-  const { delivered, performed } = performActions([readyOrder], undefined, (line) => lines.push(line));
+  const { delivered, performed } = performActions([readyOrder], undefined, (line) => { lines.push(line); });
   assert.deepEqual([delivered, performed, held.writes()], [[], 0, []]);
   assert.match(lines.join(""), /HELD pr-2603 .*held by DanBeckDev/);
   const free = world([]);
@@ -105,11 +106,11 @@ test("HEY-305: a convinced draft with a `hold:` label gets no ready-flip and no 
   for (const verifyStamp of [undefined, { state: "red", reasons: ["stale"] }]) assertHeldByLabel({ found, heads, verifyStamp });
 });
 
-function assertHeldByLabel({ found, heads, verifyStamp }: { found: Parameters<typeof settledVerdictOrder>[1]; heads: Parameters<typeof settledVerdictOrder>[2]; verifyStamp: unknown }): void {
+function assertHeldByLabel({ found, heads, verifyStamp }: VerdictCase): void {
   const held = world([]);
   const order = settledVerdictOrder({ number: 2603, isDraft: true, labels: [{ name: "hold:board" }], verifyStamp }, found, heads);
   const lines: string[] = [];
-  assert.deepEqual(performActions([order], undefined, (line) => lines.push(line)).delivered, []);
+  assert.deepEqual(performActions([order], undefined, (line) => { lines.push(line); }).delivered, []);
   assert.deepEqual(held.writes(), []);
   assert.match(lines.join(""), /it carries hold:board/);
 }
