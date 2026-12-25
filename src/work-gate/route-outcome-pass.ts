@@ -5,7 +5,9 @@ import { windowReadings } from "../routes/engineer-route.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
-import { recordClosedRow, ROUTE_OUTCOMES, type ClosedRowDeps, type RouteOutcome } from "../routes/route-outcome.ts";
+import { recordClosedRow, ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
+import type { ClosedRowDependencies } from "../routes/route-outcome.types.ts";
+import type { RouteOutcome } from "../routes/route-outcome.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { type ClosedRow, measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
 import { defaultStore } from "../trace/otel-receiver.ts";
@@ -30,7 +32,7 @@ export type RouteOutcomePassInput = {
   /** The gate's own condition for the closed-row pass: herdr's listing is complete. `false` is not asked, and says nothing (the claim-label pass has said it). */
   listed: boolean;
   /** The decision log's path and the clock, as `recordClosedRow` takes them; `switches` is resolved by the caller, once, so a host with the use off asks GitHub nothing. */
-  record: ClosedRowDeps & { switches: Switches };
+  record: ClosedRowDependencies & { switches: Switches };
   /** The rows closed in `[from, to]`, each with its closing pull request. Throws when the read was refused. */
   closedRows: (from: number, to: number) => ClosedRow[];
   /** The trace store's events about these pull requests (their `gh:<repo>#<n>:` id prefixes) and every compaction, asked only when a row closed within {@link GRACE_MS} is owed an outcome; `null` when it could not be read. */

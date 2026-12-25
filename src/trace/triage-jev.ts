@@ -1,7 +1,8 @@
 import { realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { readHostConfig } from "../host/host-config.ts";
-import { askProvider, freshState, type Label, type ProviderQuestion, type TriageDeps } from "../routes/triage-provider.ts";
+import { askProvider, freshState } from "../routes/triage-provider.ts";
+import type { Label, ProviderQuestion, TriageDeps } from "../routes/triage-provider.types.ts";
 import { LABELS, loadLabels, NO_CAUSE, renderScore, scoreTriage } from "./triage-sample.ts";
 
 /** The ceiling on requests at once: a sheet of 100 rows is read in ten waves, not a hundred sockets. */

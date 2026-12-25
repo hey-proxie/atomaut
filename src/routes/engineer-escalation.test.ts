@@ -13,9 +13,11 @@ import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import {
   CI_FAILING_CAUSE, DEFAULT_CAPS, ESCALATE_CI_FAILURES, ESCALATE_COMPACTIONS, ESCALATE_TURNS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, escalationNote,
-  haikuStarts, isHaiku, shouldEscalate, transcriptCounts,
+  haikuStarts, isHaiku, decideEscalation, transcriptCounts,
 } from "./engineer-escalation.ts";
+import type { ArmOptions, RigOptions } from "./engineer-escalation.types.ts";
 import type { Routed } from "./engineer-route.ts";
+// eslint-disable-next-line unicorn/name-replacements -- tmpDir is exported by lib/tmp-fixture.ts and used by hundreds of tests, so its name is changed in one repository-wide step, not in this folder
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { MAX_COMPACTIONS } from "../trace/haiku-tier-report.ts";
@@ -26,15 +28,17 @@ import { spawnClaimer } from "../wake/release-line-and-seats.ts";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 
 const realFetch = globalThis.fetch;
-let fetched = 0;
+const network = { calls: 0 };
 beforeEach(() => {
-  fetched = 0;
-  globalThis.fetch = (() => { fetched += 1; throw new Error("the escalation must not touch the network"); }) as unknown as typeof fetch;
+  network.calls = 0;
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test replaces the global fetch on purpose, so that any network call from the escalation fails it
+  globalThis.fetch = (() => { network.calls += 1; throw new Error("the escalation must not touch the network"); }) as unknown as typeof fetch;
 });
 afterEach(() => {
   forgetActivation();
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test puts back the global fetch it replaced in beforeEach
   globalThis.fetch = realFetch;
-  assert.equal(fetched, 0, "nothing in the escalation reaches the network");
+  assert.equal(network.calls, 0, "nothing in the escalation reaches the network");
 });
 
 const HAIKU = HAIKU_MODEL_ID;
@@ -49,51 +53,51 @@ test("the caps are the row's: two failures, the stop rule's ten compactions, and
 });
 
 test("a Haiku start whose pull request failed CI twice escalates; once does not", () => {
-  const twice = shouldEscalate({ model: HAIKU, ciFailures: 2, ...none });
+  const twice = decideEscalation({ model: HAIKU, ciFailures: 2, ...none });
   assert.equal(twice.action, "escalate");
   assert.match(twice.action === "escalate" ? twice.reason : "", /failed CI 2 times/);
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 1, ...none }).action, "stay", "NEGATIVE CONTROL: one red is still a Haiku row");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 1, ...none }).action, "stay", "NEGATIVE CONTROL: one red is still a Haiku row");
 });
 
 test("a Haiku start at its compaction cap escalates; one under it does not", () => {
-  const verdict = shouldEscalate({ model: HAIKU, ciFailures: 0, turns: 10, compactions: ESCALATE_COMPACTIONS });
+  const verdict = decideEscalation({ model: HAIKU, ciFailures: 0, turns: 10, compactions: ESCALATE_COMPACTIONS });
   assert.equal(verdict.action, "escalate");
   assert.match(verdict.action === "escalate" ? verdict.reason : "", /compacted 10 times/);
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 0, turns: 10, compactions: ESCALATE_COMPACTIONS - 1 }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 0, turns: 10, compactions: ESCALATE_COMPACTIONS - 1 }).action, "stay");
 });
 
 test("a Haiku start at its turn cap escalates; one under it does not", () => {
-  const verdict = shouldEscalate({ model: HAIKU, ciFailures: 0, turns: ESCALATE_TURNS, compactions: 0 });
+  const verdict = decideEscalation({ model: HAIKU, ciFailures: 0, turns: ESCALATE_TURNS, compactions: 0 });
   assert.equal(verdict.action, "escalate");
   assert.match(verdict.action === "escalate" ? verdict.reason : "", /used 300 turns/);
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 0, turns: ESCALATE_TURNS - 1, compactions: 0 }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 0, turns: ESCALATE_TURNS - 1, compactions: 0 }).action, "stay");
 });
 
 test("a Sonnet start is NEVER escalated, however far over every cap it is", () => {
-  assert.equal(shouldEscalate({ model: SONNET, ciFailures: 9, turns: 9999, compactions: 99 }).action, "stay");
-  assert.equal(shouldEscalate({ model: "claude-opus-5-5", ciFailures: 9, turns: 9999, compactions: 99 }).action, "stay");
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99 }).action, "escalate", "POSITIVE CONTROL: the same counts on Haiku escalate");
+  assert.equal(decideEscalation({ model: SONNET, ciFailures: 9, turns: 9999, compactions: 99 }).action, "stay");
+  assert.equal(decideEscalation({ model: "claude-opus-5-5", ciFailures: 9, turns: 9999, compactions: 99 }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99 }).action, "escalate", "POSITIVE CONTROL: the same counts on Haiku escalate");
 });
 
 test("a model that is not in the record is not known to be Haiku, so it stays", () => {
-  const verdict = shouldEscalate({ model: null, ciFailures: 9, turns: 9999, compactions: 99 });
+  const verdict = decideEscalation({ model: null, ciFailures: 9, turns: 9999, compactions: 99 });
   assert.equal(verdict.action, "stay");
   assert.match(verdict.action === "stay" ? verdict.why : "", /not in the record/);
 });
 
 test("ONCE PER ROW: a row already escalated stays, over every cap", () => {
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99, escalated: true }).action, "stay");
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99, escalated: false }).action, "escalate");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99, escalated: true }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 9, turns: 9999, compactions: 99, escalated: false }).action, "escalate");
 });
 
 test("a count that could not be read never escalates, and the ones that could still do", () => {
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: null, turns: null, compactions: null }).action, "stay");
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: null, turns: null, compactions: 10 }).action, "escalate");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: null, turns: null, compactions: null }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: null, turns: null, compactions: 10 }).action, "escalate");
 });
 
 test("the caps are arguments: a caller may name tighter ones, and the default is untouched by it", () => {
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 1, ...none }, { ciFailures: 1, turns: 1, compactions: 1 }).action, "escalate");
-  assert.equal(shouldEscalate({ model: HAIKU, ciFailures: 1, ...none }).action, "stay");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 1, ...none }, { ciFailures: 1, turns: 1, compactions: 1 }).action, "escalate");
+  assert.equal(decideEscalation({ model: HAIKU, ciFailures: 1, ...none }).action, "stay");
 });
 
 test("isHaiku reads the model id and the alias, and nothing else", () => {
@@ -104,8 +108,8 @@ test("isHaiku reads the model id and the alias, and nothing else", () => {
 });
 
 const line = (entry: Record<string, unknown>) => JSON.stringify(entry);
-const arm = (session: string, row: number, { model, at = 1 }: { model: string | null; at?: number; }) => line({ kind: "arm", at, session, row, ...(model === null ? {} : { model }) });
-const red = (row: number, head: string, at = 2) => line({ kind: "continuation", at, claim: `row-${row}`, cause: CI_FAILING_CAUSE, continuation: 1, causeKey: `${CI_FAILING_CAUSE}/${row}/${head}` });
+const arm = (session: string, row: number, { model }: ArmOptions) => line({ kind: "arm", at: 1, session, row, ...(model === null ? {} : { model }) });
+const red = (row: number, head: string) => line({ kind: "continuation", at: 2, claim: `row-${row}`, cause: CI_FAILING_CAUSE, continuation: 1, causeKey: `${CI_FAILING_CAUSE}/${row}/${head}` });
 
 test("CI failures are the DISTINCT red heads since the start: a reminder of one red is not a second failure", () => {
   const text = [arm("worker-9", 9, { model: HAIKU }), red(9, "aaa"), red(9, "aaa")].join("\n");
@@ -180,57 +184,58 @@ test("the decision-log line is `model-escalation`, via none, and never a fall-ba
 
 const ROW = 4999;
 const SESSION = `worker-${ROW}`;
+const exec = () => ({ status: 0, output: "" });
 const WORKTREE = `/h/repos/wt-${ROW}`;
 const BRANCH = `agent/a-haiku-start-${ROW}`;
 
 /**
  * A host: herdr (recording), the fake code host (a row with a claim record) and the ledger's directory. `closeFails` and `unreadable` break one half each.
  *
- * @param opts the host's options
- * @param opts.records the claim-orders lines the ledger starts with
- * @param opts.closeFails whether closing the old pane is refused
- * @param opts.unreadable whether the row's title and comments cannot be read
- * @param opts.createFails whether opening the replacement pane is refused
- * @param opts.neverReady whether the replacement pane never becomes interactive-ready
- * @param opts.counts the turns and compactions the transcript reads, or `null` when none can be read
- * @param opts.live the sessions that are live
+ * @param options the host's options
+ * @param options.records the claim-orders lines the ledger starts with
+ * @param options.closeFails whether closing the old pane is refused
+ * @param options.unreadable whether the row's title and comments cannot be read
+ * @param options.createFails whether opening the replacement pane is refused
+ * @param options.neverReady whether the replacement pane never becomes interactive-ready
+ * @param options.counts the turns and compactions the transcript reads, or `null` when none can be read
+ * @param options.live the sessions that are live
  */
-function rig(opts: { records?: string[]; closeFails?: boolean; unreadable?: boolean; createFails?: boolean; neverReady?: boolean; counts?: { turns: number | null; compactions: number | null } | null; live?: string[] } = {}) {
-  const dir = tmpDir("escalation-tick-");
-  const ledgerPath = join(dir, "state", "wake-ledger");
-  mkdirSync(join(dir, "state"), { recursive: true });
-  writeFileSync(claimOrdersPath(ledgerPath), `${(opts.records ?? [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "aaa"), red(ROW, "bbb")]).join("\n")}\n`);
+function rig(options: RigOptions = {}) {
+  const directory = tmpDir("escalation-tick-");
+  const ledgerPath = join(directory, "state", "wake-ledger");
+  mkdirSync(join(directory, "state"), { recursive: true });
+  writeFileSync(claimOrdersPath(ledgerPath), `${(options.records ?? [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "aaa"), red(ROW, "bbb")]).join("\n")}\n`);
   const herdr: string[][] = [];
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = REPO;
   world.rows.set(ROW, fakeRow(world, ROW, { title: "A Haiku start that fails CI twice restarts on Sonnet", comments: [{ id: 1, createdAt: "2026-10-09T09:00:00Z", author: "a11ign-ai-workers",
     body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`${SESSION}\`.\nClaimed-branch: ${BRANCH}\nClaimed-worktree: ${WORKTREE}\n` }] }));
-  if (opts.unreadable) world.failures.set("titleAndCommentsOf", new Error("gh: HTTP 502"));
+  if (options.unreadable) world.failures.set("titleAndCommentsOf", new Error("gh: HTTP 502"));
   substituteCodeHost(host);
   const written = () => world.rows.get(ROW)!.comments.slice(1).map((comment) => comment.body);
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    herdr.push(args);
-    const verb = args.slice(2, 4).join(" ");
+  const run = (commandArguments: string[]) => {
+    herdr.push(commandArguments);
+    const verb = commandArguments.slice(2, 4).join(" ");
     if (verb === "workspace list") return JSON.stringify({ result: { workspaces: [{ label: SESSION, workspace_id: "wOLD" }] } });
-    if (verb === "workspace close" && opts.closeFails) throw new Error("herdr: close refused");
+    if (verb === "workspace close" && options.closeFails) throw new Error("herdr: close refused");
     if (verb === "workspace create") {
-      if (opts.createFails) throw new Error("herdr: create refused");
+      if (options.createFails) throw new Error("herdr: create refused");
       return JSON.stringify({ result: { root_pane: { pane_id: "wNEW:p1" }, workspace: { workspace_id: "wNEW" } } });
     }
-    if (opts.neverReady && verb === "agent get") return JSON.stringify({ result: { agent: { agent_status: "idle", interactive_ready: false } } });
-    return pane(args) ?? "{}";
+    if (verb === "agent get" && options.neverReady) return JSON.stringify({ result: { agent: { agent_status: "idle", interactive_ready: false } } });
+    return pane(commandArguments) ?? "{}";
   };
-  const deps = { run, gh: () => "", post: () => "", ledgerPath, worktreesDir: "/h/repos", env: { GH_CONFIG_DIR: "/h/w" },
-    now: () => 1_700_000_000_000, sleep: () => {}, warn: () => {}, counts: () => (opts.counts === undefined ? { turns: 10, compactions: 0 } : opts.counts) };
+  const dependencies = { run, gh: () => "", post: () => "", ledgerPath, worktreesDir: "/h/repos", env: { GH_CONFIG_DIR: "/h/w" },
+    now: () => 1_700_000_000_000, sleep: () => {}, warn: () => {}, counts: () => (options.counts === undefined ? { turns: 10, compactions: 0 } : options.counts) };
   const verbs = () => herdr.map((a) => a.slice(2, 4).join(" "));
   const decisionLog = () => {
     const path = decisionLogPathFrom(ledgerPath);
     return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   };
   const record = () => readFileSync(claimOrdersPath(ledgerPath), "utf8");
-  return { deps, herdr, world, written, verbs, decisionLog, record, ledgerPath, live: opts.live ?? [SESSION] };
+  return { deps: dependencies, herdr, world, written, verbs, decisionLog, record, ledgerPath, live: options.live ?? [SESSION] };
 }
 
 test("SEAM: a Haiku worker whose pull request failed CI twice is ended, restarted on Sonnet in its own worktree, and told why", () => {
@@ -241,7 +246,7 @@ test("SEAM: a Haiku worker whose pull request failed CI twice is ended, restarte
   assert.match(got.lines[0], /^ESCALATED #4999: `worker-4999` started #4999 on Haiku and its pull request has failed CI 2 times/);
   assert.deepEqual(got.busied, [SESSION], "it is working now, so no order of this tick is routed to it");
 
-  assert.ok(rigged.verbs().indexOf("workspace close") >= 0 && rigged.verbs().indexOf("workspace create") > rigged.verbs().indexOf("workspace close"), `the old pane goes before the new one opens: ${rigged.verbs().join(" | ")}`);
+  assert.ok(rigged.verbs().includes("workspace close") && rigged.verbs().indexOf("workspace create") > rigged.verbs().indexOf("workspace close"), `the old pane goes before the new one opens: ${rigged.verbs().join(" | ")}`);
   const close = rigged.herdr.find((a) => a.slice(2, 4).join(" ") === "workspace close");
   assert.equal(close?.at(-1), "wOLD");
   const create = rigged.herdr.find((a) => a.slice(2, 4).join(" ") === "workspace create")?.join(" ") ?? "";
@@ -368,20 +373,21 @@ test("escalationsNow is pure: the same record and reads give the same answer, an
 });
 
 test("an escalated row's later start is the ordinary profile although its label still says tier:haiku; an unescalated one is still Haiku", () => {
-  const dir = tmpDir("escalation-route-");
-  const switchPath = join(dir, "haiku-tier.json");
+  const directory = tmpDir("escalation-route-");
+  const switchPath = join(directory, "haiku-tier.json");
   writeFileSync(switchPath, '{ "enabled": true }');
   const body = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
   const record = line({ kind: ESCALATION_KIND, at: 1, row: ROW, session: SESSION, reason: "r" });
   const claimed = { row: ROW, branch: "b", worktree: "/w", launchDir: "/l" };
-  const exec = () => ({ status: 0, output: "" });
+  const noRoutes = new Map<number | string, Routed>();
   const tierOf = (routes: ReadonlyMap<number | string, Routed>) => spawnClaimer({ exec, exists: () => true, switchPath, routes, readRow: () => ({ labels: ["tier:haiku", "ready"], body, title: "t" }) }).tier?.(claimed);
 
-  const unlayered = tierOf(new Map());
+  const unlayered = tierOf(noRoutes);
   assert.ok(unlayered !== null && unlayered !== undefined && isHaiku(unlayered.model), "NEGATIVE CONTROL: without the escalation line the label's Haiku profile is what the row gets");
-  assert.equal(tierOf(escalatedRoutes(record, new Map())), null, "escalated: ordinary Sonnet/high");
-  assert.equal(escalatedRoutes(record, new Map()).has(ROW + 1), false, "another row is not rerouted");
-  assert.equal(escalatedRoutes("", new Map()).size, 0);
+  const escalated = escalatedRoutes(record, noRoutes);
+  assert.equal(tierOf(escalated), null, "escalated: ordinary Sonnet/high");
+  assert.equal(escalated.has(ROW + 1), false, "another row is not rerouted");
+  assert.equal(escalatedRoutes("", noRoutes).size, 0);
 });
 
 test("a restarted worker's brief is spawnedPrompt plus the note, and an ordinary spawn's brief has no note", () => {
@@ -394,17 +400,17 @@ test("a restarted worker's brief is spawnedPrompt plus the note, and an ordinary
 });
 
 test("through deliver: a Haiku start's arm line carries the model, and haikuStarts reads the live worker from it", () => {
-  const dir = tmpDir("escalation-arm-");
-  const path = join(dir, "claim-orders");
+  const directory = tmpDir("escalation-arm-");
+  const path = join(directory, "claim-orders");
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    if (args.slice(2, 4).join(" ") === "workspace create") return JSON.stringify({ result: { root_pane: { pane_id: "w:p1" }, workspace: { workspace_id: "w" } } });
-    return pane(args) ?? "{}";
+  const run = (commandArguments: string[]) => {
+    if (commandArguments.slice(2, 4).join(" ") === "workspace create") return JSON.stringify({ result: { root_pane: { pane_id: "w:p1" }, workspace: { workspace_id: "w" } } });
+    return pane(commandArguments) ?? "{}";
   };
   const haiku = { kind: "claude" as const, model: HAIKU_MODEL_ID, effort: "high", why: "tier:haiku", autocompactWindow: HAIKU_AUTOCOMPACT_WINDOW_TOKENS };
   const claimer = { claim: () => ({ row: ROW, branch: BRANCH, worktree: WORKTREE, launchDir: "/l" }), release: () => "", tier: () => haiku };
   const order = { session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${ROW}`, title: "t", prompt: "p" };
-  const got = deliver([order], { agents: [], roster: [SESSION] }, { run, claimer, claimOrders: claimOrdersIn(path), now: () => 5, sleep: () => {}, contextRoot: join(dir, "none"), record: () => {} });
+  const got = deliver([order], { agents: [], roster: [SESSION] }, { run, claimer, claimOrders: claimOrdersIn(path), now: () => 5, sleep: () => {}, contextRoot: join(directory, "none"), record: () => {} });
 
   assert.deepEqual(got.refused, []);
   const lines = readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));

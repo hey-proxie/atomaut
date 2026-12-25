@@ -5,7 +5,13 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { RED_MAIN_CAUSE, triageOrder, type Label, type Said, type Triage, type TriageDeps, type TriageOrder } from "./triage-provider.ts";
+import { RED_MAIN_CAUSE, triageOrder } from "./triage-provider.ts";
+import type { ErrorWithCode } from "./index.types.ts";
+import type { Triage, TriageOrder } from "./triage-provider.types.ts";
+import type {
+  AskedFacts, DayCount, DigestDay, DigestLine, DigestShare, DigestSite, Flush, FlushSplit, Folded, Folding, GateOrder, Held, PartialLine, RetireLine,
+  RideableOrder, RidingSplit, Round, RouteDependencies, RoutedRound, Routing, SettleDependencies, TickFacts, Asked,
+} from "./triage-route.types.ts";
 
 /** The seats whose wakes cost the most and read the most digest material (the row names them). */
 export const TRIAGE_MANAGERS: readonly string[] = Object.freeze(["ceo", "product-manager", "orchestrator"]);
@@ -20,35 +26,19 @@ const CHAIRMAN = /chairman/i;
 export const OUTCOME_WINDOW_MS = 24 * 60 * MS_PER_MINUTE;
 export const NEEDED_ACTION_PROXY = "a PROXY: the same cause was offered to the same seat again within 24 hours of the held order's delivery, which shows it still stood and not that anybody acted on it";
 
-/** `startFresh` is the gate's own mark of a row the chairman prioritised (#4524): the one structured chairman direction an order carries. */
-export type GateOrder = { session: string; causeKey: string; prompt: string; cause?: string; resume?: boolean; decision?: boolean; startFresh?: boolean };
-/** What was decided about one asked order: the ledger line the row calls `triage: { route, via, confidence }`. `reason` is carried when `via` is `none`: why nobody answered (a key that could not be read, a refusal, a timeout), which the outage cannot otherwise be diagnosed from. */
-export type Routing = { route: Label; via: Triage["via"]; confidence?: number; reason?: string };
-/** An order held for the digest: all that is needed to deliver it later, and what the provider said. */
-export type Held = { at: number; causeKey: string; session: string; prompt: string; triage: Routing };
-/** Every asked order, held or not -- the list the measurement reads. `answers` are the values composed into the route; `said` is what the provider answered to each question before any floor, so a floor can be tuned from a replay. */
-export type Asked = { at: number; causeKey: string; session: string; triage: Routing; held: boolean; answers?: Record<string, string>; said?: Record<string, Said> };
-/** What came of a held order: it was offered again after its delivery. `proxy` says what that does and does not show. */
-export type Outcome = { at: number; causeKey: string; session: string; deliveredAt: number; "needed-action": true; proxy: string };
-type DigestLine = { asked: Asked; prompt?: string } | { delivered: string[]; at: number; carrier: string } | { outcome: Outcome };
-/** The log folded once: what is held, when each held order was last delivered (by seat and cause), and which deliveries already have an outcome line. */
-type Folded = { pending: Held[]; deliveredAt: Map<string, number>; recorded: Set<string> };
-type Folding = { pending: Map<string, Held>; deliveredAt: Map<string, number>; recorded: Set<string> };
-
-/**
- * The digest log sits beside the wake ledger, the way every other piece of the tick's state does.
- * @param ledgerPath the path of the wake ledger
- */
-export const digestPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "triage-digest");
-
-const causeOf = (order: Pick<GateOrder, "causeKey" | "cause">): string => order.cause ?? order.causeKey.split("/")[1] ?? "";
+const causeOf = (order: Pick<GateOrder, "causeKey" | "cause">): string => order.cause ?? order.causeKey.split("/", 2)[1] ?? "";
 const seatKey = (session: string, causeKey: string): string => `${session}\t${causeKey}`;
+/**
+ * The non-blank lines of a log's text.
+ * @param text the log's text
+ */
+const nonBlankLines = (text: string): string[] => text.split("\n").filter((line) => line.trim() !== "");
 
 /**
  * Is this the order a red main produces? The tick asks it of EVERY gate order, so a red main whose order went out a few minutes ago is still known to be red.
  * @param order the gate order whose cause is read
  */
-export const namesRedMain = (order: Pick<GateOrder, "causeKey" | "cause">): boolean => causeOf(order) === RED_MAIN_CAUSE;
+export const isRedMainOrder = (order: Pick<GateOrder, "causeKey" | "cause">): boolean => causeOf(order) === RED_MAIN_CAUSE;
 
 /**
  * What is held now.
@@ -65,8 +55,8 @@ function foldDigest(path: string, read: typeof readFileSync): Folded {
   const raw = readLogText(path, read);
   if (raw === undefined) return { pending: [], deliveredAt: new Map(), recorded: new Set() };
   const state: Folding = { pending: new Map(), deliveredAt: new Map(), recorded: new Set() };
-  for (const text of raw.split("\n").filter((line) => line.trim() !== "")) foldLine(JSON.parse(text) as DigestLine, state);
-  return { pending: [...state.pending.values()], deliveredAt: state.deliveredAt, recorded: state.recorded };
+  for (const text of nonBlankLines(raw)) foldLine(JSON.parse(text) as DigestLine, state);
+  return { pending: state.pending.values().toArray(), deliveredAt: state.deliveredAt, recorded: state.recorded };
 }
 
 /**
@@ -77,9 +67,9 @@ function foldDigest(path: string, read: typeof readFileSync): Folded {
 function readLogText(path: string, read: typeof readFileSync): string | undefined {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return undefined;
-    throw err;
+  } catch (error) {
+    if ((error as ErrorWithCode)?.code === "ENOENT") return undefined;
+    throw error;
   }
 }
 
@@ -94,12 +84,14 @@ function foldLine(line: DigestLine, state: Folding): void {
   }
 }
 
-function retireDelivered(line: { delivered: string[]; at: number }, state: Folding): void {
-  line.delivered.forEach((key) => {
-    const held = state.pending.get(key);
-    if (held !== undefined) state.deliveredAt.set(seatKey(held.session, key), line.at);
-    state.pending.delete(key);
-  });
+function retireDelivered(line: RetireLine, state: Folding): void {
+  for (const key of line.delivered) retireKey(key, line.at, state);
+}
+
+function retireKey(key: string, at: number, state: Folding): void {
+  const held = state.pending.get(key);
+  if (held !== undefined) state.deliveredAt.set(seatKey(held.session, key), at);
+  state.pending.delete(key);
 }
 
 const appendLine = (path: string, line: DigestLine): void => {
@@ -107,12 +99,11 @@ const appendLine = (path: string, line: DigestLine): void => {
   appendFileSync(path, `${JSON.stringify(line)}\n`);
 };
 
-/** What the tick knows that an order does not say. A part left out is NOT KNOWN, and the provider's state then omits the field rather than saying "no". */
-export type TickFacts = { mainRed?: boolean; deliveries?: readonly { at: number; key: string; session: string }[] };
-export type RouteDeps = {
-  host: TriageDeps["host"]; digestPath: string; now?: () => number; triage?: typeof triageOrder;
-  triageDeps?: Omit<TriageDeps, "host">; exclude?: ReadonlySet<string>; facts?: TickFacts;
-};
+/**
+ * The digest log sits beside the wake ledger, the way every other piece of the tick's state does.
+ * @param ledgerPath the path of the wake ledger
+ */
+export const digestPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "triage-digest");
 
 const routing = ({ route, via, confidence, reason }: Triage): Routing => ({ route, via, ...(confidence === undefined ? {} : { confidence }), ...(via === "none" ? { reason } : {}) });
 
@@ -121,11 +112,11 @@ const routing = ({ route, via, confidence, reason }: Triage): Routing => ({ rout
  * host's `minConfidence`, or on any provider error, the question that was not answered takes its fallback, which wakes. An order already held is not asked again.
  * The reads run together, so a slow provider costs one timeout and not one per order.
  * @param orders the gate orders the tick would deliver
- * @param deps the host, the digest log's path, the clock and the tick's facts
+ * @param dependencies the host, the digest log's path, the clock and the tick's facts
  */
-export async function routeOrders<T extends GateOrder>(orders: readonly T[], deps: RouteDeps): Promise<{ deliver: T[]; held: Held[] }> {
-  if ((deps.host.triage?.provider ?? "none") === "none") return { deliver: [...orders], held: [] };
-  const round = await askRound(orders, deps);
+export async function routeOrders<T extends GateOrder>(orders: readonly T[], dependencies: RouteDependencies): Promise<RoutedRound<T>> {
+  if ((dependencies.host.triage?.provider ?? "none") === "none") return { deliver: [...orders], held: [] };
+  const round = await askRound(orders, dependencies);
   const deliver: T[] = [];
   const held: Held[] = [];
   for (const order of orders) {
@@ -136,17 +127,14 @@ export async function routeOrders<T extends GateOrder>(orders: readonly T[], dep
   return { deliver, held };
 }
 
-/** What one tick's read shares: the causeKeys already held, the provider's answers, the time, and where the log is. */
-type Round<T> = { alreadyHeld: Set<string>; answers: Map<T, Triage>; at: number; digestPath: string; exclude: RouteDeps["exclude"] };
-
-async function askRound<T extends GateOrder>(orders: readonly T[], deps: RouteDeps): Promise<Round<T>> {
-  const history = foldDigest(deps.digestPath, readFileSync);
+async function askRound<T extends GateOrder>(orders: readonly T[], dependencies: RouteDependencies): Promise<Round<T>> {
+  const history = foldDigest(dependencies.digestPath, readFileSync);
   const alreadyHeld = new Set(history.pending.map((h) => h.causeKey));
-  const asking = orders.filter((o) => routable(o, deps.exclude) && !alreadyHeld.has(o.causeKey));
-  const at = (deps.now ?? Date.now)();
-  recordNeededAction(asking, history, { digestPath: deps.digestPath, at });
-  const answers = new Map(await Promise.all(asking.map(async (o) => [o, await askSafely(o, deps, at)] as const)));
-  return { alreadyHeld, answers, at, digestPath: deps.digestPath, exclude: deps.exclude };
+  const asking = orders.filter((o) => isRoutable(o, dependencies.exclude) && !alreadyHeld.has(o.causeKey));
+  const at = (dependencies.now ?? Date.now)();
+  recordNeededAction(asking, history, { digestPath: dependencies.digestPath, at });
+  const answers = new Map(await Promise.all(asking.map(async (o) => [o, await askSafely(o, dependencies, at)] as const)));
+  return { alreadyHeld, answers, at, digestPath: dependencies.digestPath, exclude: dependencies.exclude };
 }
 
 /**
@@ -155,14 +143,14 @@ async function askRound<T extends GateOrder>(orders: readonly T[], deps: RouteDe
  * @param round the tick's read: what is held, the answers, the time and the log
  */
 function placeOrder<T extends GateOrder>(order: T, round: Round<T>): Held | "delivered" | "skipped" {
-  if (round.alreadyHeld.has(order.causeKey) && routable(order, round.exclude)) return "skipped";
+  if (round.alreadyHeld.has(order.causeKey) && isRoutable(order, round.exclude)) return "skipped";
   const answer = round.answers.get(order);
   if (answer === undefined) return "delivered";
   const { causeKey, session, prompt } = order;
-  const keep = answer.route !== "wake";
-  const asked: Asked = { at: round.at, causeKey, session, triage: routing(answer), held: keep, ...(answer.answers === undefined ? {} : { answers: answer.answers }), ...(answer.said === undefined ? {} : { said: answer.said }) };
-  appendLine(round.digestPath, { asked, ...(keep ? { prompt } : {}) });
-  if (keep) return { at: round.at, causeKey, session, prompt, triage: routing(answer) };
+  const isKeep = answer.route !== "wake";
+  const asked: Asked = { at: round.at, causeKey, session, triage: routing(answer), held: isKeep, ...(answer.answers === undefined ? {} : { answers: answer.answers }), ...(answer.said === undefined ? {} : { said: answer.said }) };
+  appendLine(round.digestPath, { asked, ...(isKeep ? { prompt } : {}) });
+  if (isKeep) return { at: round.at, causeKey, session, prompt, triage: routing(answer) };
   return "delivered";
 }
 
@@ -171,15 +159,13 @@ function placeOrder<T extends GateOrder>(order: T, round: Round<T>): Held | "del
  * stood after the digest carried it. One line per delivery, however many ticks offer it again. Provider `none` never reaches here: it writes nothing. The line calls this a proxy: the cause standing again shows it still stood, not that anybody acted on the digest.
  * @param offered the orders the tick offers this time
  * @param history the digest log, folded
- * @param given the digest log's path and the time of this read
- * @param given.digestPath the digest log's file
- * @param given.at the time of this read, in milliseconds
+ * @param site the digest log's path and the time of this read
  */
-function recordNeededAction(offered: readonly GateOrder[], history: Folded, { digestPath, at }: { digestPath: string; at: number }): void {
-  for (const { session, causeKey } of offered) recordOutcomeOf({ session, causeKey }, history, { digestPath, at });
+function recordNeededAction(offered: readonly GateOrder[], history: Folded, site: DigestSite): void {
+  for (const { session, causeKey } of offered) recordOutcomeOf({ session, causeKey }, history, site);
 }
 
-function recordOutcomeOf({ session, causeKey }: Pick<GateOrder, "session" | "causeKey">, history: Folded, { digestPath, at }: { digestPath: string; at: number }): void {
+function recordOutcomeOf({ session, causeKey }: Pick<GateOrder, "session" | "causeKey">, history: Folded, { digestPath, at }: DigestSite): void {
   const deliveredAt = history.deliveredAt.get(seatKey(session, causeKey));
   if (deliveredAt === undefined || at - deliveredAt > OUTCOME_WINDOW_MS) return;
   const identity = `${seatKey(session, causeKey)}\t${deliveredAt}`;
@@ -191,13 +177,13 @@ function recordOutcomeOf({ session, causeKey }: Pick<GateOrder, "session" | "cau
 /**
  * A provider that throws is a provider that failed: the order is delivered as before, and the line says why.
  * @param order the gate order that was asked about
- * @param deps the routing dependencies, including the provider
+ * @param dependencies the routing dependencies, including the provider
  * @param now the time of the read, in milliseconds
  */
-async function askSafely(order: GateOrder, deps: RouteDeps, now: number): Promise<Triage> {
-  const ask = deps.triage ?? triageOrder;
+async function askSafely(order: GateOrder, dependencies: RouteDependencies, now: number): Promise<Triage> {
+  const ask = dependencies.triage ?? triageOrder;
   try {
-    return await ask(stateOf(order, deps.facts ?? {}, now), { ...deps.triageDeps, host: deps.host });
+    return await ask(stateOf(order, dependencies.facts ?? {}, now), { ...dependencies.triageDeps, host: dependencies.host });
   } catch {
     return { route: "wake", via: "none", reason: "the triage read failed" };
   }
@@ -211,7 +197,7 @@ async function askSafely(order: GateOrder, deps: RouteDeps, now: number): Promis
  */
 function stateOf(order: GateOrder, facts: TickFacts, now: number): TriageOrder {
   const deliveries = facts.deliveries?.filter((d) => d.key === order.causeKey && d.session === order.session);
-  const last = deliveries === undefined ? undefined : deliveries.length === 0 ? null : Math.max(...deliveries.map((d) => d.at));
+  const last = deliveries === undefined ? undefined : (deliveries.length === 0 ? null : Math.max(...deliveries.map((d) => d.at)));
   return {
     cause: causeOf(order), causeKey: order.causeKey, session: order.session,
     ...(last === undefined ? {} : { lastDeliveredMinutesAgo: last === null ? null : Math.max(0, Math.round((now - last) / MS_PER_MINUTE)) }),
@@ -226,9 +212,8 @@ function stateOf(order: GateOrder, facts: TickFacts, now: number): TriageOrder {
  * @param order the gate order to test
  * @param exclude the causeKeys of the orders the tick wrote itself
  */
-export function routable(order: GateOrder, exclude: ReadonlySet<string> = new Set()): boolean {
-  if (!TRIAGE_MANAGERS.includes(order.session)) return false;
-  if (causeOf(order) === "" || CHAIRMAN.test(order.causeKey)) return false;
+export function isRoutable(order: GateOrder, exclude: ReadonlySet<string> = new Set()): boolean {
+  if (!TRIAGE_MANAGERS.includes(order.session) || causeOf(order) === "" || CHAIRMAN.test(order.causeKey)) return false;
   return order.resume !== true && order.decision !== true && !exclude.has(order.causeKey);
 }
 
@@ -241,14 +226,14 @@ const age = (ms: number): string => `${Math.max(0, Math.round(ms / MS_PER_MINUTE
  * @param pending the held orders
  * @param now the time, in milliseconds
  */
-export function ridingDigest<T extends { session: string; causeKey: string; prompt: string }>(orders: readonly T[], pending: readonly Held[], now: number): { orders: T[]; rides: Map<string, string[]> } {
+export function ridingDigest<T extends RideableOrder>(orders: readonly T[], pending: readonly Held[], now: number): RidingSplit<T> {
   const rides = new Map<string, string[]>();
   const taken = new Set<string>();
   return { orders: orders.map((order) => {
     const mine = pending.filter((h) => h.session === order.session);
     if (mine.length === 0 || taken.has(order.session)) return order;
     taken.add(order.session);
-    const take = fit(mine, DIGEST_RIDE_BYTES);
+    const take = fit(mine);
     rides.set(order.causeKey, take.map((h) => h.causeKey));
     return { ...order, prompt: `${order.prompt}\n\n${digestSection(take, now)}` };
   }), rides };
@@ -257,12 +242,12 @@ export function ridingDigest<T extends { session: string; causeKey: string; prom
 /**
  * The oldest-first items that fit one order; the first is always taken, so a single large item is never stuck.
  * @param items the held orders to choose from
- * @param budget the most bytes of prompt the items may take
  */
-function fit(items: readonly Held[], budget: number): Held[] {
+function fit(items: readonly Held[]): Held[] {
   const take: Held[] = [];
-  for (const item of [...items].sort((a, b) => a.at - b.at)) {
-    if (take.length > 0 && promptBytes(take) + Buffer.byteLength(item.prompt) > budget) break;
+  const oldestFirst = items.toSorted((a, b) => a.at - b.at);
+  for (const item of oldestFirst) {
+    if (take.length > 0 && promptBytes(take) + Buffer.byteLength(item.prompt) > DIGEST_RIDE_BYTES) break;
     take.push(item);
   }
   return take;
@@ -286,7 +271,7 @@ function digestSection(items: readonly Held[], now: number): string {
  * @param pending the held orders
  * @param now the time, in milliseconds
  */
-export const digestDue = (pending: readonly Held[], now: number): boolean => pending.some((h) => now - h.at >= DIGEST_FLUSH_MS);
+export const isDigestDue = (pending: readonly Held[], now: number): boolean => pending.some((h) => now - h.at >= DIGEST_FLUSH_MS);
 
 /**
  * THE ORDERS THE TICK WRITES FOR A SEAT THAT HELD ITEMS A HOUR AND NO REAL ORDER REACHED. A seat whose oldest uncarried item is under {@link DIGEST_FLUSH_MS} is left holding. The key carries the oldest item's time, so two flushes never share one.
@@ -294,13 +279,10 @@ export const digestDue = (pending: readonly Held[], now: number): boolean => pen
  * @param carried the causeKeys the riding above has already placed
  * @param now the time, in milliseconds
  */
-export function flushOrders(pending: readonly Held[], carried: ReadonlySet<string>, now: number): { orders: GateOrder[]; rides: Map<string, string[]> } {
-  const flushes: { order: GateOrder; ridden: string[] }[] = [];
+export function flushOrders(pending: readonly Held[], carried: ReadonlySet<string>, now: number): FlushSplit {
   const left = pending.filter((h) => !carried.has(h.causeKey));
-  for (const session of new Set(left.map((h) => h.session))) {
-    const flush = flushSeat(session, left, now);
-    if (flush !== undefined) flushes.push(flush);
-  }
+  const sessions = new Set(left.map((h) => h.session));
+  const flushes = [...sessions].map((session) => flushSeat(session, left, now)).filter((flush) => flush !== undefined);
   return {
     orders: flushes.map((f) => f.order),
     rides: new Map(flushes.map((f) => [f.order.causeKey, f.ridden] as const)),
@@ -313,10 +295,10 @@ export function flushOrders(pending: readonly Held[], carried: ReadonlySet<strin
  * @param left the held items no real order carried
  * @param now the time, in milliseconds
  */
-function flushSeat(session: string, left: readonly Held[], now: number): { order: GateOrder; ridden: string[] } | undefined {
+function flushSeat(session: string, left: readonly Held[], now: number): Flush | undefined {
   const mine = left.filter((h) => h.session === session);
-  if (!digestDue(mine, now)) return undefined;
-  const take = fit(mine, DIGEST_RIDE_BYTES);
+  if (!isDigestDue(mine, now)) return undefined;
+  const take = fit(mine);
   const causeKey = `${session}/${DIGEST_CAUSE}/${take[0].at}`;
   return { order: { session, causeKey, cause: DIGEST_CAUSE, prompt: digestSection(take, now) }, ridden: take.map((h) => h.causeKey) };
 }
@@ -326,26 +308,23 @@ function flushSeat(session: string, left: readonly Held[], now: number): { order
  * emitting the cause again inside the wake window, exactly as a delivery of it would have. A held order is not in the wake ledger until it is delivered, because the ledger answers whether a wake was just asked, and a held order asked nobody.
  * @param carrier the causeKey of the order that carried the held items
  * @param ridden the causeKeys of the held items it carried
- * @param deps the digest log's path, the wake ledger's writer and the clock
- * @param deps.digestPath the digest log's file
- * @param deps.ledgerAppend the wake ledger's writer, given the causeKey it records
- * @param deps.now the clock, in milliseconds, Date.now by default
+ * @param dependencies the digest log's path, the wake ledger's writer and the clock
+ * @param dependencies.digestPath the digest log's file
+ * @param dependencies.ledgerAppend the wake ledger's writer, given the causeKey it records
+ * @param dependencies.now the clock, in milliseconds, Date.now by default
  */
-export function settleRidden(carrier: string, ridden: readonly string[] | undefined, deps: { digestPath: string; ledgerAppend: (causeKey: string) => void; now?: () => number }): void {
+export function settleRidden(carrier: string, ridden: readonly string[] | undefined, dependencies: SettleDependencies): void {
   if (ridden === undefined || ridden.length === 0) return;
-  for (const causeKey of ridden) deps.ledgerAppend(causeKey);
-  appendLine(deps.digestPath, { delivered: [...ridden], at: (deps.now ?? Date.now)(), carrier });
+  for (const causeKey of ridden) dependencies.ledgerAppend(causeKey);
+  appendLine(dependencies.digestPath, { delivered: [...ridden], at: (dependencies.now ?? Date.now)(), carrier });
 }
 
-export const carriedKeys = (...rides: ReadonlyMap<string, readonly string[]>[]): Set<string> => new Set(rides.flatMap((r) => [...r.values()].flat()));
+export const carriedKeys = (...rides: ReadonlyMap<string, readonly string[]>[]): Set<string> => new Set(rides.flatMap((r) => r.values().toArray().flat()));
 
 /** The share of a day's asks held for the digest under which the day is a ledger incident, once it holds {@link INCIDENT_MIN_ASKS} asks (chairman, a11ign#4627). */
 export const DIGEST_SHARE_FLOOR = 0.05;
 export const INCIDENT_MIN_ASKS = 50;
 const PERCENT = 100;
-
-/** One UTC day of `asked` lines: how many were asked, how many of those were held, and whether the day is an incident. */
-export type DigestDay = { day: string; asked: number; held: number; share: number; incident: boolean };
 
 const percent = (share: number): string => `${(share * PERCENT).toFixed(1)}%`;
 
@@ -360,7 +339,8 @@ async function main(): Promise<void> {
     const { stateEntryPath } = await import("../host/host-config.ts");
     path = digestPathFrom(stateEntryPath("wake-ledger"));
   }
-  process.stdout.write(`${formatDigestShare(digestShareByDay(readDigestText(path)))}\n`);
+  const reading = digestShareByDay(readDigestText(path));
+  process.stdout.write(`${formatDigestShare(reading)}\n`);
 }
 
 /**
@@ -370,14 +350,14 @@ async function main(): Promise<void> {
 function readDigestText(path: string): string {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return "";
-    failUnreadableLog(err);
+  } catch (error) {
+    if ((error as ErrorWithCode)?.code === "ENOENT") return "";
+    failUnreadableLog(error);
   }
 }
 
-function failUnreadableLog(err: unknown): never {
-  process.stderr.write(`CANNOT ASK: the digest log could not be read (${(err as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.\n`);
+function failUnreadableLog(error: unknown): never {
+  process.stderr.write(`CANNOT ASK: the digest log could not be read (${(error as ErrorWithCode)?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.\n`);
   process.exit(2);
 }
 
@@ -386,11 +366,11 @@ function failUnreadableLog(err: unknown): never {
  * that were skipped silently would look complete and be wrong by exactly those. A day is an incident under {@link DIGEST_SHARE_FLOOR} over at least {@link INCIDENT_MIN_ASKS} asks.
  * @param text the digest log's contents
  */
-export function digestShareByDay(text: string): { days: DigestDay[]; unreadable: number } {
-  const byDay = new Map<string, { asked: number; held: number }>();
+export function digestShareByDay(text: string): DigestShare {
+  const byDay = new Map<string, DayCount>();
   let unreadable = 0;
-  for (const raw of text.split("\n").filter((line) => line.trim() !== "")) unreadable += tallyLine(raw, byDay);
-  const days = [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, { asked, held }]): DigestDay => {
+  for (const raw of nonBlankLines(text)) unreadable += tallyLine(raw, byDay);
+  const days = byDay.entries().toArray().toSorted(([a], [b]) => Number(a > b) - Number(a < b)).map(([day, { asked, held }]): DigestDay => {
     const share = held / asked;
     return { day, asked, held, share, incident: asked >= INCIDENT_MIN_ASKS && share < DIGEST_SHARE_FLOOR };
   });
@@ -402,12 +382,12 @@ export function digestShareByDay(text: string): { days: DigestDay[]; unreadable:
  * @param raw the line
  * @param byDay the asks counted so far, per UTC day
  */
-function tallyLine(raw: string, byDay: Map<string, { asked: number; held: number }>): number {
+function tallyLine(raw: string, byDay: Map<string, DayCount>): number {
   const line = parseLine(raw);
   if (line === undefined) return 1;
   if (typeof line !== "object" || line === null || !("asked" in line)) return 0;
   const { at, held } = line.asked ?? {};
-  if (typeof at !== "number" || !Number.isFinite(at) || typeof held !== "boolean") return 1;
+  if (typeof held !== "boolean" || typeof at !== "number" || !Number.isFinite(at)) return 1;
   countAsk({ at, held }, byDay);
   return 0;
 }
@@ -416,7 +396,7 @@ function tallyLine(raw: string, byDay: Map<string, { asked: number; held: number
  * The line as JSON, or undefined when it is not JSON.
  * @param raw the line
  */
-function parseLine(raw: string): (Partial<DigestLine> & { asked?: Partial<Asked> }) | undefined {
+function parseLine(raw: string): PartialLine | undefined {
   try {
     return JSON.parse(raw);
   } catch {
@@ -424,7 +404,7 @@ function parseLine(raw: string): (Partial<DigestLine> & { asked?: Partial<Asked>
   }
 }
 
-function countAsk(ask: { at: number; held: boolean }, byDay: Map<string, { asked: number; held: number }>): void {
+function countAsk(ask: AskedFacts, byDay: Map<string, DayCount>): void {
   const day = new Date(ask.at).toISOString().slice(0, 10);
   const count = byDay.get(day) ?? { asked: 0, held: 0 };
   count.asked += 1;
@@ -438,7 +418,7 @@ function countAsk(ask: { at: number; held: boolean }, byDay: Map<string, { asked
  * @param share.days the days read, one per UTC day, in order
  * @param share.unreadable the lines that could not be read
  */
-export function formatDigestShare({ days, unreadable }: ReturnType<typeof digestShareByDay>): string {
+export function formatDigestShare({ days, unreadable }: DigestShare): string {
   if (days.length === 0) return ["No asked orders in the triage digest log.", ...(unreadable === 0 ? [] : [`${unreadable} line(s) could not be read.`])].join("\n");
   return [
     "Triage digest share per day (UTC), held of asked:",

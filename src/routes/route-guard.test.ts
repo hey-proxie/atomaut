@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
+// eslint-disable-next-line unicorn/name-replacements -- tmpDirForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
@@ -17,8 +18,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import {
   ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, TUNING, firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
-  renderRouteGuardPost, routeShares, routeStartsIn, type Route, type RowResult,
+  renderRouteGuardPost, routeShares, routeStartsIn, type Route,
 } from "./route-guard.ts";
+import type { EpicComment, OutcomeOptions, RowResult, TierRowsOptions, TrackerDelivery } from "./route-guard.types.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -27,11 +29,14 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MIN_ROWS = 8;
 const WINDOW = { now: NOW, windowMs: DAY };
 const scratch = tmpDirForFile("route-guard-");
-let nextFile = 0;
-const fresh = (name: string) => join(scratch, `${name}-${nextFile += 1}`);
+const files = { next: 0 };
+const fresh = (name: string) => {
+  files.next += 1;
+  return join(scratch, `${name}-${files.next}`);
+};
 
-const outcome = (row: number, route: string, { via, at = NOW - HOUR, window = "200k" }: { via: string; at?: number; window?: string; }) =>
-  ({ use: "model-routing", id: `row-${row}`, outcome: `route ${route} window ${window} via ${via} (a reason)`, at });
+const outcome = (row: number, route: string, { via, at = NOW - HOUR }: OutcomeOptions) =>
+  ({ use: "model-routing", id: `row-${row}`, outcome: `route ${route} window 200k via ${via} (a reason)`, at });
 const provider = (row: number, route: Route, at?: number) => outcome(row, route, { via: "jev", at: at });
 
 test("the starts by route: the provider's routes with shares, the fallback, refused and override starts apart, and the parts sum to the starts read", () => {
@@ -73,7 +78,7 @@ test("a request line is not a start, and an outcome's window note, with or witho
 test("a row routed twice is one row under its LAST route, and a row whose last line is not the provider's is none of the provider's", () => {
   const lines = [provider(1, "sonnet/high", NOW - 5 * HOUR), provider(1, "sonnet/medium", NOW - HOUR), provider(2, "haiku/high", NOW - 4 * HOUR), outcome(2, "sonnet/high", { via: "fallback", at: NOW - HOUR }), provider(3, "sonnet/high")];
   const routed = providerRoutedRows(lines, WINDOW);
-  assert.deepEqual(routed.map((start) => [start.row, start.route]).sort(), [[1, "sonnet/medium"], [3, "sonnet/high"]]);
+  assert.deepEqual(routed.map((start): [number, string] => [start.row, start.route]).toSorted((a, b) => a[0] - b[0]), [[1, "sonnet/medium"], [3, "sonnet/high"]]);
 });
 
 test("another tracker's row is a start of its own: counted in the starts, and never joined to the first tracker's row of the same number", () => {
@@ -112,7 +117,7 @@ function reading(parts: ReturnType<typeof tierRows>[]) {
  * @param options.rowCount how many rows there are
  * @param options.firstPass how many of them merge at once
  */
-function tierRows(route: Route, from: number, { rowCount, firstPass }: { rowCount: number; firstPass: number; }) {
+function tierRows(route: Route, from: number, { rowCount, firstPass }: TierRowsOptions) {
   const starts = Array.from({ length: rowCount }, (_, i) => ({ row: from + i, at: NOW - HOUR, route, via: "jev" }));
   const results = new Map<number, RowResult>(starts.map((start, i) => [start.row, merged(i < firstPass ? 0 : 1)]));
   return { starts, results };
@@ -176,20 +181,21 @@ test("two tiers in breach file two incidents, each naming its tier; a second day
   const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
   assert.equal(entries.length, 2);
   assert.ok(entries.every((entry) => entry.classKey === ROUTE_FIRST_PASS_GAP));
-  assert.deepEqual(entries.map((entry) => entry.ref.split(" ")[0]).sort(), ["haiku/high", "sonnet/medium"]);
+  assert.deepEqual(entries.map((entry) => entry.ref.split(" ", 1)[0]).toSorted((a, b) => Number(a > b) - Number(a < b)), ["haiku/high", "sonnet/medium"]);
   assert.ok(FAILURE_LEDGER_FILE.length > 0);
 });
 
 test("an incident names the constants to change, in the direction that sends fewer rows down, and every one is a constant engineer-route.ts exports", () => {
   const source = readFileSync(new URL("./engineer-route.ts", import.meta.url), "utf8");
-  const exported = (name: string): boolean => new RegExp(`^export const ${name} =`, "m").test(source);
+  const isExported = (name: string): boolean => new RegExp(`^export const ${name} =`, "m").test(source);
   const named = Object.values(TUNING).flatMap((text) => text.match(/[A-Z][A-Z_]{6,}/g) ?? []);
-  assert.deepEqual([...named].sort(), ["HAIKU_MIN_P_MECHANICAL", "HAIKU_MIN_P_SCORE", "MEDIUM_MAX_P_SUBSYSTEMS", "MEDIUM_MIN_P_SCORE"], "the four the row names");
-  for (const name of named) assert.ok(exported(name), `${name} is not exported by engineer-route.ts`);
-  assert.ok(!exported("HAIKU_MIN_P_NOTHING"));
+  assert.deepEqual([...named].toSorted((a, b) => Number(a > b) - Number(a < b)), ["HAIKU_MIN_P_MECHANICAL", "HAIKU_MIN_P_SCORE", "MEDIUM_MAX_P_SUBSYSTEMS", "MEDIUM_MIN_P_SCORE"], "the four the row names");
+  for (const name of named) assert.ok(isExported(name), `${name} is not exported by engineer-route.ts`);
+  assert.ok(!isExported("HAIKU_MIN_P_NOTHING"));
   assert.match(TUNING["sonnet/medium"], /lower MEDIUM_MAX_P_SUBSYSTEMS/);
   assert.match(source, /MEDIUM_MAX_P_SUBSYSTEMS = 0\.5;/);
-  const ceiling = guardEvents(guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 })]), MIN_ROWS))[0].ref;
+  const verdicts = guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 })]), MIN_ROWS);
+  const ceiling = guardEvents(verdicts)[0].ref;
   assert.match(ceiling, /raise MEDIUM_MIN_P_SCORE and lower MEDIUM_MAX_P_SUBSYSTEMS in engineer-route\.ts$/);
   assert.ok(!/[\t\r\n]/.test(ceiling), "a ledger ref carries no tab or newline");
 });
@@ -220,18 +226,20 @@ test("the post asks nothing: no question mark, even from a route text that carri
 
 afterEach(() => forgetActivation());
 
+/** The delivery's own program, which the test never runs: the comment is posted through the code host's rows. */
+const refusedRun = (): string => { throw new Error("the post runs on the code host's rows, not on a program of its own"); };
+
 /**
  * The fake code host holding the epic the post lands on, and the tracker delivery. The delivery's own `run` throws, because the comment is posted through the code host's rows, which the plugin's own tests cover.
  *
  * @param comments the comments the epic already carries
  */
-function epicHost(comments: { body: string; createdAt: string }[] = []) {
+function epicHost(comments: EpicComment[] = []) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = "a11ign/a11ign";
   host.rowsWorld.rows.set(TRACKER_EPIC, fakeRow(host.rowsWorld, TRACKER_EPIC, { comments: comments.map((comment, i) => ({ id: 9000 + i, ...comment })) }));
   substituteCodeHost(host);
-  const run = (): string => { throw new Error("the post runs on the code host's rows, not on a program of its own"); };
-  return { host, epic: host.rowsWorld.rows.get(TRACKER_EPIC)!, delivery: { via: "tracker", repo: "a11ign/a11ign", run } as Extract<Delivery, { via: "tracker" }> };
+  return { host, epic: host.rowsWorld.rows.get(TRACKER_EPIC)!, delivery: { via: "tracker", repo: "a11ign/a11ign", run: refusedRun } as TrackerDelivery };
 }
 
 test("one post per day on the epic, carrying its own marker; nothing at all without a provider", async () => {
@@ -253,7 +261,8 @@ test("one post per day on the epic, carrying its own marker; nothing at all with
   assert.deepEqual(await postRouteGuard({ text, providerDeclared: false, delivery: none.delivery, now: NOW }), { posted: false, why: "no-provider" });
   assert.deepEqual(none.epic.comments, []);
   const yesterday = epicHost([{ body: "<!-- route-guard-post: 2026-10-09 -->\nyesterday", createdAt: "2026-10-09T06:00:00Z" }]);
-  assert.ok((await postRouteGuard({ text, providerDeclared: true, delivery: yesterday.delivery, now: NOW })).posted, "yesterday's comment is not today's: the next UTC day posts again");
+  const yesterdayPost = await postRouteGuard({ text, providerDeclared: true, delivery: yesterday.delivery, now: NOW });
+  assert.ok(yesterdayPost.posted, "yesterday's comment is not today's: the next UTC day posts again");
 });
 
 test("through the messenger the post is one announcement a day, keyed by the day", async () => {

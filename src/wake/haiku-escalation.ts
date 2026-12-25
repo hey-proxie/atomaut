@@ -5,7 +5,8 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../routes/engineer-route.ts";
-import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../routes/engineer-escalation.ts";
+import { DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, decideEscalation } from "../routes/engineer-escalation.ts";
+import type { Caps } from "../routes/engineer-escalation.types.ts";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
@@ -241,7 +242,7 @@ export function escalationsNow(recordText: string, live: readonly string[], { co
 function escalationOfStart({ recordText, session, row, counts, haikuDefault, caps }: { recordText: string; session: string; row: number; counts: (label: string) => { turns: number | null; compactions: number | null; } | null; haikuDefault: HaikuDefaultEvidence; caps: Caps; }): Escalation | null {
   const facts = claimFacts(recordText, row);
   const read = counts(session);
-  const verdict = shouldEscalate({ model: facts.model, ciFailures: facts.ciFailures, turns: read?.turns ?? null, compactions: read?.compactions ?? null, escalated: facts.escalated }, caps);
+  const verdict = decideEscalation({ model: facts.model, ciFailures: facts.ciFailures, turns: read?.turns ?? null, compactions: read?.compactions ?? null, escalated: facts.escalated }, caps);
   if (verdict.action === "escalate") return { row, session, reason: verdict.reason };
   const isRefusedHaiku = haikuDefault.on === true && !facts.escalated && isHaiku(facts.model) && haikuDefault.refused?.(session) === true;
   return isRefusedHaiku ? { row, session, reason: "it was refused (its latest response ended in a refusal)" } : null;
