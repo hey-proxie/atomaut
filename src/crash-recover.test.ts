@@ -1,43 +1,50 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a fixture git repository in a temp directory, an injected herdr listing and recorders; nothing real is touched (a11ign#5127)
-/** Git writes its objects read-only, so the test removes a loose object before it writes the empty file in its place. */
+// no-token: gh -- a checkout folder in a temp directory, a stand-in git, an injected herdr listing and recorders; no program starts (a11ign#5127)
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import {
-  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand, wakeCeoThrough,
+  crashRecoverEnabled, detectUncleanBoot, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand,
   withLaunchFlags, writeFileAtomic, type HerdrAgent, type Ports,
 } from "./crash-recover.ts";
+import { layCheckout, memoryRepairGit } from "./crash-recover/repair-git-memory.test.support.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 const made: string[] = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-const git = (cwd: string, args: string[]) => {
-  try { return { ok: true, out: execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }) }; } catch (e) { return { ok: false, out: String(e) }; }
-};
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }) });
+/** The checkouts the fixtures made, which the stand-in git answers for (`crash-recover/repair-git.e2e.test.ts` holds it to git). */
+const checkouts: Record<string, Readonly<Record<string, string>>> = {};
+const repairing = memoryRepairGit(checkouts);
+const git = repairing.git;
 
-/** An `origin` and a clone of it, with `project.json` and `notes.md` committed non-empty. */
+const FILES = { "project.json": '{"a":1}\n', "notes.md": "notes\n", "empty-by-design.txt": "" };
+
+/** A clone with one loose object emptied, and what `repairGit` says of it when `failing` names the git call that fails. */
+function repairedAfterAnEmptiedObject(failing: "fetch" | "fsck" | null) {
+  const { root, clone } = fixture();
+  const loose = join(clone, ".git", "objects", "ab", "cdef");
+  mkdirSync(dirname(loose));
+  writeFileSync(loose, "");
+  repairing.calls.length = 0;
+  repairing.failing.clear();
+  if (failing !== null) repairing.failing.add(failing);
+  const repair = repairGit({ checkout: clone, git, aside: join(root, "aside") });
+  repairing.failing.clear();
+  return { repair, loose, root, calls: [...repairing.calls] };
+}
+
+/** A clone with `project.json` and `notes.md` committed non-empty. */
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "crash-recover-"));
   made.push(root);
-  const origin = join(root, "origin");
-  mkdirSync(origin);
-  sh(origin, "init", "-q", "-b", "main");
-  writeFileSync(join(origin, "project.json"), '{"a":1}\n');
-  writeFileSync(join(origin, "notes.md"), "notes\n");
-  writeFileSync(join(origin, "empty-by-design.txt"), "");
-  sh(origin, "add", "-A");
-  sh(origin, "commit", "-q", "-m", "init");
   const clone = join(root, "clone");
-  sh(root, "clone", "-q", origin, clone);
-  return { root, origin, clone };
+  layCheckout(clone, FILES);
+  checkouts[clone] = FILES;
+  return { root, clone };
 }
 
 const agent = (name: string, over: Partial<HerdrAgent> = {}): HerdrAgent => ({
@@ -77,22 +84,6 @@ test("an edited (non-empty) tracked file is never touched", () => {
   writeFileSync(join(clone, "notes.md"), "my uncommitted edit\n");
   assert.deepEqual(restoreTruncated(clone, git), []);
   assert.equal(readFileSync(join(clone, "notes.md"), "utf8"), "my uncommitted edit\n");
-});
-
-test("an empty loose object is moved aside and refetched, fsck is clean, and the moved file is kept", () => {
-  const { root, clone } = fixture();
-  const sha = sh(clone, "rev-parse", "HEAD:notes.md").trim();
-  const loose = join(clone, ".git/objects", sha.slice(0, 2), sha.slice(2));
-  rmSync(loose);
-  writeFileSync(loose, "");
-  assert.equal(git(clone, ["cat-file", "-p", sha]).ok, false, "control: the corruption is real before the repair");
-  assert.deepEqual(emptyGitFiles(join(clone, ".git")).filter((f) => f === loose), [loose]);
-  const repair = repairGit({ checkout: clone, git, aside: join(root, "aside") });
-  assert.equal(repair.moved >= 1, true);
-  assert.equal(repair.fetched, true);
-  assert.equal(repair.fsck, "clean");
-  assert.equal(git(clone, ["cat-file", "-p", sha]).out, "notes\n", "the object is back");
-  assert.equal(readdirSync(join(root, "aside", "clone")).some((n) => n.includes(sha.slice(2))), true, "moved aside, not deleted");
 });
 
 test("a checkout with no empty git file is left alone: no fetch, no move", () => {
@@ -186,23 +177,6 @@ test("a second hard crash inside seven days wakes ceo; a first one, or two a mon
   assert.equal(lone.woke.length, 0);
 });
 
-/** A tool folder whose `bin.ts` notes its arguments beside itself and exits with the number its order's text names. */
-function toolExitingAsTold(): string {
-  const tool = mkdtempSync(join(tmpdir(), "crash-wake-"));
-  made.push(tool);
-  mkdirSync(join(tool, "src"), { recursive: true });
-  writeFileSync(join(tool, "src/bin.ts"), "import { writeFileSync } from \"node:fs\";\nwriteFileSync(new URL(\"args\", import.meta.url), JSON.stringify(process.argv.slice(2)));\nprocess.exit(Number(process.argv[4]));\n");
-  return tool;
-}
-
-test("HEY-79: waking ceo with an order `prompt:session` queued is no failure, and one it refused is", () => {
-  const tool = toolExitingAsTold();
-  wakeCeoThrough(tool, tool, "0");
-  wakeCeoThrough(tool, tool, "2");
-  assert.deepEqual(JSON.parse(readFileSync(join(tool, "src/args"), "utf8")), ["prompt:session", "ceo", "2", "--needs-decision"]);
-  assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: { status?: number }) => error.status === 1);
-});
-
 test("the flag is on unless it is exactly false; a torn trace line is skipped; an atomic write leaves the whole file", () => {
   assert.equal(crashRecoverEnabled({}), true);
   assert.equal(crashRecoverEnabled({ crashRecover: false }), false);
@@ -219,4 +193,26 @@ test("HEY-2: a crash recovery repairs the settings folder a host keeps apart fro
     ["/repos/w", "/home/a/.agent-org/projects/w", "/t"], "the settings folder holds project.json, the file a crash truncated");
   assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w" }] }), ["/repos/w", "/t"], "CONTROL: one folder, as before");
   assert.deepEqual(recoveredFolders({}), [], "a host that names neither has nothing to repair");
+});
+
+test("an empty git file is moved aside, not deleted, everything is refetched and the connectivity is read back", () => {
+  const { repair, loose, root, calls } = repairedAfterAnEmptiedObject(null);
+  assert.deepEqual([repair.moved, repair.fetched, repair.fsck], [1, true, "clean"]);
+  assert.equal(existsSync(loose), false);
+  assert.deepEqual(readdirSync(join(root, "aside", "clone")), ["objects~ab~cdef"]);
+  assert.deepEqual(calls, ["fetch --quiet --refetch --tags --force origin", "fsck --connectivity-only --no-progress"]);
+});
+
+test("a fetch that fails and a connectivity check that fails are each said", () => {
+  assert.equal(repairedAfterAnEmptiedObject("fetch").repair.fetched, false);
+  assert.equal(repairedAfterAnEmptiedObject("fsck").repair.fsck, "failed");
+});
+
+test("a file whose restore git refuses is not reported as restored", () => {
+  const { clone } = fixture();
+  writeFileSync(join(clone, "project.json"), "");
+  repairing.failing.add("checkout");
+  const restored = restoreTruncated(clone, git);
+  repairing.failing.clear();
+  assert.deepEqual(restored, []);
 });

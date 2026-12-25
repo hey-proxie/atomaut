@@ -1,21 +1,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the fake in memory and the owning board is a function; only `git` is spawned, on clones of the test's own, and no network is reached
+// no-token: none -- the tracker is the fake in memory, the owning board and each clone's `origin` are functions, and no program or network is reached
 /**
  * HEY-318: a worker's finding goes to the board that owns the repository it is about: this board's is filed here, another board's is filed there, and an unknown one is held.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
@@ -47,7 +45,7 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
   const queue = { entries: [entry], repoHolds: { "agent-org": TRANSFER } };
   const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10 }, clones: { plugin: cloneOf("a11ign/plugin"), atomaut: cloneOf(THEIRS) } };
   const codeHost = { readPullMerge: async () => ({ state: "merged" }) };
-  const ctx = { deps: { originRun: realOriginRun }, source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
+  const ctx = { deps: { originRun }, source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
   const sent: ForwardRequest[] = [];
   let listed = connections;
   const owning: OwningBoardDeps = {
@@ -73,14 +71,21 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
   };
 }
 
+/** Each clone's `origin` URL, by folder, which `originRun` answers as `git remote get-url` does (`origin-run.e2e.test.ts`). */
+const origins = new Map<string, string>();
+const originRun: OriginRun = async (path) => {
+  const url = origins.get(path);
+  return url === undefined ? { status: 2, stdout: "" } : { status: 0, stdout: `${url}\n` };
+};
+
 /**
- * A directory holding a git repository whose origin is `slug` on GitHub.
+ * A folder that is a clone of `slug` on GitHub, as far as `originRun` says.
  *
  * @param slug the `owner/name`
  */
 function cloneOf(slug: string): string {
   const dir = tmpDir("other-board-clone-");
-  for (const args of [["init", "-q"], ["remote", "add", "origin", `https://github.com/${slug}.git`]]) execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv() });
+  origins.set(dir, `https://github.com/${slug}.git`);
   return dir;
 }
 
