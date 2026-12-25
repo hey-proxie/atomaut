@@ -45,7 +45,7 @@ export function paperworkAnswerOf(out: string): PaperworkAnswer {
   return { head: read.head, misses: read.misses, unchecked: read.unchecked ?? [] };
 }
 
-const ERROR_LINE = /^\w*Error\b.*: /;
+const ERROR_LINE = /^[A-Z]\w*(?: \[\w+\])?: /;
 
 /**
  * Why there is no answer: the line of standard error that names an error, since Node ends a crash with its own version, else its last line, else the last line of `error` itself. PURE.

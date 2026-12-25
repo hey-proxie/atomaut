@@ -52,5 +52,6 @@ test("a repository with no clone on this host is not read", async () => {
 test("a check that crashed says its error, not the version Node ends a crash with", () => {
   const stderr = "node:internal/modules/package_json_reader:331\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'typescript'\n    at Object.getPackageJSONURL\n\nNode.js v24.24.0\n";
   assert.deepEqual(unreadOf({ stderr }), { unread: "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'typescript'" });
+  assert.deepEqual(unreadOf({ stderr: "file:///tool/project-config.ts:126\n  return new ProjectDeclarationRefusal({\n\nProjectDeclarationRefusal: it is unset\n    at run\n\nNode.js v24.24.0" }), { unread: "ProjectDeclarationRefusal: it is unset" });
   assert.deepEqual(unreadOf({ stderr: "ticket:paperwork: no such pull request\n" }), { unread: "ticket:paperwork: no such pull request" });
 });
