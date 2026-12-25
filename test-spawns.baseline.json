@@ -92,7 +92,6 @@
     "src/packaging/carry-branch.test.ts",
     "src/packaging/changeset-sweep-gone.test.ts",
     "src/packaging/check-changed-lint-and-typecheck.test.ts",
-    "src/packaging/check-changed-warm-caches.test.ts",
     "src/packaging/close-rows-sweep.test.ts",
     "src/packaging/closes-mismatch-check.test.ts",
     "src/packaging/decision-declaration.test.ts",

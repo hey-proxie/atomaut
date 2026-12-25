@@ -24,7 +24,6 @@
     "src/packaging/blocking-calls-ratchet.test.ts": 70,
     "src/packaging/bootstrap-copies-match-toolchain.test.ts": 97,
     "src/packaging/carry-branch.test.ts": 196,
-    "src/packaging/check-changed-warm-caches.test.ts": 87,
     "src/packaging/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-call-ledger.test.ts": 69,
     "src/packaging/gh-read-cache.test.ts": 149,
