@@ -54,14 +54,14 @@ export type ArtifactRead = Readonly<{ text: string; createdAt: string }>;
 /** What a read is made with: the `gh` that lists and downloads, and the `files` the download goes to. */
 type Seams = Readonly<{ gh: AsyncGh; files: ArtifactFiles }>;
 
-/** The artifact to download: the `ask` it answers, the `newest` artifact of that name, and the `directory` it is downloaded into. */
-type Download = Readonly<{ ask: ArtifactAsk; newest: Newest; directory: string }>;
+/** The artifact to download: the `ask` it answers, the `artifact` to fetch, and the `directory` it is downloaded into. */
+type Download = Readonly<{ ask: ArtifactAsk; artifact: RunArtifact; directory: string }>;
 
 /** An artifact to download: the run that made it, and when GitHub created it. */
-type Newest = Readonly<{ runId: number; createdAt: string }>;
+type RunArtifact = Readonly<{ runId: number; createdAt: string }>;
 
-/** An unexpired artifact of the listing: its {@link Newest} facts, its own id, its creation time in ms, and the branch of its run, which is `sameRepository` when the run's head is the repository itself and not a fork. */
-type Candidate = Newest & Readonly<{ id: number; at: number; branch: string; sameRepository: boolean }>;
+/** An unexpired artifact of the listing: its {@link RunArtifact} facts, its own id, its creation time in ms, and the branch of its run, which is `sameRepository` when the run's head is the repository itself and not a fork. */
+type Candidate = RunArtifact & Readonly<{ id: number; at: number; branch: string; sameRepository: boolean }>;
 
 /** What a download of an artifact holds: the text of the file asked for, or null for an artifact with no usable file. */
 type Downloaded = Readonly<{ text: string | null }>;
@@ -78,10 +78,10 @@ export type ArtifactFilesReader = (ask: ArtifactAsk) => Promise<readonly Artifac
  */
 export async function readArtifactFile(ask: ArtifactAsk, gh: AsyncGh, files: ArtifactFiles = realArtifactFiles): Promise<ArtifactRead | null> {
   if (!isSafe(ask)) return null;
-  const newest = await newestOf(ask, gh);
-  if (newest === null) return null;
-  const downloaded = await download({ ask, newest }, { gh, files });
-  return downloaded === null ? null : readOf(newest, downloaded);
+  const artifact = await newestOf(ask, gh);
+  if (artifact === null) return null;
+  const downloaded = await download({ ask, artifact }, { gh, files });
+  return downloaded === null ? null : readOf(artifact, downloaded);
 }
 
 /**
@@ -113,23 +113,23 @@ function knownOf(kept: Kept, ask: ArtifactAsk, listed: readonly Candidate[]): Ma
 /** The reads of the `artifacts` of `ask`, in their order: each from what is `known` of it, else downloaded through `seams` and then kept there. */
 async function readEach({ ask, artifacts, known }: Readonly<{ ask: ArtifactAsk; artifacts: readonly Candidate[]; known: Map<number, Downloaded> }>, seams: Seams): Promise<ArtifactRead[]> {
   const reads: ArtifactRead[] = [];
-  for (const newest of artifacts) {
-    const read = await readKept({ ask, newest }, known, seams);
+  for (const artifact of artifacts) {
+    const read = await readKept({ ask, artifact }, known, seams);
     if (read !== null) reads.push(read);
   }
   return reads;
 }
 
-/** The read of the `newest` artifact of `ask` from what is `known` of it, else downloaded through `seams` and kept there; null for no file or a refused download, which is not kept. */
-async function readKept({ ask, newest }: Readonly<{ ask: ArtifactAsk; newest: Candidate }>, known: Map<number, Downloaded>, seams: Seams): Promise<ArtifactRead | null> {
-  const downloaded = known.get(newest.id) ?? await download({ ask, newest }, seams);
+/** The read of the `artifact` of `ask` from what is `known` of it, else downloaded through `seams` and kept there; null for no file or a refused download, which is not kept. */
+async function readKept({ ask, artifact }: Readonly<{ ask: ArtifactAsk; artifact: Candidate }>, known: Map<number, Downloaded>, seams: Seams): Promise<ArtifactRead | null> {
+  const downloaded = known.get(artifact.id) ?? await download({ ask, artifact }, seams);
   if (downloaded === null) return null;
-  known.set(newest.id, downloaded);
-  return readOf(newest, downloaded);
+  known.set(artifact.id, downloaded);
+  return readOf(artifact, downloaded);
 }
 
 /** The newest unexpired artifact of `ask` that a run of the default branch of the repository made, or null: `gh` lists the artifacts and, when some are unexpired, names the default branch. */
-async function newestOf(ask: ArtifactAsk, gh: AsyncGh): Promise<Newest | null> {
+async function newestOf(ask: ArtifactAsk, gh: AsyncGh): Promise<RunArtifact | null> {
   const candidates = await listedOf(ask, ARTIFACTS_LISTED, gh) ?? [];
   if (candidates.length === 0) return null;
   return trustedOf(candidates, await defaultBranchOf(ask.repository, gh))[0] ?? null;
@@ -160,15 +160,15 @@ export const defaultBranchArgs = (repository: string): string[] => ["api", `repo
 export const artifactListArgs = (repository: string, artifactName: string, perPage: number = ARTIFACTS_LISTED): string[] =>
   ["api", `repos/${repository}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=${perPage}`];
 
-/** The `gh` arguments that download the `newest` artifact of `ask` into `directory`. */
-export const artifactDownloadArgs = ({ ask, newest, directory }: Download): string[] =>
-  ["run", "download", String(newest.runId), "--repo", ask.repository, "-n", ask.artifactName, "-D", directory];
+/** The `gh` arguments that download the `artifact` of `ask` into `directory`. */
+export const artifactDownloadArgs = ({ ask, artifact, directory }: Download): string[] =>
+  ["run", "download", String(artifact.runId), "--repo", ask.repository, "-n", ask.artifactName, "-D", directory];
 
-/** Download the `newest` artifact of `ask` into a directory of its own made through `seams`, read the file, and remove the directory whether or not the file was read. Null when the directory cannot be made, or the download or the read is refused. */
-async function download({ ask, newest }: Readonly<{ ask: ArtifactAsk; newest: Newest }>, seams: Seams): Promise<Downloaded | null> {
+/** Download the `artifact` of `ask` into a directory of its own made through `seams`, read the file, and remove the directory whether or not the file was read. Null when the directory cannot be made, or the download or the read is refused. */
+async function download({ ask, artifact }: Readonly<{ ask: ArtifactAsk; artifact: RunArtifact }>, seams: Seams): Promise<Downloaded | null> {
   const directory = await seams.files.makeDirectory().catch(() => null);
   if (directory === null) return null;
-  return readFrom({ ask, newest, directory }, seams).finally(() => seams.files.removeDirectory(directory).catch(() => undefined));
+  return readFrom({ ask, artifact, directory }, seams).finally(() => seams.files.removeDirectory(directory).catch(() => undefined));
 }
 
 /** The file of `target` after `seams`' `gh` has downloaded the artifact, or null when the download is refused. */
@@ -181,8 +181,8 @@ async function readFrom(target: Download, seams: Seams): Promise<Downloaded | nu
   }
 }
 
-/** The read of the `text` that was downloaded, dated from the `newest` artifact; null for no file. PURE. */
-const readOf = (newest: Newest, { text }: Downloaded): ArtifactRead | null => (text === null ? null : { text, createdAt: newest.createdAt });
+/** The read of the `text` that was downloaded, dated from the `artifact`; null for no file. PURE. */
+const readOf = (artifact: RunArtifact, { text }: Downloaded): ArtifactRead | null => (text === null ? null : { text, createdAt: artifact.createdAt });
 
 /** The unexpired artifacts `text` lists, as `gh api` printed the listing: null when it is not a listing. */
 function candidatesIn(text: string): Candidate[] | null {

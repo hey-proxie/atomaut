@@ -65,7 +65,7 @@ test("A11-548: the newest unexpired artifact of the name is downloaded by its ru
   const files = memoryFiles({ "/scratch/artifact-1/reading.json": "{\"schema\":1}" });
   const { gh, calls } = recordingGh(listing(artifact(200, "2026-12-07T08:00:00Z"), artifact(100, "2026-11-30T08:00:00Z")));
   assert.deepEqual(await readArtifactFile(ASK, gh, files), { text: "{\"schema\":1}", createdAt: "2026-12-07T08:00:00Z" });
-  assert.deepEqual(calls, [artifactListArgs(REPOSITORY, "board-reading"), defaultBranchArgs(REPOSITORY), artifactDownloadArgs({ ask: ASK, newest: { runId: 200, createdAt: "2026-12-07T08:00:00Z" }, directory: "/scratch/artifact-1" })]);
+  assert.deepEqual(calls, [artifactListArgs(REPOSITORY, "board-reading"), defaultBranchArgs(REPOSITORY), artifactDownloadArgs({ ask: ASK, artifact: { runId: 200, createdAt: "2026-12-07T08:00:00Z" }, directory: "/scratch/artifact-1" })]);
   assert.deepEqual(calls[0], ["api", "repos/a11ign/a11ign/actions/artifacts?name=board-reading&per_page=5"]);
   assert.deepEqual(calls[2], ["run", "download", "200", "--repo", REPOSITORY, "-n", "board-reading", "-D", "/scratch/artifact-1"]);
   assert.deepEqual(files.read, ["/scratch/artifact-1/reading.json"]);

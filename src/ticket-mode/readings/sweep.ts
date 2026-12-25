@@ -98,7 +98,7 @@ function recordOrNone(stateDir: string, say: (line: string) => void): ReadingsRe
   }
 }
 
-/** The valid readings of `ctx`'s board that `reads` finds, oldest period first, one for each name and period: those queued on the host, then each served repository's artifact. A reading that is not valid is said and left out. */
+/** The valid readings of `ctx`'s board that `reads` finds, oldest period first, one for each name and period: those queued on the host, then each served repository's artifacts. A reading that is not valid is said and left out. */
 async function readingsOf(ctx: PoolContext, reads: ReadingReads): Promise<Reading[]> {
   const sources = [...reads.queued(ctx.settings.stateDir), ...await artifactsOf(ctx, reads)];
   const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(ctx, reads.say), now: ctx.now() }));
