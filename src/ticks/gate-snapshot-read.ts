@@ -25,22 +25,16 @@ import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { readPrList } from "../pulls/pr-list-memory.ts";
+import type { StoredRow, SnapshotRead, PathRepositoryAndTime, CaughtError, KeptReadsFile, PathAndRepository, DirectoryOption, OkReadShape, OpenStoreOptions, ReadStoreOptions, PrintReadOptions, MainOptions, StoredRowFields, NumberAndTitle } from "./gate-snapshot-read.types.ts";
 
 /** The open pull requests' store: `pr-list-memory.ts`, written whole by the gate's read (`work-gate/reads.ts`'s `OPEN_PRS_MEMORY`). */
 export const OPEN_PRS_STORE = "open-prs-memory.json";
 /** The gate's kept reads: `rows` per repository, `{ signature, readAt, rows }`, written by the conditional open-rows read (`work-gate/reads.ts`). */
 export const KEPT_READS_STORE = "kept-reads.json";
 
-/** A stored open row whole, as `rows --json` prints it. `labels` is the names in stored order, `null` when the store has no list; `body` is the stored text, `null` (never "") when it has none. */
-export type StoredRow = { number: unknown; title: string; labels: string[] | null; body: string | null; };
+const titled = (item: NumberAndTitle) => `#${String(item.number)} ${typeof item.title === "string" ? item.title : ""}`.trimEnd();
 
-export type SnapshotRead =
-  | { ok: true; source: string; readAtMs: number; items: string[]; stored?: StoredRow[]; }
-  | { ok: false; source: string; reason: string; };
-
-const titled = (item: { number?: unknown; title?: unknown; }) => `#${String(item.number)} ${typeof item.title === "string" ? item.title : ""}`.trimEnd();
-
-const stored = (row: { number?: unknown; title?: unknown; labels?: unknown; body?: unknown; }): StoredRow => ({
+export const stored = (row: StoredRowFields): StoredRow => ({
   number: row.number,
   title: typeof row.title === "string" ? row.title : "",
   labels: Array.isArray(row.labels) ? row.labels.map((label) => String(label?.name ?? label)) : null,
@@ -58,7 +52,7 @@ const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner
  * @param options.root the checkout whose `runs/board-snapshots` is read
  * @returns the exit status
  */
-export function main(argv: readonly string[], { nowMs = Date.now(), env: environment = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
+export function main(argv: readonly string[], { nowMs = Date.now(), env: environment = process.env, root = process.cwd() }: MainOptions = {}): number {
   const [what, ...rest] = argv;
   const misuse = usageMisuse(what, rest);
   if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
@@ -76,7 +70,7 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env: environ
  * @param given.json whether `--json` was asked
  * @param given.nowMs the instant the age is measured from
  */
-function printRead({ what, read, json, nowMs }: { what: string; read: SnapshotRead | string; json: boolean; nowMs: number; }): number {
+function printRead({ what, read, json, nowMs }: PrintReadOptions): number {
   if (typeof read === "string") return exitWithStderr(read, 1);
   const lines = renderRead(what, read, nowMs);
   if (!read.ok) return exitWithStderr(`${lines.join("\n")}\n`, 1);
@@ -104,7 +98,7 @@ function flagValue(rest: readonly string[], name: string): string | undefined {
  */
 function usageMisuse(what: string, rest: readonly string[]): string | null {
   if (!["prs", "rows", "board"].includes(what)) return USAGE;
-  if (rest.includes("--json") && what !== "rows") return `gate-snapshot-read ${what}: --json is for rows only\n${USAGE}`;
+  if (what !== "rows" && rest.includes("--json")) return `gate-snapshot-read ${what}: --json is for rows only\n${USAGE}`;
   return null;
 }
 
@@ -126,13 +120,13 @@ function isRepositoryMissing(what: string, repository: string | undefined): bool
  * @param given.repo the repository named by the caller
  * @param given.nowMs the instant the age is measured from
  */
-function readStoreFromState({ what, rest, repo, nowMs }: { what: string; rest: readonly string[]; repo: string; nowMs: number; }): SnapshotRead | string {
+function readStoreFromState({ what, rest, repo, nowMs }: ReadStoreOptions): SnapshotRead | string {
   const stateDirectory = stateDirectoryFor(flagValue(rest, "--state"));
   if ("error" in stateDirectory) return `gate-snapshot-read: the state directory is not known here: ${(stateDirectory.error as Error).message.split("\n", 1)[0]}\n`;
   return readOpenStore({ what, stateDir: stateDirectory.dir, repo, nowMs });
 }
 
-function stateDirectoryFor(given: string | undefined): { dir: string; } | { error: unknown; } {
+function stateDirectoryFor(given: string | undefined): DirectoryOption | CaughtError {
   try {
     return { dir: given ?? stateEntryPath("") };
   } catch (error) {
@@ -149,7 +143,7 @@ function stateDirectoryFor(given: string | undefined): { dir: string; } | { erro
  * @param store.nowMs the instant ages are measured from
  * @returns the store's read
  */
-function readOpenStore(store: { what: string; stateDir: string; repo: string; nowMs: number; }): SnapshotRead {
+function readOpenStore(store: OpenStoreOptions): SnapshotRead {
   return store.what === "prs"
     ? readOpenPrs({ path: join(store.stateDir, OPEN_PRS_STORE), repo: store.repo, nowMs: store.nowMs })
     : readOpenRows({ path: join(store.stateDir, GATE_VALIDATORS_DIR, KEPT_READS_STORE), repo: store.repo });
@@ -160,7 +154,7 @@ function readOpenStore(store: { what: string; stateDir: string; repo: string; no
  * @param read the successful read whose stored rows are printed
  * @param nowMs the instant the age is measured from
  */
-export function renderRowsJson(read: Extract<SnapshotRead, { ok: true; }>, nowMs: number): string {
+export function renderRowsJson(read: Extract<SnapshotRead, OkReadShape>, nowMs: number): string {
   return JSON.stringify({ source: read.source, readAt: new Date(read.readAtMs).toISOString(), ageMs: Math.max(0, nowMs - read.readAtMs), rows: read.stored ?? [] });
 }
 
@@ -190,10 +184,10 @@ export function ageText(ageMs: number): string {
  * @param given the directory to search
  * @param given.dir the board snapshot directory of the checkout
  */
-export function readBoard({ dir }: { dir: string; }): SnapshotRead {
+export function readBoard({ dir }: DirectoryOption): SnapshotRead {
   if (!existsSync(dir)) return { ok: false, source: dir, reason: "missing: no board snapshot directory" };
   const files = readdirSync(dir).filter((name) => name.endsWith(".json")).map((name) => ({ path: join(dir, name), at: statSync(join(dir, name)).mtimeMs }))
-    .sort((a, b) => b.at - a.at);
+    .toSorted((a, b) => b.at - a.at);
   if (files.length === 0) return { ok: false, source: dir, reason: "missing: no board snapshot in it" };
   return { ok: true, source: files[0].path, readAtMs: files[0].at, items: [files[0].path] };
 }
@@ -204,7 +198,7 @@ export function readBoard({ dir }: { dir: string; }): SnapshotRead {
  * @param given.path the kept reads file in the state directory
  * @param given.repo the repository whose open rows are read
  */
-export function readOpenRows({ path, repo }: { path: string; repo: string; }): SnapshotRead {
+export function readOpenRows({ path, repo }: PathAndRepository): SnapshotRead {
   const parsed = keptReadsOf(path);
   if ("error" in parsed) {
     const code = (parsed.error as NodeJS.ErrnoException).code;
@@ -216,7 +210,7 @@ export function readOpenRows({ path, repo }: { path: string; repo: string; }): S
   return { ok: true, source: path, readAtMs: rows.readAt, items: rows.rows.map(titled), stored: rows.rows.map(stored) };
 }
 
-function keptReadsOf(path: string): { kept: any; } | { error: unknown; } {
+function keptReadsOf(path: string): KeptReadsFile | CaughtError {
   try {
     return { kept: JSON.parse(readFileSync(path, "utf8")) };
   } catch (error) {
@@ -231,7 +225,7 @@ function keptReadsOf(path: string): { kept: any; } | { error: unknown; } {
  * @param given.repo the repository whose pull requests are read
  * @param given.nowMs the instant the read is judged at
  */
-export function readOpenPrs({ path, repo, nowMs }: { path: string; repo: string; nowMs: number; }): SnapshotRead {
+export function readOpenPrs({ path, repo, nowMs }: PathRepositoryAndTime): SnapshotRead {
   const read = readPrList({ path, repo, nowMs, maxAgeMs: Infinity });
   if (!read.ok) return { ok: false, source: path, reason: `${read.reason}: ${read.detail}` };
   return { ok: true, source: path, readAtMs: read.readAtMs, items: read.prs.map(titled) };

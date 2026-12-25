@@ -14,7 +14,7 @@ const isScope = (value: unknown): value is Scope => {
   if (typeof value !== "object" || value === null) return false;
   const { repo, kind, number, sha } = value as Record<string, unknown>;
   if (typeof repo !== "string" || repo === "") return false;
-  if (NUMBERED.has(kind as string)) return Number.isInteger(number);
+  if (NUMBERED.has(kind as string)) return Number.isSafeInteger(number);
   return COMMITTED.has(kind as string) && typeof sha === "string" && sha !== "";
 };
 

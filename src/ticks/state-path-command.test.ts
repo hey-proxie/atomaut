@@ -43,13 +43,20 @@ test("HEY-267: state:path never answers the default for a host file it cannot re
   for (const hostJson of ["{", projectHost("relative/state")]) assertNoPath(hostJson);
 });
 
-/** The run's laid host, which has a project, with `stateDir` in place of its own, or with none. */
+/**
+ * The run's laid host, which has a project, with `stateDir` in place of its own, or with none.
+ * @param stateDirectory the state directory to put in its place, or none to keep the host's own
+ */
 function projectHost(stateDirectory?: string): string {
   const host = withoutStateDirectory(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
   return JSON.stringify(stateDirectory === undefined ? host : { ...host, stateDir: stateDirectory });
 }
 
-/** `args` on `where` is refused with the usage and no path. */
+/**
+ * `args` on `where` is refused with the usage and no path.
+ * @param where the site the run is made from
+ * @param arguments_ the arguments the run is given
+ */
 function assertUsage(where: ReturnType<typeof site>, arguments_: string[]) {
   const run = statePath(where, ...arguments_);
   assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(arguments_)}: ${run.stderr}`);
@@ -64,7 +71,13 @@ function site(hostJson: string) {
   return { home, cwd: tmpDir("state-path-cwd-") };
 }
 
-/** `atomaut state:path` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
+/**
+ * `atomaut state:path` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`.
+ * @param where the home and the directory the run is made from
+ * @param where.home the home the host file is read from
+ * @param where.cwd the directory the run is made from
+ * @param arguments_ the arguments the command is given
+ */
 function statePath({ home, cwd }: ReturnType<typeof site>, ...arguments_: string[]) {
   const environment: NodeJS.ProcessEnv = { ...process.env, HOME: home };
   delete environment.ATOMAUT_HOST;

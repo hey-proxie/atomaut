@@ -7,7 +7,8 @@ import { homeHostConfig, stateEntryPath, type HostConfig } from "../host/host-co
 import type { Scope } from "../events/event-queue.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { writeTickScopes } from "../ticks/tick-scopes.ts";
-import { refreshTickSnapshot, type TickEvents } from "../ticks/tick-snapshot.ts";
+import { refreshTickSnapshot } from "../ticks/tick-snapshot.ts";
+import type { TickEvents } from "../ticks/tick-snapshot.types.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
 import { DUE_TICK_ENTRY, eventsForTick } from "./tick-events.ts";
 

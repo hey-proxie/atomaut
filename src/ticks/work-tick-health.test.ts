@@ -19,10 +19,8 @@ import { tickRecordReading, tickWallReading } from "../org-health/claim-and-tick
 import { tickHealthFooter } from "../trace/trace.ts";
 import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker,
-  isTickOrderDelivered, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord,
-  slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, tickWallIsHigh,
-  overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker, type CostLine, type RecordIo } from "./work-tick-health.ts";
+import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker, isTickOrderDelivered, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord, slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, tickWallIsHigh, overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker } from "./work-tick-health.ts";
+import type { RecordIo, RecordingOptions, RecordSinkOptions, Refusal, WakeCall } from "./work-tick-health.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -39,21 +37,21 @@ const costLine = (wallS: number, extra: Record<string, unknown> = {}) => ({
   phases: { startup: { wallMs: 900, cpuMs: 800 }, gate: { wallMs: wallS * 800, cpuMs: 15_000 }, wake: { wallMs: 700, cpuMs: 100 } }, ...extra,
 });
 const NOW = START + 3600_000;
+const mustNotCreate = () => { throw new Error("must not create"); };
 
 /**
- * A record sink that says what it was asked: `calls` in order, an id for `find`, and a `post` that answers `posted`. `fail` makes the named call throw like a refused `gh`.
+ * A record sink that says what it was asked: `calls` in order, an id for `find`, and a `post` that answers none. `fail` makes the named call throw like a refused `gh`.
  * @param options what the sink answers, and which call it refuses
  * @param options.found the id `find` answers, or `null` for none
- * @param options.posted the id `post` answers, or `null` for none
  * @param options.fail the call that throws like a refused `gh`, or `null` for none
  */
-function sink({ found = null, posted = null, fail = null }: { found?: number | null; posted?: number | null; fail?: "find" | "post" | "edit" | null } = {}) {
+function sink({ found = null, fail = null }: RecordSinkOptions = {}) {
   const calls: string[] = [];
   const bodies: string[] = [];
   const refuse = (name: "find" | "post" | "edit") => { if (fail === name) throw Object.assign(new Error("gh failed"), { stderr: "gh: HTTP 403: Resource not accessible\nsecond line" }); };
   const io: RecordIo = {
     find: () => { calls.push("find"); refuse("find"); return found; },
-    post: (body) => { calls.push("post"); bodies.push(body); refuse("post"); return posted; },
+    post: (body) => { calls.push("post"); bodies.push(body); refuse("post"); return null; },
     edit: (id, body) => { calls.push(`edit ${id}`); bodies.push(body); refuse("edit"); },
   };
   return { io, calls, bodies };
@@ -65,13 +63,13 @@ function sink({ found = null, posted = null, fail = null }: { found?: number | n
  * @param options.dir the temporary directory that holds the state file
  * @param options.line this tick's own cost line, or `null` for a tick with none
  * @param options.io the record sink, or a refusal to answer with
- * @param options.costLines the lines the cost file holds, which default to the tick's own line
  * @param options.now the tick's clock, `NOW` by default
  */
-function recording({ dir, line, io, costLines = line === null ? [] : [line], now = NOW }: { dir: string; line: CostLine | null; io: RecordIo | { refusal: string }; costLines?: CostLine[]; now?: number }) {
+function recording({ dir, line, io, now = NOW }: RecordingOptions) {
+  const costLines = line === null ? [] : [line];
   const said: string[] = [];
   const statePath = join(dir, TICK_RECORD_FILE);
-  const outcome = recordSlowTick({ line, costText: costLines.map((entry) => JSON.stringify(entry)).join("\n"), now, costPath: COST_PATH, statePath, io, say: (text) => said.push(text) });
+  const outcome = recordSlowTick({ line, costText: costLines.map((entry) => JSON.stringify(entry)).join("\n"), now, costPath: COST_PATH, statePath, io, say: (text) => { said.push(text); } });
   return { outcome, said, state: readTickRecordState(statePath, now), statePath };
 }
 
@@ -208,13 +206,13 @@ test("agent-org#1208: the standing row is read from `units.tickRecordIssue` in t
   const declared = (units: object) => JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }], units });
   assert.deepEqual(tickRecordTargetFrom(declared({ tickRecordIssue: 1208 })), { repo: "a11ign/a11ign", issue: 1208 });
   for (const bad of [{ tickRecordIssue: "1208" }, { tickRecordIssue: 0 }, { tickRecordIssue: 1.5 }]) {
-    assert.match((tickRecordTargetFrom(declared(bad)) as { refusal: string }).refusal, /units\.tickRecordIssue/, JSON.stringify(bad));
+    assert.match((tickRecordTargetFrom(declared(bad)) as Refusal).refusal, /units\.tickRecordIssue/, JSON.stringify(bad));
   }
   assert.deepEqual(tickRecordTargetFrom(declared({})), { repo: "a11ign/a11ign", issue: null }, "not declared and none created: nothing named yet, which is the one create");
   assert.deepEqual(tickRecordTargetFrom(declared({}), 77), { repo: "a11ign/a11ign", issue: 77 }, "the row the tick created before is the one it keeps using");
   assert.deepEqual(tickRecordTargetFrom(declared({ tickRecordIssue: 1208 }), 77), { repo: "a11ign/a11ign", issue: 1208 }, "a declared row wins over a kept one");
-  assert.match((tickRecordTargetFrom("{not json") as { refusal: string }).refusal, /not valid JSON/);
-  assert.match((tickRecordTargetFrom(JSON.stringify({ tracker: [], units: { tickRecordIssue: 1 } })) as { refusal: string }).refusal, /no tracker/);
+  assert.match((tickRecordTargetFrom("{not json") as Refusal).refusal, /not valid JSON/);
+  assert.match((tickRecordTargetFrom(JSON.stringify({ tracker: [], units: { tickRecordIssue: 1 } })) as Refusal).refusal, /no tracker/);
 });
 
 test("#3567: the limit is overridable only by a positive number, and a bad one falls back to the constant", () => {
@@ -346,13 +344,13 @@ test("#1542: a phase write that cannot be made does not throw, is SAID once, and
   const said: string[] = [];
   const blocker = join(directory, "not-a-directory");
   writeFileSync(blocker, "");
-  const phase = phaseMarker(join(blocker, TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => said.push(text));
+  const phase = phaseMarker(join(blocker, TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => { said.push(text); });
   assert.doesNotThrow(() => phase("gate"));
   assert.doesNotThrow(() => phase("wake"));
   assert.equal(said.length, 1, "said once, not per phase");
   assert.match(said[0], /TICK PHASE NOT RECORDED at .*A killed tick will not say which phase it was in\./);
   const good: string[] = [];
-  phaseMarker(join(directory, "fine", TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => good.push(text))("gate");
+  phaseMarker(join(directory, "fine", TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => { good.push(text); })("gate");
   assert.deepEqual(good, [], "CONTROL: a marker that can be written says nothing");
   assert.equal(readMarker(join(directory, "fine", TICK_MARKER_FILE))?.phase, "gate");
 }));
@@ -360,15 +358,15 @@ test("#1542: a phase write that cannot be made does not throw, is SAID once, and
 test("#3567: delivery hands `wake` one JSON line per order, and a `wake` that refuses is SAID, never swallowed", () => {
   const [order] = killedTickOrders({ at: START, pid: 1, unreadable: false, phase: null, phaseAt: null }, { foundAt: START + 613_000, costPath: COST_PATH });
   const said: string[] = [];
-  const seen: { input: string }[] = [];
-  const fake = (status: number) => ((_node: string, _arguments: string[], options: { input: string }) => { seen.push(options); return { status, stdout: "", stderr: "" }; }) as unknown as typeof spawnSync;
-  assert.equal(isTickOrderDelivered([], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), false, "no order, no wake");
+  const seen: WakeCall[] = [];
+  const fake = (status: number) => ((_node: string, _arguments: string[], options: WakeCall) => { seen.push(options); return { status, stdout: "", stderr: "" }; }) as unknown as typeof spawnSync;
+  assert.equal(isTickOrderDelivered([], { node: "n", args: [], spawn: fake(0), say: (text) => { said.push(text); } }), false, "no order, no wake");
   assert.equal(seen.length, 0);
-  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), true);
+  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(0), say: (text) => { said.push(text); } }), true);
   assert.deepEqual(JSON.parse(seen[0].input), order);
   assert.deepEqual(said, []);
   const refused: string[] = [];
-  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(1), say: (text) => refused.push(text) }), false);
+  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(1), say: (text) => { refused.push(text); } }), false);
   assert.match(refused.join(""), /TICK HEALTH NOT DELIVERED \(tick-killed\).*nowhere to go/);
 });
 
@@ -388,10 +386,9 @@ test("agent-org#1208: with no row declared the tick creates the standing row ONC
 
 test("agent-org#1208: a declared row is used and nothing is created; a refused create is a reason, retried next tick, never a wake", () => inDir((directory) => {
   const statePath = join(directory, TICK_RECORD_FILE);
-  const never = () => { throw new Error("must not create"); };
-  assert.deepEqual(standingRowFor({ declarationText: DECLARATION({ tickRecordIssue: 9 }), state: readTickRecordState(statePath, NOW), statePath, create: never }), { repo: "a11ign/a11ign", issue: 9 });
+  assert.deepEqual(standingRowFor({ declarationText: DECLARATION({ tickRecordIssue: 9 }), state: readTickRecordState(statePath, NOW), statePath, create: mustNotCreate }), { repo: "a11ign/a11ign", issue: 9 });
   const refused = standingRowFor({ declarationText: DECLARATION({}), state: readTickRecordState(statePath, NOW), statePath, create: () => { throw new Error("HTTP 403: label lane:ceo"); } });
-  assert.match((refused as { refusal: string }).refusal, /could not be created in a11ign\/a11ign \(HTTP 403: label lane:ceo\)/);
+  assert.match((refused as Refusal).refusal, /could not be created in a11ign\/a11ign \(HTTP 403: label lane:ceo\)/);
   assert.equal(readTickRecordState(statePath, NOW).row, null, "nothing was recorded for a row that does not exist");
 }));
 

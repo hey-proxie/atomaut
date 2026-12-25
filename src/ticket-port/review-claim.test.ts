@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf, type ClaimEntry } from "./review-claim.ts";
+import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf } from "./review-claim.ts";
+import type { ClaimEntry } from "./review-claim.types.ts";
 import { ghWith } from "../lib/tool-version-agreement.ts";
 import type { FirstOnPathWork } from "./review-claim.types.ts";
 
@@ -37,16 +38,15 @@ function laggingHead(...listings: (ClaimEntry[] | Error)[]) {
 }
 
 /**
- * One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at `writtenAt`.
+ * One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at the time `NOW`.
  * @param entries the statuses the head starts with
- * @param writtenAt when the statuses `write` adds are stamped, in ms
  */
-function headOf(entries: ClaimEntry[] = [], writtenAt = NOW) {
+function headOf(entries: ClaimEntry[] = []) {
   const store = [...entries];
   return {
     store,
     read: async () => [...store],
-    write: async (description: string) => { store.push({ id: store.length + 1, description, created: writtenAt }); },
+    write: async (description: string) => { store.push({ id: store.length + 1, description, created: NOW }); },
   };
 }
 
@@ -215,10 +215,14 @@ test("A11-149: a release is read back as a release, and is none of a claim, a ve
 const refusedByGithub = (): Error => Object.assign(new Error("Command failed: gh api --method POST repos/a11ign/agent-org/statuses/abc --silent -f state=success"),
   { stderr: "gh: Resource not accessible by integration (HTTP 403)\n{\"message\":\"Resource not accessible by integration\"}\n" });
 
+const refuse = async () => { throw refusedByGithub(); };
+
 test("A11-172: a failed call's reason is GitHub's, the first line gh printed, and the command's own message only when gh printed none", async () => {
   assert.equal(reasonOf(refusedByGithub()), "gh: Resource not accessible by integration (HTTP 403)");
-  assert.equal(reasonOf(Object.assign(new Error("Command failed: gh api x"), { stderr: Buffer.from("\n gh: HTTP 502 \nmore") })), "gh: HTTP 502", "a Buffer is read, and a blank line is passed over");
-  assert.equal(reasonOf(Object.assign(new Error("Command failed: gh api x\nsecond"), { stderr: "" })), "Command failed: gh api x");
+  const buffered = Object.assign(new Error("Command failed: gh api x"), { stderr: Buffer.from("\n gh: HTTP 502 \nmore") });
+  assert.equal(reasonOf(buffered), "gh: HTTP 502", "a Buffer is read, and a blank line is passed over");
+  const blank = Object.assign(new Error("Command failed: gh api x\nsecond"), { stderr: "" });
+  assert.equal(reasonOf(blank), "Command failed: gh api x");
   assert.equal(reasonOf("plain"), "plain");
   const head = headOf();
   const answer = await claimHead({ ...claimAs("work", NOW), read: head.read, otherSeen: () => NOW, write: async () => { throw refusedByGithub(); } });
@@ -227,14 +231,12 @@ test("A11-172: a failed call's reason is GitHub's, the first line gh printed, an
 
 test("A11-172: a refused write after a clean read is `alone` when no other instance has been seen, with GitHub's reason, and nothing was written", async () => {
   const head = headOf();
-  const refuse = async () => { throw refusedByGithub(); };
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => null }),
     { outcome: "alone", reason: "gh: Resource not accessible by integration (HTTP 403)" });
   assert.equal(head.store.length, 0);
 });
 
 test("A11-172: another instance seen just within the lease keeps the refused write a refusal; one seen at the lease no longer counts", async () => {
-  const refuse = async () => { throw refusedByGithub(); };
   const head = headOf();
   const within = await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => NOW - LEASE + 1 });
   assert.deepEqual([within.outcome, "step" in within ? within.step : null], ["unclaimed", "write"], "a millisecond short of the lease it is still there");

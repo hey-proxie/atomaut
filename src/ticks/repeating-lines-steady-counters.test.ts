@@ -85,8 +85,8 @@ testEach("the shipped allowlist allows a counter line, with a reason that names 
   {
     name: "the read memo line is the gate's own line, and the shipped allowlist allows it with a reason that names its writer",
     line: () => readMemoLine(),
-    lineCheck: (line: string | undefined) => {
-      assert.match(line ?? "", /^read memo: 1 identical read\(s\) answered from memory, 1 distinct answer\(s\) held at the end of the tick\.$/, "the gate's own line");
+    lineCheck: (line: string | undefined = "") => {
+      assert.match(line, /^read memo: 1 identical read\(s\) answered from memory, 1 distinct answer\(s\) held at the end of the tick\.$/, "the gate's own line");
     },
     writer: /src\/work-gate\/reads\/read-memo-and-exit\.ts/,
   },

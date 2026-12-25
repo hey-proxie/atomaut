@@ -7,6 +7,7 @@ import { readStoreLight } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
 import type { CheckKind } from "./check-kind.ts";
+import { byText } from "./triage-allocation.ts";
 import type { Figures, CheckTime, Window } from "./check-time.types.ts";
 
 export const DEFINITIONS = [
@@ -51,13 +52,14 @@ export function checkTime(events: TraceEvent[], window: Window = {}): CheckTime 
   const runs = [...turnsByRun(events, window)];
   const unmeasured = runs.filter(([, turns]) => !isMeasured(turns));
   const measured = runs.filter(([, turns]) => isMeasured(turns)).map(([, turns]) => turns);
-  return { measuredRuns: measured.length, unmeasuredRuns: unmeasured.map(([session]) => session).sort(), kinds: kindFigures(measured) };
+  return { measuredRuns: measured.length, unmeasuredRuns: unmeasured.map(([session]) => session).toSorted(byText), kinds: kindFigures(measured) };
 }
 
 /** The main-thread turns of `events` from `since` to before `until`, by the session that took them. */
 function turnsByRun(events: TraceEvent[], { since = -Infinity, until = Infinity }: Window): Map<string, TraceEvent[]> {
   const runs = new Map<string, TraceEvent[]>();
-  for (const turn of events.filter((event) => event.kind === "turn" && event.sidechain !== true && event.at >= since && event.at < until)) {
+  const turnsInWindow = events.filter((event) => event.kind === "turn" && event.sidechain !== true && event.at >= since && event.at < until);
+  for (const turn of turnsInWindow) {
     const run = runs.get(turn.session);
     if (run) run.push(turn);
     else runs.set(turn.session, [turn]);

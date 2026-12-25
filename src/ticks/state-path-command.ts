@@ -28,7 +28,7 @@ function refuseUsage() {
 /** The one entry `argv` names, or null when it is not exactly one relative path that stays in the state directory and is no flag. */
 function entryOf(argv: readonly string[]): string | null {
   const [entry, ...rest] = argv;
-  if (entry === undefined || rest.length > 0 || entry === "") return null;
+  if (entry === undefined || entry === "" || rest.length > 0) return null;
   return entry.startsWith("-") || isAbsolute(entry) || entry.split("/").includes("..") ? null : entry;
 }
 

@@ -10,6 +10,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileS
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_UNCHANGED_SECONDS, probePaths, refreshTickSnapshot, slugOf } from "./tick-snapshot.ts";
+import { byText } from "../trace/triage-allocation.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
@@ -62,6 +63,7 @@ function polled() {
   refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 });
   return directory;
 }
+const cannedLines = () => [`${HOME_REPO}: unchanged (304, 304) generation 1`, `${OTHER}: CHANGED (200 new tag, 304) generation 2`];
 const healthy = (changed: string[] = [], reconcileEverySeconds = RECONCILE_SECONDS) => ({ changed: new Set(changed), healthy: true, reconcileEverySeconds });
 
 test("POSITIVE CONTROL: with no `events` the poll path runs two probes per repository, moves a generation when a probe says changed, and logs as it always did", () => {
@@ -70,7 +72,7 @@ test("POSITIVE CONTROL: with no `events` the poll path runs two probes per repos
   const same = recordingGh("t1");
   const quiet = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 10 * SEC });
   assert.equal(same.calls.length, 2 * REPOS.length, "two probes per declared repository, whatever the answer");
-  assert.deepEqual(same.calls.map((ask) => ask.path).sort(), REPOS.flatMap(probePaths).sort());
+  assert.deepEqual(same.calls.map((ask) => ask.path).toSorted(byText), REPOS.flatMap(probePaths).toSorted(byText));
   assert.deepEqual(quiet, [`${HOME_REPO}: unchanged (200 same tag, 200 same tag) generation 1`, `${OTHER}: unchanged (200 same tag, 200 same tag) generation 1`]);
   const moved = recordingGh("t2");
   const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 20 * SEC });
@@ -163,9 +165,9 @@ const project = { tracker: [{ repo: HOME_REPO }], code: [{ repo: HOME_REPO }, { 
 
 test("the host's heartbeat decides `healthy`: younger than 120 s is, 120 s and older, absent, unparseable or from the future is not", () => {
   const fixture = webhookHost();
-  const at = (heartbeatAt: number | null, nowMs = T0) => {
+  const at = (heartbeatAt: number | null) => {
     if (heartbeatAt !== null) beat(fixture.alive, heartbeatAt);
-    return eventsForTick({ host: fixture.host, repos: REPOS, nowMs })!;
+    return eventsForTick({ host: fixture.host, repos: REPOS, nowMs: T0 })!;
   };
   assert.equal(HEARTBEAT_MAX_AGE_SECONDS, 120);
   assert.equal(at(null).events.healthy, false, "no heartbeat file: a receiver that never ran, or one whose file is gone");
@@ -238,7 +240,7 @@ test("the cursor is acked after the generations are written, and not when the wr
       return lines;
     } });
   assert.deepEqual(seenDuringRefresh, [null], "while the generations were being written the cursor had not moved");
-  assert.equal(Number.parseInt(readFileSync(fixture.cursor, "utf8"), 10), readFileSync(fixture.queue).length, "and once they were written it is past both events");
+  assert.equal(Number(readFileSync(fixture.cursor, "utf8").split(" ", 1)[0]), readFileSync(fixture.queue).length, "and once they were written it is past both events");
   assert.match(said, /EVENTS 2 events/);
   assert.equal(counter(config, OTHER), 2, "the named repository was bumped before the ack");
 });
@@ -259,11 +261,11 @@ test("an event that names no repository, or a queue line that does not parse, na
   const fixture = webhookHost();
   beat(fixture.alive, T0);
   append(fixture.queue, entry({ repo: null }));
-  assert.deepEqual([...eventsForTick({ host: fixture.host, repos: REPOS, nowMs: T0 })!.events.changed].sort(), [...REPOS].sort());
+  assert.deepEqual([...eventsForTick({ host: fixture.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(byText), [...REPOS].toSorted(byText));
   const other = webhookHost();
   beat(other.alive, T0);
   writeFileSync(other.queue, "this is not json\n");
-  assert.deepEqual([...eventsForTick({ host: other.host, repos: REPOS, nowMs: T0 })!.events.changed].sort(), [...REPOS].sort());
+  assert.deepEqual([...eventsForTick({ host: other.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(byText), [...REPOS].toSorted(byText));
   const named = webhookHost();
   beat(named.alive, T0);
   append(named.queue, entry());
@@ -286,10 +288,9 @@ test("a poll host, no block, or an unreadable declaration passes no `events`, re
   assert.equal(eventsForTick({ host: poll.host, repos: REPOS, nowMs: T0 }), null);
   const inputs: unknown[] = [];
   const environment = new HandedVariables();
-  const lines = () => [`${HOME_REPO}: unchanged (304, 304) generation 1`, `${OTHER}: CHANGED (200 new tag, 304) generation 2`];
   const expected = "SNAPSHOT 2 repositories, 1 changed (a11ign/agent-org)";
   for (const host of [() => poll.host, () => parseHostConfig(JSON.stringify(HOST_BASE), "host.json"), () => undefined]) {
-    const said = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env: environment, host, refresh: (input) => { inputs.push(input); return lines(); } });
+    const said = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env: environment, host, refresh: (input) => { inputs.push(input); return cannedLines(); } });
     assert.equal(said, expected);
   }
   assert.ok(inputs.every((input) => !("events" in (input as object))), "the poll path is handed no `events` key at all");

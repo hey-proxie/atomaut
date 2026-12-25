@@ -70,12 +70,11 @@ function trackerWith(count: number): TrackerClaims {
  * @param opts the tracker claims, the home's rows and comments, and the agents, each defaulting as in the signature
  * @param opts.trackers the trackers whose claims are read
  * @param opts.home the home repository's open rows, and its claimed comments (`null` when they could not be read)
- * @param opts.agents the agents and their statuses
  */
-function linesOf({ trackers = [], home = { rows: [], comments: [] as object[] | null }, agents = ALL_IDLE }: StallCountWorld): string[] {
+function linesOf({ trackers = [], home = { rows: [], comments: [] as object[] | null } }: StallCountWorld): string[] {
   const log: string[] = [];
   claimStallTick({ rows: home.rows, claimedComments: home.comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0,
-    restartAt: null, agents, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => log.push(line), trackers,
+    restartAt: null, agents: ALL_IDLE, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, trackers,
     read: () => ({}), write: () => {} } as never);
   return log.map((line) => line.replace(/\n$/, ""));
 }
@@ -96,7 +95,7 @@ const NO_CLAIM_RECORD = linesOf({ trackers: [{ ...AGENT_ORG, rows: [rowOf(941, "
 const COULD_NOT_RUN = (() => {
   const log: string[] = [];
   claimStallTick({ rows: [], claimedComments: [], openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0, restartAt: null,
-    agents: ALL_IDLE, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => log.push(line), trackers: [trackerWith(1)],
+    agents: ALL_IDLE, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, trackers: [trackerWith(1)],
     read: () => { throw new Error("boom"); }, write: () => {} } as never);
   return log.map((line) => line.replace(/\n$/, "")).find((line) => line.startsWith("claim-stall: could not run"));
 })();
