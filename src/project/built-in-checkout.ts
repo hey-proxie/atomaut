@@ -5,6 +5,7 @@ import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { HostConfigRefusal, homeHostConfig } from "../host/host-config.ts";
 import { ProjectDeclarationRefusal, homeProjectDeclaration } from "./project-config.ts";
 import { rowTracker } from "../row-tracker.ts";
+import type { HomeConfigs, HomeConfigsReader } from "./built-in-checkout.types.ts";
 
 /**
  * The clone of the repository this row is built in, when that is a declared second tracker's. The tracker is `rowTracker`'s answer off the
@@ -15,7 +16,7 @@ import { rowTracker } from "../row-tracker.ts";
  * @param body the row's body, which declares the files the row touches
  * @param read reads the project's and the host's declarations, null when either is not readable
  */
-export function builtInCheckoutOf(body: string, read: () => HomeConfigs | null = readHomeConfigs): string | null {
+export function builtInCheckoutOf(body: string, read: HomeConfigsReader = readHomeConfigs): string | null {
   const configs = read();
   if (configs === null) return null;
   const { declaration, host } = configs;
@@ -23,11 +24,6 @@ export function builtInCheckoutOf(body: string, read: () => HomeConfigs | null =
   if (tracker.key === "") return null;
   return host.clones?.[tracker.key] ?? null;
 }
-
-type HomeConfigs = Readonly<{
-  declaration: ReturnType<typeof homeProjectDeclaration>;
-  host: ReturnType<typeof homeHostConfig>;
-}>;
 
 function readHomeConfigs(): HomeConfigs | null {
   try {

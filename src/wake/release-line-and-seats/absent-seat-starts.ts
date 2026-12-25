@@ -3,7 +3,8 @@
  */
 import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArgs, openPane, closedNote } from "../../agents/herdr-agents.ts";
-import { persistentEntries, type PersistentEntry } from "../../project/project-roles.ts";
+import { persistentEntries } from "../../project/project-roles.ts";
+import type { PersistentEntry } from "../../project/project-roles.types.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { START_BUDGET_MS, spawnEnvironment, startBudgetOf } from "../pull-request-spawn-orders.ts";

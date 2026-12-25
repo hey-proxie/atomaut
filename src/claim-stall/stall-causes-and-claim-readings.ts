@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { cloneOfKey, type CloneAnswer } from "../project/clone-of-key.ts";
+import { cloneOfKey } from "../project/clone-of-key.ts";
 import { parseWaits, conditionHolds, isItemWait, type RefFact } from "../holds/wait-condition.ts";
 
-export { cloneOfKey, type CloneAnswer };
+export { cloneOfKey };
 export {
   MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, INTERRUPTED_SETTLE_MS,
   GONE_CONFIRM_MS, RESTART_RESEND_WINDOW_MS, STALL_STATE_FILE, KEPT_CLAIMS_FILE, RESTART_STATE_FILE, INTERRUPTED_TEXT, THRASH_TEXT, DONE_FOOTER,

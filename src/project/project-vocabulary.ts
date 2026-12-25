@@ -3,28 +3,20 @@
  * The four claim-lifecycle labels are imported from `claim-labels.ts`, not parsed here: that file is an import-free leaf, so nothing depending on it can form a cycle.
  */
 import { readFileSync } from "node:fs";
-import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "../claims/claim-labels.ts";
+export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "../claims/claim-labels.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
-
-export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL };
+import type { Labels, Milestones, Prefixes, ResourcePattern, TemplateFields, Vocabulary, VocabularyCache } from "./project-vocabulary.types.ts";
 
 const SOURCE = ".agent-org/project.json";
-
-export type ResourcePattern = { pattern: RegExp, reason: string, named: boolean };
-export type Labels = { backlog: string, needsChairman: string, outOfRelease: string, blocked: string };
-export type Prefixes = { lane: string, session: string, answer: string };
-export type Milestones = { roadToVersionOne: string, outOfRelease: string };
-export type TemplateFields = { acceptance: string, closes: string, fleet: string };
-export type Vocabulary = { labels: Labels, prefixes: Prefixes, milestones: Milestones, lanesFile: string, templateFields: TemplateFields, fleetQuestion: string, resources: ResourcePattern[] };
 
 /**
  * @param value the value to test
  * @returns whether the value is a plain object
  */
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "an array" : `a ${typeof value}`);
+const describe = (value: unknown) => (value === null ? "null" : (Array.isArray(value) ? "an array" : `a ${typeof value}`));
 
-let cached: Readonly<Vocabulary> | undefined;
+const cache: VocabularyCache = {};
 
 /**
  * The a11ign vocabulary, read once from `.agent-org/project.json` at `HOME_SETTINGS`, the way `project-config.ts` reads `tracker` and `code`.
@@ -33,24 +25,24 @@ let cached: Readonly<Vocabulary> | undefined;
  */
 export function homeVocabulary(): Readonly<Vocabulary> {
   if (HOME_SETTINGS === TICKET_ONLY_CHECKOUT) return ticketOnlyVocabulary();
-  if (cached === undefined) cached = parseVocabulary(parsedDeclarationOf(`${HOME_SETTINGS}/${SOURCE}`));
-  return cached;
+  if (cache.vocabulary === undefined) cache.vocabulary = parseVocabulary(parsedDeclarationOf(`${HOME_SETTINGS}/${SOURCE}`));
+  return cache.vocabulary;
 }
 
 function parsedDeclarationOf(path: string): unknown {
   const text = declarationTextOf(path);
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause: error } });
   }
 }
 
 function declarationTextOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
   }
 }
 
@@ -156,8 +148,8 @@ function resourceOf(entry: unknown, index: number): ResourcePattern {
 function regexpOf(pattern: string, at: string): RegExp {
   try {
     return new RegExp(pattern);
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: SOURCE, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: SOURCE, options: { cause: error } });
   }
 }
 

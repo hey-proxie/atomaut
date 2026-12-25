@@ -5,11 +5,7 @@
  */
 
 import { ProjectDeclarationRefusal, describe, isObject, requiredString } from "./declaration-field-reads.ts";
-
-/**
- * one thing this project's public prose must never carry: the name a refusal quotes, and a regular expression's SOURCE (no slashes, no flags)
- */
-export type LeakPattern = { name: string, pattern: string };
+import type { LeakPattern } from "./leak-pattern-reading.types.ts";
 
 /**
  * The project's OWN leak patterns (#2658, child 3g): what its tracked prose and its tracker bodies must never carry, ON TOP OF the two the
@@ -39,7 +35,7 @@ function readLeakPattern(entry: unknown, at: string, source: string): LeakPatter
 function checkPatternCompiles(pattern: string, at: string, source: string) {
   try {
     new RegExp(pattern);
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: source, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: source, options: { cause: error } });
   }
 }

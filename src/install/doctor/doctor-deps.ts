@@ -28,7 +28,7 @@ import type { SpansRead } from "./doctor-spans.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
-import type { DeclaredRepository } from "../../project/declared-clone.ts";
+import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
 import type { FolderPaths } from "../migration/folder-move.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";

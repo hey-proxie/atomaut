@@ -4,6 +4,7 @@
 import { handoffBacklog, waitedFor, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { DECISION_FLAG, NEEDS_DECISION_FLAG } from "./stance-declaration.ts";
+import type { DeepQueueHead, DeepQueueMessage, DeepQueueOrder, QueueDepth, QueueWaiting } from "./queue-depth-refusals.types.ts";
 
 /**
  * HOW MANY ORDERS ALREADY WAITING FOR ONE TARGET MAKES THE NEXT ONE A ROW WRITE INSTEAD (#2167).
@@ -70,18 +71,10 @@ export function queueDepthNote(label: string, path: string): string {
 export function queueDepth(label: string, path: string): QueueDepth {
   try {
     return { mine: handoffBacklog(readHandoffs(path)).find((b) => b.session === label) };
-  } catch (err) {
-    return { unreadable: String((err as any)?.message ?? err).split("\n")[0].slice(0, 120) };
+  } catch (error) {
+    return { unreadable: String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120) };
   }
 }
-
-export type QueueDepth = {
-  mine?: {
-    session: string; waiting: number; oldestMs: number; stale: number;
-    decisions: number;
-  };
-  unreadable?: string;
-};
 
 /**
  * PURE. A REPORT THAT NEEDS NO DECISION IS A ROW WRITE, NOT AN ORDER -- so refuse it the queue (#2167).
@@ -113,18 +106,17 @@ export type QueueDepth = {
  * @param order.decision whether the sender declared a decision
  * @returns the refusal to print, or `null` when this order may queue
  */
-export function deepQueueRefusal(mine: { session: string; waiting: number; oldestMs: number; stale: number; } | undefined, { label, text, decision }: { label: string; text: string; decision: boolean; }): string | null {
-  if (decision) return null;
-  if (!mine || mine.waiting < DEEP_QUEUE) return null;
+export function deepQueueRefusal(mine: QueueWaiting | undefined, { label, text, decision }: DeepQueueOrder): string | null {
+  if (decision || !mine || mine.waiting < DEEP_QUEUE) return null;
   return deepQueueMessage({ label, text, mine });
 }
 
-function deepQueueMessage({ label, text, mine }: { label: string; text: string; mine: { waiting: number; oldestMs: number; }; }): string {
+function deepQueueMessage({ label, text, mine }: DeepQueueMessage): string {
   return deepQueueHead({ label, mine }) + deepQueueRemedy()
     + "YOUR REPORT, UNCHANGED, so this refusal does not swallow it -- the text may have come on stdin and "
     + `exist nowhere else:\n${text}\n`;
 }
-function deepQueueHead({ label, mine }: { label: string; mine: { waiting: number; oldestMs: number; }; }): string {
+function deepQueueHead({ label, mine }: DeepQueueHead): string {
   return `${NOT_QUEUED_PREFIX}"${label}" already has ${mine.waiting} order(s) waiting and the oldest has `
     + `waited ${waitedFor(mine.oldestMs)}. Yours would be number ${mine.waiting + 1}. An order is `
     + "delivered only when the gate judges its target BETWEEN TASKS, so a queue this deep is a session "

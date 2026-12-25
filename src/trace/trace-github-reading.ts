@@ -4,7 +4,7 @@
 import { dirname } from "node:path";
 import { PACE_GAP_MS, RATE_FLOOR, budgetedGh, meteredGhApi } from "./github-budget.ts";
 import { githubEventsOfMerged, githubEventsOfNamed, readListings, readMoves, readTrackers } from "./github-merged-reads.ts";
-import { type ProjectDeclaration } from "../project/project-config.ts";
+import type { ProjectDeclaration } from "../project/project-config.types.ts";
 import { type PullRequest, mergedRows } from "../readings/wakes-per-row.ts";
 import { appendToStore, openStore } from "./store.ts";
 import { readValidators, saveValidators } from "./publish.ts";

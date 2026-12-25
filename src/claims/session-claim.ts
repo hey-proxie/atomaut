@@ -9,7 +9,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { originRepoOf } from "../pulls/pr-open.ts";
+import { originRepositoryOf } from "../pulls/pr-open.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner.ts";
 
@@ -44,7 +44,7 @@ export function sessionClaim(deps: ClaimDeps): ClaimResult {
   const refused = (why: string): ClaimResult => ({ ok: false, message: `session:claim: REFUSED -- ${why} Nothing was stamped.` });
   const otherSession = otherSessionReason(deps.env);
   if (otherSession !== null) return refused(otherSession);
-  const repo = originRepoOf(deps.git, deps.code);
+  const repo = originRepositoryOf(deps.git, deps.code);
   if (repo === undefined) return refused("this checkout's `origin` is no repository the project declares, so there is no pull request to own.");
   const taken = takenTreeReason(deps);
   if (taken !== null) return refused(taken);

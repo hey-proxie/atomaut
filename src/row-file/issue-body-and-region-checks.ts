@@ -435,4 +435,4 @@ function newestOpenRows(repo: string, run: (cmd: string, args: string[]) => stri
     read: () => newestOpenRowsText({ repo, limit: OPEN_TITLE_READ_LIMIT, run: ask }) }));
 }
 
-export type Tracker = import("../project/project-config.ts").Tracker;
+export type Tracker = import("../project/project-config.types.ts").Tracker;

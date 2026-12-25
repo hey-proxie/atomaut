@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
 import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, ProjectDeclarationRefusal, ROUTES, parseProjectDeclaration, resolveHomeCheckout } from "./project-config.ts";
+import type { ClonesDeclaration, NamedField, ThrownRefusal } from "./project-config.types.ts";
 
 const BASE = {
   schema: 1,
@@ -32,7 +33,7 @@ function fieldRefused(text: string): string {
   return fieldNamedBy(thrown.error);
 }
 
-function refusalThrownBy(text: string): { error: unknown } | null {
+function refusalThrownBy(text: string): ThrownRefusal {
   try {
     parseProjectDeclaration(text, "fixture/project.json");
     return null;
@@ -43,8 +44,8 @@ function refusalThrownBy(text: string): { error: unknown } | null {
 
 function fieldNamedBy(error: unknown): string {
   assert.ok(error instanceof ProjectDeclarationRefusal, String(error));
-  assert.ok(error.message.includes(`\`${(error as unknown as { field: string }).field}\``), `the message names its field: ${error.message}`);
-  return (error as unknown as { field: string }).field;
+  assert.ok(error.message.includes(`\`${(error as unknown as NamedField).field}\``), `the message names its field: ${error.message}`);
+  return (error as unknown as NamedField).field;
 }
 
 test("an ABSENT routing block reads as today: every route, the four questions composed, and the acceptance thresholds 0.5 and 0.7", () => {
@@ -63,7 +64,7 @@ test("a valid block reads back as written, and `question: choice` is the one lin
 });
 
 test("#5208: `routing.sonnetVetoMinP` is REFUSED at load outside 0.5 to 0.99, naming the field; both ends are the control", () => {
-  for (const bad of [0.49, 0.995, 1, 1.2, 0, "0.85", null, Number.NaN]) {
+  for (const bad of [0.49, 0.995, 1, 1.2, 0, "0.85", null, NaN]) {
     assert.equal(fieldRefused(withRouting({ sonnetVetoMinP: bad })), "routing.sonnetVetoMinP", JSON.stringify(bad));
   }
   assert.equal(routingOf({ sonnetVetoMinP: 0.5 }).sonnetVetoMinP, 0.5, "the control: 0.5 is the bottom of the range");
@@ -94,7 +95,7 @@ test("a block with an unknown key, a question that is neither shape, or a thresh
   assert.equal(fieldRefused(withRouting({ questions: "choice" })), "routing.questions");
   assert.equal(fieldRefused(withRouting({ question: "choose" })), "routing.question");
   assert.equal(fieldRefused(withRouting({ question: 1 })), "routing.question");
-  for (const bad of [0, -0.1, 1.2, "0.5", null, Number.NaN]) {
+  for (const bad of [0, -0.1, 1.2, "0.5", null, NaN]) {
     assert.equal(fieldRefused(withRouting({ cheaperMinP: bad })), "routing.cheaperMinP", JSON.stringify(bad));
     assert.equal(fieldRefused(withRouting({ dearerMinP: bad })), "routing.dearerMinP", JSON.stringify(bad));
   }
@@ -118,15 +119,15 @@ test("guidance is refused for a route the project did not configure, for a missi
  * value to set. Its controls: a declaration that names another checkout is not named, a sibling file that cannot be read is skipped, and a directory in no
  * repository still refuses without a path.
  */
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
-const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...args], { cwd, env: sandboxGitEnv(), stdio: "ignore" });
+const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...arguments_], { cwd, env: sandboxGitEnv(), stdio: "ignore" });
 
 /** A clone `agent-org` with a linked worktree, and a sibling checkout `a11y-witness` whose host declaration carries the `clones` that `declares` returns. */
-function cloneWithWorktree(declares: (clone: string) => Record<string, string>) {
+function cloneWithWorktree(declares: ClonesDeclaration) {
   const root = scratch();
   const clone = join(root, "agent-org");
   mkdirSync(clone);
@@ -136,13 +137,15 @@ function cloneWithWorktree(declares: (clone: string) => Record<string, string>) 
   git(clone, ["worktree", "add", "-q", "--detach", worktree]);
   const host = join(root, "a11y-witness", ".agent-org", "host.json");
   mkdirSync(dirname(host), { recursive: true });
-  writeFileSync(host, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout: dirname(dirname(host)) }], clones: declares(clone) }));
+  const checkout = dirname(dirname(host));
+  writeFileSync(host, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout }], clones: declares(clone) }));
   return { root, clone, worktree, host };
 }
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "project-config-clone-")));
-  scratchDirs.push(dir);
-  return dir;
+  const prefix = join(tmpdir(), "project-config-clone-");
+  const directory = realpathSync(mkdtempSync(prefix));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /**
@@ -189,8 +192,8 @@ test("#1433 CONTROL: a sibling host file that cannot be parsed is skipped, and t
 });
 
 test("#1433 CONTROL: a directory in no repository refuses without naming a declaration, and the refusal does not throw from the hint", () => {
-  const dir = scratch();
-  assert.throws(() => standaloneFrom(dir), (error: unknown) => {
+  const directory = scratch();
+  assert.throws(() => standaloneFrom(directory), (error: unknown) => {
     assert.ok(error instanceof ProjectDeclarationRefusal);
     assert.ok(!error.message.includes("clones"), `a hint with no clone is named:\n${error.message}`);
     return true;

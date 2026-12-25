@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import type { LabelEvent } from "../../claims/claim-provenance.ts";
-import type { CloneAnswer } from "../../project/clone-of-key.ts";
+import type { CloneAnswer } from "../../project/clone-of-key.types.ts";
 
 /**
  * One process run, WITHOUT a throw: the status decides what an answer MEANS (`rev-parse --verify` exits 1 for "no such ref", which is an answer, and anything else is "could not ask", which is not one).

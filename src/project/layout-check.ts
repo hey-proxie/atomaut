@@ -9,6 +9,7 @@
  */
 import { pathToFileURL } from "node:url";
 import { checkLayoutTree, readLayoutTree, workspacePatternsOf, type LayoutResult, type LayoutTree } from "@hey-proxie/toolchain/layout-check";
+import type { LineSink } from "./layout-check.types.ts";
 
 const WORKSPACE_FILE = "pnpm-workspace.yaml";
 const ROOT_PATTERNS = new Set([".", "./"]);
@@ -20,7 +21,7 @@ const EXIT = { ok: 0, layout: 1, unreadable: 2 } as const;
  * @param say where a line goes
  * @returns the exit code: 0 clean, 1 a layout failure, 2 unreadable
  */
-export function main(root: string, say: (line: string) => void = console.log): number {
+export function main(root: string, say: LineSink = console.log): number {
   const result = resultOf(root);
   if (typeof result === "string") return reportUnreadable(say, `layout-check: cannot read ${root}: ${result}`);
   if (result.fileCount === 0) return reportUnreadable(say, result.message);
@@ -31,8 +32,8 @@ export function main(root: string, say: (line: string) => void = console.log): n
 function resultOf(root: string): LayoutResult | string {
   try {
     return checkLayout(readLayoutTree(root));
-  } catch (cause) {
-    return cause instanceof Error ? cause.message : String(cause);
+  } catch (error) {
+    return Error.isError(error) ? error.message : String(error);
   }
 }
 
@@ -42,7 +43,8 @@ function resultOf(root: string): LayoutResult | string {
  * @returns the toolchain's result
  */
 export function checkLayout(tree: LayoutTree): LayoutResult {
-  const { [WORKSPACE_FILE]: file, ...others } = tree;
+  const file = tree[WORKSPACE_FILE];
+  const others = Object.fromEntries(Object.entries(tree).filter(([name]) => name !== WORKSPACE_FILE));
   return checkLayoutTree(file === undefined || !isSettingsOnlyWorkspace(tree) ? tree : others);
 }
 
@@ -51,7 +53,7 @@ export function checkLayout(tree: LayoutTree): LayoutResult {
  * @param tree the repository's files, as the toolchain reads them
  */
 export function isSettingsOnlyWorkspace(tree: LayoutTree): boolean {
-  const patterns = WORKSPACE_FILE in tree ? workspacePatternsOf(tree[WORKSPACE_FILE]) : [];
+  const patterns = Object.hasOwn(tree, WORKSPACE_FILE) ? workspacePatternsOf(tree[WORKSPACE_FILE]) : [];
   return patterns.length > 0 && patterns.every((pattern) => ROOT_PATTERNS.has(pattern));
 }
 
@@ -61,7 +63,7 @@ export function isSettingsOnlyWorkspace(tree: LayoutTree): boolean {
  * @param root the repository's folder
  * @param result the clean result
  */
-function reportClean(say: (line: string) => void, root: string, result: LayoutResult): number {
+function reportClean(say: LineSink, root: string, result: LayoutResult): number {
   say(`layout-check: ok (${result.fileCount} files read under ${root})`);
   return EXIT.ok;
 }
@@ -71,8 +73,8 @@ function reportClean(say: (line: string) => void, root: string, result: LayoutRe
  * @param say where a line goes
  * @param result the failed result
  */
-function reportProblems(say: (line: string) => void, result: LayoutResult): number {
-  result.problems.forEach((problem) => say(`layout-check: FAIL [${problem.check}] ${problem.path}: ${problem.message}`));
+function reportProblems(say: LineSink, result: LayoutResult): number {
+  for (const problem of result.problems) say(`layout-check: FAIL [${problem.check}] ${problem.path}: ${problem.message}`);
   return EXIT.layout;
 }
 
@@ -81,7 +83,7 @@ function reportProblems(say: (line: string) => void, result: LayoutResult): numb
  * @param say where a line goes
  * @param message why it could not be read
  */
-function reportUnreadable(say: (line: string) => void, message: string): number {
+function reportUnreadable(say: LineSink, message: string): number {
   say(message);
   return EXIT.unreadable;
 }
