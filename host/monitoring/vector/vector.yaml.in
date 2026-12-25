@@ -129,6 +129,9 @@ transforms:
       if stated == "" && name == "tailscaled.service" && match(line, r'^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$') { stated = "info" }
       # A visitor of a page that Tailscale serves left before the whole answer was written.
       if stated == "" && name == "tailscaled.service" && match(line, r'^http: proxy error: write tcp 127\.0\.0\.1:\d+->127\.0\.0\.1:\d+: use of closed network connection$') { stated = "info" }
+      # A host with no `/run/utmp` cannot take a login out of it, which sshd says at the end of every login with a terminal; `wtmp` and `lastlog` are written (HEY-411).
+      # A short login's line is still filed under `ssh.service`: journald reads a process's unit again only after a while.
+      if stated == "" && match(name, r'^(session-\d+\.scope|ssh\.service)$') && match(line, r'^syslogin_perform_logout: logout\(\) returned an error$') { stated = "info" }
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.

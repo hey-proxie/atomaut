@@ -40,6 +40,10 @@ const PWSH_WARNING = "(7.6.6:8:80) [ScriptBlock_Compile_Detail:ExecuteCommand.Cr
 const PWSH_ERROR = "(7.6.6:C:80) [NamedPipeIPC_ServerListenerError:NamedPipe.Exception.Error] An error has occurred in PowerShell IPC listening thread on process: 4001466 in AppDomain: None.  Error Message: Operation canceled.";
 const OUT_OF_MEMORY = "Memory cgroup out of memory: Killed process 3929226 (Thread<01>) total-vm:55465536kB, anon-rss:25752kB, file-rss:59580kB, shmem-rss:16840kB, UID:1000 pgtables:1032kB oom_score_adj:500";
 
+/** What sshd logs when a login with a terminal ends on a host with no `/run/utmp` (HEY-411). */
+const NO_UTMP_LOGOUT = "syslogin_perform_logout: logout() returned an error";
+const SESSION_SCOPE = "session-851.scope";
+
 /** The lines of HEY-372 that are no error, word for word, apart from those `QUIET` holds already. */
 const LAST_QUIET: readonly [string, string][] = [
   [UPDATE, DIFF_LINE],
@@ -143,6 +147,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   ["atomaut-worktree-prune.service", "refused 2 worktree(s) holding runs/ records not verified in the primary checkout (#1373) -- nothing removed:"],
   ...QUIET,
   ...LAST_QUIET,
+  [SESSION_SCOPE, NO_UTMP_LOGOUT],
+  ["ssh.service", NO_UTMP_LOGOUT],
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -157,6 +163,9 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ["a.service", "  at connect: connection refused"],
   ...LOUD,
   ...LAST_LOUD,
+  ["b.service", NO_UTMP_LOGOUT],
+  [SESSION_SCOPE, "error: mm_reap: child terminated by signal 9"],
+  [SESSION_SCOPE, `${NO_UTMP_LOGOUT}: No such file or directory`],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -174,6 +183,8 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "the veth of an ended container, at a priority of error", fields: { message: 'Interface "veth073023a" not found.', PRIORITY: "3", _SYSTEMD_UNIT: NETWORKD }, event: "log", level: "info", unit: NETWORKD },
   { name: "a browser's refused sandbox at a priority of error", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
   { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
+  { name: "a logout record with no utmp, at its own priority", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },
+  { name: "a logout record with no utmp, at a priority of error", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "3", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "error", unit: SESSION_SCOPE },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   ...([
     ["a diff line", UPDATE, DIFF_LINE],
