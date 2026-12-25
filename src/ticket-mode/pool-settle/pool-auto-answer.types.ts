@@ -1,5 +1,4 @@
 import type { Decided, Source } from "../decisions/auto-answer.ts";
-import type { answerFixture } from "../pool/pool-answer-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -25,9 +24,6 @@ export type ParentTicket = Readonly<{ key: string; description: string; url: str
 
 /** The run with its ticket read fresh, and the parent ticket when the ticket names one. */
 export type TicketsRead = Readonly<{ run: Entry; parent: ParentTicket | null }>;
-
-/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
-export type BeforeSettle = (made: ReturnType<typeof answerFixture>) => void;
 
 /** One answerer prompt the test records: the prompt text and the model it is asked with. */
 export type AskedPrompt = { prompt: string; model: string };

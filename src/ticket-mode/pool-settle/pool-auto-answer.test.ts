@@ -9,7 +9,11 @@ import { answerFixture } from "../pool/pool-answer-fixture.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { AskedPrompt, BeforeSettle, SourcedEvent } from "./pool-auto-answer.types.ts";
+import type { AskedPrompt, SourcedEvent } from "./pool-auto-answer.types.ts";
+
+/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the state a test makes of the answer fixture names its return type, which stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
+type BeforeSettle = (made: ReturnType<typeof answerFixture>) => void;
 
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
