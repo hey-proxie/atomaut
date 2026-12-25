@@ -30,11 +30,21 @@ export type FiledElsewhere = Readonly<{ key: string; url: string; board: string 
 /** A ticket of the owning board that already names the filing's title, so nothing was filed (HEY-218): its key and the connection that names that board. */
 export type CoveredElsewhere = Readonly<{ key: string; board: string }>;
 
-/** What a filing on the owning board came to: the ticket, the ticket that covers it, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed. */
-export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ covered: CoveredElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true }>;
+/** What a filing on the owning board came to: the ticket, the ticket that covers it, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed; `failed` that the board answered with a server error, which its own tracker's lost response also gives. */
+export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ covered: CoveredElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true; failed?: true }>;
+
+/**
+ * Whether the owning board may hold the ticket although it answered with none. PURE.
+ *
+ * @param answer what the send came to
+ */
+export const mayHaveFiled = (answer: OwnerAnswer): boolean => "refused" in answer && (answer.unanswered === true || answer.failed === true);
 
 /** A filing that came to no ticket. */
 type NotFiled = Extract<OwnerAnswer, { refused: string }>;
+
+/** The first status that says the answering board failed, not that it refused. */
+const SERVER_ERROR = 500;
 
 /** How the owning board is found and reached: the connections file as read, what reaches each connection, and how a request is sent to it. */
 export type OwningBoardDeps = Readonly<{
@@ -71,7 +81,7 @@ export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Move
 
 /**
  * The moved repository the board holds for a transfer when `repository` (`owner/name`, in any case) is its configured name, the name it moved to, or a name the record of moves leads to it, else undefined. A detector reads the repository
- * as the code host lists it, which after a transfer is either name (HEY-217). Only a `transfer` hold with a `movedTo` counts. PURE.
+ * as the code host lists it, which after a transfer is either name (HEY-217). Only a `transfer` or `access` hold with a `movedTo` counts. PURE.
  *
  * @param queue the queue holding the repositories and the record of moves
  * @param repository the repository an item is about, as `owner/name`
@@ -111,8 +121,11 @@ export function startedWorkOf(entry: Entry): string | undefined {
 export function movedRepoNamed(queue: Pick<Queue, "repoHolds">, repo: string): MovedRepo | undefined {
   const holds = queue.repoHolds ?? {};
   const hold = Object.hasOwn(holds, repo) ? holds[repo] : undefined;
-  return hold?.kind === "transfer" && hold.movedTo !== undefined ? { repo, hold, movedTo: hold.movedTo } : undefined;
+  return hold !== undefined && saysWhere(hold) && hold.movedTo !== undefined ? { repo, hold, movedTo: hold.movedTo } : undefined;
 }
+
+/** Whether a `hold` of this kind says where its repository went. PURE. */
+const saysWhere = (hold: RepoHold): boolean => hold.kind === "transfer" || hold.kind === "access";
 
 /**
  * File `filing` on the board that owns `movedTo`, and close what was opened to reach it.
@@ -219,7 +232,8 @@ function answerOf(board: string, status: number, body: string): OwnerAnswer {
   const { key, url, error, covered } = parsedObject(body);
   if (status === 200 && typeof key === "string" && covered === true) return { covered: { key, board } };
   if (status === 200 && typeof key === "string" && typeof url === "string") return { filed: { key, url, board } };
-  return notFiled(`${board} did not file it: ${typeof error === "string" ? error : `it answered ${status} with no ticket`}`);
+  const refusal = notFiled(`${board} did not file it: ${typeof error === "string" ? error : `it answered ${status} with no ticket`}`);
+  return status >= SERVER_ERROR ? { ...refusal, failed: true } : refusal;
 }
 
 /**
@@ -235,3 +249,4 @@ function parsedObject(body: string): Readonly<Record<string, unknown>> {
     return {};
   }
 }
+

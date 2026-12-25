@@ -19,6 +19,7 @@ import { judgeShellCommand, shellContext } from "../shell-command/shell-command.
 import { toolRepair } from "./atomaut-repairs.ts";
 import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
 import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
+import { originChecks } from "./rows/origin-rows.ts";
 import { claudeRows } from "./doctor-claude-login.ts";
 import { writerCheck } from "./rows/ticket-writer-row.ts";
 import { preflightChecks } from "./rows/preflight-rows.ts";
@@ -86,6 +87,7 @@ async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): P
   return [
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
+    ...await originChecks(settings, deps),
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
   ];
 }

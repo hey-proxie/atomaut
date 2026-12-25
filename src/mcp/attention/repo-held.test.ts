@@ -38,3 +38,10 @@ test("no holds, no items; attentionItems lists the item among the rest", () => {
   const listed = attentionItems({ asks: [], queue: queueOf([queued("HEY-186", "atomaut")], { repoHolds: PUSH_HOLD }), health: healthOf() }, NOW);
   assert.deepEqual(listed.filter((item) => item.kind === "repo-held").map((item) => [item.key, item.lane]), [[null, "needs-you"]]);
 });
+
+test("HEY-392: a repository the board cannot push to is told how to hand its tickets on, and offers no release", () => {
+  const [item] = repoHeldItems(queueOf([], { repoHolds: { atomaut: { kind: "access", reason: "no access", since: SINCE, configured: "hey-proxie/atomaut" } } }));
+  assert.match(item.reason, /^atomaut is held: this board has no push access to hey-proxie\/atomaut; /);
+  assert.match(item.act, /the board whose connection lists hey-proxie\/atomaut in connections\.json/);
+  assert.equal(item.act.includes("release_repo"), false);
+});

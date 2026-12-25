@@ -5,19 +5,21 @@
  * A HELD REPOSITORY STOPS EVERY QUEUED RUN OF IT, AND NOTHING SAID SO. On 2026-12-18 `atomaut` was held for a push refusal at 11:25; HEY-186 sat "queued (blocked)" with no blocker for 3 h 9 min until the stall timeout listed it, and the hold itself never appeared.
  * The hold is on the queue read (`/api/queue`'s `repoHolds`), so the item is worked out from the same read as every other, and shows on the first read after the hold is recorded. A queued run's own `repoHold` names the repository that holds it.
  */
-import { holdWords } from "../../ticket-mode/repo-holds/holds.ts";
+import { heldName, holdWords } from "../../ticket-mode/repo-holds/holds.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 import type { QueueRead } from "../board-reads.ts";
 
 /**
- * What a person does about a hold: a `push` hold clears by itself when its ticket is Done or its pull request merges, a `transfer` hold when the origin is right. PURE.
+ * What a person does about a hold: a `push` hold clears by itself when its ticket is Done or its pull request merges, a `transfer` hold when the origin is right, an `access` hold when the code host says the board can push. PURE.
  * @param repo the held repository's clone key
  * @param hold why it is held
  */
-const actOf = (repo: string, hold: NonNullable<QueueRead["repoHolds"]>[string]): string =>
-  hold.kind === "push"
+const actOf = (repo: string, hold: NonNullable<QueueRead["repoHolds"]>[string]): string => {
+  if (hold.kind === "access") return `the board moves its queued tickets to the board whose connection lists ${heldName(repo, hold)} in connections.json; with none listed, add it there or file them on that board by hand. The board asks again within the hour and releases the hold once it can push`;
+  return hold.kind === "push"
     ? `release_repo(repo: "${repo}", confirm: true) once a push from this host works; it also clears by itself when ${hold.by ?? "the ticket that set it"} is Done or its pull request merges`
     : `point the clone's origin at ${hold.movedTo ?? "the new owner"}, or move_ticket each held run; release_repo(repo: "${repo}", confirm: true) once the origin is right`;
+};
 
 /**
  * One `repo-held` item for each repository `queue` holds, whatever the hold's kind: the hold's sentence and the queued runs it holds, the oldest hold first. PURE.

@@ -3,10 +3,11 @@
  * A run's files, written before its agent starts: its brief, its refusals and connectors, and its settings file.
  */
 
+import { heldName } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { findingsOf } from "../pool-ticket-text/pool-ticket-text.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
@@ -183,7 +184,7 @@ async function workerRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Pr
   const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
   writeFileSync(join(dir, BRIEF_FILE), briefText({ ticket, folder, ticketDir: dir, attachments, parent, blockers: entry.blockers,
-    stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry),
+    stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry), unpushable: unpushableClones(store.get()),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
     lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
@@ -462,3 +463,11 @@ export function writeBoardRunFiles(ctx: PoolContext, place: RunPlace, { deny, re
   writeFileSync(join(place.folder, SETTINGS_FILE),
     `${JSON.stringify(workerSettings({ model, ticketDir: place.dir, readDirs, hook, plugins: settings.plugins, writer }), null, 2)}\n`);
 }
+
+/**
+ * The repositories the board holds because it cannot push to them (HEY-392), each with its `owner/name`. PURE.
+ *
+ * @param queue the queue holding the repositories
+ */
+const unpushableClones = (queue: Queue): Readonly<Record<string, string>> =>
+  Object.fromEntries(Object.entries(queue.repoHolds ?? {}).flatMap(([repo, hold]) => (hold.kind === "access" ? [[repo, heldName(repo, hold)]] : [])));

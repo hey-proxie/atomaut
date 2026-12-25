@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The repo-moves source of the board's signals (HEY-138): one `needs-you` item for each queued run the board holds because its repository moved.
+ * The repo-moves source of the board's signals (HEY-138): one `needs-you` item for each queued run the board holds because its repository moved, or because the board cannot push to it (HEY-392, `access-verdict.ts`).
  *
  * A run whose ticket is already filed elsewhere and not closed here stays listed even once its hold is released: it would otherwise start, on work that has a ticket on the other board.
  *
@@ -15,6 +15,9 @@ import { readConnections } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldRepoOf, holdWords } from "./holds.ts";
+import { accessVerdict, type Told, unpushableOf, type VerdictFacts } from "./access-verdict.ts";
+import { openPullsOf } from "./away-moves-found.ts";
+import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 import { moveRecords } from "./move-record.ts";
 import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
 import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
@@ -34,7 +37,8 @@ export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnectio
   const before = ctx.store.get();
   await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
-  const held = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
+  const facts = { get read() { return (connections ??= read()); }, unconfirmed: unconfirmedMoves(stateDir), openPulls: (key: string) => openPullsOf(ctx.store, key) };
+  const held = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, facts.read)?.name, facts);
   const last = loadSignals(stateDir).filter(isOwnSignal);
   const signals = [...held, ...recordedSignals(ctx, { held, last })];
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
@@ -72,13 +76,31 @@ const isListed = (entry: Entry, queue: Pick<Queue, "repoHolds">): boolean =>
  *
  * @param queue the runs and the holds
  * @param owning the name of the connection that owns a repository, or undefined when none does
+ * @param facts what says why a run the board cannot push for is not moved; without it such a run is listed only as moved
  */
-export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds">, owning: (movedTo: string) => string | undefined): BoardSignal[] {
+export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds" | "repoMoves">, owning: (movedTo: string) => string | undefined, facts?: VerdictFacts): BoardSignal[] {
   return queue.entries.flatMap((entry) => {
+    const unpushable = facts === undefined || entry.refiled !== undefined ? [] : unpushableOf(entry, queue);
+    if (facts !== undefined && unpushable.length > 0) return [accessSignal(entry, queue, { held: unpushable, facts })];
     const moved = movedRunOf(entry, queue);
     if (moved !== undefined) return [signalOf(entry, moved, owning(moved.movedTo))];
     return entry.phase === "queued" && entry.refiled !== undefined ? [unfinishedSignal(entry, entry.refiled)] : [];
   });
+}
+
+/**
+ * The item of a run the board cannot push for: what the board does next, or what a person does.
+ *
+ * @param entry the queued run
+ * @param queue the queue holding the repositories
+ * @param told the repositories it cannot push to, and what the judgement rests on
+ */
+function accessSignal(entry: Entry, queue: Pick<Queue, "repoHolds" | "repoMoves">, told: Told): BoardSignal {
+  const { key } = entry.ticket;
+  const { held: [first] } = told;
+  const verdict = accessVerdict(entry, queue, told);
+  const act = "move" in verdict ? `the board files it on ${verdict.move.owner} once it has read the refusal and the pull requests naming it; move_ticket(key: "${key}", repo: "${verdict.move.name}", confirm: true) does it now` : verdict.act;
+  return { kind: "needs-you", key, target: key, since: first.hold.since, reason: holdWords(first.repo, first.hold), act };
 }
 
 /**

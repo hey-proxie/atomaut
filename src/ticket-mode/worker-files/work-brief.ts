@@ -32,7 +32,7 @@ import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsTe
 export type WorkBriefInputs = {
   ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];
   stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; continues?: Continues; stepBase?: StepBase; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
-  connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null;
+  connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null; unpushable?: Readonly<Record<string, string>>;
   read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string; released?: readonly ReleasedWait[];
   lost?: number;
   replaced?: string;
@@ -40,6 +40,15 @@ export type WorkBriefInputs = {
   lessons?: readonly RepoLessons[];
 };
 
+
+/**
+ * What the list of clones adds to one the board cannot push to (HEY-392): a run whose repository nobody has named finds out before its work and not at its push. PURE.
+ *
+ * @param clone the clone's key
+ * @param unpushable the clones the board cannot push to
+ */
+const unpushableText = (clone: string, unpushable: Readonly<Record<string, string>>): string =>
+  (Object.hasOwn(unpushable, clone) ? ` (this board cannot push to it: if the fix belongs there, make no worktree and write a \`wrong-repo\` outcome naming ${unpushable[clone]})` : "");
 
 /**
  * The brief, as markdown. `worktreeCommand` is the full command line that makes a worktree, short of the repository's name, and `prOpenCommand` the one
@@ -78,6 +87,7 @@ export type WorkBriefInputs = {
  * @param brief.prReview the pre-PR review skill the run runs before a push, or null for none
  * @param brief.keywords the two words the tracker reads a pull request's body by
  * @param brief.repo the repository the plan names for the work, or null
+ * @param brief.unpushable the clones this board cannot push to, each with the repository's `owner/name` (HEY-392)
  * @param brief.read the ticket as it was read, when it was read
  * @param brief.comments the ticket's comments, when they were read
  * @param brief.findings the saved files of what the blockers' merged pull requests found
@@ -131,8 +141,8 @@ ${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(ke
 `;
 }
 
-function workLandsText({ ticket, folder, clones, repo = null, worktreeCommand, lessons = [] }: WorkBriefInputs): string {
-  const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\``).join("\n");
+function workLandsText({ ticket, folder, clones, repo = null, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
+  const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\`${unpushableText(name, unpushable)}`).join("\n");
   return `## Where the work lands: you decide
 
 You are in this ticket's own folder, \`${folder}\`. These are the repositories on this machine, checked out by the person you work for. Read them, but never commit or change branches in them:

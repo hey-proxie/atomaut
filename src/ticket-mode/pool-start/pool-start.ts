@@ -14,6 +14,7 @@ import { availableParallelism, loadavg } from "node:os";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
+import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./start-holds.ts";
 
@@ -162,6 +163,7 @@ function openChosenEntry({ ctx, entry, starts, state, rounds }: Readonly<{ ctx: 
 
 function openTicketRun({ ctx, entry, starts, state, rounds }: Readonly<{ ctx: PoolContext; entry: Entry; starts: readonly Entry[]; state: OpeningState; rounds: Promise<void> }>): Promise<void> {
   const batch = entry.batch === undefined ? [entry] : starts.filter((e) => e.batch === entry.batch && !e.talk);
+  if (batch.some((member) => isAwaitingPushAnswer(ctx, member))) return rounds;
   for (const member of batch) state.begun.add(member.ticket.key);
   if (mergesBaseFirst(entry)) return rounds.then(() => (ctx.fillState.isStopping() ? undefined : startOne(ctx, entry)));
   state.opening.push(batch.length > 1 ? startBatch(ctx, batch) : startOne(ctx, entry));

@@ -7,8 +7,9 @@
  */
 import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
-import { holdRepo, holdWords, releaseRepos, releaseSettledPushHolds, settledBy } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;
 
@@ -27,17 +28,32 @@ export function recordPushCheck(ctx: PoolContext, key: string, checked: PushChec
 }
 
 /**
- * Release the `push` holds of the repositories a push worked in, and say so in the log once for each release.
+ * Release the `push` and `access` holds of the repositories a push worked in, and say so in the log once for each release.
  *
  * @param ctx the pool
  * @param key the ticket whose push worked
  * @param repos the checkouts it pushed from
  */
 function releaseAfterPush(ctx: PoolContext, key: string, repos: readonly string[]): void {
-  const held = repos.filter((repo) => ctx.store.get().repoHolds?.[repo]?.kind === "push");
+  const held = repos.filter((repo) => ["push", "access"].includes(ctx.store.get().repoHolds?.[repo]?.kind ?? ""));
   if (held.length === 0) return;
-  update(ctx, (queue) => releaseRepos(queue, held, "push"));
+  update(ctx, (queue) => held.reduce((released, repo) => releaseForPush(released, repo, ctx.now()), queue));
   log(`${key}: the board's push worked, so ${held.join(", ")} ${held.length === 1 ? "is" : "are"} no longer held`);
+}
+
+/**
+ * The queue with `repo` released after a push that worked. One held for access and moved stays held as a transfer: the push proves access, not that the clone's origin is current (HEY-392). PURE.
+ *
+ * @param queue the queue holding the repositories
+ * @param repo the clone key
+ * @param now the pool's clock
+ */
+function releaseForPush(queue: Queue, repo: string, now: number): Queue {
+  const hold = queue.repoHolds?.[repo];
+  const released = releaseRepo(queue, repo);
+  if (hold?.kind !== "access" || hold.movedTo === undefined) return released;
+  const { configured, movedTo } = hold;
+  return holdRepo(released, repo, transferHold(configured ?? repo, movedTo, now));
 }
 
 /**
