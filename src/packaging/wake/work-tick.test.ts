@@ -68,17 +68,18 @@ function readLedgerOrEmpty(ledger: string): string {
   }
 }
 
+const idleJudgePrograms: StandIn = ({ file, args }) => {
+  if (file === "gh") return { status: 1 };
+  return file === "herdr" ? { stdout: args.join(" ").endsWith("workspace list") ? IDLE_JUDGE : "" } : undefined;
+};
+
 test("#2226 (4): THE TICK with a `gh` that cannot answer still offers the order", async () => {
-  const dir = temporaryDirectory("wake-pool-");
-  const ledger = join(dir, "wake-ledger");
+  const directory = temporaryDirectory("wake-pool-");
+  const ledger = join(directory, "wake-ledger");
   writeFileSync(sparePathsFrom(ledger).cycles, FAILED_CYCLE);
   const order = `${JSON.stringify({ ...ROW_ORDER, session: "engineers" })}\n`;
-  const programs: StandIn = ({ file, args }) => {
-    if (file === "gh") return { status: 1 };
-    return file === "herdr" ? { stdout: args.join(" ").endsWith("workspace list") ? IDLE_JUDGE : "" } : undefined;
-  };
-  const env = { ATOMAUT_HOST: hostFileWithoutStateDirectory(), HOME: dir, [SETTLE_TEST_CLOCK_ENV]: "0" };
-  const ran = await answeringPrograms(programs, () => inProcess(asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`, "--roster=worker-judge"], () => main(() => order)), env));
+  const environment = { ATOMAUT_HOST: hostFileWithoutStateDirectory(), HOME: directory, [SETTLE_TEST_CLOCK_ENV]: "0" };
+  const ran = await answeringPrograms(idleJudgePrograms, () => inProcess(asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`, "--roster=worker-judge"], () => main(() => order)), environment));
   const written = readLedgerOrEmpty(ledger);
   assert.match(ran.stderr, /could not read the rows "worker-judge" holds/);
   assert.match(ran.stdout, /WOKE worker-judge <- engineers\/ready-row-unclaimed\/2131/,

@@ -11,6 +11,7 @@ import { copyToolAndProject, importClosure } from "../copied-tool-fixture.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import type { SessionsFile, WakeCopy } from "./work-tick.e2e.types.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ROW_ORDER, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
 
@@ -18,16 +19,16 @@ const SESSIONS_JSON = ".agent-org/roles/sessions.json";
 
 /** One tick over a queue of one row order, with no cycle ledger, run by a copy whose roster marks the engineer drained. */
 function runDrainedTick() {
-  const dir = temporaryDirectory("wake-pool-");
-  const ledger = join(dir, "wake-ledger");
-  writeFileSync(join(dir, "herdr"), herdrStub("idle").replace("product-manager", "worker-judge"), { mode: STUB_MODE });
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 1\n", { mode: STUB_MODE });
-  chmodSync(join(dir, "herdr"), STUB_MODE);
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  const { entry, env: copyEnv } = copyWakeWithDrainedRoster(join(dir, "checkout"));
+  const directory = temporaryDirectory("wake-pool-");
+  const ledger = join(directory, "wake-ledger");
+  writeFileSync(join(directory, "herdr"), herdrStub("idle").replace("product-manager", "worker-judge"), { mode: STUB_MODE });
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\nexit 1\n", { mode: STUB_MODE });
+  chmodSync(join(directory, "herdr"), STUB_MODE);
+  chmodSync(join(directory, "gh"), STUB_MODE);
+  const { entry, env: copyEnvironment } = copyWakeWithDrainedRoster(join(directory, "checkout"));
   const ran = spawnSync(process.execPath, [entry, `--ledger=${ledger}`, "--roster=worker-judge"], {
     input: `${JSON.stringify({ ...ROW_ORDER, session: "engineers" })}\n`, encoding: "utf8",
-    env: { ...process.env, ATOMAUT_HOST: hostFileWithoutStateDirectory(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+    env: { ...process.env, ATOMAUT_HOST: hostFileWithoutStateDirectory(), ...copyEnvironment, HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
   });
   return { ran, written: readLedgerOrEmpty(ledger), cycles: sparePathsFrom(ledger).cycles };
 }
@@ -44,12 +45,12 @@ function readLedgerOrEmpty(ledger: string): string {
  * Copies `wake.ts` and its local-import closure under `copyRoot`, with a `sessions.json` that marks `worker-judge` drained. The real file marks nobody, and `wake.ts` reads the roster from the project checkout with no seam, so the drain's wiring can only be driven as a process against a copy whose project is the copy. Returns the copied entry and the environment that points it at the copy.
  * @param copyRoot the directory the copy is written under
  */
-function copyWakeWithDrainedRoster(copyRoot: string): { entry: string; env: Record<string, string> } {
+function copyWakeWithDrainedRoster(copyRoot: string): WakeCopy {
   const copy = copyToolAndProject(WAKE_ENTRY, importClosure(WAKE_ENTRY), copyRoot);
-  const sessions = JSON.parse(readFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), "utf8")) as { live: Record<string, unknown>[] };
+  const sessions = JSON.parse(readFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), "utf8")) as SessionsFile;
   const standing = ["worker-capture", "worker-judge", "worker-tooling"]
     .map((name) => ({ name, role: "engineer", drain: true, brief: ".agent-org/roles/engineer.md" }));
-  sessions.live.splice(sessions.live.findIndex((e) => e.family !== undefined), 0, ...standing);
+  sessions.live.splice(sessions.live.findIndex((session) => session.family !== undefined), 0, ...standing);
   mkdirSync(join(copyRoot, dirname(SESSIONS_JSON)), { recursive: true });
   writeFileSync(join(copyRoot, SESSIONS_JSON), JSON.stringify(sessions));
   return copy;

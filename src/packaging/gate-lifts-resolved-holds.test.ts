@@ -24,6 +24,8 @@ import { liftResolvedHolds } from "../work-gate/org-health.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { byText } from "../lib/by-text.ts";
+import type { Fact, HeldPr, HoldRelease, LiftOptions, NegativeCase, ReleaseState, TickOrder } from "./gate-lifts-resolved-holds.types.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());
@@ -32,7 +34,6 @@ const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-03T16:00:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();
 
-type Fact = { state: "open" | "closed" | "merged"; labels: string[]; resolvedAt: number | null; changedAt: number | null };
 const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
 const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS };
 
@@ -66,10 +67,10 @@ function heldPr(labels: string[], waits: string[], extra: Record<string, unknown
  * @param options.kind `pr` for a pull request, `row` for a board row
  * @param options.ok what the release answers; `false` makes it fail
  */
-function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { kind = "pr", ok = true }: { kind?: "pr" | "row"; ok?: boolean } = {}) {
+function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { kind = "pr", ok = true }: LiftOptions = {}) {
   const asked: [number, string][] = [];
   const said: string[] = [];
-  const remaining = liftResolvedHolds(staleOf(raw, facts, kind), { now: NOW, release: (n: number, s: string) => { asked.push([n, s]); return ok; }, log: (line: string) => said.push(line) });
+  const remaining = liftResolvedHolds(staleOf(raw, facts, kind), { now: NOW, release: (n: number, s: string) => { asked.push([n, s]); return ok; }, log: (line: string) => { said.push(line); } });
   return { asked, said, remaining };
 }
 
@@ -92,9 +93,9 @@ const VERDICT: Record<string, [verdict: "gate lifts" | "a session lifts", reason
 };
 
 test("every wait field kind that does not clear itself has a verdict and a reason, and a kind added without one is red", () => {
-  const needing = WAIT_FIELDS.filter((f) => !f.selfClears).map((f) => f.kind).sort();
+  const needing = WAIT_FIELDS.filter((f) => !f.selfClears).map((f) => f.kind).toSorted(byText);
   assert.ok(needing.length >= 3, "the population is not empty, so the loop below runs");
-  assert.deepEqual(Object.keys(VERDICT).sort(), needing, "add a verdict and a reason to VERDICT for the new kind");
+  assert.deepEqual(Object.keys(VERDICT).toSorted(byText), needing, "add a verdict and a reason to VERDICT for the new kind");
   for (const kind of needing) {
     assert.ok(["gate lifts", "a session lifts"].includes(VERDICT[kind][0]), kind);
     assert.ok(VERDICT[kind][1].length > 20, `${kind} states why`);
@@ -104,7 +105,7 @@ test("every wait field kind that does not clear itself has a verdict and a reaso
 
 for (const kind of Object.keys(VERDICT)) {
   test(`the verdict for \`${kind}\` is what the gate DOES on a pull request whose condition is true`, () => {
-    const label = kind === "hold:*" ? "hold:ceo" : kind === "blocked" || kind === "parked" ? kind : "answer:ceo";
+    const label = kind === "hold:*" ? "hold:ceo" : (kind === "blocked" || kind === "parked" ? kind : "answer:ceo");
     const { asked, remaining } = lift(heldPr([label], ["merged #3278"]), { "#3278": resolved("merged") });
     assert.equal(asked.length > 0, VERDICT[kind][0] === "gate lifts", `${label}: ${VERDICT[kind][1]}`);
     assert.equal(remaining.length, VERDICT[kind][0] === "gate lifts" ? 0 : 1, "what the gate does not lift is still ordered to a session");
@@ -132,7 +133,7 @@ test("a release that FAILS leaves the stale wait ordered to its setter, and says
   assert.equal(failed.said.join(""), "", "no DID line for a lift that did not happen");
 });
 
-const NEGATIVES: { name: string; raw: Record<string, unknown>; facts: Record<string, Fact>; kind?: "pr" | "row" }[] = [
+const NEGATIVES: NegativeCase[] = [
   { name: "no Waiting-for: line at all", raw: heldPr(["hold:ceo"], []), facts: {} },
   { name: "`Waiting-for: manual`", raw: heldPr(["hold:ceo"], ["manual"]), facts: {} },
   { name: "a referent absent from the facts (unreadable)", raw: heldPr(["hold:ceo"], ["closed #404"]), facts: { "#3220": resolved("closed") } },
@@ -158,23 +159,24 @@ for (const { name, raw, facts, kind } of NEGATIVES) {
   });
 }
 
-type HeldPr = { labels: string[]; armed: boolean };
-type ReleaseState = { calls: string[]; prs: Record<string, HeldPr> };
-
 /** The release's own child, `node pr-hold.ts`, run here over a `gh` that answers from `state`. */
 const holdPrograms = (state: ReleaseState): StandIn => ({ file, args }) => {
   if (file === "gh") return fakeGh(state, args);
   return file === "node" && args[0].endsWith("pr-hold.ts") ? scriptSays(args, prHold) : undefined;
 };
 
-/** A `gh` asked `args`: answered from `state`, and its changes written back to it. */
-function fakeGh(state: ReleaseState, args: string[]) {
-  const number = args.find((arg) => /^\d+$/.test(arg))!;
-  state.calls.push(args.join(" "));
+/**
+ * A `gh` asked `commandArguments`: answered from `state`, and its changes written back to it.
+ * @param state the fake release world, answered from and written back to
+ * @param commandArguments the arguments the `gh` was called with
+ */
+function fakeGh(state: ReleaseState, commandArguments: string[]) {
+  const number = commandArguments.find((argument) => /^\d+$/.test(argument))!;
+  state.calls.push(commandArguments.join(" "));
   const pr = state.prs[number]!;
-  if (args[0] === "pr" && args[1] === "view") return { stdout: viewOf(pr, args[args.indexOf("--json") + 1]) };
-  const changed = changedBy(pr, args);
-  if (changed === null) return { status: 1, stderr: `fake gh: unexpected ${args.join(" ")}` };
+  if (commandArguments[0] === "pr" && commandArguments[1] === "view") return { stdout: viewOf(pr, commandArguments[commandArguments.indexOf("--json") + 1]) };
+  const changed = changedBy(pr, commandArguments);
+  if (changed === null) return { status: 1, stderr: `fake gh: unexpected ${commandArguments.join(" ")}` };
   Object.assign(state.prs, { [number]: changed });
   return {};
 }
@@ -182,20 +184,24 @@ function fakeGh(state: ReleaseState, args: string[]) {
 const viewOf = (pr: HeldPr, json: string) =>
   JSON.stringify(json === "labels" ? { labels: pr.labels.map((name) => ({ name })) } : { autoMergeRequest: pr.armed ? { enabledAt: "now" } : null, state: "OPEN" });
 
-/** `pr` after the edit or merge that `args` ask for, or `null` for a call this `gh` does not know. */
-function changedBy(pr: HeldPr, args: string[]): HeldPr | null {
-  if (args[0] !== "pr") return null;
-  if (args[1] === "edit") return { ...pr, labels: relabelled(pr.labels, args) };
-  return args[1] === "merge" ? armedBy(pr, args) : null;
+/**
+ * `pr` after the edit or merge that `commandArguments` ask for, or `null` for a call this `gh` does not know.
+ * @param pr the pull request before the call
+ * @param commandArguments the arguments the `gh` was called with
+ */
+function changedBy(pr: HeldPr, commandArguments: string[]): HeldPr | null {
+  if (commandArguments[0] !== "pr") return null;
+  if (commandArguments[1] === "edit") return { ...pr, labels: relabelled(pr.labels, commandArguments) };
+  return commandArguments[1] === "merge" ? armedBy(pr, commandArguments) : null;
 }
 
-function armedBy(pr: HeldPr, args: string[]): HeldPr | null {
-  if (args.includes("--auto")) return { ...pr, armed: true };
-  return args.includes("--disable-auto") ? { ...pr, armed: false } : null;
+function armedBy(pr: HeldPr, commandArguments: string[]): HeldPr | null {
+  if (commandArguments.includes("--auto")) return { ...pr, armed: true };
+  return commandArguments.includes("--disable-auto") ? { ...pr, armed: false } : null;
 }
 
-function relabelled(labels: string[], args: string[]): string[] {
-  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+function relabelled(labels: string[], commandArguments: string[]): string[] {
+  const flag = (name: string) => (commandArguments.includes(name) ? commandArguments[commandArguments.indexOf(name) + 1] : undefined);
   const added = flag("--add-label");
   const kept = labels.filter((label) => label !== flag("--remove-label"));
   return added === undefined ? kept : [...kept, added];
@@ -214,20 +220,20 @@ test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-r
  * @param prRaw the pull request as the code host reads it, with its hold marker
  * @param release the release that lifts a hold, answering whether it did
  */
-function tick(prRaw: Record<string, unknown>, release: (n: number, s: string) => boolean) {
+function tick(prRaw: Record<string, unknown>, release: HoldRelease) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(3220, { number: 3220, title: "the blocker", body: "", state: "CLOSED", labels: [], createdAt: ISO(NOW - 2 * HOUR_MS), closedAt: ISO(NOW - HOUR_MS), comments: [], blockedBy: [], onBoard: false, boardStatus: null });
   substituteCodeHost(host);
   const rows = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
   const prs = withPrOwners([prRaw] as never, rows as never, { stampOf: () => null });
-  const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: rows } as never);
-  const orders = orgHealthNow({ prsRead: [prRaw], readyRead: [], openRowsRead: [], decideArgs, decided } as never,
+  const orders = orgHealthNow({ prsRead: [prRaw], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided } as never,
     { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: () => {}, readCaptures: (() => undefined) as never,
       readWaits: waitTickFacts as never, release: release as never,
       teamAccess: () => undefined });
-  return orders as { session: string; subject: string; cause: string }[];
+  return orders as TickOrder[];
 }
 
 test("a gate-lifted hold is no longer ordered to its setter: not this tick, and not the next, when the label is gone", () => {
@@ -246,5 +252,6 @@ test("a gate-lifted hold is no longer ordered to its setter: not this tick, and 
 test("CONTROL for the tick above: when the release fails, the same tick still orders the setter, so the empty order set is the lift's doing", () => {
   const orders = tick(heldPr(["hold:ceo"], ["closed #3220"]), () => false);
   assert.deepEqual(orders.filter((o) => o.subject === "stale-wait-3155").map((o) => o.session), ["ceo"]);
-  assert.equal(staleWaitOrders(staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") })).length, 1);
+  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
+  assert.equal(staleWaitOrders(stale).length, 1);
 });
