@@ -16,16 +16,17 @@ import { realpathSync } from "node:fs";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { regionPathsFromBody, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import type { CheckoutHolding, WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 
-/** Run `body` with the process working directory in `dir`, restored after. */
-function inDirectory<T>(dir: string, body: () => T): T {
-  const before = enterDirectory(dir);
+/** Run `body` with the process working directory in `directory`, restored after. */
+function inDirectory<T>(directory: string, body: WorkingDirectoryRead<T>): T {
+  const before = enterDirectory(directory);
   try { return body(); } finally { process.chdir(before); }
 }
 
-function enterDirectory(dir: string): string {
+function enterDirectory(directory: string): string {
   const previous = process.cwd();
-  process.chdir(dir);
+  process.chdir(directory);
   return previous;
 }
 
@@ -41,17 +42,17 @@ standInTrackedListing((checkout) => {
 });
 
 /** A directory of its own that the stand-in lists as holding `files`. */
-function checkoutHolding(files: readonly string[]): { dir: string } {
-  const dir = realpathSync(temporaryDirectoryForFile("region-paths-unit-"));
-  listings.set(dir, files);
-  return { dir };
+function checkoutHolding(files: readonly string[]): CheckoutHolding {
+  const directory = realpathSync(temporaryDirectoryForFile("region-paths-unit-"));
+  listings.set(directory, files);
+  return { dir: directory };
 }
 
 test("#3366 (1) BEHAVIOUR: the process is in the TOOL's repository and `trackedTopLevelDirs` lists the PROJECT's directories", () => {
   const [tool, project] = [checkoutHolding(TOOL_FILES), checkoutHolding(PROJECT_FILES)];
-  const dirs = inDirectory(tool.dir, () => trackedTopLevelDirectories({ checkout: project.dir }));
-  assert.deepEqual(dirs, ["onlyProject", "packages", "scripts"]);
-  assert.deepEqual(dirs.filter((d) => ["src", "host", "onlyTool"].includes(d)), [], "no directory only the tool has");
+  const directories = inDirectory(tool.dir, () => trackedTopLevelDirectories({ checkout: project.dir }));
+  assert.deepEqual(directories, ["onlyProject", "packages", "scripts"]);
+  assert.deepEqual(directories.filter((d) => ["src", "host", "onlyTool"].includes(d)), [], "no directory only the tool has");
 });
 
 test("#3366 (3) CONTROL: the answer is per checkout -- asking about the tool afterwards is not served from the project's cache", () => {
@@ -71,8 +72,9 @@ test("#3366 (2) THE DEFAULT is `HOME_CHECKOUT`, from whichever directory the pro
 
 test("#3366 (3) CONTROL: a Region path in a directory only the project has is recognised from the tool's directory", () => {
   const tool = checkoutHolding(TOOL_FILES);
-  const dir = trackedTopLevelDirectories({ checkout: HOME_CHECKOUT })[0];
-  assert.ok(dir, "the project has a top-level directory to name");
-  const found = inDirectory(tool.dir, () => regionPathsFromBody(`Region: \`${dir}/x.mjs\``));
-  assert.deepEqual(found, [`${dir}/x.mjs`]);
+  const topDirectory = trackedTopLevelDirectories({ checkout: HOME_CHECKOUT })[0];
+  assert.ok(topDirectory, "the project has a top-level directory to name");
+  const found = inDirectory(tool.dir, () => regionPathsFromBody(`Region: \`${topDirectory}/x.mjs\``));
+  assert.deepEqual(found, [`${topDirectory}/x.mjs`]);
+
 });

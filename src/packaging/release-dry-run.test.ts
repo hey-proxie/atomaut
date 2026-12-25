@@ -17,12 +17,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-import { ALLOWED_ACTIONS, CI, JOB, TOUCHED, consumerStep, jobOf, releaseCall, stepNamed, stepsOf, versionStep, type Step, type Workflow } from "./release-dry-run-fixture.ts";
+import { ALLOWED_ACTIONS, CI, JOB, TOUCHED, consumerStep, jobOf, releaseCall, stepNamed, stepsOf, versionStep } from "./release-dry-run-fixture.ts";
+import type { Step, Workflow } from "./release-dry-run-fixture.types.ts";
+import type { RunEdit, StepPredicate, WorkflowEdit } from "./release-dry-run.types.ts";
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
 const JOB_PATH = `jobs.${JOB}`;
-/** The path, in `w`, of the job's first step that `find` accepts, for an edit of a copy. */
-const stepPath = (w: Workflow, find: (s: Step) => boolean): string => `${JOB_PATH}.steps.${stepsOf(w).findIndex(find)}`;
+/** The path, in `w`, of the job's first step that `isStep` accepts, for an edit of a copy. */
+const stepPath = (w: Workflow, isStep: StepPredicate): string => `${JOB_PATH}.steps.${stepsOf(w).findIndex(isStep)}`;
+const isTouched: StepPredicate = (s) => s.id === "touched";
+const isAfterTouched: StepPredicate = (s) => s.run !== undefined && s.id !== "touched";
+const usesAction = (prefix: string): StepPredicate => (s) => s.uses?.startsWith(prefix) ?? false;
+/**
+ * The workflow with the run of the step named `prefix` edited, for an edit of a copy.
+ * @param w the parsed ci.yml, or a copy of it with one thing broken
+ * @param prefix the start of the name of the step whose run is edited
+ * @param edit the edit to that run's text
+ */
+const withRun = (w: Workflow, prefix: string, edit: RunEdit) =>
+  withFieldAt(w, `${stepPath(w, (s) => (s.name ?? "").startsWith(prefix))}.run`, edit(stepNamed(w, prefix).run ?? ""));
+/**
+ * A copy of the parsed ci.yml with the edit applied to it.
+ * @param edit the edit to apply to the copy
+ */
+const broke = (edit: WorkflowEdit) => edit(clone(CI));
 /**
  * Every step after `touched` is conditional on it, and `touched` itself is not: an untouched change is a `success`, never a skip, because `gate` accepts `success` alone.
  * @param workflow the parsed ci.yml, or a copy of it with one thing broken
@@ -33,7 +51,8 @@ function scopeProblems(workflow: Workflow): string[] {
   if (at === -1) return ["no step with id `touched`, so nothing decides whether the change touches what the release installs from"];
   const problems: string[] = [];
   if (steps[at]?.if !== undefined) problems.push("the `touched` step is itself conditional: the job would be skipped, and `gate` accepts success only");
-  for (const step of steps.slice(at + 1)) {
+  const stepsAfter = steps.slice(at + 1);
+  for (const step of stepsAfter) {
     if (step.if !== TOUCHED) problems.push(`step "${step.name ?? step.uses}" is not conditional on \`${TOUCHED}\` (it is ${JSON.stringify(step.if)})`);
   }
   return problems;
@@ -50,7 +69,7 @@ function writeProblems(workflow: Workflow): string[] {
   const checkout = stepsOf(workflow).find((s) => s.uses?.startsWith("actions/checkout@"));
   if (checkout?.with?.["persist-credentials"] !== false) problems.push("the checkout keeps its credential (persist-credentials is not false)");
   for (const step of stepsOf(workflow)) {
-    if (step.uses !== undefined && !ALLOWED_ACTIONS.some((prefix) => step.uses?.startsWith(prefix))) problems.push(`step uses ${step.uses}, which is not a checkout, pnpm or Node setup`);
+    if (step.uses !== undefined && ALLOWED_ACTIONS.every((prefix) => !step.uses?.startsWith(prefix))) problems.push(`step uses ${step.uses}, which is not a checkout, pnpm or Node setup`);
     problems.push(...forbiddenRunProblems(step));
   }
   return problems;
@@ -59,9 +78,9 @@ function writeProblems(workflow: Workflow): string[] {
 function forbiddenRunProblems(step: Step): string[] {
   const run = step.run ?? "";
   const found: string[] = [];
-  [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/].forEach((forbidden) => {
+  for (const forbidden of [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/]) {
     if (forbidden.test(run)) found.push(`step "${step.name}" matches ${forbidden}: the dry run writes and pushes nothing`);
-  });
+  }
   return found;
 }
 
@@ -72,9 +91,9 @@ function forbiddenRunProblems(step: Step): string[] {
  */
 function toolchainProblems(workflow: Workflow, call: Record<string, unknown>): string[] {
   const problems: string[] = [];
-  const env = jobOf(workflow).env ?? {};
-  if (String(env.PNPM_VERSION) !== String(call["pnpm-version"])) problems.push(`PNPM_VERSION is ${env.PNPM_VERSION}, release.yml's pnpm-version is ${call["pnpm-version"]}`);
-  if (String(env.CHANGESETS_VERSION) !== String(call["changesets-version"])) problems.push(`CHANGESETS_VERSION is ${env.CHANGESETS_VERSION}, release.yml's changesets-version is ${call["changesets-version"]}`);
+  const environment = jobOf(workflow).env ?? {};
+  if (String(environment.PNPM_VERSION) !== String(call["pnpm-version"])) problems.push(`PNPM_VERSION is ${environment.PNPM_VERSION}, release.yml's pnpm-version is ${call["pnpm-version"]}`);
+  if (String(environment.CHANGESETS_VERSION) !== String(call["changesets-version"])) problems.push(`CHANGESETS_VERSION is ${environment.CHANGESETS_VERSION}, release.yml's changesets-version is ${call["changesets-version"]}`);
   const pnpm = stepsOf(workflow).find((s) => s.uses?.startsWith("pnpm/action-setup@"));
   if (pnpm?.with?.version !== "${{ env.PNPM_VERSION }}") problems.push(`pnpm/action-setup does not install \`env.PNPM_VERSION\` (${JSON.stringify(pnpm?.with?.version)})`);
   const node = stepsOf(workflow).find((s) => s.uses?.startsWith("actions/setup-node@"));
@@ -109,7 +128,7 @@ function commandProblems(workflow: Workflow): string[] {
 function versionStepProblems(version: string): string[] {
   const problems: string[] = [];
   const order = ["pnpm install --frozen-lockfile", "pnpm exec changeset version", "pnpm install --lockfile-only"].map((c) => version.indexOf(c));
-  if (order.some((i) => i < 0) || order.join(',') !== [...order].sort((a, b) => a - b).join(',')) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
+  if (order.some((i) => i < 0) || order.join(',') !== order.toSorted((a, b) => a - b).join(',')) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
   if (!/pnpm dlx "@changesets\/cli@\$CHANGESETS_VERSION" version/.test(version)) problems.push("the version step has no `pnpm dlx @changesets/cli@$CHANGESETS_VERSION version` path for a tree with no lockfile");
   if (!/git clone[^\n]*"file:\/\/\$GITHUB_WORKSPACE" "\$scratch"/.test(version)) problems.push("the version step does not run in a scratch clone of the checkout");
   if (/git clone[^\n]*--depth/.test(version)) problems.push("the version step's clone is shallow: `changeset version` deepens it and hangs");
@@ -154,12 +173,6 @@ test("the real ci.yml has the job, scoped, read-only, on the release's toolchain
 });
 
 test("each structural property is seen to FAIL on a copy with exactly that thing broken", () => {
-  const broke = (edit: (w: Workflow) => Workflow) => edit(clone(CI));
-  const isTouched = (s: Step) => s.id === "touched";
-  const isAfterTouched = (s: Step) => s.run !== undefined && s.id !== "touched";
-  const usesAction = (prefix: string) => (s: Step) => s.uses?.startsWith(prefix) ?? false;
-  const withRun = (w: Workflow, prefix: string, edit: (run: string) => string) =>
-    withFieldAt(w, `${stepPath(w, (s) => (s.name ?? "").startsWith(prefix))}.run`, edit(stepNamed(w, prefix).run ?? ""));
   const VERSION = "The release's version step";
   const CONSUMER = "The consumer's install";
 
