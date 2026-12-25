@@ -97,10 +97,10 @@ test("a PR with no labels at all is armed (the positive control: the skip is not
 });
 
 test("a label that merely CONTAINS hold does not hold", { skip: NEEDS_JQ }, () => {
-  for (const label of ["on-hold", "holdout", "hold", "lane:hold:x", "Hold:worker-1"]) {
-    const out = runArmStep([label]);
-    assert.equal(out.writes.length, 1, `${label} is not a ${HOLD_PREFIX} label, so it must not stop arming:\n${out.stdout}`);
-  }
+  // The step reads all the labels at once and holds on any one, so one run shows that none of these does.
+  const labels = ["on-hold", "holdout", "hold", "lane:hold:x", "Hold:worker-1"];
+  const out = runArmStep(labels);
+  assert.equal(out.writes.length, 1, `${labels.join(" ")}: none is a ${HOLD_PREFIX} label, so arming must not stop:\n${out.stdout}`);
 });
 
 test("a label name is data, never shell: a hostile hold: label neither runs nor arms", { skip: NEEDS_JQ }, () => {

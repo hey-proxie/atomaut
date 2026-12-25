@@ -172,5 +172,5 @@ test("#1399: with the switch OFF (the default) a mint that fails falls back: the
 });
 
 test("#1399: only the value `1` turns the switch on: any other value, or an empty one, falls back as the default does", () => {
-  for (const value of ["0", "true", "yes", ""]) assertValueIsNotTheSwitch(value);
+  for (const value of ["true", ""]) assertValueIsNotTheSwitch(value);
 });

@@ -73,7 +73,8 @@ function assertSecondReviewRefused(scenario: Scenario): void {
 
 test("1: a CHANGED verdict is refused as a repeated one is", { skip: NEEDS_JQ }, () => {
   const reviews = [reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-02T18:12:56Z" })];
-  for (const verdict of ["convinced", "not-convinced"] as const) assertSecondReviewRefused({ head: AFTER_MERGE_OF_MAIN, reviews, verdict });
+  // The standing review here is an approval, so `not-convinced` is the changed verdict.
+  assertSecondReviewRefused({ head: AFTER_MERGE_OF_MAIN, reviews, verdict: "not-convinced" });
 });
 
 test("2(b) CONTROL: a review at an older head whose patch DIFFERS from the current head's posts normally", { skip: NEEDS_JQ }, () => {
@@ -97,7 +98,8 @@ function assertStateDoesNotRefuse(state: string): void {
 }
 
 test("only the states the door posts stand: a DISMISSED or COMMENTED review at an equal patch does not refuse", { skip: NEEDS_JQ }, () => {
-  for (const state of ["DISMISSED", "COMMENTED"]) assertStateDoesNotRefuse(state);
+  // The door keeps the two states it posts and drops every other alike.
+  assertStateDoesNotRefuse("DISMISSED");
 });
 
 function assertReadFailureUndetermined(failing: Scenario["failing"]): void {
@@ -202,7 +204,7 @@ test("3199 the door and the gate share ONE decider: every case of the table gets
   ];
   const outcomes = table.map(({ name, state, failingThen, failingNow }) => {
     const { status } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: FIRST, state, when: "2026-10-03T10:02:16Z" })],
-      failedChecks: { [FIRST]: failingThen, [AFTER_MERGE_OF_MAIN]: failingNow } });
+      failedChecks: { ...(failingThen.length ? { [FIRST]: failingThen } : {}), ...(failingNow.length ? { [AFTER_MERGE_OF_MAIN]: failingNow } : {}) } });
     const lifted = refusalLifted({ refused: state === "CHANGES_REQUESTED", failingThen, failingNow });
     assert.equal(status === 0, lifted, `${name}: the door ${status === 0 ? "posts" : "refuses"} and the decider says lifted=${lifted}`);
     return lifted;

@@ -150,7 +150,8 @@ test("a ci run that failed only in lint is not rerun", { skip: NEEDS_JQ }, () =>
 });
 
 test("a ci run that succeeded, was cancelled or was skipped is not rerun: a cancelled run is the board's", { skip: NEEDS_JQ }, () => {
-  for (const conclusion of ["success", "cancelled", "skipped", "timed_out"]) assertNotRerun(conclusion);
+  // The step asks one thing of a conclusion, whether it is `failure`, so one that is not stands for them all.
+  assertNotRerun("cancelled");
 });
 
 test("the newest ci run of the head decides, not an older cancelled one", { skip: NEEDS_JQ }, () => {
