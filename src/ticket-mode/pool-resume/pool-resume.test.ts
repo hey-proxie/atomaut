@@ -294,7 +294,8 @@ test("A11-279: after a herdr restart a run whose undeclared wait is past its bou
   run.herdr.screens.set("w1:p1", INTERRUPTED);
   const before = run.prompts("w1:p1").length;
   await run.advance(10 * MIN);
-  assert.deepEqual(run.prompts("w1:p1").slice(before), [`${RESUME_PROMPT} You declared a wait on: the nightly build. Check each again before you declare it again.`], "one prompt: the wake is not sent beside it");
+  assert.deepEqual(run.prompts("w1:p1").slice(before), [`${RESUME_PROMPT} herdr restarted at about 15:11Z, and the background command you were waiting on (\`the nightly build\`) ended with it: nothing will wake you for it. Start it again if you still need it, or finish and write your outcome.`],
+    "one prompt: the wake is not sent beside it");
 });
 
 test("A11-279: an instance-only restart leaves alone a run stalled after its wait's one wake, and one whose pane shows background work", async () => {

@@ -215,7 +215,7 @@ function unnamedTailnetOf(own: (name: string) => Found | undefined, tickets: Rec
 }
 
 /**
- * The reviewer block: its plugin, its `required`, and the old `tickets.reviewer` key read as its `atomic` alias.
+ * The reviewer block: its plugin, that plugin's own settings, its `required`, and the old `tickets.reviewer` key read as its `atomic` alias.
  * @param options the inputs of the read
  * @param options.block the `reviewer` block, as the file holds it
  * @param options.tickets the host file's tickets
@@ -224,15 +224,25 @@ function unnamedTailnetOf(own: (name: string) => Found | undefined, tickets: Rec
  */
 function reviewerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
   const named = providerOf("reviewer", block, catalog);
-  const alias = tickets.reviewer;
-  if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
-  const settings = { required: requiredOf(block) };
+  const alias = reviewerAliasOf(tickets);
+  const { provider } = named ?? defaultNamed("reviewer");
+  const settings = { ...ownSettingsOf({ block: "reviewer", value: block, provider }, catalog), required: requiredOf(block) };
   if (named === undefined) return unnamedReviewerOf({ alias, settings }, read);
   if (alias !== undefined) {
     if (named.provider !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", "is set, but tickets.providers.reviewer names provider none: remove one of them");
     read.push({ old: "tickets.reviewer", new: "tickets.providers.reviewer", stale: true });
   }
   return reportOf(named, settings, sourceOf(block, read));
+}
+
+/**
+ * The old `tickets.reviewer`, which must be `atomic` or absent.
+ * @param tickets the host file's tickets
+ */
+function reviewerAliasOf(tickets: Record<string, unknown>): "atomic" | undefined {
+  const alias = tickets.reviewer;
+  if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
+  return alias;
 }
 
 /**
@@ -388,7 +398,7 @@ function trackerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
     workingState: choose({ own: own("workingState"), alias: found(tickets.workingState, "tickets.workingState"), newAt: "tickets.providers.tracker.workingState" }, read),
     plannedState: choose({ own: own("plannedState"), alias: plannerStateOf(tickets), newAt: "tickets.providers.tracker.plannedState" }, read),
     takenStates: plain(own("takenStates"), "tickets.providers.tracker.takenStates"),
-    ...ownSettingsOf(provider.provider, catalog, own),
+    ...ownSettingsOf({ block: "tracker", value: block, provider: provider.provider }, catalog),
   }, sourceOf(block, read));
 }
 
@@ -429,16 +439,23 @@ function plannerStateOf(tickets: Record<string, unknown>): Found | undefined {
   return found(isObject(tickets.planner) ? tickets.planner.state : undefined, "tickets.planner.state");
 }
 
+/** The settings of a plugin that its block does not read by name: its block, the block's value as the file holds it, and the plugin. */
+type OwnSettingsInputs = Readonly<{ block: ProviderBlock; value: unknown; provider: string }>;
+
+/** The tracker's settings that core reads by name, each with its old key. */
+const READ_BY_NAME = new Set(["key", "connectors", "workingState", "plannedState", "takenStates"]);
+
 /**
- * The settings the tracker plugin declares beyond the five core reads by name: each at its own key in the block, so the plugin is given them (a plugin's `create` reads only its block).
- * @param provider the tracker plugin's name
+ * The settings a plugin declares beyond those its block reads by name: each at its own key in the block, so the plugin is given them (a plugin's `create` reads only its block).
+ * @param options the plugin and its block
+ * @param options.block the block the plugin is named in
+ * @param options.value the block's value, as the file holds it
+ * @param options.provider the plugin's name
  * @param catalog the registry the plugin is looked up in
- * @param own reads a setting of the tracker block by name
  */
-function ownSettingsOf(provider: string, catalog: Catalog, own: (name: string) => Found | undefined): Record<string, Setting> {
-  const named = pluginNamed(catalog, provider);
-  const core = new Set(["key", "connectors", "workingState", "plannedState", "takenStates"]);
-  return Object.fromEntries(blockSettings(named ?? { settings: {} }).filter((name) => !core.has(name)).map((name) => [name, plain(own(name), `tickets.providers.tracker.${name}`)]));
+function ownSettingsOf({ block, value, provider }: OwnSettingsInputs, catalog: Catalog): Record<string, Setting> {
+  const declared = blockSettings(pluginNamed(catalog, provider) ?? { settings: {} }).filter((name) => !READ_BY_NAME.has(name));
+  return Object.fromEntries(declared.map((name) => [name, plain(ownOf(value, block, name), `tickets.providers.${block}.${name}`)]));
 }
 
 /**

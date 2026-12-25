@@ -11,7 +11,7 @@ import { log, runMembers } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { writeFileAtomic } from "../../crash-recover.ts";
-import { owedAfter, refusedSince, without, type OwedRun, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
+import { owedAfter, triedAgain, without, type OwedRun, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -115,7 +115,7 @@ const recordOf = ({ bootId, herdrStartedAt, reviewers }: RestartRecord, owed: Ow
 export const settleRun = (ctx: PoolContext, entry: Entry): void => settleOwed(ctx, runMembers(ctx, entry).map((member) => member.ticket.key));
 
 /**
- * The run of `key` was prompted or started again, or the start failed: it is owed nothing more, unless herdr refused the prompt a boot owes it, which is tried again.
+ * The run of `key` was prompted or started again, or the start failed: it is owed nothing more, unless herdr refused a prompt that is tried again ({@link triedAgain}).
  * @param ctx The pool context.
  * @param key The ticket's key.
  */
@@ -123,7 +123,7 @@ export function settleResumed(ctx: PoolContext, key: string): void {
   const owed = readRestartRecord(restartsPath(ctx))?.owed?.[key];
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (owed === undefined || entry === undefined) return;
-  if (owed.restart === "boot" && refusedSince(entry.resume, owed)) return;
+  if (triedAgain(entry.resume, owed)) return;
   settleRun(ctx, entry);
 }
 
