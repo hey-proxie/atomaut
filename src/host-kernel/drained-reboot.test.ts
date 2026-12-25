@@ -251,6 +251,22 @@ describe("HEY-344: a host that serves tickets", () => {
   });
 });
 
+describe("HEY-378: the words", () => {
+  test("an overdue report is one line, and its first 200 characters hold the release, the date and the first holder", async () => {
+    const busy = Array.from({ length: 20 }, (_, i) => ({ label: `worker-${i}`, status: "working" }));
+    const result = await drainedReboot(host({ agents: busy }).deps as any);
+    const report = rebootReport(result, { overdueSince: NOW });
+    assert.doesNotMatch(report, /\n/);
+    assert.match(report.slice(0, 200), /^kernel: reboot to 7\.0\.0-38-generic DEFERRED since 2026-10-08, held by: seat worker-0 is mid-turn/);
+  });
+
+  test("a `starts-not-held` report whose error has line breaks is one line", () => {
+    const report = rebootReport({ outcome: "starts-not-held", error: "Command failed:\n  EROFS\n)" });
+    assert.match(report, /starts could not be held \(Command failed: EROFS \)\), so nothing was drained\./);
+    assert.doesNotMatch(report, /\n/);
+  });
+});
+
 async function recordedFlowCalls(over: Parameters<typeof host>[0]) {
   const rig = host(over);
   await drainedReboot((rig.deps as any));

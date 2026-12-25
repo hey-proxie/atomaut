@@ -30,7 +30,7 @@ update says `are both there`: compare the two by hand, and move away the one you
 
 **A refused start is not restarted.** The instance, the ui and the listener are restarted ten seconds after a crash or a failure. A refusal is one a restart cannot mend, so the service stays stopped: for the instance and the ui, a host file the settings refuse or a port they cannot listen on; for the listener, what [its README](../../plugins/voice/README.md#running-it-on-macos-as-a-service) lists. The log says why. `atomaut update` does not start a stopped service, so fix the cause and run `atomaut start <service>`. On a Mac, an instance or ui registered by an earlier release gets this rule from the update that installs this release: it rewrites any unit whose text the release changes, and loads it again.
 
-**A failed service is listed.** A service of this host that is enabled and `failed` is an item of its own board's `needs_attention` until it runs or is disabled: see [A service stays failed](troubleshooting.md#a-service-stays-failed).
+**A failed service is listed.** A service of this host that is `failed`, and is enabled or is a static one whose timer is enabled, is an item of its own board's `needs_attention` until it runs, or it or its timer is disabled: see [A service stays failed](troubleshooting.md#a-service-stays-failed).
 
 **Kept up to date.** The auto-update service runs `atomaut update` every ten minutes, following `release` or, when `~/.atomaut/update-channel`
 says `main`, `main`. A tag fetch with nothing new restarts nothing. A new release is built into `tool/versions/<tag>` and `tool/current` is pointed at it; the
@@ -136,6 +136,7 @@ The `<prefix>kernel-reboot.timer` unit (in both host modes) runs `node src/host-
 - **Held or stopped first.** On a host that serves tickets the board starts no run, round, publish run or new-ticket run; queued runs stay Queued and the board's health figures say why. The hold ends by itself after 35 minutes or at the next boot. On a host in org mode the tick timer is stopped.
 - **What holds the reboot.** A live run of the board (starting or running, a parked wait included), an agent that is working in the tickets herdr session (a reviewer too), on an org-mode host a seat mid-turn, and a `<prefix>*.service` or the updater still starting. A service waiting for systemd to restart it does not. A queue or listing that cannot be read holds it too. A host that serves tickets has to read clear twice, 30 seconds apart.
 - **Deferral.** After 30 minutes the reboot waits for the next night: what was stopped or held is put back, and `journalctl --user -u <prefix>kernel-reboot` names what held it. No run is ever stopped for a reboot.
+- **A deferral that lasts.** A deferral 36 hours or more after the first one of the run (the third night in a row) makes the service fail, and the board lists it until the reboot happens or is not needed. The run of deferrals is kept in `kernel-reboot-deferrals.json` in the state directory, and ends at a new boot or when no reboot is needed.
 
 The reboot itself is the one privileged command the host grants; a host without that grant logs the failure and puts everything back.
 
