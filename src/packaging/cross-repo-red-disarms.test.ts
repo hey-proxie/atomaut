@@ -1,3 +1,4 @@
+// eslint-disable-line unicorn/name-replacements -- the file name is the path the acceptance records name, so it stays
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host's world (lab#81 and its seat in the merge queue); nothing here reaches GitHub
 /**
@@ -9,11 +10,10 @@ import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { crossRepositoryRedMarker } from "../pulls/cross-repo-red.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repo-red-world.ts";
+import type { DriveOptions, PullSeat } from "./cross-repo-red-disarms.types.ts";
 
 afterEach(() => forgetActivation());
 
-type Seat = { armed: boolean; queued: boolean; merged: boolean };
-type Options = { disableIgnored?: boolean; dequeueRefused?: boolean; body?: string; seeded?: string[]; mergesBeforeTheDisarmReads?: boolean };
 
 /**
  * `runArmPr` reads the PR as OPEN, then the disarm reads its seat: a merge landing between them is the third state, so `merged` is flipped when the seat is first read.
@@ -27,7 +27,7 @@ type Options = { disableIgnored?: boolean; dequeueRefused?: boolean; body?: stri
  * @param options.seeded the comments already on the PR
  * @param options.mergesBeforeTheDisarmReads whether the PR merges before the disarm reads its seat
  */
-function drive(seat: Seat, { disableIgnored = false, dequeueRefused = false, body = BODY, seeded = [], mergesBeforeTheDisarmReads = false }: Options = {}) {
+function drive(seat: PullSeat, { disableIgnored = false, dequeueRefused = false, body = BODY, seeded = [], mergesBeforeTheDisarmReads = false }: DriveOptions = {}) {
   const { host, world, pull } = labWorld({ body, comments: seeded, seat: mergesBeforeTheDisarmReads ? { ...seat, merged: false } : seat });
   const rows = host.rows!;
   const disableWrites: string[] = [];
@@ -39,10 +39,10 @@ function drive(seat: Seat, { disableIgnored = false, dequeueRefused = false, bod
   else world.queue.onDequeue = () => { world.queue.entries = []; };
   const said: string[] = [];
   const code = runArmPr({ argv: ["--pr=81", `--repo=${LAB}`], env: {}, sleep: () => "ok" as const,
-    log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
-  const queued = () => !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === 81);
+    log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
+  const queued = () => !(Error.isError(world.queue.entries)) && world.queue.entries.some((entry) => entry.pull === 81);
   const comments = pull.comments.slice(seeded.length);
-  const lead = comments.length > 0 ? comments[0].split("\n")[1] : null;
+  const lead = comments.length > 0 ? comments[0].split("\n", 2)[1] : null;
   return { code, said: said.join("\n"), armed: pull.armed, queued: queued(), disableWrites, dequeues: world.queue.dequeued, armCalls: world.calls.filter((c) => c.startsWith("armPullAuto ")), comments, allComments: pull.comments, lead };
 }
 
@@ -107,7 +107,7 @@ test("#1278 (7) a PR already refused BEFORE this change (its marker, no disarm l
   const out = drive({ armed: true, queued: false, merged: false }, { seeded: [BEFORE_THIS_CHANGE] });
   assert.equal(out.armed, false, "the state, read back, says auto-merge is off");
   assert.equal(out.allComments.length, 2, "the old comment stands, and the outcome is posted beside it");
-  assert.equal(out.allComments[1].split("\n")[1], "**Disarmed: yes (disarmed).**", out.allComments[1]);
+  assert.equal(out.allComments[1].split("\n", 2)[1], "**Disarmed: yes (disarmed).**", out.allComments[1]);
   assert.equal(out.code, EXIT.DONE, out.said);
 });
 

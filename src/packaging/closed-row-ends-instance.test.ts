@@ -17,11 +17,10 @@ import { performRelease } from "../wake/ci-class-and-spares.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { REPO as TRACKER } from "../project/project-identity.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { type Agent, noGh, org } from "./closed-row-ends-instance-fixture.ts";
+import type { Agent } from "../claims/idle-claimant.types.ts";
+import { noGh, org } from "./closed-row-ends-instance-fixture.ts";
+import type { ClosedClaimLabelsRead, ClosedClaimOrder, FollowUpsRead, IssueFixture, PerformerOptions, RecordedCall, SpareCycle } from "./closed-row-ends-instance.types.ts";
 import { declaredTrackerRepos } from "../work-gate/causes/rows-claims-closed.ts";
-
-type Order = { session: string; cause: string; causeKey: string; release?: { row: number; session: string; why: string; interrupt?: boolean;
-  branch: string | null; worktree: string | null } };
 
 const REPO = "/home/agent/repos/a11y-witness";
 const BRANCH = "agent/a-closed-row-ends-3535";
@@ -46,7 +45,7 @@ const closedRow = (session: string, extra: object = {}) => ({ number: 3535, titl
  */
 function closedTick(rows: unknown[] | null, agents: Agent[] | null) {
   const log: string[] = [];
-  const orders = closedClaimsNow({ rows: rows as never, agents }, { repo: REPO, log: (line) => { log.push(line); } }) as Order[];
+  const orders = closedClaimsNow({ rows: rows as never, agents }, { repo: REPO, log: (line) => { log.push(line); } }) as ClosedClaimOrder[];
   return { orders, log };
 }
 
@@ -63,15 +62,15 @@ test("#3535 (2, 3) a row CLOSED while its worker-<n> is mid-turn yields the rele
 
 test("#3535 (4) CONTROL: the SAME row still OPEN yields neither the release nor the interrupt", () => {
   const open = { number: 3535, title: "t", labels: [{ name: "in-progress" }, { name: "session:worker-3535" }], body: "", blockedBy: { nodes: [] } };
-  const git = (_dir: string, args: string[]) => {
-    if (args[0] === "log") return { status: 0, out: `${Math.floor((NOW - 30_000) / 1000)}\n` };
-    if (args[0] === "rev-list") return { status: 0, out: "0\n" };
+  const git = (_directory: string, commandArguments: string[]) => {
+    if (commandArguments[0] === "log") return { status: 0, out: `${Math.floor((NOW - 30_000) / 1000)}\n` };
+    if (commandArguments[0] === "rev-list") return { status: 0, out: "0\n" };
     return { status: 0, out: "" };
   };
   const openTick = (now: number) => claimStallsNow([open], [{ number: 3535, comments: [record("worker-3535")] }], { prs: [],
     tick: (inputs: object) => claimStallTick({ ...inputs, io: { git, exists: () => true, mtime: () => NOW - 30_000 }, repo: REPO, now, stateDir: "/nonexistent",
       agents: [{ label: "worker-3535", status: "working" }], restartAt: null, ledger: () => "", log: () => {}, read: () => ({}), write: () => {} } as never),
-    merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => {} }) as Order[];
+    merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => {} }) as ClosedClaimOrder[];
   assert.deepEqual(openTick(NOW), [], "an open row, claimed a minute ago and moving, is released and interrupted by nothing");
   const stalled = openTick(NOW + 3 * 60 * 60_000);
   assert.deepEqual(stalled.map((o) => [o.session, o.release?.why]), [["worker-3535", undefined]], "a nudge to the holder: an order, and not a closed release");
@@ -138,10 +137,10 @@ test("#3535 (review of #313) a closing reference that names no head and no title
   assert.equal(closedTick([bare], [{ label: "worker-3535", status: "working" }]).orders.length, 1);
 });
 
-function performer(request: object, { spare = true, interruptFails = false }: { spare?: boolean; interruptFails?: boolean } = {}) {
+function performer(request: object, { spare = true, interruptFails = false }: PerformerOptions = {}) {
   const runs: string[][] = [];
   const execs: string[][] = [];
-  const cycles: { role: string; released?: string }[] = [];
+  const cycles: SpareCycle[] = [];
   const kept: string[] = [];
   const dropped: string[] = [];
   const warns: string[] = [];
@@ -150,20 +149,19 @@ function performer(request: object, { spare = true, interruptFails = false }: { 
   world.repo = TRACKER;
   world.rows.set(3535, fakeRow(world, 3535, { state: "CLOSED", labels: ["in-progress", "started", "session:worker-3535"] }));
   substituteCodeHost(host);
-  const deps = {
-    run: (args: string[]) => { runs.push(args); if (interruptFails && args.includes("send-keys")) throw new Error("herdr: refused"); return ""; },
-    exec: (_cmd: string, args: string[]) => { execs.push(args); return { status: 0, output: "DECLINED -- #3535 is unclaimed again (closed: nothing restored)\n" }; },
-    io: { git: (_d: string, args: string[]) => (args[0] === "rev-list" ? { status: 0, out: "2\n" } : args[0] === "status" ? { status: 0, out: " M a.mjs\n" }
-      : { status: 0, out: "" }), exists: () => true, mtime: () => NOW - 60_000, cloneOf: () => ({ clone: REPO }) },
+  const dependencies = {
+    run: (commandArguments: string[]) => { runs.push(commandArguments); if (interruptFails && commandArguments.includes("send-keys")) throw new Error("herdr: refused"); return ""; },
+    exec: (_command: string, commandArguments: string[]) => { execs.push(commandArguments); return { status: 0, output: "DECLINED -- #3535 is unclaimed again (closed: nothing restored)\n" }; },
+    io: { git: (_d: string, commandArguments: string[]) => (commandArguments[0] === "rev-list" ? { status: 0, out: "2\n" } : { status: 0, out: commandArguments[0] === "status" ? " M a.mjs\n" : "" }), exists: () => true, mtime: () => NOW - 60_000, cloneOf: () => ({ clone: REPO }) },
     now: NOW, agents: [{ label: "worker-3535", status: "working" }], isSpare: () => spare,
     host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: () => true }, env: {}, warn: (line: string) => { warns.push(line); },
     gh: noGh,
-    cycle: (c: { role: string; released?: string }) => { cycles.push(c); }, dropInstance: (r: string) => { dropped.push(r); return { spawnedAt: 1, rows: [3535] }; },
+    cycle: (c: SpareCycle) => { cycles.push(c); }, dropInstance: (r: string) => { dropped.push(r); return { spawnedAt: 1, rows: [3535] }; },
     keepInstance: (r: string, row: number) => { kept.push(r); return { spawnedAt: 1, rows: [row] }; },
     remember: () => {},
   };
   const got = performRelease({ row: 3535, session: "worker-3535", why: "closed", branch: BRANCH, worktree: "/home/agent/repos/wt-3535", idleMinutes: null,
-    nudgedAt: null, ...request } as never, deps as never);
+    nudgedAt: null, ...request } as never, dependencies as never);
   return { got, runs, execs, comments: world.rows.get(3535)!.comments.map((comment) => comment.body), cycles, kept, dropped, warns };
 }
 
@@ -198,7 +196,6 @@ test("#3535 an interrupt herdr refuses is NOT a release: nothing is changed and 
   assert.match(performed.warns.join(""), /could not be interrupted/);
 });
 
-type Call = { args: string[]; repo: string | undefined };
 const OPEN_ROWS = [{ number: 41, title: "open row", labels: [{ name: "ready" }], body: "", blockedBy: { nodes: [] }, updatedAt: "2026-10-06T05:00:00Z" }];
 
 /**
@@ -209,7 +206,7 @@ const OPEN_ROWS = [{ number: 41, title: "open row", labels: [{ name: "ready" }],
  * @param given.labels the names of the row's labels
  * @param given.pulls the pull requests that cross-reference the row
  */
-const issue = ({ number, state, labels, pulls = [] }: { number: number; state: string; labels: string[]; pulls?: { number: number; head: string; }[] }) => ({ number, state, labels,
+const issue = ({ number, state, labels, pulls = [] }: IssueFixture) => ({ number, state, labels,
   comments: [record(`worker-${number}`)], pulls });
 const CLAIM = ["in-progress", "started", "session:worker-3535"];
 
@@ -217,9 +214,9 @@ const CLAIM = ["in-progress", "started", "session:worker-3535"];
  * `readOpenRowFollowUps` over whatever code host is installed, with herdr's listing handed in; the `run` it is given is one that throws, since the code host answers.
  * @param agents herdr's listing handed in, or null when herdr could not be read
  */
-const followUpsOn = (agents: Agent[] | null) => readOpenRowFollowUps(OPEN_ROWS, { run: noGh as never, listWorkspaces: () => agents }) as { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed>; closedClaimLabels: unknown };
+const followUpsOn = (agents: Agent[] | null) => readOpenRowFollowUps(OPEN_ROWS, { run: noGh as never, listWorkspaces: () => agents }) as FollowUpsRead;
 
-const callKey = (call: Call) => JSON.stringify([call.args, call.repo]);
+const callKey = (call: RecordedCall) => JSON.stringify([call.args, call.repo]);
 
 /**
  * The calls herdr's listing ADDS to what a tick asks with no listing at all (`null`: herdr could not be read): the follow-ups that depend on it.
@@ -237,11 +234,11 @@ function addedBy(agents: Agent[]) {
  * @param agents herdr's listing, or null when herdr could not be read
  */
 function census(agents: Agent[] | null) {
-  const batched: Call[] = [];
-  const solo: Call[] = [];
+  const batched: RecordedCall[] = [];
+  const solo: RecordedCall[] = [];
   let listings = 0;
-  const batch = (calls: Call[]) => { batched.push(...calls); return calls.map(() => ({ stdout: "[]" })); };
-  const run = (args: string[], repo?: string) => { solo.push({ args, repo }); return "[]"; };
+  const batch = (calls: RecordedCall[]) => { batched.push(...calls); return calls.map(() => ({ stdout: "[]" })); };
+  const run = (commandArguments: string[], repository?: string) => { solo.push({ args: commandArguments, repo: repository }); return "[]"; };
   readOpenRowFollowUps(OPEN_ROWS, { run: run as never, batch: batch as never, listWorkspaces: () => { listings += 1; return agents; } });
   return { batched, solo, listings };
 }
@@ -317,14 +314,14 @@ test("#3535 (5) the call is refused, or herdr is unreadable: UNREAD (rows null),
 test("#3535 (5) the read is counted in GH_READS as conditional on a listed worker, and is NOT one of the unconditional reads", () => {
   assert.match(GH_READS.conditionalOnListedWorker, /readClosedClaimedRows/);
   assert.match(GH_READS.conditionalOnListedWorker, /worker-<n>/);
-  assert.ok(!GH_READS.unconditional.some((r: string) => r.includes("readClosedClaimedRows")));
+  assert.ok(GH_READS.unconditional.every((r: string) => !r.includes("readClosedClaimedRows")));
 });
 
 test("#3535 the gate's `main` hands the follow-ups' closed claims to the orders: the read is not dropped between the wave and `decide`", () => {
   const main = workGateSource();
   assert.match(main, /const \{[^}]*\bclosedClaims\b[^}]*\} = readOpenRowFollowUps\(allOpen\)/, "read in the follow-ups' wave");
   assert.match(main, /withClosedClaims\(claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? null \}\), lanes\.closedClaims\)/, "and handed to the orders");
-  assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repoNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
+  assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repositoryNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
 });
 
 test("#745 (8) the follow-ups' wave reads each declared tracker once, from the one listing", () => {
@@ -339,6 +336,6 @@ test("#3883 (7) the follow-ups' wave makes the read once, from the SAME listing 
   const { batched, listings } = addedBy(org("worker-3535"));
   assert.equal(listings, 1, "herdr is listed ONCE for the claims and the labels together");
   assert.equal(batched.filter((c) => c.repo !== undefined).length, declaredTrackerRepos().length - 1, "once per declared tracker (agent-org#745), never twice for one");
-  const got = readOpenRowFollowUps(OPEN_ROWS, { run: (() => "[]") as never }) as { closedClaimLabels: unknown };
+  const got = readOpenRowFollowUps(OPEN_ROWS, { run: (() => "[]") as never }) as ClosedClaimLabelsRead;
   assert.equal(got.closedClaimLabels, null, "a test's `gh` stub carries no herdr listing: not asked, so not 'unlisted'");
 });
