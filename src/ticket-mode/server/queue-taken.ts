@@ -4,7 +4,7 @@
 import { inWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { holdsRun } from "../read-routes.ts";
+import { hasRun } from "../read-routes.ts";
 import type { Board } from "./board-types.ts";
 
 /** A queue route's answer when it refuses: the status and the sentence. */
@@ -77,7 +77,7 @@ export async function refuseTaken(board: TakenBoard, tickets: readonly Ticket[])
 }
 
 function needsNoRead(board: TakenBoard, listed: Ticket): boolean {
-  return holdsRun(board, listed.key) || !inWork(listed, board.settings.takenStates);
+  return hasRun(board, listed.key) || !inWork(listed, board.settings.takenStates);
 }
 
 function keepAsListed(checked: Ticket[], listed: Ticket): null {

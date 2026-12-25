@@ -30,7 +30,8 @@ import type { Json } from "../board-routes/local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
 import { instanceReadiness } from "../readiness/readiness.ts";
-import { type Api, answerKeyed, plansOf, readChoice, trackerReads } from "../read-routes.ts";
+import { answerKeyed, doesPlan, readChoice, trackerReads } from "../read-routes.ts";
+import type { Api } from "../read-routes.types.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";
 import { createQueueStore } from "../queue-store/store.ts";
@@ -74,7 +75,7 @@ function queueSideOf(deps: BoardDeps, queueWritten: QueueWritten) {
   const claimant = claimantReader(deps.settings);
   const terminalAddress = terminalAddressOf(deps);
   const wake = wakerOf(pool);
-  const plans = plansOf(deps.settings, deps.source);
+  const plans = doesPlan(deps.settings, deps.source);
   const queueTickets = queueTicketsOf({ settings: deps.settings, store, choicePath: deps.choicePath, now, wake, plans });
   return { store, pool, queue: { now, known, claimant, plans, terminalAddress, wake, queueTickets } };
 }

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { passedOn } from "../remote-access/remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
-import type { ReadBoard } from "../read-routes.ts";
+import type { ReadBoard } from "../read-routes.types.ts";
 import { ciDaysPath, saveLedger, type DayCi } from "./ledger.ts";
 import { totalsOf } from "./weigh.ts";
 

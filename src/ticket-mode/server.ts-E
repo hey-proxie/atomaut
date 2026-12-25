@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+// @ts-check
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: ticket:serve -- ticket mode's instance on 127.0.0.1: the queue, the pool of workers and their API, with no page. `ticket:ui` is the page
+import { realpathSync } from "node:fs";
+import { availableParallelism, constants, loadavg } from "node:os";
+import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { startsReviewers } from "./pool/pool.ts";
+import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
+import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { readChoice } from "./read-routes.ts";
+import { BoardLoad } from "./board-load/board-load.ts";
+import { liveUsageSeams } from "./board-load/usage.ts";
+import { liveIgnoreSeams, writeSearchIgnores } from "./server/search-ignore.ts";
+import { ciDaysPath } from "./ci-spend/ledger.ts";
+import { ciLedgerSweep } from "./ci-spend/ledger-sweep.ts";
+import { CLONE_INSTALL_MS, cloneInstallSweep } from "./clone-install/sweep.ts";
+import { boardDependencySweep } from "./dependency-updates/board.ts";
+import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
+import { idleFillSweep } from "./idle-fill/sweep.ts";
+import { fileLedger } from "./idle-fill/ledger.ts";
+import { setSignals } from "./board-signals/store.ts";
+import { askClaude, retroSweep } from "./retro/retro-job.ts";
+import { operatorOf } from "./operator/sweep.ts";
+import { realExecAsync } from "../plugins/real-seams.ts";
+import { parkedKeys } from "./board-filing/descent/chains.ts";
+import { boardUnroutedWaits, type WaitSweep } from "./unrouted-waits/board.ts";
+import { startHealth } from "./health-route.ts";
+import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./server/shutdown-wait.ts";
+import { startingRunCount } from "./queue/queue-readopt.ts";
+import { startBoardThread } from "./board-thread.ts";
+import { startChangeHints } from "./change-hints/start.ts";
+import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
+import { declaredRepositories } from "./change-hints/declared.ts";
+import { startExitCode } from "./server/start-exit.ts";
+import { historySweep } from "./queue-store/history.ts";
+import { REQUEST_THREAD } from "./thread-messages.ts";
+import { toolVersionOf } from "../plugins/health-read.ts";
+import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
+import type { BoardDeps } from "./server/board-types.ts";
+import { createBoard } from "./server/create-board.ts";
+import { type Instance, makeInstance } from "./server/instance.ts";
+import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
+import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
+
+export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
+export { holdsKey, type ConfigView, type SavedChoice, type WritersView } from "./read-routes.ts";
+export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
+export { checkGhWrapperAtStart, createBoard, FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, type BoardDeps };
+export type { ChoiceView } from "./server/saved-choice.ts";
+export type { QueueChildrenView } from "./server/queue-requests.ts";
+export type { Sweeping } from "./server/feedback-sweeps.ts";
+export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
+export { runNodeProgram } from "./server/start-up-check.ts";
+
+const TICK_MS = 30_000;
+
+/**
+ * It still takes `--no-open`, so a script that passes it keeps working.
+ * The load is made first, so every synchronous spawn from start-up on is in `/api/health`'s ledger.
+ * The HTTP server runs on the request thread, so the pool's synchronous calls hold no request.
+ */
+async function serve(): Promise<void> {
+  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
+  const load = new BoardLoad(liveUsageSeams());
+  const health = startHealth("ticket:serve", load);
+  const settings = await settingsAtStart();
+  const instance = await makeInstance(settings, { load, health });
+  await instance.jobserver.start();
+  stopOnSignals(instance);
+  await openSession(instance.board.pool);
+  await startServing(instance);
+}
+
+/** The settings, with what must be done before the pool is made: the reviewer gate loads first, because the pool reads it (`reviewer-port.ts`). */
+async function settingsAtStart(): Promise<TicketSettings> {
+  const settings = readTicketSettings();
+  writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
+  if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
+  await checkGhWrapperAtStart();
+  return settings;
+}
+
+/**
+ * A second signal stops at once.
+ *
+ * @param instance the instance the signals stop
+ */
+function stopOnSignals(instance: Instance): void {
+  const { live } = instance;
+  process.on("exit", () => live.stopHints());
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => {
+      if (live.isStopping) return void endNow(instance, signal);
+      live.isStopping = true;
+      void startsSettled(instance).finally(() => endNow(instance, signal));
+    });
+  }
+}
+
+/**
+ * The request thread kills the checks it started before the instance ends, as its own exit handlers do not run when this thread exits.
+ *
+ * @param instance the instance to end
+ * @param instance.live what holds the request thread
+ * @param instance.jobserver the jobserver to close
+ * @param signal the signal the exit code is made from
+ */
+function endNow({ live, jobserver }: Instance, signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> {
+  return Promise.all([live.thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
+}
+
+/**
+ * The runs still starting are waited for first, since an instance that ends while a run's agent is not open leaves herdr nothing to list.
+ *
+ * @param instance the instance that stops
+ * @param instance.board the board whose starts are ended and whose closes settle
+ * @param instance.live what stops the change hints
+ */
+function startsSettled({ board, live }: Instance): Promise<unknown> {
+  live.stopHints();
+  board.pool.endStarts?.();
+  return untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
+    .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
+    .then(() => board.pool.settleCloses?.(CLOSES_WAIT_MS));
+}
+
+async function openSession(pool: Instance["board"]["pool"]): Promise<void> {
+  await pool.ensureSession();
+  await pool.reconcile();
+}
+
+/**
+ * Starts the request thread, which listens, then the timers and, beside them, the change hints.
+ *
+ * @param instance the instance that starts serving
+ */
+async function startServing(instance: Instance): Promise<void> {
+  const { settings, health, board, boardDeps, live } = instance;
+  health.counting(() => boardDeps.codeHost.readCallCounts?.() ?? null);
+  const sources = sourceBookOf(settings);
+  live.thread = startRequestThread(instance, sources);
+  startTimers(board, boardDeps, () => live.isStopping);
+  live.stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
+}
+
+function startRequestThread({ settings, health, board, boardDeps, jobserver }: Instance, sources: SourceBook): ReturnType<typeof startBoardThread> {
+  return startBoardThread({
+    board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
+    data: threadData(settings, boardDeps),
+    start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
+    listening: (port) => {
+      board.resumeWrites();
+      announceListening(port, settings);
+    },
+  });
+}
+
+function threadData(settings: TicketSettings, { key, queuePath, choicePath }: BoardDeps): Parameters<typeof startBoardThread>[0]["data"] {
+  const paths = { queuePath, choicePath };
+  return { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() };
+}
+
+function announceListening(port: number, { herdrSession, worktreeRoot }: TicketSettings): void {
+  process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
+    + `  watch the workers: herdr session attach ${herdrSession}\n  worktrees under ${worktreeRoot}\n`);
+}
+
+function startTimers(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean): void {
+  setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
+  void board.pool.refreshTracker();
+  setInterval(() => { void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
+  startSweeps(board, deps, isStopping);
+}
+
+function startSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean): void {
+  const unroutedWaits = unroutedWaitsOf(board, deps);
+  startFeedbackSweeps(board.pool, scheduleSweep, { ...ticketSweeps(board, deps, unroutedWaits), ...recordSweeps(board, deps, isStopping) });
+}
+
+function scheduleSweep(run: () => void, ms: number): void {
+  const override = ms === REVIEW_START_MS ? "REVIEW_START_MS" : ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS";
+  setInterval(run, intervalMs(process.env, override, ms));
+}
+
+function ticketSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, unroutedWaits: WaitSweep) {
+  return {
+    dependencyUpdates: dependencyUpdatesOf(board, deps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, deps),
+    idleFill: idleFillOf(board, deps), retro: retroOf(board, deps), operator: operatorOf(deps),
+  };
+}
+
+function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean) {
+  const { settings } = deps;
+  return {
+    ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: deps.now ?? Date.now }),
+    history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: deps.now ?? Date.now }),
+    cloneInstall: cloneInstallSweep({ clones: () => settings.clones, isStopping }),
+  };
+}
+
+/**
+ * What keeps each repository's source of change hints for the board of `settings` (HEY-287).
+ *
+ * @param settings the board's settings
+ * @param settings.clones the host's clones
+ * @param settings.eventSources what `tickets.eventSources` names
+ * @param settings.stateDir the board's state directory
+ */
+function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned, realOriginRun), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+}
+
+/**
+ * Beside the timers, never instead of them: a delivery the host's receiver stored, or an event `gh event listen` prints, has its pull request read at once (HEY-287). Answers what stops the sources, whose listeners are processes of the board's own and end with it.
+ *
+ * @param pool the board's pool
+ * @param stateDir the board's state directory
+ * @param book where each repository's source is kept
+ */
+async function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): Promise<() => void> {
+  const reads = pool.hintedReads?.();
+  if (reads === undefined) return () => undefined;
+  return startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+}
+
+/**
+ * An interval the load script and its tests shorten (A11-282): `ATOMAUT_<name>`, a whole number of ms, or `fallback` when it is absent or is not one. Not a host setting,
+ * so the Settings page does not name it.
+ *
+ * @param env the environment the override is read from
+ * @param name the override's name, without its `ATOMAUT_` prefix
+ * @param fallback the interval when the override is absent or is not a whole number
+ */
+export function intervalMs(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const value = Number(env[`ATOMAUT_${name}`]);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * The daily retro's sweep over a board made by {@link createBoard} (A11-432): it reads the queue's run logs and asks `claude` without holding the loop. `serve` schedules it with the feedback sweeps.
+ *
+ * @param board the board whose store is read
+ * @param deps the dependencies the board was made with
+ */
+export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, deps: BoardDeps): () => Promise<void> {
+  const { settings } = deps;
+  return retroSweep({
+    on: () => settings.lessons === true, stateDir: settings.stateDir, runLog: () => board.store.get().runLog ?? {}, ask: askClaude(realExecAsync, settings.stateDir),
+    now: deps.now ?? Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+  });
+}
+
+/**
+ * The sweep over a ticket that holds queued runs back, is In Progress and has no run (A11-347), over a board made by {@link createBoard}: it completes the ticket whose pull requests all merged, one of them closing it, and queues
+ * any other on the saved choice. `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`).
+ *
+ * @param board the board's store and its queue add
+ * @param deps the dependencies the board was made with
+ */
+export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets">, deps: BoardDeps): () => Promise<void> {
+  const { settings, source } = deps;
+  return idleBlockerSweep({
+    source, store: board.store, queueTickets: board.queueTickets, takenStates: settings.takenStates, claimant: () => claimantOf(settings),
+    runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; }, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+  });
+}
+
+/**
+ * The idle fill's sweep (A11-559), over a board made by {@link createBoard}: free slots that have stayed free for more than 15 minutes with nothing queued able to start are filled from the tracker's ready tickets, by priority then age,
+ * on the saved choice, within `tickets.idleFill.perDay` a UTC day. `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`).
+ * @param board the board's store, its one queue add and its pool
+ * @param deps what the board was made with: the tracker, the settings, the clock, the saved choice's file and the pool's host reading
+ */
+export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "pool">, deps: BoardDeps): () => Promise<void> {
+  const { settings, source } = deps;
+  const host = deps.poolDeps?.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() }));
+  return idleFillSweep({
+    source, parked: () => parkedKeys(settings.stateDir), store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
+    takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
+    runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; },
+    signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+  });
+}
+
+/**
+ * The label the tracker block names the instance's tickets by (`tickets.providers.tracker.ticketLabel`), or null when it names none.
+ * @param settings the board's settings
+ */
+function trackerLabelOf(settings: TicketSettings): string | null {
+  const label = settings.providers.blocks.tracker.settings.ticketLabel?.value;
+  return typeof label === "string" && label.trim() !== "" ? label.trim() : null;
+}
+
+/**
+ * The sweep for the health signal `unrouted-human-wait` (A11-461), over a board made by {@link createBoard}: it fires the signal for a wait on a person that names no item of the escalation list, and files, or comments on, the ticket of its kind. Its `requests`
+ * go to the dependency sweep ({@link dependencyUpdatesOf}), which asks the writer for them. `serve` schedules `sweep` with the feedback sweeps.
+ *
+ * @param board the board whose store is read
+ * @param deps the dependencies the board was made with
+ */
+export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "store">, deps: BoardDeps): WaitSweep {
+  return boardUnroutedWaits({ store: board.store, source: deps.source, queuePath: deps.queuePath, stateDir: deps.settings.stateDir, now: deps.now ?? Date.now });
+}
+
+/**
+ * The sweep that turns a Dependabot major, or a group that stays red, into a ticket by the writer path (A11-255), over a board made by {@link createBoard}. `serve` schedules it with the feedback sweeps
+ * (`startFeedbackSweeps`).
+ *
+ * @param board the board's store, its queue add and its wake
+ * @param deps the dependencies the board was made with
+ * @param waits the wait sweep whose requests this sweep also asks the writer for
+ */
+export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, deps: BoardDeps, waits?: Pick<WaitSweep, "requests">): () => Promise<void> {
+  const { settings, source, codeHost, queuePath, repositories } = deps;
+  return boardDependencySweep({ settings, source, codeHost, queuePath, repositories, store: board.store, queueTickets: board.queueTickets, wake: board.wake, choice: () => readChoice(deps.choicePath), now: deps.now ?? Date.now, ...(waits === undefined ? {} : { moreRequests: waits.requests }) });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
+  serve().catch((err) => {
+    process.stderr.write(`ticket:serve: ${String((err as Error)?.message ?? err)}\n`);
+    process.exit(startExitCode(err));
+  });
+}

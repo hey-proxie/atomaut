@@ -46,7 +46,8 @@ import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
-export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
+export { hasKey, type ConfigView, type SavedChoice, type WritersView } from "./read-routes.ts";
+export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
 export { checkGhWrapperAtStart, createBoard, FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, type BoardDeps };
 export type { ChoiceView } from "./server/saved-choice.ts";
 export type { QueueChildrenView } from "./server/queue-requests.ts";
