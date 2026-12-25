@@ -64,7 +64,7 @@ test("a check that is red at the head commit starts a round naming it, and a run
   await watchRound(pool);
   assert.equal(briefWithoutAdvice(entry("NBF-1").feedback), `typecheck failed on the head commit of ${approvedPr.url}; its log could not be read.`, "a check with no job page has no log to quote, and is named as such, and has no job to rerun: the round starts at once");
   const unwatched = ghFor({});
-  const { pool: other } = setup(1, ["NBF-1"], { tickets: {}, gh: unwatched });
+  const { pool: other } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, gh: unwatched });
   await other.watchFeedback();
   assert.deepEqual(unwatched.host.calls, [], "nothing Ready to merge: GitHub is not asked, not even who the workers are");
 });
@@ -202,7 +202,7 @@ test("A11-89: a parked run at the cap of rounds is left parked: nothing is close
 });
 
 test("A11-82: a run waits on a path a live run holds and starts once that run's pull request merges, while runs sharing no path start beside both", async () => {
-  const planned = setup(3, ["NBF-1", "NBF-2", "NBF-3"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFiles({
+  const planned = setup({ max: 3, keys: ["NBF-1", "NBF-2", "NBF-3"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFiles({
     "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/"], "NBF-3": ["nbl-ui-platform-libs:src/a.ts"],
   }) });
   const { pool, entry, store, status } = planned;
@@ -223,7 +223,7 @@ test("A11-82: a run waits on a path a live run holds and starts once that run's 
 
 test("A11-82: a finished run's open pull request holds the files the watch read from it: a run that shares one waits until it merges", async () => {
   const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }) });
-  const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
+  const { pool, entry, store, status } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
     "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts"],
   }) });
   await pool.tick();
@@ -241,7 +241,7 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
 
 test("A11-125: a run that has just finished with an open pull request holds that pull request's files before any watch, so a run sharing one waits from the moment it ends", async () => {
   const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }) });
-  const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
+  const { pool, entry, store, status, settings } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
     "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts"],
   }) });
   await pool.tick();
@@ -258,7 +258,7 @@ test("A11-125: a run that has just finished with an open pull request holds that
 
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {
   const pulls: Record<number, unknown> = {};
-  const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor(pulls), source: planFiles({
+  const { pool, entry, store, status, settings } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor(pulls), source: planFiles({
     "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/guide.ts"],
   }) });
   await pool.tick();
@@ -278,7 +278,7 @@ test("A11-125: when a run's pull request files cannot be read at its end, the ru
 test("A11-82: a paused queue reads no plan, and reads each one once it is unpaused", async () => {
   let reads = 0;
   const tracker = planFiles({ "NBF-1": ["nbl-ui-netbox:src/a.ts"] }, () => { reads += 1; });
-  const { pool, store, entry } = setup(1, ["NBF-1"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: tracker });
+  const { pool, store, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: tracker });
   store.set(pauseQueue(store.get()));
   await pool.tick();
   assert.deepEqual([reads, entry("NBF-1").phase], [0, "queued"], "a paused queue starts nothing, so it downloads nothing either");
@@ -291,7 +291,7 @@ test("A11-82: tickets queued and planned together whose plans share a path, with
   const tracker = batchTracker(planFiles({ "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/a.ts"] })).tracker;
   let ran: ReturnType<typeof setup> | undefined;
   await captureStderr(async () => {
-    ran = setup(2, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+    ran = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
     await ran.pool.tick();
     const plan = join(batchDirectory(ran.settings, BATCH), "plan");
     put(join(plan, "NBF-1", "NBF-1-0001-plan-a.md"), "# A\n");

@@ -42,7 +42,7 @@ const OPEN_BLOCKER_PULL = "https://github.com/a11ign/announcement-emulator/pull/
 test("A11-207: the planning brief lists every blocker and pull request with its state, title and address, and the addresses its line form holds are the ones the plan is checked against", async () => {
   const { world, gh } = blockedByMerged(["NBF-1"]);
   world.blocked.set("NBF-1", [{ ...blocks("A11-165", "completed", { status: "Done", pulls: { [ANNOUNCEMENT_PULL]: "merged", [OPEN_BLOCKER_PULL]: "open" } }), titles: { [OPEN_BLOCKER_PULL]: "feat: next step" } }, blocks("A11-170", "completed", { status: "Done" })]);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
   const directory = ticketDirectory(made.settings, "NBF-1");
@@ -141,7 +141,7 @@ test("A11-207: a batch's run writes one list entry per ticket with its own plan 
   for (const key of ["NBF-1", "NBF-2"]) world.blocked.set(key, [blocks("A11-165", "completed", { status: "Done", pulls: { [ANNOUNCEMENT_PULL]: "merged" } })]);
   const host = createFakeCodeHost();
   host.seedPull("a11ign/announcement-emulator", 3, { state: "merged", findings: FINDINGS });
-  const made = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], batch: true, gh: { run: () => "", calls: [], codeHost: host, host } as World });
+  const made = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], batch: true, gh: { run: () => "", calls: [], codeHost: host, host } as World });
   await made.pool.refreshTracker();
   await made.pool.tick();
   const run = batchDirectory(made.settings, BATCH);
@@ -173,7 +173,7 @@ test("a dependent planned before its blocker merged is re-planned with the findi
   world.blocked.set("NBF-1", [blocks("A11-165", "completed", { status: "Done", pulls: { [ANNOUNCEMENT_PULL]: "open" } })]);
   const host = createFakeCodeHost();
   const gh = { run: () => "", calls: [], codeHost: host, host } as World;
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
   const directory = ticketDirectory(made.settings, "NBF-1");
@@ -249,13 +249,13 @@ test("a re-plan detaches the file that carries the stamp last, so an attempt cut
 
 test("what a blocker's pull request found is read once for the dependents that wait on it, and a read that throws is said and does not fail the refresh", async () => {
   const { world, gh } = blockedByMerged(["NBF-1", "NBF-2"]);
-  const made = setup(1, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], gh });
   await made.pool.refreshTracker();
   assert.equal(gh.host.calls.filter((call) => call === `readMergedFindings ${ANNOUNCEMENT_PULL}`).length, 1, "one read for both");
   assert.deepEqual([made.entry("NBF-1").learned?.[ANNOUNCEMENT_PULL]?.number, made.entry("NBF-2").learned?.[ANNOUNCEMENT_PULL]?.number], [3, 3]);
   const failing = blockedByMerged(["NBF-1"]);
   failing.gh.codeHost.readMergedFindings = async () => { throw new Error("gh exploded"); };
-  const other = setup(1, ["NBF-1"], { tickets: PLANNER, source: failing.world.tracker, planFirst: ["NBF-1"], gh: failing.gh });
+  const other = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: failing.world.tracker, planFirst: ["NBF-1"], gh: failing.gh });
   const written = await captureStderr(() => other.pool.refreshTracker());
   assert.ok(written.some((line) => line.includes("what A11-165's pull request found could not be read: gh exploded")));
   assert.equal(other.entry("NBF-1").learned, undefined);

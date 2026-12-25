@@ -66,7 +66,7 @@ const PLAN_ROWS = [
 async function sweptWithPlan(port: ReviewerPort, pulls: Record<number, unknown>, plan: string | null) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
-  const context = setup(1, ["NBF-1"], { tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
   const queue = context.store.get();
   context.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description: TWO_PART_TICKET }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
   if (plan !== null) writePlanFile(context, plan);
@@ -108,7 +108,7 @@ test("A11-175: a step the plan numbers as a table row is quoted with its header,
   assert.deepEqual(noFile.starts[0].brief?.step, { step: 3, of: 3, section: null }, "no plan file is downloaded for the run");
   const orphan = rereviewer();
   await loadReviewerGate();
-  const none = setup(1, [], { tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor({ 1: feedbackPull({ body: PARTIAL_BODY }) }), reviewerPort: orphan.port });
+  const none = setup({ max: 1, keys: [], tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor({ 1: feedbackPull({ body: PARTIAL_BODY }) }), reviewerPort: orphan.port });
   await none.pool.reviewNewHeads();
   assert.deepEqual(orphan.starts[0].brief, { doneWhen: null, step: { step: 3, of: 3, section: null } }, "a pull request no run holds still names its step, with no section and no Done-when");
 });
@@ -141,7 +141,7 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
     writeFileSync(file, ticket.key === "NBF-2" ? STEPPED_PLAN : "## Paths\n- `nbl-ui-netbox:src/a.ts`\n");
     return [file];
   } };
-  const context = setup(1, ["NBF-1", "NBF-2", "NBF-3"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: source175 });
+  const context = setup({ max: 1, keys: ["NBF-1", "NBF-2", "NBF-3"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: source175 });
   await context.pool.tick();
   assert.deepEqual(context.entry("NBF-2").paths, ["nbl-ui-netbox:host/gh", "nbl-ui-netbox:plugins/github/"], "## Paths is still the whole plan's, which pr:open reads");
   assert.deepEqual(context.entry("NBF-2").stepPaths, { "2": ["nbl-ui-netbox:host/gh"], "3": ["nbl-ui-netbox:plugins/github/"] });
@@ -165,7 +165,7 @@ test("A11-175: a pull request whose only red check is not required gets its revi
   await loadReviewerGate();
   const { port, starts } = rereviewer();
   const { world } = checksWorld({ settled: true, unrequiredRed: ["checks (cross-repo)"] });
-  const context = setup(1, [], { tickets: REVIEWING, gh: world, reviewerPort: port });
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh: world, reviewerPort: port });
   await context.pool.reviewNewHeads();
   assert.deepEqual(starts.map(({ ref }) => ref), [{ pr: sweptPr, head: "h1" }], "lab#144: every required check is green, so the reviewer starts");
   assert.equal(context.pool.pullReviews()[sweptPr], "reviewing");
@@ -175,7 +175,7 @@ test("A11-175: a pull request whose only red check is not required gets its revi
 test("A11-175: a pull request whose checks have not settled (a required one red or running, or the required ones unreadable) is not started, and the board says it is waiting for checks", async () => {
   await loadReviewerGate();
   const { port, starts } = rereviewer();
-  const context = setup(1, [], { tickets: REVIEWING, gh: checksWorld({ settled: false }).world, reviewerPort: port });
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh: checksWorld({ settled: false }).world, reviewerPort: port });
   await context.pool.reviewNewHeads();
   assert.deepEqual(starts, []);
   assert.equal(context.pool.pullReviews()[sweptPr], "waiting for checks at h1");
@@ -243,7 +243,7 @@ function stderrInto(said: string[]): Restore {
 const refusesTrust = (directories: readonly string[]) => { throw new Error(`Claude Code's config does not trust ${directories[1]}: /home/x/.claude.json lost its trust records after a first write and a second`); };
 
 test("A11-468, A11-511: a pre-trust that fails is said, and Claude is not started: no workspace is opened, and the run's reason names the folder", async () => {
-  const { value: made, said } = await saidWhile(() => startedRun({}, { trustDirs: refusesTrust }));
+  const { value: made, said } = await saidWhile(() => startedRun({ tickets: {}, trustDirs: refusesTrust }));
   assert.equal(agentStarts(made.fakeHerdr.calls).length, 0, "Claude is not started");
   assert.deepEqual(made.fakeHerdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create")), [], "no workspace is opened");
   assert.notEqual(made.entry("NBF-1").phase, "running");
@@ -353,7 +353,7 @@ test("HEY-225: Queue continues a run whose words name no step, with what merged 
 });
 
 test("HEY-293: a ticket the board files from a writer run is added to the tracker's recorded count at once", async () => {
-  const fixture = writing({ id: "f293" }, { tickets: WRITER, tracker: filingTracker() });
+  const fixture = writing({ request: { id: "f293" }, tickets: WRITER, tracker: filingTracker() });
   saveUpkeep(fixture.settings.stateDir, { countedAt: 0, active: 200, limit: 250, archivedAt: null });
   await fixture.pool.tick();
   leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
@@ -364,7 +364,7 @@ test("HEY-293: a ticket the board files from a writer run is added to the tracke
 });
 
 test("HEY-318: no tick starts a run whose start is held, and one does once it is released", async () => {
-  const held = setup(1, ["NBF-1"]);
+  const held = setup({ max: 1, keys: ["NBF-1"] });
   const release = held.pool.holdStart("NBF-1");
   await held.pool.tick();
   assert.equal(held.entry("NBF-1").phase, "queued");

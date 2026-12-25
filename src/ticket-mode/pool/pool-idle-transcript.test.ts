@@ -15,25 +15,23 @@ import { logOf } from "../queue/run-log.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
-import type { IdleOnNoteOptions } from "./pool-idle-transcript.types.ts";
-
-type Run = Awaited<ReturnType<typeof liveRuns>>;
+import type { IdleOnNoteOptions, LiveRunsMade } from "./pool-idle-transcript.types.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";
 
-const writeTranscript = (run: Run, lines: readonly string[]) => run.write(KEY, `${lines.join("\n")}\n`);
+const writeTranscript = (run: LiveRunsMade, lines: readonly string[]) => run.write(KEY, `${lines.join("\n")}\n`);
 
 /** The prompts of the board that resume `run`. */
-const resumes = (run: Run) => run.prompts().filter((arguments_) => arguments_[3] === "prompt" && String(arguments_.at(-1)).startsWith(RESUME_PROMPT));
+const resumes = (run: LiveRunsMade) => run.prompts().filter((arguments_) => arguments_[3] === "prompt" && String(arguments_.at(-1)).startsWith(RESUME_PROMPT));
 
 /** Make `passes` passes of the board over `run`, a minute apart. */
-async function minutes(run: Run, passes: number) {
+async function minutes(run: LiveRunsMade, passes: number) {
   for (let i = 0; i < passes; i += 1) await run.advance(MIN);
 }
 
 /** Whether the board replaced the agent of `run` with a fresh one. */
-const replaced = (run: Run) => logOf(run.store.get(), KEY).some((event) => event.kind === "requeued" && event.why === "fallback");
+const replaced = (run: LiveRunsMade) => logOf(run.store.get(), KEY).some((event) => event.kind === "requeued" && event.why === "fallback");
 
 /** NBF-1 whose one resume is spent: it sat idle with its agent ended and was sent the resume prompt. */
 async function resumedOnce() {

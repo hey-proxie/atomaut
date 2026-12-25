@@ -10,18 +10,16 @@ import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { EmptyHostWork } from "./pool-start-host-file.types.ts";
+import type { EmptyHostWork, HostFileFixture } from "./pool-start-host-file.types.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import assert from "node:assert/strict";
-type HostFileFixture = ReturnType<typeof poolFixture>;
 
 const HOST_FILE = "/work/.agent-org/host.json";
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },
   publish: { run: "Post these pull requests: {prs}, then write {dir}/published.json", connectors: ["^mcp__plugin_slack_slack__slack_send_message$"] } };
 
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "It works.", owner: null, runner: "agent", evidence: "run it", listedAt: 1, state: "open" };
-
 
 /** The `--settings` values of each `agent start` the herdr of `fixture` was asked for. */
 const settingsGiven = (fixture: HostFileFixture): string[][] => fixture.herdr.calls.filter((arguments_) => arguments_.includes("start") && arguments_.includes("agent"))

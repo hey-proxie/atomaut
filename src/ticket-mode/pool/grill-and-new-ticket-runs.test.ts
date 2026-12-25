@@ -30,7 +30,7 @@ import type { DenyRule } from "./index.types.ts";
 import type { FlakyTracker, LocalSettings, ModelSettings, SessionHooks } from "./grill-and-new-ticket-runs.types.ts";
 
 test("a grill run idle between its questions stays running and holds its slot; it is not failed for going idle, and its tickets are shown when its outcome is written", async () => {
-  const fixture = writing({ mode: "grill" }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
+  const fixture = writing({ request: { mode: "grill" }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
   const { pool, dir: directory, run, store } = fixture;
   await pool.tick();
   await agentIs(fixture, fixture.name, "working");
@@ -46,7 +46,7 @@ test("a grill run idle between its questions stays running and holds its slot; i
 });
 
 test("a Grill turn that ends in a question and no outcome file is Waiting: its pane and slot stay, and the answer resumes it, and its ticket is shown when it is filed", async () => {
-  const fixture = writing({ mode: "grill" }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
+  const fixture = writing({ request: { mode: "grill" }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
   const { pool, name, dir: directory, run, store, fakeHerdr } = fixture;
   await pool.tick();
   await agentIs(fixture, name, "working");
@@ -141,7 +141,7 @@ function setStartedAt(fixture: ReturnType<typeof writing>, startedAt: number): v
 
 test("a ticket is filed in each mode by a stubbed writer whose record and outcome agree: the run ends done with the key, and no ticket is queued", async () => {
   await eachCaseAsync((["quick", "grill"] as const), async (mode) => {
-    const { pool, status, name, dir: directory, run, store } = writing({ id: `m-${mode}`, mode }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
+    const { pool, status, name, dir: directory, run, store } = writing({ request: { id: `m-${mode}`, mode }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
     await pool.tick();
     status.set(name, "working");
     await pool.tick();
@@ -155,7 +155,7 @@ test("a ticket is filed in each mode by a stubbed writer whose record and outcom
 });
 
 test("a grill run's first prompt asks its first question, and its brief names the board's mode, which is not the instruction's", async () => {
-  const { pool, dir: directory, fakeHerdr, name } = writing({ mode: "grill" }, { tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}. Mode: {mode}." } } });
+  const { pool, dir: directory, fakeHerdr, name } = writing({ request: { mode: "grill" }, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}. Mode: {mode}." } } });
   await pool.tick();
   const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name))!;
   assert.ok(start.some((argument) => argument.endsWith("Your first message to me is your first question.")), "the first prompt says the first message is a question");
@@ -166,7 +166,7 @@ test("a grill run's first prompt asks its first question, and its brief names th
 });
 
 test("A11-159: a new-ticket run is granted the tools of the tracker the host names, and its record hook is matched on that tracker's create tool, not on Linear's", async () => {
-  const { pool, dir: directory, run, settings } = writing({}, { tickets: { ...WRITER, providers: { tracker: { provider: "fake-tracker" } } } });
+  const { pool, dir: directory, run, settings } = writing({ request: {}, tickets: { ...WRITER, providers: { tracker: { provider: "fake-tracker" } } } });
   await pool.tick();
   assert.equal(run().phase, "running");
   const writerRunPath = join(directory, "writer-run");
@@ -179,7 +179,7 @@ test("A11-159: a new-ticket run is granted the tools of the tracker the host nam
 });
 
 test("a new-ticket run that never ends is failed after 30 minutes of running, and a grill run is not timed out before 4 hours", async () => {
-  const { pool, status, name, store, run } = writing({ id: "w3" });
+  const { pool, status, name, store, run } = writing({ request: { id: "w3" } });
   await pool.tick();
   status.set(name, "working");
   await pool.tick();
@@ -188,7 +188,7 @@ test("a new-ticket run that never ends is failed after 30 minutes of running, an
   assert.deepEqual([run().phase, run().failure], ["finished", "it did not finish within 30 minutes"]);
   assert.equal(writerStatus(run()), "failed");
 
-  const grill = writing({ id: "w4", mode: "grill" });
+  const grill = writing({ request: { id: "w4", mode: "grill" } });
   await grill.pool.tick();
   grill.status.set(grill.name, "working");
   grill.store.set({ ...grill.store.get(), writers: grill.store.get().writers!.map((r) => (r.id === "w4" ? { ...r, startedAt: 100 - 30 * 60_000 - 1 } : r)) });
@@ -224,7 +224,7 @@ test("a new-ticket run starts on a free slot, with the writer's model, its brief
 
 test("A11-199: a manual request is placed as given, end to end with the writer stubbed: its choices reach the brief as requirements, and the ticket the stub files is read back with its title, priority and project", async () => {
   const filedTicket = { title: "Show the requests", priority: 4, project: "Board", url: "https://linear.app/x/NBF-1" };
-  const fixture = writing({ id: "m1", placement: "manual", form: { project: "Board", repo: "nbl-ui-netbox", priority: "low" } }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": filedTicket }) });
+  const fixture = writing({ request: { id: "m1", placement: "manual", form: { project: "Board", repo: "nbl-ui-netbox", priority: "low" } }, tickets: WRITER, tracker: trackerOf({ "NBF-1": filedTicket }) });
   const { dir: directory, run } = fixture;
   assert.deepEqual([run().placement, run().form], ["manual", { project: "Board", repo: "nbl-ui-netbox", priority: "low" }]);
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "idle" });
@@ -242,7 +242,7 @@ test("A11-199: a manual request is placed as given, end to end with the writer s
 });
 
 test("A11-199: an auto request's brief leaves every choice to the writer, and a ticket the tracker could not read back is shown by its key alone", async () => {
-  const fixture = writing({ id: "a1", placement: "auto", form: {} }, { tickets: WRITER, tracker: trackerOf({}) });
+  const fixture = writing({ request: { id: "a1", placement: "auto", form: {} }, tickets: WRITER, tracker: trackerOf({}) });
   const { dir: directory, run } = fixture;
   assert.deepEqual([run().placement, run().form], ["auto", {}]);
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "idle" });
@@ -264,7 +264,7 @@ function flakyTracker(fails: number): FlakyTracker {
 
 test("A11-361: a ticket the writer filed whose read-back keeps failing is no failure: its card reads Done, naming the key the writer reported", async () => {
   const { tracker, reads } = flakyTracker(Infinity);
-  const fixture = writing({ id: "r1", placement: "auto", form: {} }, { tickets: WRITER, tracker: tracker });
+  const fixture = writing({ request: { id: "r1", placement: "auto", form: {} }, tickets: WRITER, tracker: tracker });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "idle" });
   const { run } = fixture;
   assert.equal(reads(), 4, "the read-back is tried again with backoff before it gives up: one try and one after each of three waits");
@@ -274,7 +274,7 @@ test("A11-361: a ticket the writer filed whose read-back keeps failing is no fai
 
 test("A11-361: a read-back that fails once and then answers shows the ticket as a link", async () => {
   const { tracker, reads } = flakyTracker(1);
-  const fixture = writing({ id: "r2", placement: "auto", form: {} }, { tickets: WRITER, tracker: tracker });
+  const fixture = writing({ request: { id: "r2", placement: "auto", form: {} }, tickets: WRITER, tracker: tracker });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "idle" });
   assert.equal(reads(), 2);
   assert.deepEqual([fixture.run().failure, writerStatus(fixture.run())], [undefined, "done"]);
@@ -282,7 +282,7 @@ test("A11-361: a read-back that fails once and then answers shows the ticket as 
 });
 
 test("A11-267: a request the board filed carries its team into the brief, and the run that files its ticket ends done: the board shows the card Done with the ticket", async () => {
-  const fixture = writing({ id: "d1", placement: "auto", form: {}, team: "OPS" }, { tickets: WRITER, tracker: trackerOf({ "OPS-7": { url: "https://linear.app/x/OPS-7" } }) });
+  const fixture = writing({ request: { id: "d1", placement: "auto", form: {}, team: "OPS" }, tickets: WRITER, tracker: trackerOf({ "OPS-7": { url: "https://linear.app/x/OPS-7" } }) });
   const { dir: directory, run } = fixture;
   assert.equal(run().team, "OPS");
   await filesThenEnds(fixture, { record: recordOf(["OPS-7"]), outcome: { kind: "created", created: ["OPS-7"] }, end: "idle" });
@@ -292,21 +292,21 @@ test("A11-267: a request the board filed carries its team into the brief, and th
 });
 
 test("A11-267: a request with no team of its own leaves the first step to the form's parent", async () => {
-  const { pool, dir: directory } = writing({ id: "d2", placement: "auto", form: {} });
+  const { pool, dir: directory } = writing({ request: { id: "d2", placement: "auto", form: {} } });
   await pool.tick();
   assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /1\. \*\*The request's own team:\*\* the request sets no team of its own/);
 });
 
 test("a new-ticket run starts on the model and effort it was queued with, whatever the host file says, and one queued before they were stamped starts on the host file's", async () => {
   const host = { writer: { ...WRITER.writer, model: "haiku", effort: "low" } };
-  const stamped = writing({ model: "sonnet", effort: "max" }, { tickets: host });
+  const stamped = writing({ request: { model: "sonnet", effort: "max" }, tickets: host });
   await stamped.pool.tick();
   const start = stamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(stamped.name))!;
   assert.ok(start.includes("sonnet") && start.includes("max") && !start.includes("haiku"), "the stamp is in the agent's flags, and the host file's is not");
   const localSettingsPath = join(writerFolder(stamped.settings, "w1"), ".claude", "settings.local.json");
   const settingsFile = JSON.parse(readFileSync(localSettingsPath, "utf8")) as ModelSettings;
   assert.equal(settingsFile.model, "sonnet", "and in the run's settings file");
-  const unstamped = writing({}, { tickets: host });
+  const unstamped = writing({ request: {}, tickets: host });
   await unstamped.pool.tick();
   const hostStart = unstamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(unstamped.name))!;
   assert.ok(hostStart.includes("haiku") && hostStart.includes("low"), "a run with no stamp starts on the host file's");
@@ -341,7 +341,7 @@ test("a stopped run whose record cannot be read says so, and shows no ticket it 
 });
 
 test("after a restart, a new-ticket run herdr still lists is adopted, and one it does not list fails", async () => {
-  const { pool, status, name, run, restart } = writing({ id: "w5" });
+  const { pool, status, name, run, restart } = writing({ request: { id: "w5" } });
   await pool.tick();
   status.set(name, "working");
   await restart().reconcile();
@@ -352,7 +352,7 @@ test("after a restart, a new-ticket run herdr still lists is adopted, and one it
 });
 
 test("at most one new-ticket run starts at a time on a machine with one slot, and a second waits for the first", async () => {
-  const context = setup(1, [], { tickets: WRITER });
+  const context = setup({ max: 1, keys: [], tickets: WRITER });
   const queuedFirst = queueWriter(context.store.get(), WRITER_REQUEST, 0);
   context.store.set(queueWriter(queuedFirst, { ...WRITER_REQUEST, id: "w6" }, 0));
   await context.pool.tick();
@@ -360,7 +360,7 @@ test("at most one new-ticket run starts at a time on a machine with one slot, an
 });
 
 test("a machine that names no writer starts no new-ticket run, and a run that cannot start says why", async () => {
-  const context = writing({ id: "w7" }, { tickets: {} });
+  const context = writing({ request: { id: "w7" }, tickets: {} });
   await context.pool.tick();
   assert.deepEqual([context.run().phase, context.run().failure], ["finished", "this machine names no tickets.writer"]);
 });

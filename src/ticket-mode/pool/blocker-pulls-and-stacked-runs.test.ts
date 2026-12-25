@@ -31,7 +31,7 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   const pulls: Record<string, PullState> = { [draft]: "open" };
   const tracker: TicketSource = { ...source, blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-1" ? []
     : [{ key: "NBF-1", state: pulls[draft] === "merged" ? "completed" : "started", status: "In Review", branch: "nbf-1-fit", pulls: { ...pulls } }]])) };
-  const { pool, entry, settings, store } = setup(3, ["NBF-2", "NBF-3"], { tickets: {}, source: tracker });
+  const { pool, entry, settings, store } = setup({ max: 3, keys: ["NBF-2", "NBF-3"], tickets: {}, source: tracker });
   store.set({ ...store.get(), entries: store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, plannedRepo: "nbl-ui-netbox" } : storeEntry)) });
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-3").phase], ["queued", "queued"], "neither starts: a pull request open on the blocker is no base to stack on");
@@ -59,7 +59,7 @@ test("HEY-184: a ticket in a project that names a repository is planned for it, 
   const tracker: TicketSource = { ...source,
     blockers: async (keys) => new Map(keys.map((key) => [key, [{ key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", pulls: {} }]])),
     projectSummaries: async (keys) => new Map(keys.map((key) => [key, "github.com/a11ign/nbl-ui-netbox"])) };
-  const { pool, entry, settings, store } = setup(3, ["NBF-2"], { tickets: {}, source: tracker, clones: { "nbl-ui-netbox": clone }, git: repository.git });
+  const { pool, entry, settings, store } = setup({ max: 3, keys: ["NBF-2"], tickets: {}, source: tracker, clones: { "nbl-ui-netbox": clone }, git: repository.git });
   await pool.tick();
   assert.equal(entry("NBF-2").projectRepo, "nbl-ui-netbox", "the project's address names the repository, which is this machine's clone");
   assert.equal(entry("NBF-2").phase, "queued", "the blocker's branch is not pushed yet: the run waits");

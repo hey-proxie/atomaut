@@ -80,7 +80,7 @@ test("a review the reviewer posted at its head and a person dismissed is posted,
 
 test("a writer run's filed tickets are shown once its agent is idle with its outcome: each key the record holds is read back and shown, and a key it does not hold fails the run", async () => {
   const tracker = trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } });
-  const { pool, status, name, dir, run, store } = writing({}, { tickets: WRITER, tracker: tracker });
+  const { pool, status, name, dir, run, store } = writing({ request: {}, tickets: WRITER, tracker: tracker });
   await pool.tick();
   recordFiled(dir, ["NBF-1"]);
   leaveOutcome(dir, { kind: "created", created: ["NBF-1", "NBF-9"] });
@@ -97,11 +97,11 @@ test("a writer run's filed tickets are shown once its agent is idle with its out
 });
 
 test("a run that files its ticket and attaches its plan ends done, with the key shown; a plan the board requires but the ticket lacks fails it, naming the ticket and still showing it", async () => {
-  const withPlan = writing({ id: "p1" }, { tickets: { ...WRITER, plan: String.raw`-plan-[^/]*\.md$` }, tracker: trackerOf({ "NBF-1": { uploads: ["NBF-1-0001-plan-show.md"] } }) });
+  const withPlan = writing({ request: { id: "p1" }, tickets: { ...WRITER, plan: String.raw`-plan-[^/]*\.md$` }, tracker: trackerOf({ "NBF-1": { uploads: ["NBF-1-0001-plan-show.md"] } }) });
   await filesThenEnds(withPlan, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.deepEqual([withPlan.run().phase, withPlan.run().failure, writerStatus(withPlan.run())], ["finished", undefined, "done"], "POSITIVE CONTROL: a planned ticket ends done");
 
-  const unplanned = writing({ id: "p2" }, { tickets: { ...WRITER, plan: String.raw`-plan-[^/]*\.md$` }, tracker: trackerOf({ "NBF-2": {} }) });
+  const unplanned = writing({ request: { id: "p2" }, tickets: { ...WRITER, plan: String.raw`-plan-[^/]*\.md$` }, tracker: trackerOf({ "NBF-2": {} }) });
   await filesThenEnds(unplanned, { record: recordOf(["NBF-2"]), outcome: { kind: "created", created: ["NBF-2"] }, end: "done" });
   assert.equal(unplanned.run().failure, "NBF-2 has no plan attached", "the run fails naming the ticket");
   assert.deepEqual(unplanned.run().tickets.map(({ key }) => key), ["NBF-2"], "and the ticket is still shown");
@@ -113,7 +113,7 @@ test("a run that files its ticket and attaches its plan ends done, with the key 
  * @param tracker the tracker the board files through
  */
 async function writesOneTicket(id: string, tracker: TicketSource) {
-  const fixture = writing({ id }, { tickets: WRITER, tracker: tracker });
+  const fixture = writing({ request: { id }, tickets: WRITER, tracker: tracker });
   await fixture.pool.tick();
   leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
   await agentIs(fixture, fixture.name, "working");
@@ -142,7 +142,7 @@ const doNothing = (): void => {};
 
 test("HEY-285: a run stopped while the board files its ticket shows the ticket that was filed, and is not asked again", async () => {
   let stop: StopRun = doNothing;
-  const fixture = writing({ id: "f3" }, { tickets: WRITER, tracker: filingTracker(async () => (stop(), { key: "NBF-1", url: "https://linear.app/x/NBF-1" })) });
+  const fixture = writing({ request: { id: "f3" }, tickets: WRITER, tracker: filingTracker(async () => (stop(), { key: "NBF-1", url: "https://linear.app/x/NBF-1" })) });
   stop = () => fixture.pool.stopWriterRun("f3");
   await fixture.pool.tick();
   leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
@@ -153,7 +153,7 @@ test("HEY-285: a run stopped while the board files its ticket shows the ticket t
 });
 
 test("a run whose record cannot be read shows no ticket and fails, and a run whose outcome names no ticket fails as it says", async () => {
-  const unreadable = writing({ id: "u1" }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
+  const unreadable = writing({ request: { id: "u1" }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }) });
   await filesThenEnds(unreadable, { record: "not a record\n", outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.deepEqual([unreadable.run().tickets, unreadable.run().failure], [[], `${CREATED_FILE} cannot be read, so the tickets it made cannot be checked`]);
 
@@ -180,7 +180,7 @@ function queueingBoard(answer?: QueuedWritten | Error) {
 
 test("A11-420: a run stamped queueAfter that ends created, with every ticket read back, queues them all in the order it made them, and records how many", async () => {
   const board = queueingBoard();
-  const fixture = writing({ id: "q1", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-2": {}, "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
+  const fixture = writing({ request: { id: "q1", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-2": {}, "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(fixture, { record: recordOf(["NBF-2", "NBF-1"]), outcome: { kind: "created", created: ["NBF-1", "NBF-2"] }, end: "done" });
   assert.deepEqual(board.calls, [[["NBF-2", "NBF-1"], QUEUE_AFTER]], "the order the record holds, on the stamped choice");
   assert.deepEqual([writerStatus(fixture.run()), fixture.run().failure, fixture.run().afterWriting], ["done", undefined, { queued: 2 }]);
@@ -188,23 +188,23 @@ test("A11-420: a run stamped queueAfter that ends created, with every ticket rea
 
 test("A11-420: a run with no queueAfter, as every run queued before this change, queues nothing and records nothing", async () => {
   const board = queueingBoard();
-  const fixture = writing({ id: "q2" }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
+  const fixture = writing({ request: { id: "q2" }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.deepEqual([board.calls, writerStatus(fixture.run()), fixture.run().afterWriting], [[], "done", undefined]);
 });
 
 test("A11-420: a run stamped queueAfter that ends needs-human, names a ticket it did not make, or files one that cannot be read back queues none, and records why", async () => {
   const board = queueingBoard();
-  const stopped = writing({ id: "q3", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-3": {} }), now: undefined, queueWritten: board.queueWritten });
+  const stopped = writing({ request: { id: "q3", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-3": {} }), now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(stopped, { record: recordOf(["NBF-3"]), outcome: { kind: "needs-human", reason: "the attachment was refused", created: ["NBF-3"] }, end: "idle" });
   assert.deepEqual(stopped.run().afterWriting, { notQueued: "Written, but not queued: the run ended with a problem (the attachment was refused). They are in the backlog." });
 
-  const unnamed = writing({ id: "q4", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
+  const unnamed = writing({ request: { id: "q4", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(unnamed, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1", "NBF-9"] }, end: "done" });
   assert.deepEqual(unnamed.run().afterWriting, { notQueued: "Written, but not queued: the run ended with a problem (it names NBF-9, a ticket it did not create). They are in the backlog." });
 
   const unreadable: TicketSource = { ...source, read: async (key) => { if (key === "NBF-2") throw new Error("fetch failed"); return ticketOf(key); } };
-  const unread = writing({ id: "q5", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: unreadable, now: undefined, queueWritten: board.queueWritten });
+  const unread = writing({ request: { id: "q5", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: unreadable, now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(unread, { record: recordOf(["NBF-1", "NBF-2"]), outcome: { kind: "created", created: ["NBF-1", "NBF-2"] }, end: "done" });
   assert.deepEqual([writerStatus(unread.run()), unread.run().afterWriting], ["done", { notQueued: "Written, but not queued: NBF-2 could not be read back from the tracker. They are in the backlog." }],
     "the run is done, since the ticket is filed, and none of its tickets is queued");
@@ -213,12 +213,12 @@ test("A11-420: a run stamped queueAfter that ends needs-human, names a ticket it
 
 test("A11-420: a run whose queueing is refused, or throws, still ends done with its tickets filed, and records the queue's own sentence", async () => {
   const sentence = "NBF-1 is In Progress in the tracker and desk.99999999 claimed it, so another instance holds it";
-  const refused = writing({ id: "q6", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueingBoard({ refused: sentence }).queueWritten });
+  const refused = writing({ request: { id: "q6", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueingBoard({ refused: sentence }).queueWritten });
   await filesThenEnds(refused, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.deepEqual([writerStatus(refused.run()), refused.run().tickets.map(({ key }) => key), refused.run().afterWriting],
     ["done", ["NBF-1"], { notQueued: `Written, but not queued: ${sentence}. They are in the backlog.` }]);
 
-  const threw = writing({ id: "q7", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueingBoard(new Error("fetch failed\nat line 2")).queueWritten });
+  const threw = writing({ request: { id: "q7", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueingBoard(new Error("fetch failed\nat line 2")).queueWritten });
   await filesThenEnds(threw, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.deepEqual([writerStatus(threw.run()), threw.run().afterWriting],
     ["done", { notQueued: "Written, but not queued: could not add them to the queue: fetch failed. They are in the backlog." }]);
@@ -232,7 +232,7 @@ test("A11-420: a run stopped while its tickets are being read for the queue queu
     wanted.push(isStillWanted());
     return isStillWanted() ? { queued: 1 } : { refused: "stopped" };
   };
-  const fixture = writing({ id: "q9", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueWritten });
+  const fixture = writing({ request: { id: "q9", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueWritten });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
   assert.equal(fixture.run().phase, "running", "the run waits on its queueing");
   fixture.pool.stopWriterRun("q9");
@@ -244,7 +244,7 @@ test("A11-420: a run stopped while its tickets are being read for the queue queu
 
 test("A11-420: a run stamped queueAfter whose outcome cannot be read fails, keeps what it filed unqueued, and records why", async () => {
   const board = queueingBoard();
-  const fixture = writing({ id: "q8", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
+  const fixture = writing({ request: { id: "q8", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: board.queueWritten });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "made-up" }, end: "done" });
   assert.equal(writerStatus(fixture.run()), "failed");
   assert.match("notQueued" in (fixture.run().afterWriting ?? {}) ? (fixture.run().afterWriting as NotQueuedNote).notQueued : "", /^Written, but not queued: the run failed \(.+\)\. They are in the backlog\.$/);
@@ -252,7 +252,7 @@ test("A11-420: a run stamped queueAfter whose outcome cannot be read fails, keep
 });
 
 test("a quick run that stops on a needs-human outcome fails with its reason, and keeps the ticket it filed before it stopped", async () => {
-  const fixture = writing({ id: "n1" }, { tickets: WRITER, tracker: trackerOf({ "NBF-3": {} }) });
+  const fixture = writing({ request: { id: "n1" }, tickets: WRITER, tracker: trackerOf({ "NBF-3": {} }) });
   const { run } = fixture;
   await filesThenEnds(fixture, { record: recordOf(["NBF-3"]), outcome: { kind: "needs-human", reason: "the attachment was refused", created: ["NBF-3"] }, end: "idle" });
   assert.deepEqual([run().phase, run().failure, run().tickets.map(({ key }) => key)], ["finished", "the attachment was refused", ["NBF-3"]]);

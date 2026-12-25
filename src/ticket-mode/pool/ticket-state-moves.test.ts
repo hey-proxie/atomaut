@@ -41,7 +41,7 @@ async function retriedParked(tracker: TicketSource) {
 /** Starts NBF-1 on a machine whose working state is In Progress, on `tracker`, with the board's log captured and the move settled. */
 async function startingOn(tracker: TicketSource) {
   const { value: made, written } = await withStderrCaptured(async () => {
-    const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+    const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
     await run.pool.tick();
     await settled();
     return run;
@@ -62,7 +62,7 @@ function startTracker(note: string | null = null, failure: string | null = null)
 
 test("a ticket moves to the working state as its worker starts, and a planning run moves nothing", async () => {
   const { tracker, moved } = startTracker();
-  const { pool } = setup(2, ["NBF-1", "NBF-2"], { tickets: { ...PLANNER, workingState: "In Progress" }, source: tracker, planFirst: ["NBF-2"] });
+  const { pool } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { ...PLANNER, workingState: "In Progress" }, source: tracker, planFirst: ["NBF-2"] });
   await pool.tick();
   await settled();
   assert.deepEqual(moved, ["NBF-1 In Progress"]);
@@ -70,7 +70,7 @@ test("a ticket moves to the working state as its worker starts, and a planning r
 
 test("a machine that names no working state moves nothing", async () => {
   const { tracker, moved } = startTracker();
-  const { pool } = setup(1, ["NBF-1"], { tickets: {}, source: tracker });
+  const { pool } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: tracker });
   await pool.tick();
   await settled();
   assert.deepEqual(moved, []);
@@ -93,14 +93,14 @@ test("a tracker that throws before it answers the move cannot stop the run, and 
   const { entry, written } = await startingOn(throwing);
   assert.equal(entry("NBF-1").phase, "running");
   assert.ok(written.includes("ticket:serve: NBF-1 could not be moved to In Progress: not ready error=tracker-write-failed ticket=NBF-1\n"));
-  const plain = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" } });
+  const plain = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" } });
   await plain.pool.tick();
   assert.equal(plain.entry("NBF-1").phase, "running", "a source without the move starts the run as before");
 });
 
 test("a run that is stopped puts its ticket back in the state the board moved it out of", async () => {
   const { tracker, current } = stateTracker();
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   await settled();
   assert.equal(current.get("NBF-1"), "In Progress");
@@ -111,7 +111,7 @@ test("a run that is stopped puts its ticket back in the state the board moved it
 
 test("a run a restart crashes puts its ticket back at the next tracker refresh, not before", async () => {
   const { tracker, current } = stateTracker();
-  const { pool, status, entry, restart, store } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, status, entry, restart, store } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   await settled();
   store.set(replace(store.get(), "NBF-1", (entry) => ({ ...entry, lostInRestart: { at: 1 }, fallbacks: ["failed-retry"] })));
@@ -179,7 +179,7 @@ test("a run that opened a pull request keeps its ticket where it is when it is d
 
 test("a person who moved the ticket since the run started keeps it where they put it: the board leaves it alone and clears its record", async () => {
   const stopped = stateTracker();
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: stopped.tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: stopped.tracker });
   await run.pool.tick();
   await settled();
   stopped.current.set("NBF-1", "Done");
@@ -268,7 +268,7 @@ test("a restore that comes before the move has resolved waits for it, and puts t
       if (states.get(key) === move.to) states.set(key, move.from);
       return null;
     } };
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   pool.stop("NBF-1");
   await settled();
@@ -280,7 +280,7 @@ test("a restore that comes before the move has resolved waits for it, and puts t
 
 test("the tickets queued together are planned by one run in one slot: each shows Planning on the run's workspace and pane, and one agent starts", async () => {
   const { tracker } = batchTracker({ ...source, download: async (t, directory) => [join(directory, `attachment-1-${t.key}.png`)] });
-  const { pool, fakeHerdr, entry, settings, store } = setup(2, ["NBF-1", "NBF-2", "NBF-3", "NBF-4"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
+  const { pool, fakeHerdr, entry, settings, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2", "NBF-3", "NBF-4"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
   await pool.tick();
   const shared = entry("NBF-1").workspace;
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) {
@@ -313,7 +313,7 @@ test("the tickets queued together are planned by one run in one slot: each shows
 test("a batch's planned outcome attaches each ticket's plan, hands back the one it asked about and the one it wrote nothing for, and records the order as blockers", async () => {
   const { tracker, attached, relations } = batchTracker();
   const keys = ["NBF-1", "NBF-2", "NBF-3", "NBF-4", "NBF-5"];
-  const { pool, fakeHerdr, status, entry, settings, store } = setup(1, keys, { tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true, now: Date.now });
+  const { pool, fakeHerdr, status, entry, settings, store } = setup({ max: 1, keys, tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true, now: Date.now });
   await pool.tick();
   spendFreshPlanner(store);
   const plan = join(batchDirectory(settings, BATCH), "plan");

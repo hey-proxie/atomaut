@@ -1,3 +1,4 @@
+import type { answerFixture } from "../pool/pool-answer-fixture.ts";
 import type { Decided, Source } from "../decisions/auto-answer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
@@ -30,3 +31,6 @@ export type AskedPrompt = { prompt: string; model: string };
 
 /** An event of the run's log that the test reads the sources of an answer from. */
 export type SourcedEvent = { sources?: readonly string[] };
+
+/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
+export type FixtureBeforeSettle = (made: ReturnType<typeof answerFixture>) => void;

@@ -33,7 +33,7 @@ import { eachCaseAsync } from "./each-case.test.support.ts";
 /** `max` workers, the tickets of `paths` queued, and one pass of the pool: `down` names the tickets whose plans cannot be downloaded (A11-125). */
 async function queuedWithPlans(max: number, paths: Record<string, string[]>, down: Set<string>) {
   const clock = { now: 100 };
-  const context = setup(max, Object.keys(paths), { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFilesDown(paths, down), now: () => clock.now });
+  const context = setup({ max, keys: Object.keys(paths), tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFilesDown(paths, down), now: () => clock.now });
   await context.pool.tick();
   return { ...context, clock };
 }
@@ -59,7 +59,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["src/unrelated.ts"], more: true }), "queued"],
   ] as const), async ([why, pull, phase]) => {
     const gh = ghFor({ 1: pull });
-    const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
+    const { pool, entry, store, status } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
       "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/unrelated.ts"],
     }) });
     await pool.tick();
@@ -74,7 +74,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
 
 test("A11-117: two queued tickets in one repository whose plans list .acceptance/ and .changeset/ and different source files both start at once, neither waiting", async () => {
   const scaffold = ["nbl-ui-netbox:.acceptance/", "nbl-ui-netbox:.changeset/"];
-  const { pool, entry, store } = setup(2, ["NBF-1", "NBF-2"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFiles({
+  const { pool, entry, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFiles({
     "NBF-1": [...scaffold, "nbl-ui-netbox:src/a.ts"], "NBF-2": [...scaffold, "nbl-ui-netbox:src/b.ts"],
   }) });
   await pool.tick();
@@ -226,7 +226,7 @@ test("a publish run that stops without an outcome, or whose workspace is gone, f
 
 test("a drafts-off run's ticket dir carries the ready mark and a brief that opens a ready pull request; a drafts-on run carries neither", async () => {
   await eachCaseAsync(([false, true]), async (drafts) => {
-    const made = setup(1, ["NBF-1"], { tickets: { drafts } });
+    const made = setup({ max: 1, keys: ["NBF-1"], tickets: { drafts } });
     await made.pool.tick();
     const directory = ticketDirectory(made.settings, "NBF-1");
     const brief = readFileSync(join(directory, "brief.md"), "utf8");

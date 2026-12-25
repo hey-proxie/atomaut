@@ -124,7 +124,7 @@ async function reviewRoundDone(states: Record<string, PullState>, { partial = "a
   const made = doneTracker();
   const tracker: TicketSource = { ...made.tracker, pullStates: async () => new Map([["NBF-1", states]]),
     stateTypes: async (keys) => new Map(keys.map((key) => [key, made.current.get(key) === "Done" ? "completed" : "started"])) };
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await run.pool.tick();
   const queue = run.store.get();
   run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, review: [{ repo: "agent-org", url: REVIEWED_PR }], partial })) });
@@ -184,7 +184,7 @@ test("HEY-140: a review round's done on a pass of a repeating step is refused: n
 test("A11-173: a review round's done from a tracker that cannot read pull request states keeps the ticket open: the round is reviewed", async () => {
   const made = doneTracker();
   const tracker = withoutKeys(made.tracker, "pullStates");
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await run.pool.tick();
   const queue = run.store.get();
   run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, review: [{ repo: "agent-org", url: REVIEWED_PR }] })) });

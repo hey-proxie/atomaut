@@ -261,7 +261,7 @@ export const WRITER_REQUEST: WriterRequest = { id: "w1", request: "Show the requ
  * @param request the fields of the request, over the defaults
  */
 export async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
-  const fixture = writing(request);
+  const fixture = writing({ request });
   await fixture.pool.tick();
   await agentIs(fixture, fixture.name, "working");
   return fixture;
@@ -270,16 +270,16 @@ export async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
 /**
  * A pool with `request` queued as a new-ticket run, and the queue unpaused: its run's folder and herdr name are the test's to read.
  * The board's callback is called once the tracker is read, and asks whether the run is still wanted just before it adds the tickets.
- * @param request the fields of the request, over the defaults
- * @param given the options the call is given, each named below
- * @param given.tickets the ticket settings written into the machine's settings file
- * @param given.tracker the tracker the run's tickets are read through
- * @param given.now the clock the pool reads, or the default when omitted
- * @param given.queueWritten the board's callback that queues the run's tickets
+ * @param options the options the call is given, each named below
+ * @param options.request the fields of the request, over the defaults
+ * @param options.tickets the ticket settings written into the machine's settings file
+ * @param options.tracker the tracker the run's tickets are read through
+ * @param options.now the clock the pool reads, or the default when omitted
+ * @param options.queueWritten the board's callback that queues the run's tickets
  */
-export function writing(request: Partial<typeof WRITER_REQUEST> = {}, given: WritingGiven = {}) {
+export function writing({ request = {}, ...given }: { request?: Partial<typeof WRITER_REQUEST> } & WritingGiven = {}) {
   const { tickets = WRITER, tracker = source, now, queueWritten } = given;
-  const context = setup(2, [], { tickets: tickets, source: tracker, now, queueWritten });
+  const context = setup({ max: 2, keys: [], tickets: tickets, source: tracker, now, queueWritten });
   context.store.set(queueWriter(context.store.get(), { ...WRITER_REQUEST, ...request }, 0));
   const name = herdrName(`writer-${request.id ?? WRITER_REQUEST.id}`);
   return { ...context, name, dir: writerDirectory(context.settings, request.id ?? WRITER_REQUEST.id), run: () => writerOf(context.store.get(), request.id ?? WRITER_REQUEST.id)! };
@@ -403,7 +403,7 @@ export async function endWith(run: Pick<ReturnType<typeof setup>, "pool" | "stat
  * @param options.transcript whether the run's transcript is written, true by default
  */
 export async function draftOfNbf1(options: DraftOptions = {}) {
-  const context = setup(1, ["NBF-1"]);
+  const context = setup({ max: 1, keys: ["NBF-1"] });
   await context.pool.tick();
   writeDraftOutcome(context);
   if (options.transcript !== false) writeDraftTranscript(context.root);

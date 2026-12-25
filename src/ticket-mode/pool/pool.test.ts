@@ -29,7 +29,7 @@ import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { planTracker } from "./tracker-and-writer-fixture.test.support.ts";
 
 test("a tick starts as many as `max` allows, each in ticket mode's own herdr session, prompt first and the tool list last", async () => {
-  const { pool, fakeHerdr, entry, settings } = setup(2);
+  const { pool, fakeHerdr, entry, settings } = setup({ max: 2 });
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((k) => entry(k).phase), ["running", "running", "queued"]);
   assert.ok(fakeHerdr.calls.every((commandArguments) => commandArguments[0] === "--session" && commandArguments[1] === "tickets"), "never the org's session");
@@ -56,7 +56,7 @@ test("each run's brief carries the machine's notes, and its ticket dir a copy of
   const notes = join(temporaryDirectory("ticket-notes-"), "notes.md");
   writeFileSync(notes, "Start apps with `npm run dev:atomic`.\n");
   const deny = [{ pattern: String.raw`\bnpm\s+run\s+dev\b(?!:atomic)`, reason: "a fixed port collides with other workers" }];
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: { brief: notes, deny } });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: { brief: notes, deny } });
   await pool.tick();
   const directory = ticketDirectory(settings, "NBF-1");
   assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /## On this machine\n\nStart apps with `npm run dev:atomic`\./);
@@ -70,7 +70,7 @@ test("each run's brief carries the machine's notes, and its ticket dir a copy of
 
 test("a run's brief names the connectors the machine allows, and its ticket dir holds the copy the hook reads", async () => {
   const connectors = ["^mcp__claude_ai_Linear__(get|list|search|extract)_"];
-  const { dir: directory } = await startedRun({ connectors });
+  const { dir: directory } = await startedRun({ tickets: { connectors } });
   assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /## Connectors\n\nThis machine lets you call/);
   const connectorsFile = join(directory, "connectors.json");
   assert.deepEqual(JSON.parse(readFileSync(connectorsFile, "utf8")), connectors);
@@ -90,7 +90,7 @@ test("a ticket's parent joins its brief, quoted, with the parent's files in a fo
       return [join(directory, `attachment-1-${toDownload.key}-0001-plan.md`)];
     },
   };
-  const { pool, settings } = setup(3, ["NBF-1", "NBF-2", "NBF-3"], { tickets: {}, source: tracker, parents: { "NBF-1": "NBF-100", "NBF-2": "NBF-404" } });
+  const { pool, settings } = setup({ max: 3, keys: ["NBF-1", "NBF-2", "NBF-3"], tickets: {}, source: tracker, parents: { "NBF-1": "NBF-100", "NBF-2": "NBF-404" } });
   await pool.tick();
   const directory = ticketDirectory(settings, "NBF-1");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
@@ -110,7 +110,7 @@ test("a run is briefed from its ticket as the tracker has it now, on the branch 
     ...source,
     read: async (key) => (key === "NBF-1" ? { ...ticket(key), title: "Edited title", description: "Edited after it was queued.", branch: "nbf-1-edited-title" } : null),
   };
-  const { pool, settings, fakeHerdr } = setup(2, ["NBF-1", "NBF-2"], { tickets: {}, source: tracker });
+  const { pool, settings, fakeHerdr } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: {}, source: tracker });
   await pool.tick();
   const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /^# NBF-1: Edited title\n/);
@@ -122,7 +122,7 @@ test("a run is briefed from its ticket as the tracker has it now, on the branch 
 });
 
 test("the machine's plugins are enabled in each worker's settings file", async () => {
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: { plugins: ["nbl-ui@applied-ai"] } });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: { plugins: ["nbl-ui@applied-ai"] } });
   await pool.tick();
   const localSettingsPath = join(ticketFolder(settings, "NBF-1"), ".claude", "settings.local.json");
   const written = JSON.parse(readFileSync(localSettingsPath, "utf8"));
@@ -130,7 +130,7 @@ test("the machine's plugins are enabled in each worker's settings file", async (
 });
 
 test("a notes file that cannot be read fails the run, naming the setting", async () => {
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { brief: "/nowhere/notes.md" } });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { brief: "/nowhere/notes.md" } });
   await pool.tick();
   const outcome = entry("NBF-1").outcome;
   assert.equal(outcome?.kind, "crashed");
@@ -138,7 +138,7 @@ test("a notes file that cannot be read fails the run, naming the setting", async
 });
 
 test("a run ends on its outcome file once the agent is idle; idle before it ever worked is not an end", async () => {
-  const { pool, status, entry, settings, root } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings, root } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
@@ -155,7 +155,7 @@ test("a run ends on its outcome file once the agent is idle; idle before it ever
 
 test("a run resumed for round 2 in the same session records each round's own tokens, and no turn in both (A11-430)", async () => {
   const clock = { at: 100 };
-  const { pool, status, entry, settings, root, store, fakeHerdr } = setup(1, ["NBF-1"], { tickets: {}, now: () => clock.at });
+  const { pool, status, entry, settings, root, store, fakeHerdr } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, now: () => clock.at });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
   const directory = ticketDirectory(settings, "NBF-1");
@@ -183,7 +183,7 @@ test("a run resumed for round 2 in the same session records each round's own tok
 });
 
 test("a run whose transcript cannot be read reports it on the run and writes no outcome record (A11-430)", async () => {
-  const { pool, status, entry, settings, store } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings, store } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?", escalation: "reserved" }));
@@ -214,7 +214,7 @@ test("an approved run starts a review run that resumes the worker's own session,
 
 test("A11-86: with tickets.prReview named, a worker's and a review run's folder carry the skill for the gate, and a run without it carries none", async () => {
   const skill = "a11ign:clean-code-review";
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: { prReview: skill } });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: { prReview: skill } });
   await pool.tick();
   const directory = ticketDirectory(settings, "NBF-1");
   assert.equal(readFileSync(join(directory, "pr-review.json"), "utf8"), `"${skill}"\n`, "the gate's copy of the setting");
@@ -226,14 +226,14 @@ test("A11-86: with tickets.prReview named, a worker's and a review run's folder 
 });
 
 test("A11-86: a planning run pushes nothing, so it is given no copy of the setting even when one is named", async () => {
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: { ...PLANNER, prReview: "a11ign:clean-code-review" }, source: planTracker().tracker, planFirst: ["NBF-1"] });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: { ...PLANNER, prReview: "a11ign:clean-code-review" }, source: planTracker().tracker, planFirst: ["NBF-1"] });
   await pool.tick();
   const prReviewPath = join(ticketDirectory(settings, "NBF-1"), "pr-review.json");
   assert.equal(existsSync(prReviewPath), false);
 });
 
 test("A11-86: a run starts with its earlier pre-PR review log cleared, since a new session has not reviewed what it commits", async () => {
-  const { pool, status, store, settings } = setup(1, ["NBF-1"], { tickets: { prReview: "a11ign:clean-code-review" } });
+  const { pool, status, store, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: { prReview: "a11ign:clean-code-review" } });
   await pool.tick();
   const directory = ticketDirectory(settings, "NBF-1");
   writeFileSync(join(directory, "pr-review-log"), "review\n");
@@ -269,7 +269,7 @@ test("a review run ends Ready to merge with the pull requests the person approve
 });
 
 test("a reviewed outcome from a run that was not a review run hands the run back once its one send-back is spent", async () => {
-  const { pool, status, entry, settings } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   spendSendBack(ticketDirectory(settings, "NBF-1"));
   status.set(herdrName("NBF-1"), "idle");

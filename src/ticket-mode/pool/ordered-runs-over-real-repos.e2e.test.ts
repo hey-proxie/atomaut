@@ -22,7 +22,7 @@ test("HEY-184: two tickets of one project run in order over real repositories: t
     projectSummaries: async (keys) => new Map(keys.map((key) => [key, "github.com/a11ign/nbl-ui-netbox"])) };
   const github = ghFor({});
   github.host.seedPull("x/nbl-ui-netbox", 1, { head: "nbf-1", base: "main" });
-  const { pool, entry, settings, status, store } = setup(2, ["NBF-1", "NBF-2"], { tickets: { drafts: false, worktreeRoot: join(root, "tickets") }, source: tracker, gh: github, clones: { "nbl-ui-netbox": clone }, git: defaultGit });
+  const { pool, entry, settings, status, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { drafts: false, worktreeRoot: join(root, "tickets") }, source: tracker, gh: github, clones: { "nbl-ui-netbox": clone }, git: defaultGit });
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "the first starts; the second waits for its branch to be pushed");
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1"]);

@@ -73,7 +73,7 @@ const answering = (answers: CommandAnswer[]) => {
 
 test("preflight: a failing command holds every start, the runs stay Queued, and the pool says which command and why", async () => {
   const { exec } = answering([{ status: 1, output: "EXPIRED: run assume repo-resources\nsecond line" }]);
-  const { pool, entry, fakeHerdr } = setup(2, ["NBF-1", "NBF-2"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
+  const { pool, entry, fakeHerdr } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((k) => entry(k).phase), ["queued", "queued"]);
   assert.ok(fakeHerdr.calls.every((arguments_) => !arguments_.includes("start")), "no worker was started");
@@ -83,7 +83,7 @@ test("preflight: a failing command holds every start, the runs stay Queued, and 
 test("preflight: a command that passes starts the runs, and a pass stands, so the command is not run at every tick", async () => {
   let clock = 100_000;
   const { exec, asked } = answering([{ status: 0, output: "" }]);
-  const { pool, entry } = setup(1, ["NBF-1", "NBF-2"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
   assert.equal(pool.held(), null);
@@ -95,7 +95,7 @@ test("preflight: a command that passes starts the runs, and a pass stands, so th
 test("preflight: a held queue starts its runs once the command passes, and the reason is gone", async () => {
   let clock = 100_000;
   const { exec, asked } = answering([{ status: 1, output: "expired" }, { status: 0, output: "" }]);
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "queued");
   assert.equal(pool.held()?.reason, "expired");
@@ -110,7 +110,7 @@ test("preflight: a held queue starts its runs once the command passes, and the r
 
 test("preflight: a host that names none runs no command and holds nothing", async () => {
   const { exec, asked } = answering([{ status: 1, output: "would refuse" }]);
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: {}, preflight: exec });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, preflight: exec });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
   assert.deepEqual([asked.length, pool.held()], [0, null]);
@@ -118,7 +118,7 @@ test("preflight: a host that names none runs no command and holds nothing", asyn
 
 test("preflight: nothing is asked while nothing is waiting to start", async () => {
   const { exec, asked } = answering([{ status: 1, output: "would refuse" }]);
-  const { pool } = setup(1, [], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
+  const { pool } = setup({ max: 1, keys: [], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
   await pool.tick();
   assert.equal(asked.length, 0);
 });
@@ -130,7 +130,7 @@ const BUSY = "agent_pane_busy";
 /** A pool starting NBF-1 while herdr refuses its agent starts with `refusals`, in order, and every half-second wait it makes. */
 async function startRefused(refusals: string[]) {
   const waits: number[] = [];
-  const made = setup(1, ["NBF-1"], { tickets: {}, wait: async (ms) => { waits.push(ms); } });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, wait: async (ms) => { waits.push(ms); } });
   made.fakeHerdr.refusals.push(...refusals);
   await made.pool.tick();
   const starts = made.fakeHerdr.calls.filter((arguments_) => arguments_.includes("start")).length;
@@ -182,7 +182,7 @@ function assertStartedDespiteDecision(made: ReturnType<typeof setup>): void {
 }
 
 test("A11-257: a work run starts on a ticket with an open decision: nothing holds it for a person", async () => {
-  const made = setup(1, ["NBF-1"]);
+  const made = setup({ max: 1, keys: ["NBF-1"] });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ticket: { ...entry.ticket, description: OPEN_DECISION } })) });
   await made.pool.tick();
@@ -191,7 +191,7 @@ test("A11-257: a work run starts on a ticket with an open decision: nothing hold
 
 async function plannedWith(plan: string, ticket: Partial<Ticket> = {}) {
   const { tracker, attached } = planTracker();
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ticket: { ...entry.ticket, ...ticket } })) });
   await made.pool.tick();
@@ -237,7 +237,7 @@ async function grillEnds(fixture: ReturnType<typeof grilling>, outcome: Record<s
 function grilling(current: string, startedFrom: string = current) {
   const written: WrittenTicket[] = [];
   const tracker: TicketSource = { ...trackerOf({ "NBF-1": { description: current } }), updateTicketText: async (key, text) => { written.push({ key, text }); } };
-  const fixture = writing({ id: "g1", request: "Grill NBF-1", mode: "grill", form: {}, ticket: "NBF-1", startedFrom }, { tickets: WRITER, tracker: tracker });
+  const fixture = writing({ request: { id: "g1", request: "Grill NBF-1", mode: "grill", form: {}, ticket: "NBF-1", startedFrom }, tickets: WRITER, tracker: tracker });
   return { ...fixture, written };
 }
 
@@ -286,7 +286,7 @@ test("A11-134: a Grill run's brief grills its ticket, and the run is granted no 
 });
 
 test("A11-257: a decision the tracker gains after a ticket is queued holds its work run no more than one it had: the worker starts", async () => {
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: trackerOf({ "NBF-1": { description: OPEN_DECISION } }) });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: trackerOf({ "NBF-1": { description: OPEN_DECISION } }) });
   await made.pool.tick();
   assertStartedDespiteDecision(made);
 });

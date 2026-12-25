@@ -71,3 +71,12 @@ export type ReviewStub = { state: string; commit: string; at: number; author?: s
 
 /** A check run as a test states it: its name, conclusion, run id and the minute it started. */
 export type CheckRunStub = { name: string; conclusion: string | null; runId: number; minute: number };
+
+/** What `loadReviewerGate` found, held here: null until it has run. */
+export type GateHolder = { gate: GateState };
+
+/** The account of this host's reviewer, as the host's App declaration or a test takes it. */
+export type ReviewerAccount = { login: string };
+
+/** The account the workers' App writes as on this host: null on a host whose workers are user accounts. */
+export type WorkersAccount = { login: string | null };

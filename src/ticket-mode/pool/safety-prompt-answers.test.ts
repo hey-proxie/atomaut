@@ -176,7 +176,7 @@ test("A11-174: the fourth safety prompt on a run is left waiting for a person, w
 });
 
 test("A11-174: a talk session is never declined: a person is at its terminal, so the prompt is theirs", async () => {
-  const { pool, status, entry, fakeHerdr, screen, store } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, fakeHerdr, screen, store } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   store.set({ ...store.get(), entries: store.get().entries.map((entry) => ({ ...entry, talk: true })) });
   status.set(herdrName("NBF-1"), "blocked");
@@ -188,7 +188,7 @@ test("A11-174: a talk session is never declined: a person is at its terminal, so
 
 test("A11-174: a batch run's decline is recorded on every ticket of the batch, and the agent is told once", async () => {
   const { tracker } = batchTracker();
-  const { pool, status, entry, fakeHerdr, screen } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, status, entry, fakeHerdr, screen } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   status.set(herdrName(BATCH), "blocked");
   screen.text = DANGEROUS_RM;
@@ -229,7 +229,7 @@ test("a run stopped while it was starting stays stopped, and the workspace its s
 });
 
 test("a tick asked for during a tick runs once more after it, so a ticket queued meanwhile does not wait for the next interval", async () => {
-  const { pool, entry, store } = setup(2, ["NBF-1"]);
+  const { pool, entry, store } = setup({ max: 2, keys: ["NBF-1"] });
   const first = pool.tick();
   store.set(enqueue(store.get(), [ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 1 }));
   await pool.tick();
@@ -238,7 +238,7 @@ test("a tick asked for during a tick runs once more after it, so a ticket queued
 });
 
 test("a paused queue starts nothing, however much room there is", async () => {
-  const { pool, store, entry, fakeHerdr } = setup(3, ["NBF-1"]);
+  const { pool, store, entry, fakeHerdr } = setup({ max: 3, keys: ["NBF-1"] });
   store.set(pauseQueue(store.get()));
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "queued");

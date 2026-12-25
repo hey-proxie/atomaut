@@ -103,7 +103,7 @@ test("A11-152: the watcher and the start never rename a file: the board moves an
  * @param now the clock the writer's run reads, or the default when omitted
  */
 async function grillAsks(id: string, beforeIdle: BeforeIdle = () => {}, now?: Clock) {
-  const fixture = writing({ id, mode: "grill" }, { tickets: WRITER, tracker: source, now: now });
+  const fixture = writing({ request: { id, mode: "grill" }, tickets: WRITER, tracker: source, now: now });
   await fixture.pool.tick();
   await agentIs(fixture, fixture.name, "working");
   leaveOutcome(fixture.dir, { kind: "needs-human", reason: "Which goal does it serve?" });
@@ -139,7 +139,7 @@ test("A11-152: a Grill question waits while its stop hook reads the outcome, and
 
 test("a batch's run that hands back hands back every ticket on its one workspace, which a person answers once and closes once", async () => {
   const { tracker } = batchTracker();
-  const { pool, status, entry, settings, fakeHerdr } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, status, entry, settings, fakeHerdr } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   const directory = batchDirectory(settings, BATCH);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?", escalation: "reserved" }));
@@ -160,7 +160,7 @@ test("a batch's run that hands back hands back every ticket on its one workspace
 
 test("only a batch's run is watched: its tickets without an agent are never crashed, and every one crashes when the run's workspace is gone", async () => {
   const { tracker } = batchTracker();
-  const { pool, status, entry } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, status, entry } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   status.set(herdrName(BATCH), "working");
   for (let i = 0; i < 3; i += 1) await pool.tick();
@@ -176,7 +176,7 @@ test("only a batch's run is watched: its tickets without an agent are never cras
 
 test("stopping any ticket of a batch stops its whole run, and a retried ticket is planned again on its own", async () => {
   const { tracker } = batchTracker();
-  const { pool, fakeHerdr, entry, settings, store } = setup(1, ["NBF-1", "NBF-2", "NBF-3"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
+  const { pool, fakeHerdr, entry, settings, store } = setup({ max: 1, keys: ["NBF-1", "NBF-2", "NBF-3"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
   await pool.tick();
   pool.stop("NBF-2");
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((key) => entry(key).outcome?.kind), ["stopped", "stopped", "stopped"]);
@@ -190,12 +190,12 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
 });
 
 test("a machine whose planner names only {key} plans each ticket of a batch alone, and a batch left with one ticket to plan plans it alone", async () => {
-  const { pool, fakeHerdr, entry } = setup(3, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: batchTracker().tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, fakeHerdr, entry } = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: batchTracker().tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [entry(key).workspace, entry(key).batch]), [["w1", undefined], ["w2", undefined]]);
   assert.ok(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start") && commandArguments.includes(herdrName("NBF-2"))));
   const reached: TicketSource = { ...batchTracker().tracker, read: async (key) => (key === "NBF-1" ? { ...ticket(key), uploads: ["NBF-1-0001-plan-x.md"] } : null) };
-  const second = setup(3, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: reached, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const second = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: reached, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await second.pool.tick();
   assert.deepEqual([second.entry("NBF-1").plan, second.entry("NBF-1").batch], [undefined, undefined], "NBF-1's plan reached it, so it is worked from that");
   assert.deepEqual([second.entry("NBF-2").batch, second.entry("NBF-2").phase], [undefined, "running"]);
@@ -204,7 +204,7 @@ test("a machine whose planner names only {key} plans each ticket of a batch alon
 
 test("a batch's run is answered at its own folder's trust dialog, and a QUESTION.md that is a link is not read", async () => {
   const { tracker } = batchTracker();
-  const { pool, status, entry, settings, fakeHerdr, screen, store } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, status, entry, settings, fakeHerdr, screen, store } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   spendFreshPlanner(store);
   status.set(herdrName(BATCH), "blocked");
@@ -240,7 +240,7 @@ test("a batch's ticket queued again while a pass reads blockers waits for the ne
       return tracker.blockers!(keys);
     },
   };
-  const { pool, status, entry, settings, store } = setup(3, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: racing, planFirst: ["NBF-1", "NBF-2"], batch: true, now: Date.now });
+  const { pool, status, entry, settings, store } = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: racing, planFirst: ["NBF-1", "NBF-2"], batch: true, now: Date.now });
   await pool.tick();
   writePlans(join(batchDirectory(settings, BATCH), "plan"), {
     "NBF-1/NBF-1-0001-plan-a.md": "# A\n",
@@ -260,7 +260,7 @@ test("a batch's ticket queued again while a pass reads blockers waits for the ne
 test("A11-77: an order that says a ticket waits on its blocker to merge keeps that mark on the ticket, and only on the ticket that said it", async () => {
   const { tracker, relations } = batchTracker();
   const keys = ["NBF-1", "NBF-2", "NBF-3"];
-  const { pool, status, entry, settings } = setup(1, keys, { tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true });
+  const { pool, status, entry, settings } = setup({ max: 1, keys, tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true });
   await pool.tick();
   const plan = join(batchDirectory(settings, BATCH), "plan");
   for (const key of keys) put(join(plan, key, `${key}-0001-plan.md`), `# ${key}\n`);
@@ -275,7 +275,7 @@ test("A11-77: an order that says a ticket waits on its blocker to merge keeps th
 
 test("a batch whose start fails crashes every ticket of it, and a stop while it starts stops them all and closes the workspace its start raced", async () => {
   const failing = { ...batchTracker().tracker, download: async (t: Ticket) => { if (t.key === "NBF-2") throw new Error("Linear answered 500\nmore"); return []; } };
-  const broken = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: failing, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const broken = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: failing, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await broken.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array.from({ length: 2 }, () => ({ kind: "crashed", reason: "Linear answered 500" })));
   const root = temporaryDirectory("ticket-batch-race-");

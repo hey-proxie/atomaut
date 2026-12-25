@@ -94,7 +94,7 @@ test("A11-91: a parked run whose worker rewrites the same outcome, with its prop
 });
 
 test("A11-91: a proposed edit a planning run cannot take keeps the worker's own reason, and says why it is refused", async () => {
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: doneTracker().tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: doneTracker().tracker, planFirst: ["NBF-1"] });
   await finishRunning(made, { kind: "checked", reason: "the toast already shows", edit: { title: "t", why: "w" } }, { spent: true });
   const read = made.entry("NBF-1").outcome as KindAndReason;
   assert.equal(read.kind, "needs-human");
@@ -116,7 +116,7 @@ test("Dismiss takes a finished run off the board, closing its workspace when it 
 });
 
 test("Dismiss is refused for a queued or live run, and a refused close leaves a parked run on the board, parked", async () => {
-  const { pool, entry, fakeHerdr } = setup(1, ["NBF-1", "NBF-2"]);
+  const { pool, entry, fakeHerdr } = setup({ max: 1, keys: ["NBF-1", "NBF-2"] });
   await pool.tick();
   await assert.rejects(pool.dismiss("NBF-1"), /NBF-1 is still running: Stop it first/);
   await assert.rejects(pool.dismiss("NBF-2"), /NBF-2 is queued, not finished: Remove takes it off the queue/);
@@ -130,7 +130,7 @@ test("Dismiss is refused for a queued or live run, and a refused close leaves a 
 
 test("Dismissing one ticket of a parked batch closes the batch's one workspace, unparks the rest, and takes only that ticket off", async () => {
   const { tracker } = batchTracker();
-  const { pool, status, entry, settings, fakeHerdr, store } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
+  const { pool, status, entry, settings, fakeHerdr, store } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
   writeFileSync(join(batchDirectory(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?" }));
   status.set(herdrName(BATCH), "idle");
@@ -179,7 +179,7 @@ test("A11-80: a working outcome is read with its reason and does not end the run
 
 test("A11-80: a working run idle with no newer outcome for tickets.stallMinutes is marked stalled, once, and is neither ended nor prompted", async () => {
   let clock = 100;
-  const { pool, status, entry, settings, fakeHerdr } = setup(1, ["NBF-1"], { tickets: { stallMinutes: 30 }, now: () => clock });
+  const { pool, status, entry, settings, fakeHerdr } = setup({ max: 1, keys: ["NBF-1"], tickets: { stallMinutes: 30 }, now: () => clock });
   fakeHerdr.refused.add("read");
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
@@ -217,7 +217,7 @@ const resumes = (h: CallsOf) => h.calls.filter((commandArguments) => commandArgu
  */
 async function idleWithWork(screen: string, { refuseRead = false, wait = {} }: IdleWorkOptions = {}) {
   let clock = 100;
-  const made = setup(1, ["NBF-1"], { tickets: { stallMinutes: 30 }, now: () => clock });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: { stallMinutes: 30 }, now: () => clock });
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();

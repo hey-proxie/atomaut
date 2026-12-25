@@ -12,10 +12,10 @@ export { herdrRefusal } from "../../agents/herdr-agents.ts";
 
 /**
  * herdr called synchronously: it makes its call once, since a retry's wait would hold the loop, and is counted by `herdrRun`.
- * @param args herdr's arguments
+ * @param commandArguments herdr's arguments
  * @param timeoutMs how long the call may run, in ms
  */
-export const defaultHerdr: Herdr = (args, timeoutMs = 30_000) => herdrRun(args, timeoutMs);
+export const defaultHerdr: Herdr = (commandArguments, timeoutMs = 30_000) => herdrRun(commandArguments, timeoutMs);
 
 /** How long the board thread waits for one asynchronous herdr call, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */
 export const HERDR_CALL_MS = 30_000;

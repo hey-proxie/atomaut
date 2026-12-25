@@ -17,17 +17,16 @@ import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
 import { logOf } from "../queue/run-log.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import type { ReadoptFixture } from "./pool-readopt.types.ts";
 
 const NAME = herdrName("NBF-1");
 const RESTART_CRASH = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const LOST = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" } as const;
 const pr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
-type ReadoptFixture = ReturnType<typeof poolFixture>;
 const startingPublish = () => ({ id: "p1", keys: ["NBF-1"], prs: [pr], phase: "starting" as const, queuedAt: 0, startedAt: 1 });
 const startingWriter = () => ({ id: "w5", request: "r", mode: "quick" as const, placement: "auto" as const, form: {}, phase: "starting" as const, queuedAt: 0, startedAt: 1, tickets: [] });
 /** The verbs that would touch a pane: an adopted run is sent none of them. */
 const TOUCHES = ["send-keys", "prompt", "start", "create", "close"];
-
 
 /**
  * `keys` started, then put back as a restart in their first moments leaves them: `starting`, with no workspace or pane on record.

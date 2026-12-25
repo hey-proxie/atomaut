@@ -1,3 +1,4 @@
+import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 
 /** Looks up the listed agent whose pane herdr still has, by its run's name. */
@@ -17,3 +18,6 @@ export type CrashedRunReadopt = { working: ReadonlyMap<string, ListedAgent>; tak
 
 /** A run the board seats: its name, its run id and the label the log calls it by. */
 export type Seated = Readonly<{ name: string; runId: string; label: string }>;
+
+/** A pool made by the fixture for a restart test: the one the test starts and reads. */
+export type ReadoptFixture = ReturnType<typeof poolFixture>;

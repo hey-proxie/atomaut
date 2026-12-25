@@ -56,7 +56,7 @@ export function stackedRunOverStandIn(around: GitWrap = (git) => git) {
   const [clone, worktreeRoot] = [join(folder, "clone"), join(folder, "tickets")];
   const worktree = worktreePath(worktreeRoot, "NBF-2", "nbl-ui-netbox");
   for (const path of [clone, worktree]) mkdirSync(path, { recursive: true });
-  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git: around(repository.git) });
+  const made = setup({ max: 3, keys: ["NBF-2"], tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git: around(repository.git) });
   writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: repository.branchedAt });
   return { ...made, repo: repository, clone, worktree, branchedAt: repository.branchedAt, setRun: stackedSetRun(made), moveBlocker: repository.moveBlocker };
 }
@@ -136,7 +136,7 @@ export async function parkedReview() {
  */
 export async function approvedRun(given: ApprovedRunGiven = {}) {
   const { tickets = {}, transcript = true, gh, reviewerPort, tracker, now } = given;
-  const context = setup(1, ["NBF-1"], { tickets: tickets, gh, reviewerPort, source: tracker, now });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: tickets, gh, reviewerPort, source: tracker, now });
   await context.pool.tick();
   finishFirstRun(context);
   if (transcript) writeTranscript(context);
@@ -231,7 +231,7 @@ export async function draftRun(gh: World) {
 
 /** NBF-1 started on `tickets`, then ended on pull requests of `kind` (draft or ready), watched with `gh` and not approved. */
 async function endedWithPulls(gh: World, tickets: Record<string, unknown>, kind: "draft-pr" | "ready-pr") {
-  const context = setup(1, ["NBF-1"], { tickets: tickets, gh });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: tickets, gh });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind, prs: [approvedPr] }));

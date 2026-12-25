@@ -112,6 +112,11 @@ export class QueueDatabase {
     this.#db.close();
   }
 
+  /** Closes the database when a `using` declaration that holds it ends. */
+  [Symbol.dispose](): void {
+    this.close();
+  }
+
   #queue(): SavedQueue {
     const board = withoutKeys(this.#rowsOf("board"), EXPORTED);
     const order = board[ORDER];

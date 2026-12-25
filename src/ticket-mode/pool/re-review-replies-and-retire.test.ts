@@ -32,7 +32,7 @@ import type { ReplyReadingHost } from "./re-review-replies-and-retire.types.ts";
 async function sweptWithTicket(port: ReviewerPort, pulls: Record<number, unknown>, description = TWO_PART_TICKET) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
-  const context = setup(1, ["NBF-1"], { tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
   const queue = context.store.get();
   context.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
   return context;
@@ -146,7 +146,7 @@ test("A11-156: a head that moved is a first review with no replies in its brief,
 test("A11-156: a first review of a pull request no run holds says its body is the only copy of the contract: the brief carries no Done-when", async () => {
   const { port, starts } = rereviewer();
   await loadReviewerGate();
-  const context = setup(1, [], { tickets: REVIEWING, gh: ghFor({ 1: feedbackPull() }), reviewerPort: port });
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor({ 1: feedbackPull() }), reviewerPort: port });
   await context.pool.reviewNewHeads();
   assert.deepEqual(starts.map(({ brief }) => brief), [{ doneWhen: null }]);
   const other = rereviewer();
@@ -182,7 +182,7 @@ test("A11-156: replies that cannot be read start nothing and are said once; the 
   const readable = gh.codeHost.readReplies;
   let isReadableNow = false;
   gh.codeHost.readReplies = async (url, request) => (isReadableNow ? readable(url, request) : null);
-  const context = setup(1, [], { tickets: REVIEWING, gh, reviewerPort: port });
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh, reviewerPort: port });
   const logged = await captureStderr(async () => {
     await context.pool.reviewNewHeads();
     await context.pool.reviewNewHeads();
@@ -204,7 +204,7 @@ test("A11-156: a long thread quotes the newest ten replies; a code host that rea
   await loadReviewerGate();
   const gh = ghFor({ 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) });
   (gh.codeHost as ReplyReadingHost).readReplies = undefined;
-  const legacy = setup(1, [], { tickets: REVIEWING, gh, reviewerPort: old.port });
+  const legacy = setup({ max: 1, keys: [], tickets: REVIEWING, gh, reviewerPort: old.port });
   const logged = await captureStderr(async () => {
     await legacy.pool.reviewNewHeads();
     await legacy.pool.reviewNewHeads();
