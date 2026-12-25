@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../suite-slots/suite-slots.ts";
-import { env, freed, freshIn, gone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
 import { isLockFree } from "./slot-lock.test.support.ts";
 
 const SLOTS = fileURLToPath(new URL("../suite-slots/suite-slots.ts", import.meta.url));
@@ -41,7 +41,7 @@ const withChild = (childFile: string, then: string) => ({ command: "sh", args: [
 
 /** A run of `runUnderSlot` on `dir`, with what it says kept in `messages`. */
 function underSlot(dir: string, messages: string[] = []) {
-  return { dir, env: env(dir), pollMs: 15, output: "ignore" as const, ...CEILING, label: "hung", write: (text: string) => { messages.push(text); } };
+  return { dir, env: environment(dir), pollMs: 15, output: "ignore" as const, ...CEILING, label: "hung", write: (text: string) => { messages.push(text); } };
 }
 
 describe("a command that holds its slot past the ceiling is ended, with what it started", () => {
@@ -55,7 +55,7 @@ describe("a command that holds its slot past the ceiling is ended, with what it 
       const childFile = join(dir, "child");
       const messages: string[] = [];
       assert.equal(await runUnderSlot({ ...withChild(childFile, then), ...underSlot(dir, messages), graceMs }), status);
-      await until("the child to be gone", () => gone(pidIn(childFile)));
+      await until("the child to be gone", () => isGone(pidIn(childFile)));
       await freed(dir);
       assert.deepEqual(overruns(dir).map(([, , , slot, label]) => [slot, label]), [["0", "ticket HEY-TEST · hung"]]);
       assert.deepEqual(messages, ["suite-slots: this run has held slot 0 for 0m01s, the most a run may (HEY-147), and is being ended: ticket HEY-TEST · hung\n"]);
@@ -90,7 +90,7 @@ import { runUnderSlot } from ${JSON.stringify(pathToFileURL(SLOTS).href)};
 const [dir, commandFile] = process.argv.slice(2);
 await runUnderSlot({ command: "sh", args: ["-c", 'echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; exec sleep 30', commandFile], dir, maxHoldMs: 1500, graceMs: 500, label: "orphan" });
 `);
-  const run = spawn(process.execPath, [script, dir, commandFile], { env: env(dir), stdio: ["ignore", "ignore", "pipe"] });
+  const run = spawn(process.execPath, [script, dir, commandFile], { env: environment(dir), stdio: ["ignore", "ignore", "pipe"] });
   started.push(run);
   let said = "";
   run.stderr?.on("data", (chunk) => { said += String(chunk); });
@@ -106,7 +106,7 @@ describe("the watcher behind a caller's timer", () => {
     const orphan = await caller(dir);
     orphan.run.kill("SIGKILL");
     assert.equal(isLockFree(slotLock(dir)), false, "CONTROL: the command holds the slot without its caller");
-    await until("the command to be gone", () => gone(orphan.command));
+    await until("the command to be gone", () => isGone(orphan.command));
     await freed(dir);
     assert.equal(overruns(dir).length, 1);
     await until("the reason on the run's stderr", () => orphan.said().includes("HEY-147"));
@@ -122,6 +122,6 @@ describe("the watcher behind a caller's timer", () => {
     process.kill(watcher, "SIGSTOP");
     writeFileSync(release, "");
     assert.equal(await done, 0);
-    await until("the watcher to be gone", () => gone(watcher));
+    await until("the watcher to be gone", () => isGone(watcher));
   });
 });

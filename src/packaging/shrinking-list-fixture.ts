@@ -9,9 +9,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { GitSandbox } from "../lib/git-sandbox.ts";
 import { pinGitCli } from "../lib/pin-git.ts";
-import type { PinGit } from "../lib/pin-git.types.ts";
 import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import type { BaseReads, CommittedList, LintCase, ListWriter, TextAtBase } from "./shrinking-list-fixture.types.ts";
 
 /** The checkout `ATOMAUT_TOOL_REPO` names where it is set, else this tree. `gh-call-inventory.ts` reads it the same way but is not imported, since it walks the tree. */
 export const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../", import.meta.url));
@@ -20,43 +20,38 @@ export const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../"
 const REPORT_BUFFER_BYTES = 16 * 1024 * 1024;
 
 /** ESLint loads `eslint.config.ts` through jiti, which caches the compiled config under TMPDIR: each run gets a directory the test removes. */
-export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: temporaryDirectory("shrinking-list-jiti-") });
+export const eslintEnvironment = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: temporaryDirectory("shrinking-list-jiti-") });
 
 /**
- * The text of `file` at `ref` in `repo`, null where that commit has no such file.
- * @param repo the checkout the commit is in
+ * The text of `file` at `ref` in `repository`, null where that commit has no such file.
+ * @param repository the checkout the commit is in
  * @param ref the commit
  * @param file the path from the root
  */
-function textAt(repo: string, ref: string, file: string): string | null {
-  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
+function textAt(repository: string, ref: string, file: string): string | null {
+  const git = (arguments_: string[]): string => execFileSync("git", ["-C", repository, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
   if (git(["ls-tree", "--name-only", ref, "--", file]).trim() === "") return null;
   return git(["show", `${ref}:${file}`]);
 }
 
-/** What reading a base asks of git. A question git cannot answer throws, but for naming the base, which `resolveBase` answers as unreadable. */
-export type BaseReads = Readonly<{ pin: PinGit; textAt: (repo: string, ref: string, file: string) => string | null }>;
-
 export const gitBaseReads: BaseReads = { pin: pinGitCli, textAt };
 
 /**
- * The text of `file` at the base that `repo`'s change merges into: `null` where the base has no such file yet, or why the base cannot be read.
+ * The text of `file` at the base that `repository`'s change merges into: `null` where the base has no such file yet, or why the base cannot be read.
  * A base with no such file is "none yet"; any other git failure throws, so a broken read is never judged as the weaker form.
- * @param repo the checkout whose change is judged
+ * @param repository the checkout whose change is judged
  * @param file the committed list's path from the root
- * @param env the environment the base is resolved under
+ * @param environment the environment the base is resolved under
  */
-export const textAtBase = (repo: string, file: string, env: NodeJS.ProcessEnv = process.env): TextAtBase => textAtBaseFrom(gitBaseReads)(repo, file, env);
-
-type TextAtBase = { text: string | null; ref: string } | { unreadable: string };
+export const textAtBase = (repository: string, file: string, environment: NodeJS.ProcessEnv = process.env): TextAtBase => textAtBaseFrom(gitBaseReads)(repository, file, environment);
 
 /**
  * {@link textAtBase} over what `reads` answers.
  * @param reads what answers for git
  */
-export const textAtBaseFrom = (reads: BaseReads) => (repo: string, file: string, env: NodeJS.ProcessEnv): TextAtBase => {
-  const base = resolveBase(repo, env, reads.pin);
-  return "unreadable" in base ? base : { text: reads.textAt(repo, base.ref, file), ref: base.ref };
+export const textAtBaseFrom = (reads: BaseReads) => (repository: string, file: string, environment: NodeJS.ProcessEnv): TextAtBase => {
+  const base = resolveBase(repository, environment, reads.pin);
+  return "unreadable" in base ? base : { text: reads.textAt(repository, base.ref, file), ref: base.ref };
 };
 
 /**
@@ -67,7 +62,7 @@ export const textAtBaseFrom = (reads: BaseReads) => (repo: string, file: string,
  * @param committed.text the list's text on `main`
  * @param branch the name of the branch checked out off `main`
  */
-export function branchOffList(box: GitSandbox, { file, text }: { file: string; text: string }, branch = "changes"): (text: string) => void {
+export function branchOffList(box: GitSandbox, { file, text }: CommittedList, branch = "changes"): ListWriter {
   const write = (next: string): void => writeFileSync(join(box.dir, file), next);
   box.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
   write(text);
@@ -77,8 +72,6 @@ export function branchOffList(box: GitSandbox, { file, text }: { file: string; t
   box.run(["checkout", "-q", "-b", branch]);
   return write;
 }
-
-export type LintCase = { filePath: string; text: string };
 
 /** A module that lints the cases it reads from stdin with the `ESLint` of `api`, running only `no-restricted-syntax`, and prints each case's messages. */
 const runnerModule = (api: string): string => [
@@ -98,6 +91,6 @@ const runnerModule = (api: string): string => [
  */
 export function restrictedSyntaxReports(cases: readonly LintCase[]): string[][] {
   const api = pathToFileURL(createRequire(join(ROOT, "package.json")).resolve("eslint")).href;
-  const options = { cwd: ROOT, env: eslintEnv(), input: JSON.stringify(cases), encoding: "utf8" as const, maxBuffer: REPORT_BUFFER_BYTES };
+  const options = { cwd: ROOT, env: eslintEnvironment(), input: JSON.stringify(cases), encoding: "utf8" as const, maxBuffer: REPORT_BUFFER_BYTES };
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", runnerModule(api)], options)) as string[][];
 }

@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, WATCH_SCRIPT, watchArguments } from "../suite-slots/suite-slots.ts";
-import { env, freed, freshIn, gone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
 import { isLockFree } from "./slot-lock.test.support.ts";
 
 const HOLD = fileURLToPath(new URL("../suite-slots/suite-slot-hold.ts", import.meta.url));
@@ -44,7 +44,7 @@ setInterval(() => {}, 1000);
 /** A {@link HUNG} run on `dir` that does `onTerm` on `SIGTERM`, once it holds a slot and its child ignores `SIGTERM`. */
 async function hungRun(dir: string, onTerm: string) {
   const childFile = join(fresh("hung"), "child");
-  const run = spawn(process.execPath, [HUNG, childFile, onTerm], { env: env(dir), stdio: ["ignore", "ignore", "pipe"] });
+  const run = spawn(process.execPath, [HUNG, childFile, onTerm], { env: environment(dir), stdio: ["ignore", "ignore", "pipe"] });
   started.push(run);
   let said = "";
   run.stderr?.on("data", (chunk) => { said += String(chunk); });
@@ -63,7 +63,7 @@ function onFullBlockingPipe(dir: string, watched: number) {
   const own = ["mkfifo \"$FIFO\"", "exec 8<>\"$FIFO\"", "dd if=/dev/zero of=\"$FIFO\" bs=4096 count=1000 oflag=nonblock 2>/dev/null", "exec 2>&8 8>&-",
     "exec 9>>\"$LOCK\"", "flock --nonblock 9", WATCH_SCRIPT];
   const run = { pid: watched, slot: 0, slotDir: dir, label: "stopped reader", since: Date.now(), maxHoldMs: 1000, graceMs: 1000 };
-  const watcher = spawn("/bin/sh", ["-c", own.join("\n"), "suite-slot-watch", ...watchArguments(run)], { env: { ...env(dir), FIFO: fifo, LOCK: join(dir, "slot-0.lock") }, stdio: "ignore" });
+  const watcher = spawn("/bin/sh", ["-c", own.join("\n"), "suite-slot-watch", ...watchArguments(run)], { env: { ...environment(dir), FIFO: fifo, LOCK: join(dir, "slot-0.lock") }, stdio: "ignore" });
   started.push(watcher);
   return () => spawnSync("dd", [`if=${fifo}`, "of=/dev/null", "iflag=nonblock"]);
 }
@@ -78,9 +78,9 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
       const dir = fresh("ceiling");
       const hung = await hungRun(dir, onTerm);
       assert.equal(isLockFree(slotLock(dir)), false, "CONTROL: held while the run is under its ceiling");
-      assert.equal(gone(hung.child), false, "CONTROL: the child runs");
+      assert.equal(isGone(hung.child), false, "CONTROL: the child runs");
       assert.deepEqual(await hung.ended, ending);
-      await until("the child to be gone", () => gone(hung.child));
+      await until("the child to be gone", () => isGone(hung.child));
       await freed(dir);
       const [[at, pid, heldMs, slot, label], ...more] = overruns(dir);
       assert.deepEqual([more.length, pid, slot, label], [0, String(hung.run.pid), "0", "ticket HEY-TEST · hung"]);
@@ -93,8 +93,8 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     const dir = fresh("no-reader");
     const hung = await hungRun(dir, "dies");
     hung.run.stderr?.destroy();
-    await until("the run to be gone", () => gone(hung.run.pid as number));
-    await until("the child to be gone", () => gone(hung.child));
+    await until("the run to be gone", () => isGone(hung.run.pid as number));
+    await until("the child to be gone", () => isGone(hung.child));
     assert.equal(overruns(dir).length, 1);
   });
 
@@ -103,7 +103,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     const caller = spawn("sleep", ["60"], { stdio: "ignore" });
     started.push(caller);
     const drain = onFullBlockingPipe(dir, caller.pid as number);
-    await until("the caller to be ended", () => gone(caller.pid as number));
+    await until("the caller to be ended", () => isGone(caller.pid as number));
     await freed(dir);
     drain();
     assert.equal(overruns(dir).length, 1);
@@ -111,7 +111,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
 
   test("a run that ends on its own before the ceiling is not recorded as ended", async () => {
     const dir = fresh("in-time");
-    const run = spawnSync(process.execPath, [HUNG, "unused", "ends"], { env: env(dir), encoding: "utf8" });
+    const run = spawnSync(process.execPath, [HUNG, "unused", "ends"], { env: environment(dir), encoding: "utf8" });
     await pause(3500);
     assert.deepEqual([run.status, run.stderr, overruns(dir)], [0, "", []]);
   });
@@ -120,7 +120,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     assert.deepEqual([MAX_HOLD_MS, END_GRACE_MS], [3_600_000, 30_000]);
     const dir = fresh("default-ceiling");
     const script = `import(${JSON.stringify(pathToFileURL(HOLD).href)}).then((m) => m.holdSuiteSlot({ label: "plain" })).then(() => process.stdin.resume())`;
-    const run = spawn(process.execPath, ["-e", script], { env: env(dir), stdio: ["pipe", "ignore", "ignore"] });
+    const run = spawn(process.execPath, ["-e", script], { env: environment(dir), stdio: ["pipe", "ignore", "ignore"] });
     started.push(run);
     await until("the run to hold a slot", () => holderArguments(run.pid as number) !== null);
     assert.deepEqual(holderArguments(run.pid as number)?.slice(9, 11), ["3600", "30"]);

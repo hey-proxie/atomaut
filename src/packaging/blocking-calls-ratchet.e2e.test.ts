@@ -16,7 +16,7 @@ import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
-import { branchOffList, eslintEnv, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
+import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
 
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
 const ESLINT_TIMEOUT_MS = 120_000;
@@ -41,7 +41,7 @@ const FORMS: Readonly<Record<string, string>> = {
 
 function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefined {
   try {
-    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start/pool-start.ts"], { cwd: ROOT, env: eslintEnv(), input: IMPORTED_CALL, encoding: "utf8" });
+    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start/pool-start.ts"], { cwd: ROOT, env: eslintEnvironment(), input: IMPORTED_CALL, encoding: "utf8" });
     return undefined;
   } catch (error) {
     return error as { status: number; stdout: string };

@@ -20,14 +20,13 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import type { ClaimOptions, Fixture, RegisteredSession } from "./spare-claim-recorded-at-claim.types.ts";
 
 const FIRST = 4069;
 const SECOND = 4274;
 const REFUSAL = /NOT CLAIMED: one instance, one row: worker-9 holds or has held #4069/;
 
 afterEach(() => forgetActivation());
-
-type Fixture = { world: FakeRowsWorld; registry: string; close: () => void };
 
 /** One home for the whole life of an instance: the registry and the labels outlive each command, as they do on the host. */
 function makeFixture(): Fixture {
@@ -114,7 +113,7 @@ function assertDispatchIsNotAClaim(fixture: Fixture) {
   assert.deepEqual(registered(fixture)["worker-9"].rows, [SECOND]);
 }
 
-function claim({ session, row, command = "claim" }: { fixture: Fixture; session: string; row: number; command?: string }) {
+function claim({ session, row, command = "claim" }: ClaimOptions) {
   return runRowClaim([command, String(row), `--session=${session}`]);
 }
 
@@ -131,7 +130,7 @@ function release(fixture: Fixture, session: string, row: number) {
   held.labels = ["ready"];
 }
 
-const registered = (fixture: Fixture) => JSON.parse(readFileSync(fixture.registry, "utf8")) as Record<string, { rows: number[] }>;
+const registered = (fixture: Fixture) => JSON.parse(readFileSync(fixture.registry, "utf8")) as Record<string, RegisteredSession>;
 
 test("#4387 THE INCIDENT: a spare claims A, releases A and claims B before any tick -- B is refused, naming A", () => {
   const fixture = makeFixture();

@@ -5,29 +5,31 @@ import { basename, join } from "node:path";
 import { shadowTick, gapBetween, COPY_MARKER, type CandidateSpawn } from "../shadow-window.ts";
 import { parseShadowRecord } from "../readings/shadow-reads.ts";
 import { lines, MINUTE, orderFor, T1, tree, withRig, writeClosingsTick, writeTick, writeTicks } from "./shadow-window.test.support.ts";
+import type { DecideInProcess, SubjectOrder } from "./shadow-window.types.ts";
 
 /** What each candidate module's `decide` answers, run in this process: the real modules run in a child in `shadow-window.e2e.test.ts`. */
-const DECIDES: Record<string, (args: any, env: NodeJS.ProcessEnv) => unknown> = {
-  identical: (args) => args.rows.map(orderFor),
-  dropsFirst: (args) => args.rows.map(orderFor).slice(1),
+const DECIDES: Record<string, DecideInProcess> = {
+  identical: (arguments_) => arguments_.rows.map(orderFor),
+  dropsFirst: (arguments_) => arguments_.rows.map(orderFor).slice(1),
   notOrders: () => ({ not: "an array" }),
-  needsClosingsMap: (args) => [{ causeKey: "blocker-cleared:2849", cause: "blocker-cleared", session: "s", subject: "2849", discriminator: args.closings.get("2849"), prompt: "p" }],
-  readsCopyLedger: (_args, env) => lines(join(String(env.A11IGN_SHADOW_STATE_DIR), "wake-ledger"), String)
+  needsClosingsMap: (arguments_) => [{ causeKey: "blocker-cleared:2849", cause: "blocker-cleared", session: "s", subject: "2849", discriminator: arguments_.closings.get("2849"), prompt: "p" }],
+  readsCopyLedger: (_arguments, environment) => lines(join(String(environment.A11IGN_SHADOW_STATE_DIR), "wake-ledger"), String)
     .map((entry) => ({ causeKey: `ledger:${entry}`, cause: "ledger", session: "s", subject: entry, discriminator: "d", prompt: "p" })),
 };
 
 /**
  * The candidate's child answered in this process.
  * @param _node the program the runner would start
- * @param args the child's arguments, whose third names the module
+ * @param arguments_ the child's arguments, whose third names the module
  * @param options what the child would be given
  * @param options.input the tick's args, on its stdin
  * @param options.env its environment
  */
-const inThisProcess: CandidateSpawn = (_node, args, { input, env }) => {
-  const name = basename(args[2].slice("--module=".length), ".mjs");
+const inThisProcess: CandidateSpawn = (_node, arguments_, { input, env }) => {
+  const name = basename(arguments_[2].slice("--module=".length), ".mjs");
   try {
-    return { status: 0, stdout: JSON.stringify(DECIDES[name](parseShadowRecord(String(input)), env!)), stderr: "", signal: null };
+    const decided = DECIDES[name](parseShadowRecord(String(input)), env!);
+    return { status: 0, stdout: JSON.stringify(decided), stderr: "", signal: null };
   } catch (error) {
     return { status: 1, stdout: "", stderr: String(error), signal: null };
   }
@@ -140,8 +142,8 @@ test("the copy is refreshed at the start of each invocation: a line the live led
     appendFileSync(join(fixture.live, "wake-ledger"), "line-2\n");
     run();
     const [first, second] = lines(fixture.record);
-    assert.deepEqual(first.candidate.map((o: { subject: string }) => o.subject), ["line-1"]);
-    assert.deepEqual(second.candidate.map((o: { subject: string }) => o.subject), ["line-1", "line-2"]);
+    assert.deepEqual(first.candidate.map((o: SubjectOrder) => o.subject), ["line-1"]);
+    assert.deepEqual(second.candidate.map((o: SubjectOrder) => o.subject), ["line-1", "line-2"]);
     assert.ok(readFileSync(join(fixture.copy, COPY_MARKER), "utf8").length > 0, "the copy carries the marker that says the runner made it");
   });
 });
@@ -162,8 +164,8 @@ test("POSITIVE CONTROL: the live directory, and a symlink to it, are REFUSED as 
     const before = tree(fixture.live);
     const link = join(fixture.root, "link-to-live");
     symlinkSync(fixture.live, link);
-    for (const copyDir of [fixture.live, link]) {
-      assert.throws(() => tickHere({ liveDir: fixture.live, copyDir, recordPath: fixture.record, candidate: fixture.candidate("identical") }), /REFUSING/);
+    for (const copyDirectory of [fixture.live, link]) {
+      assert.throws(() => tickHere({ liveDir: fixture.live, copyDir: copyDirectory, recordPath: fixture.record, candidate: fixture.candidate("identical") }), /REFUSING/);
     }
     assert.deepEqual(tree(fixture.live), before, "refusing touched nothing in the live directory");
     assert.throws(() => readFileSync(fixture.record), /ENOENT/, "no record was written");
