@@ -19,7 +19,7 @@ import { rows } from "../plugins/rows.ts";
 import { assertBaseIsLive, hostRun } from "../hand-fix-ledger/base-freshness.ts";
 import type { Run } from "../hand-fix-ledger/base-freshness.types.ts";
 import { declarationsIn, NOT_A_HAND_FIX } from "../hand-fix-ledger/declaration-reading.ts";
-import type { ChangeLists, ChangeReader, ChangeVerdict, ChangesOrWhyInput, Change, CountedVerdict, CountedVerdictInput, DateRange, ExcludedChange, ExcludedVerdict, ExclusionReason, FirstParentCommit, GatherChangesInput, HandFixMainSeams, LedgerEntry, MergedPullRead, ParentedCommit, ReadingInput, ReadLedgerInput, RecordCommitInput, RecordHandReroutesInput, RefusedReadingInput, RerouteRecording, UnreadChange, UnreadVerdict, WindowInput } from "./hand-fix-ledger.types.ts";
+import type { ChangeLists, ChangeReader, ChangeVerdict, ChangesOrWhyInput, Change, CountedVerdict, CountedVerdictInput, DateRange, ExcludedChange, ExcludedVerdict, ExclusionReason, FirstParentCommit, GatherChangesInput, HandFixMainOptions, LedgerEntry, MergedPullRead, ParentedCommit, ReadingInput, ReadLedgerInput, RecordCommitInput, RecordHandReroutesInput, RefusedReadingInput, RerouteRecording, UnreadChange, UnreadVerdict, WindowInput } from "./hand-fix-ledger.types.ts";
 export { declarationRefusal, declarationsIn, HAND_FIX_FORMAT, NOT_A_HAND_FIX, NOT_A_HAND_FIX_FORMAT } from "../hand-fix-ledger/declaration-reading.ts";
 
 const DAY_MS = 86_400_000;
@@ -366,13 +366,13 @@ function pullRequestNumber({ subject, parents }: ParentedCommit): number | null 
 
 /**
  * The CLI: print the line (`--list` adds one row per counted change, `--json` the whole reading). Exit 0 when the read succeeded, 1 when it was refused -- the count is "unknown", and a caller must be able to tell.
- * @param argv the command-line arguments, after the program name
- * @param deps what the run reads from and writes to
- * @param deps.read the changes reader
- * @param deps.now the time of this run
- * @param deps.out where the printed lines go
+ * @param options the command-line arguments, and what the run reads from and writes to
+ * @param options.argv the command-line arguments, after the program name
+ * @param options.read the changes reader
+ * @param options.now the time of this run
+ * @param options.out where the printed lines go
  */
-export function main(argv: string[] = process.argv.slice(2), { read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainSeams = {}): number {
+export function main({ argv = process.argv.slice(2), read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainOptions = {}): number {
   const { days, json, list } = parseArguments(argv);
   const reading = readLedger({ read, now, days });
   out(json ? JSON.stringify(reading, null, 2) : ledgerLine(reading));

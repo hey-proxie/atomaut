@@ -6,9 +6,9 @@ import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import type { sparePathsFrom } from "../session-endings.ts";
 import type { LiveAgent } from "../index.types.ts";
 import type { ReleasePlan } from "./release-row-comments.types.ts";
-import type { ReleaseRequest } from "../../claims/claim-stall.ts";
+import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 
-export type { ReleaseRequest } from "../../claims/claim-stall.ts";
+export type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 
 /** An order that may carry a claim release, and the release it asks for. */
 export type ReleasableOrder = { causeKey: string; release?: ReleaseRequest };

@@ -24,7 +24,7 @@ import { parsePage } from "../board-snapshot/item-page-parsing.ts";
 import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
-import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
+import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ProcessSnapshotState, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
 
 export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
 
@@ -34,7 +34,7 @@ export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./bo
 export const SNAPSHOT_MAX_AGE_MS = 5 * 60 * 1000;
 
 /** The snapshot this process has already taken. */
-let processSnapshot: ProcessSnapshot | null = null;
+const processState: ProcessSnapshotState = { snapshot: null };
 
 const defaultRun: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
@@ -98,7 +98,7 @@ export function withBoardSnapshot<T>(mutate: Mutation<T>, dependencies: Snapshot
   const now = snapshotDependencies.now ?? (() => new Date());
   const at = now();
   const stillValid = snapshotStillValid(at, isOnDisk);
-  const held = processSnapshot;
+  const held = processState.snapshot;
   const route = snapshotRoute({ touchedIssues: issues, fullSnapshotValid: held !== null && stillValid(held) });
   if (route === "reuse-full") return reuseHeldSnapshot(held as ProcessSnapshot, { at, log, mutate });
   if (route === "scoped") return withScopedMutation(mutate, issues as number[], { snapshotDeps: snapshotDependencies, now, at, log, stillValid });
@@ -119,7 +119,7 @@ function withScopedMutation<T>(mutate: Mutation<T>, issues: number[], plan: Scop
 
 function withFullSnapshot<T>(mutate: Mutation<T>, { snapshotDeps, now, at, log }: SnapshotPlan): T {
   const path = readUnlessProjectUnreadable(() => writeBoardSnapshot({ ...snapshotDeps, now }), "the board");
-  processSnapshot = { path, takenAt: at };
+  processState.snapshot = { path, takenAt: at };
   log(`board-snapshot: wrote ${path} before mutating`);
   return mutate();
 }
@@ -435,7 +435,7 @@ function describeAge(at: Date, takenAt: Date) {
  * Forgets the process's snapshot. For tests only: module state that survives between cases is how one test's arrangement becomes another's silent precondition.
  */
 export function forgetProcessSnapshot() {
-  processSnapshot = null;
+  processState.snapshot = null;
   forgetScopedSnapshots();
 }
 

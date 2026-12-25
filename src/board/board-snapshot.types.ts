@@ -6,6 +6,9 @@ import type { Mutation } from "./board-snapshot-scope.types.ts";
 /** The snapshot this process holds: the file it was written to, and when it was taken. */
 export type ProcessSnapshot = { path: string; takenAt: Date; };
 
+/** The snapshot this process has taken, held in an object so the module state can be set from inside a function. */
+export type ProcessSnapshotState = { snapshot: ProcessSnapshot | null; };
+
 /** Says whether a snapshot this process holds still covers the board: it is on disk and inside the age bound. */
 export type SnapshotValidity = (snapshot: ProcessSnapshot | null | undefined) => boolean;
 

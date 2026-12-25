@@ -139,7 +139,9 @@ export const OUTSIDE_BOARD_FLAG = "outside.board";
  * @param args.on whether `outside.board` is on
  * @param args.env the environment the run reads its event from
  */
-export const scheduledRunFindsWorkDone = ({ on, env: environment = process.env }: ScheduledRunInput): boolean => on && environment.GITHUB_EVENT_NAME === "schedule";
+export function scheduledRunFindsWorkDone({ on, env: environment = process.env }: ScheduledRunInput): boolean {
+  return on && environment.GITHUB_EVENT_NAME === "schedule";
+}
 
 /**
  * The URL of the date's edition Discussion, or null when there is none OR GitHub could not be asked. A failed ask is "not found" here, unlike {@link todaysEditionExists}: that one stops a

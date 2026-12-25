@@ -125,7 +125,7 @@ function postFirstLine({ stateDirectory, ruling, reading, now, comment, log }: P
   if (!posted.ok) log(`rulings: could not post on #${ruling.on} (${(posted.error as Error).message.split("\n", 1)[0]}); the next tick tries again`);
 }
 
-export function main(argv: string[] = process.argv.slice(2), { stateDir: stateDirectory = stateEntryPath(""), now = () => new Date().toISOString() }: MainOptions = {}) {
+export function main({ argv = process.argv.slice(2), stateDir: stateDirectory = stateEntryPath(""), now = () => new Date().toISOString() }: MainOptions = {}) {
   const [on] = valuesOf(argv, "on");
   const [grace] = valuesOf(argv, "grace");
   const [at = now()] = valuesOf(argv, "at");

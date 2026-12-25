@@ -2,7 +2,6 @@ import type { ClaimFacts, Reading } from "../claim-stall/stall-causes-and-claim-
 import type { ListedAgent } from "../claim-stall/stall-causes-and-claim-readings/gone-holder-reading.types.ts";
 import type { RowComment } from "./claim-record.types.ts";
 import type { redOwnPrs } from "./idle-claimant.ts";
-import type { ReleaseRequest } from "./claim-stall.ts";
 
 /** A claim's facts and its reading this tick, as the stall tick pairs them. */
 export type ReadingOfClaim = { facts: ClaimFacts; reading: Reading; };
@@ -52,6 +51,9 @@ export type OwnCloseOf = { own: ClosingPr | undefined; ownClose: OwnCloseStand |
 export type ClosedReleaseDependencies = { row: ClosedClaimedRow; session: string; branch: string | null; worktree: string | null; agents: ListedAgent[] | null; repo: string; isInstance: (session: string) => boolean; log: LogSink; };
 /** The closed rows' release orders, and the own-pull-request stands this tick said (`tracker#row` -> `session#pull request`). */
 export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string>; };
+
+/** Why and for what a claim is released, carried by a stall order so the performer can act. */
+export type ReleaseRequest = { row: number, tracker?: string, session: string, why: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait", branch: string | null, worktree: string | null, idleMinutes: number | null, nudgedAt: number | null, edges?: number[], waiting?: string, mergedPr?: number, mergedPrRepoKey?: string, mergedPrHead?: string, openPrs?: number[], openPrRepoKeys?: (string | undefined)[], answer?: string, interrupt?: boolean, nudges?: number };
 
 /** One order the stall tick gives: a nudge, a release or a notice, to one session about one row. */
 export type StallOrder = { session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string, title?: string, release?: ReleaseRequest, resume?: boolean };

@@ -9,7 +9,7 @@ import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/pa
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/session-bus.ts";
 import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-temporary.ts";
-import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, SayOption, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
+import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
@@ -53,13 +53,13 @@ const defaultSay = (line: string) => process.stderr.write(`${line}\n`);
  * An entry whose pane herdr no longer has is still LISTED, in status `unknown`, and marked `paneless: true` (see {@link markPaneless}). Presence decides "a seat exists",
  * so dropping it here would read a live seat as absent and start a second one.
  *
- * @param run the herdr call, the real one unless a test hands it another
  * @param options the session to list, and where the paneless line goes
+ * @param options.run the herdr call, the real one unless a test hands it another
  * @param options.session the herdr session to list
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-export function readAgents(run: HerdrRun = defaultRun, { session = ORG_SESSION, say = defaultSay }: SessionOption & SayOption = {}): ListedAgent[] | null {
+export function readAgents({ run = defaultRun, session = ORG_SESSION, say = defaultSay }: ReadAgentsOptions = {}): ListedAgent[] | null {
   const raw = listingAnswer(run, session);
   const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;
@@ -73,13 +73,13 @@ export function readAgents(run: HerdrRun = defaultRun, { session = ORG_SESSION, 
  * {@link readAgents} without holding the loop: the same answers (`null` and `[]` kept distinct, `paneless` marked, the paneless line said once per change), over an async runner.
  * The parsing and the marking rule are the synchronous form's own; only the awaited calls are written twice. The pane reads go one after another, as they do there.
  *
- * @param run the herdr call, the real one unless a test hands it another
  * @param options the session to list, and where the paneless line goes
+ * @param options.run the herdr call, the real one unless a test hands it another
  * @param options.session the herdr session to list
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-export async function readAgentsAsync(run: HerdrRunAsync = defaultRunAsync, { session = ORG_SESSION, say = defaultSay }: SessionOption & SayOption = {}): Promise<ListedAgent[] | null> {
+export async function readAgentsAsync({ run = defaultRunAsync, session = ORG_SESSION, say = defaultSay }: ReadAgentsAsyncOptions = {}): Promise<ListedAgent[] | null> {
   const raw = await listingAnswerAsync(run, session);
   const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;
@@ -163,12 +163,12 @@ export function rootPaneOf(workspace: string): string {
  * Each listed agent's CLAUDE SESSION ID by name (`herdr agent list`: `name`, and `agent_session.value`, which is a new id after a restart), or `null`
  * when herdr could not be asked. A name that carries no id is absent from the map: an unknown id is never read as a changed one.
  *
- * @param run the herdr call
  * @param options the session to list
+ * @param options.run the herdr call
  * @param options.session the herdr session to list
  * @returns each agent's session id, by name, or null when herdr did not answer
  */
-export function readAgentSessions(run: HerdrRun = defaultRun, { session = ORG_SESSION }: SessionOption = {}): Map<string, string> | null {
+export function readAgentSessions({ run = defaultRun, session = ORG_SESSION }: ReadAgentSessionsOptions = {}): Map<string, string> | null {
   try {
     return sessionsOfAgents(JSON.parse(run(["--session", session, "agent", "list"]))?.result?.agents);
   } catch {

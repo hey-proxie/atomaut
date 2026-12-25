@@ -340,7 +340,7 @@ async function restartedStatus(context: PoolContext, scratch: Scratch): Promise<
 
 /** The status of each run herdr lists to `context`, by label. */
 async function statusByLabel(context: PoolContext): Promise<ReadonlyMap<string, string>> {
-  const agents = await readAgentsAsync((arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), context.session);
+  const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
   if (agents === null) throw new CheckFailed("herdr's listing could not be read after the restart");
   return new Map(agents.map((agent) => [agent.label, agent.status]));
 }

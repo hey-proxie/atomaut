@@ -37,7 +37,7 @@ const LISTING_MS = 30_000;
 const PASSES = new WeakMap<PoolContext, Promise<void>>();
 
 const liveSeams = (context: PoolContext): RestartSeams => ({
-  listing: () => readAgentsAsync((arguments_) => context.herdrCall(arguments_, LISTING_MS), context.session),
+  listing: () => readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, LISTING_MS), ...context.session }),
   review: (url) => restartLostReviewer(context, url),
   rereview: (url) => restartLostRereview(context, url),
   oneAtATime: (url, look) => oneLookAtATime(context, url, look),

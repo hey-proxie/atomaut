@@ -96,7 +96,7 @@ test("(1) a closed row held by a PANELESS listed worker loses its claim labels o
   const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] });
   const row = closedRow(5413, "worker-5470");
   const world = trackerOf(row);
-  const stripped = releaseTick([row], readAgents(run)!);
+  const stripped = releaseTick([row], readAgents({ run })!);
   assert.equal(stripped, 1);
   assert.deepEqual(world.calls.filter((call) => call.startsWith("removeLabelsFromRow")), ["removeLabelsFromRow #5413"], "one strip, of that row");
   assert.deepEqual(world.rows.get(5413)!.labels, [], "in-progress, started and session:worker-5470 are all off the row");
@@ -104,7 +104,7 @@ test("(1) a closed row held by a PANELESS listed worker loses its claim labels o
 
 test("(1) the same closed row, its holder listed with a READABLE pane and `unknown` status, keeps its labels (the pin for (3))", () => {
   const { run } = herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]);
-  const agents = readAgents(run)!;
+  const agents = readAgents({ run })!;
   assert.equal(agents.find((a) => a.label === "worker-5471")?.paneless, undefined, "a readable pane is never marked");
   const row = closedRow(5414, "worker-5471");
   const world = trackerOf(row);
@@ -116,7 +116,7 @@ test("(1) the same closed row, its holder listed with a READABLE pane and `unkno
 
 test("(1) a listed agent that is NOT unknown is not asked for its pane, so a working seat whose pane is gone is not marked", () => {
   const { run, reads } = herdr([{ name: "worker-5472", status: "working", pane: "w4N3:p1" }], { gone: ["w4N3:p1"] });
-  const agents = readAgents(run)!;
+  const agents = readAgents({ run })!;
   assert.deepEqual(reads, [], "no `pane read` for a status other than unknown");
   assert.equal(agents.find((a) => a.label === "worker-5472")?.paneless, undefined);
 });
@@ -124,21 +124,21 @@ test("(1) a listed agent that is NOT unknown is not asked for its pane, so a wor
 test("(1) only `pane_not_found` marks: a pane that cannot be read for another reason is UNKNOWN, never ended", () => {
   const timeout = Object.assign(new Error("spawnSync herdr ETIMEDOUT"), { code: "ETIMEDOUT" });
   const { run } = herdr([{ name: "worker-5473", status: "unknown", pane: "w4N4:p1" }], { readFails: { "w4N4:p1": timeout } });
-  const agents = readAgents(run)!;
+  const agents = readAgents({ run })!;
   assert.equal(agents.find((a) => a.label === "worker-5473")?.paneless, undefined);
   assert.deepEqual(agents.map((a) => a.label), ["ceo", "orchestrator", "worker-5473"], "the entry is still listed");
 });
 
 test("(1) a paneless agent stays LISTED, in its own status: presence still means the seat exists, so a start is not repeated", () => {
   const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] });
-  const agents = readAgents(run)!;
+  const agents = readAgents({ run })!;
   assert.deepEqual(agents.find((a) => a.label === "worker-5470"), { label: "worker-5470", status: "unknown", workspace: "w4N1", paneless: true }, "the listing carries the workspace id herdr gives (A11-240)");
 });
 
 test("(2) an order addressed to a PANELESS worker with an open row is dropped at the bound; the queue no longer holds it", () => {
   const directory = mkdtempSync(join(tmpdir(), "paneless-order-"));
   try {
-    assertPanelessOrderDropsAtBound(directory, readAgents(herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] }).run)!);
+    assertPanelessOrderDropsAtBound(directory, readAgents({ run: herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] }).run })!);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -193,23 +193,23 @@ test("(2) the one line says what was treated as ended, ONCE per change in the pa
   const said: string[] = [];
   const say = (line: string) => { said.push(line); };
   const one = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] });
-  readAgents(one.run, { say });
-  readAgents(one.run, { say });
+  readAgents({ run: one.run, say });
+  readAgents({ run: one.run, say });
   assert.deepEqual(said, ["treated 1 listed agents with no pane as ended: worker-5470"], "two reads of the same set say it once");
 
   const two = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }, { name: "worker-5472", status: "unknown", pane: "w4N5:p1" }], { gone: ["w4N1:p1", "w4N5:p1"] });
-  readAgents(two.run, { say });
+  readAgents({ run: two.run, say });
   assert.equal(said[1], "treated 2 listed agents with no pane as ended: worker-5470, worker-5472", "a new member is a change, so it is said");
 
   const reordered = herdr([{ name: "worker-5472", status: "unknown", pane: "w4N5:p1" }, { name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1", "w4N5:p1"] });
-  readAgents(reordered.run, { say });
+  readAgents({ run: reordered.run, say });
   assert.equal(said.length, 2, "the same paneless set in another listing order is not a change, so it is not said again");
 
   const none = herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]);
-  readAgents(none.run, { say });
+  readAgents({ run: none.run, say });
   assert.equal(said.length, 2, "a live `unknown` agent with a readable pane says nothing");
 
-  readAgents(one.run, { say });
+  readAgents({ run: one.run, say });
   assert.equal(said.length, 3, "a set that comes back after a readable org is said again");
   assert.equal(said[2], "treated 1 listed agents with no pane as ended: worker-5470");
 });
@@ -217,7 +217,7 @@ test("(2) the one line says what was treated as ended, ONCE per change in the pa
 test("(3) a LIVE agent with `unknown` status and a readable pane is NOT treated as ended: its order with an open row is kept at the bound", () => {
   const directory = mkdtempSync(join(tmpdir(), "live-unknown-order-"));
   try {
-    assertLiveUnknownOrderIsKept(directory, readAgents(herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]).run)!);
+    assertLiveUnknownOrderIsKept(directory, readAgents({ run: herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]).run })!);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

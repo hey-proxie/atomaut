@@ -12,7 +12,7 @@ export const LIVE_TICKET_READS: TicketReads = {
   queue: () => readQueue(),
   agents: () => {
     const settings = hostSettings();
-    return settings === null ? null : readAgents(undefined, { session: settings.herdrSession });
+    return settings === null ? null : readAgents({ session: settings.herdrSession });
   },
 };
 

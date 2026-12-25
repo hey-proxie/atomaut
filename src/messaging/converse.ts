@@ -400,7 +400,7 @@ export function buttonOrderText({ text, messageRef }: LiaisonOrder, receivedAt: 
  */
 function homeRoster(): ReturnType<typeof readAgents> {
   try {
-    return readAgents(undefined, { session: homeSeatSession() });
+    return readAgents({ session: homeSeatSession() });
   } catch (error) {
     return unknownRoster(error);
   }

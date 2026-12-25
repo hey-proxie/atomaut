@@ -62,7 +62,7 @@ async function launchClaude({ context, place, opened, tail, what }: ClaudeLaunch
   try {
     await startOnceShellReady(context, agentStartArguments(place.name, "claude", { pane: opened.pane, agentTail: [...tail], ...session }));
   } catch (error) {
-    const agents = await readAgentsAsync(readRunner(context), session);
+    const agents = await readAgentsAsync({ run: readRunner(context), ...session });
     if (isUnlisted(agents?.find((agent) => agent.label === place.name))) {
       throw new Error(`herdr could not start Claude for ${what} (${herdrRefusal(error)})${await closedNoteAsync(readRunner(context), opened.workspace, session)}`, { cause: error });
     }
@@ -158,11 +158,11 @@ const refusedStart = (error: unknown): string => `Claude was not started: ${mess
 export async function ensureSession(context: PoolContext): Promise<void> {
   const { herdrProbe, session, settings, wait } = context;
   const run = (arguments_: string[]): Promise<string> => herdrProbe(arguments_, START_READ_MS);
-  if (await readAgentsAsync(run, session) !== null) return;
+  if (await readAgentsAsync({ run, ...session }) !== null) return;
   startHerdrServer(context);
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await wait(250);
-    if (await readAgentsAsync(run, session) !== null) return;
+    if (await readAgentsAsync({ run, ...session }) !== null) return;
   }
   throw new Error(`herdr's ${settings.herdrSession} session did not start; start it with: herdr --session ${settings.herdrSession} server`);
 }

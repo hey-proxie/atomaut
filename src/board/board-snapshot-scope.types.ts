@@ -9,6 +9,9 @@ export type ReadAction<T> = () => T;
 /** A mutation the caller hands over, run once the snapshot is written and answering a value of type T. */
 export type Mutation<T> = () => T;
 
+/** The read failure that answers every later read in this process: the refusal, or `null` while no read was refused for the token. */
+export type ProjectRefusalState = { unreadable: Error | null; };
+
 /** The reads, writes and clock a scoped snapshot is made with, plus the caller's reuse check. */
 export type ScopedSnapshotDependencies = {
   request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;

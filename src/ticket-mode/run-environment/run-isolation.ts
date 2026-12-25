@@ -131,7 +131,7 @@ function heldNames(context: PoolContext): Set<string> {
  * @param context the pool's context, which asks herdr
  */
 async function liveSessionNames(context: PoolContext): Promise<Set<string> | null> {
-  const agents = await readAgentsAsync((commandArguments) => context.herdrCall(commandArguments, HERDR_CALL_MS), { session: context.settings.herdrSession, say: () => {} });
+  const agents = await readAgentsAsync({ run: (commandArguments) => context.herdrCall(commandArguments, HERDR_CALL_MS), session: context.settings.herdrSession, say: () => {} });
   return agents === null ? null : new Set(agents.map((agent) => runTemporaryName(agent.label)));
 }
 

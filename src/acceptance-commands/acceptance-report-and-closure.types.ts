@@ -27,6 +27,9 @@ export type BodyReportInput = { body: string, run: CommandRunner, diff: DiffRead
   /** The reader `acceptanceSourceOf` calls. A seam, so a test can see WHAT it was handed (the reader ignores `author`, so no verdict shows it). */
   resolveSource?: typeof resolveAcceptanceSource };
 
+/** The checkout a pull request is read at, and any field of the report input laid over the input built from it. */
+export type ThisPullRequestOptions = Partial<BodyReportInput> & { cwd?: string; };
+
 /** A named body check: the report it runs over a body's input. */
 export type BodyReport = { name: string, report: (input: BodyReportInput) => { ok: boolean, lines: string[] } };
 

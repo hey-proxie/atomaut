@@ -5,7 +5,7 @@ import type { OrchestratorOneShot } from "../sessions/orchestrator-one-shot.type
 import type { CeoOneShot } from "../sessions/ceo-one-shot.types.ts";
 import type { ClaimRefused, ClaimedRow, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders.ts";
 import type { ReviewerDependencies } from "./reviewer-tokens-and-checkouts.types.ts";
-import type { ReleaseRequest } from "../claims/claim-stall.ts";
+import type { ReleaseRequest } from "../claims/claim-stall.types.ts";
 
 /** The host's 1-minute load average and the cores it has, as read once by whoever asks ({@link hostLoadRefusal}). */
 export type HostLoad = {load: number, cores: number};

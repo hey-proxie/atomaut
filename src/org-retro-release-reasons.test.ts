@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { RELEASE_REASON_KINDS, releaseStats } from "./org-retro/journal-stats-and-verdicts.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
-const SOURCE = moduleSource("claims/claim-stall.ts");
+const SOURCE = moduleSource("claims/claim-stall.types.ts");
 const UNION = /export type ReleaseRequest = \{[^}]*?why: ((?:"[a-z-]+"(?: \| )?)+),/.exec(SOURCE);
 const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 const REASONS = UNION === null ? [] : UNION[1].matchAll(/"([a-z-]+)"/g).map((m) => m[1]).toArray();

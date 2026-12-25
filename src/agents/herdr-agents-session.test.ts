@@ -32,8 +32,8 @@ test("absent, every call is made in the org's session, exactly as before the mov
   const fakeHerdr = herdr();
   assert.deepEqual(openPane(fakeHerdr.run, "worker-1", { env: {} }), { pane: "w1:p1", workspace: "w1" });
   closedNote(fakeHerdr.run, "w1");
-  readAgents(fakeHerdr.run);
-  readAgentSessions(fakeHerdr.run);
+  readAgents({ run: fakeHerdr.run });
+  readAgentSessions({ run: fakeHerdr.run });
   const start = agentStartArguments("worker-1", "claude", { pane: "w1:p1", agentTail: ["--model", "sonnet"] });
   assert.deepEqual(start, ["--session", "org", "agent", "start", "worker-1", "--kind", "claude", "--pane", "w1:p1", "--", "--model", "sonnet"]);
   assert.deepEqual(fakeHerdr.sessions(), ["org", "org", "org", "org"]);
@@ -44,8 +44,8 @@ test("named, every call is made in that session and never in the org's", () => {
   const session = "tickets";
   assert.deepEqual(openPane(fakeHerdr.run, "NBF-1", { env: {}, cwd: "/w/NBF-1", session }), { pane: "w1:p1", workspace: "w1" });
   closedNote(fakeHerdr.run, "w1", { session });
-  assert.deepEqual(readAgents(fakeHerdr.run, { session }), [{ label: "NBF-1", status: "idle" }]);
-  assert.deepEqual(readAgentSessions(fakeHerdr.run, { session }), new Map([["NBF-1", "u-1"]]));
+  assert.deepEqual(readAgents({ run: fakeHerdr.run, session }), [{ label: "NBF-1", status: "idle" }]);
+  assert.deepEqual(readAgentSessions({ run: fakeHerdr.run, session }), new Map([["NBF-1", "u-1"]]));
   assert.equal(agentStartArguments("NBF-1", "claude", { pane: "w1:p1", agentTail: [], session })[1], session);
   assert.deepEqual(fakeHerdr.sessions(), [session, session, session, session]);
   assert.ok(fakeHerdr.calls[0].includes("--cwd") && fakeHerdr.calls[0].includes("/w/NBF-1"), "the cwd still reaches `workspace create`");
