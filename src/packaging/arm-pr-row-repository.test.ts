@@ -10,6 +10,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import type { CapturedBody, CapturedErrors, HeldRow } from "./arm-pr-row-repository.types.ts";
 
 const PR_REPO = "a11ign/agent-org";
 const ROW_REPO = "a11ign/a11ign";
@@ -20,7 +21,7 @@ afterEach(() => forgetActivation());
  * The code host for pull request #444 of `PR_REPO`, whose rows are `holders[number]` in the repository named: the PR's own is the world's, another is a foreign row.
  * @param holders the rows by number, each with the repository that holds it and its labels
  */
-function fakeHost(holders: Record<number, { repo: string; labels: string[] }>) {
+function fakeHost(holders: Record<number, HeldRow>) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = PR_REPO;
@@ -31,13 +32,13 @@ function fakeHost(holders: Record<number, { repo: string; labels: string[] }>) {
   }
   const pull = fakePull(world, 444);
   substituteCodeHost(host);
-  return { world, pull, reads: () => world.calls.filter((c) => c.startsWith("labelsOfRow ")).map((c) => c.split(" ")[1]), edits: () => world.calls.filter((c) => c.startsWith("addLabelsToPull ")) };
+  return { world, pull, reads: () => world.calls.filter((c) => c.startsWith("labelsOfRow ")).map((c) => c.split(" ", 2)[1]), edits: () => world.calls.filter((c) => c.startsWith("addLabelsToPull ")) };
 }
 
 /** `console.error` captured for the duration of `body`, restored even when it throws. */
-function captureErrors<T>(body: () => T): { value: T; errors: string[] } {
+function captureErrors<T>(body: CapturedBody<T>): CapturedErrors<T> {
   const errors: string[] = [];
-  const original = replaceConsoleError((line: string) => { errors.push(String(line)); });
+  const original = replaceConsoleError((line: string) => { errors.push(line); });
   try {
     return { value: body(), errors };
   } finally {

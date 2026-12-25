@@ -15,6 +15,7 @@ import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { parse as parseYaml } from "yaml";
 import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../pulls/arm-pr.ts";
 import type { Pool } from "../gh/api-pool.ts";
+import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -33,15 +34,12 @@ const SECRET_NAME = "A11IGN_BOT_TOKEN";
 const SECRET_HOLDER = "a11ign-ci";
 
 /** Accounts that must never act with the secret: the chairman's personal one. */
-const PERSONAL_ACCOUNTS = ["DanBeckDev"];
+const PERSONAL_ACCOUNTS = new Set(["DanBeckDev"]);
 
 /** Somebody's identity rather than CI's: the reviewer and the two session accounts must never HOLD the secret. */
-const NOT_CI_ACCOUNTS = ["a11ign-bot", "a11ign-ai-workers", "a11ign-ai-leads"];
+const NOT_CI_ACCOUNTS = new Set(["a11ign-bot", "a11ign-ai-workers", "a11ign-ai-leads"]);
 
-type Step = { id?: string, uses?: string, with?: Record<string, string>, env?: Record<string, string>, run?: string };
-type Job = { permissions?: Record<string, string>, steps: Step[] };
-
-const jobs = () => (parseYaml(readFileSync(WORKFLOW, "utf8")) as { jobs: Record<string, Job> }).jobs;
+const jobs = () => (parseYaml(readFileSync(WORKFLOW, "utf8")) as WorkflowFile).jobs;
 
 /** The two jobs that arm, and so the two that hold a minted token (`stalled` only reads, and keeps `github.token`). They mint rather than use GITHUB_TOKEN, because GitHub does not start workflows from events that token creates, so the merges they make would fire nothing. A fallback to a stored token or GITHUB_TOKEN that arms quietly would bring that defect back. */
 const MINTING_JOBS = ["arm", "sweep"] as const;
@@ -82,7 +80,8 @@ test("#4198: arm and sweep hold contents: read and id-token: write and nothing e
 test("#4198 MUTATION TARGET: NO step of arm or sweep reads secrets.* or github.token, anywhere in the step -- the fallback is #416's "
   + "defect restored quietly -- and `stalled`, which only reads, keeps github.token", { skip: SKIP_FIXTURE }, () => {
   for (const jobName of MINTING_JOBS) {
-    for (const step of jobs()[jobName]?.steps ?? []) {
+    const steps = jobs()[jobName]?.steps ?? [];
+    for (const step of steps) {
       assert.doesNotMatch(JSON.stringify(step), /github\.token|secrets\./,
         `${jobName}: ${step.run ?? step.uses} reads a stored or fallback token (env, with: or run:)`);
     }
@@ -106,11 +105,11 @@ test("A11IGN_BOT_TOKEN never appears as a bare CLI argument anywhere in the work
 });
 
 test("issues: write is NOT added for this -- #333 already measured that granting it changes nothing", { skip: SKIP_FIXTURE }, () => {
-  const doc = parseYaml(readFileSync(WORKFLOW, "utf8")) as { permissions: Record<string, string> };
-  assert.equal(doc.permissions.issues, "write");
-  assert.equal(doc.permissions.contents, "write");
-  assert.equal(doc.permissions["pull-requests"], "write");
-  assert.equal(Object.keys(doc.permissions).length, 3,
+  const document = parseYaml(readFileSync(WORKFLOW, "utf8")) as WorkflowGrants;
+  assert.equal(document.permissions.issues, "write");
+  assert.equal(document.permissions.contents, "write");
+  assert.equal(document.permissions["pull-requests"], "write");
+  assert.equal(Object.keys(document.permissions).length, 3,
     "no permission beyond the three already here (contents, pull-requests, issues) should have been "
     + "added for this token change");
 });
@@ -124,7 +123,7 @@ function secretsRead(workflow: string): string[] {
  * @param text the workflow's YAML source
  */
 function secretsIn(text: string): string[] {
-  return [...text.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]);
+  return text.matchAll(/secrets\.([A-Z0-9_]+)/g).map((m) => m[1]).toArray();
 }
 
 test("#2358/#4198/#4486: neither nightly.yml nor auto-arm.yml reads a stored secret at all", { skip: SKIP_FIXTURE }, () => {
@@ -137,12 +136,12 @@ test("#2358/#4198/#4486: neither nightly.yml nor auto-arm.yml reads a stored sec
 });
 
 test("#2358: the named holder is a machine account -- not a person, not the reviewer, not a session", () => {
-  assert.ok(!PERSONAL_ACCOUNTS.includes(SECRET_HOLDER),
+  assert.ok(!PERSONAL_ACCOUNTS.has(SECRET_HOLDER),
     `${SECRET_HOLDER} is a personal account: CI would act as the chairman again (#1950/#2333, #2358)`);
-  assert.ok(!NOT_CI_ACCOUNTS.includes(SECRET_HOLDER),
+  assert.ok(!NOT_CI_ACCOUNTS.has(SECRET_HOLDER),
     `${SECRET_HOLDER} is the reviewer's or a session's identity: the approver would arm and complete the merge, `
     + "or a session would be credited with CI's merges");
-  assert.ok(PERSONAL_ACCOUNTS.length > 0 && NOT_CI_ACCOUNTS.length > 0 && /^[\w-]+$/.test(SECRET_HOLDER));
+  assert.ok(PERSONAL_ACCOUNTS.size > 0 && NOT_CI_ACCOUNTS.size > 0 && /^[\w-]+$/.test(SECRET_HOLDER));
 });
 
 test("#2358: trunk.yml no longer reads the arming secret -- the auto-revert path that used it is gone "
@@ -177,7 +176,7 @@ function driveRefusal(message: string, pool: Pool | null = null) {
   substituteCodeHost(host);
   const code = runArmPr({
     argv: ["--pr=1958", "--repo=a11ign/a11ign"], env: {},
-    sleep: () => "ok" as const, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line),
+    sleep: () => "ok" as const, log: (line: string) => { lines.push(line); }, error: (line: string) => { lines.push(line); },
   });
   return { code, said: lines.join("\n"), calls: world.calls, armed: pull.armed };
 }
@@ -300,17 +299,19 @@ test("#1969 ACCEPTANCE: the predicate is armedFromApi's THREE states, so a QUEUE
     "ceo's ruling: the predicate is NOT `autoMergeRequest == null` -- a queued PR reads null (#1729/#2004)");
 });
 
+/** A queue read the host refuses for its rate limit: it throws rather than answering. */
+const rateLimitedRead = () => { throw new Error("GraphQL: API rate limit already exceeded"); };
+
 test("#1969: a refused queue read is `null`, never an empty all-clear -- and a candidate the query did "
   + "not return is dropped rather than reported", () => {
-  const refuse = () => { throw new Error("GraphQL: API rate limit already exceeded"); };
-  assert.equal(readUnarmed([1958], refuse), null, "#1286's rule: refused is not empty");
+  assert.equal(readUnarmed([1958], rateLimitedRead), null, "#1286's rule: refused is not empty");
   assert.equal(readUnarmed([1958], () => "not json at all"), null);
   assert.equal(readUnarmed([1958], () => JSON.stringify({ message: "nope" })), null,
     "a shape that is not a node array is refused, not iterated");
   assert.deepEqual(readUnarmed([1958], () => JSON.stringify([])), [],
     "a candidate the read did not cover is UNKNOWN: reporting it would wake somebody to arm a pull "
     + "request nothing looked at");
-  assert.deepEqual(readUnarmed([], refuse), [],
+  assert.deepEqual(readUnarmed([], rateLimitedRead), [],
     "and with no candidates the read is never made, so it cannot be refused");
 });
 

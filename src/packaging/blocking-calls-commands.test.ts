@@ -13,15 +13,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { judgedRoot } from "./gh-call-inventory.ts";
+import type { BlockingBaseline } from "./blocking-calls-growth-fixture.types.ts";
 
 const ROOT = judgedRoot();
 const BASELINE_FILE = "blocking-calls.baseline.json";
-const commandsNamed = (): Record<string, string> => (JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), "utf8")) as { commands: Record<string, string> }).commands;
+const commandsNamed = (): Record<string, string> => (JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), "utf8")) as BlockingBaseline).commands;
 
-/** Every non-test source file under `dir`, from the root. */
-function sourcesUnder(dir: string): string[] {
-  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+/** Every non-test source file under `directory`, from the root. */
+function sourcesUnder(directory: string): string[] {
+  return readdirSync(join(ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return ["node_modules", "fixtures"].includes(entry.name) ? [] : sourcesUnder(path);
     return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
   });
@@ -38,8 +39,8 @@ function assertIsCliEntryPoint(file: string, reason: string) {
 
 /** The source files of `src/` and `plugins/` that import `file`, statically or by `import(...)`. */
 function importersOf(file: string): string[] {
-  const name = file.split("/").pop()!.replaceAll(".", "\\.");
-  const importer = new RegExp(`(?:from|import\\()\\s*["'][^"']*/${name}["']`);
+  const name = file.split("/").pop()!.replaceAll(".", String.raw`\.`);
+  const importer = new RegExp(String.raw`(?:from|import\()\s*["'][^"']*/${name}["']`);
   return SOURCES.filter((source) => source !== file && importer.test(readFileSync(join(ROOT, source), "utf8")));
 }
 

@@ -2,11 +2,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
-import { gitBaseReads, textAtBaseFrom, type BaseReads } from "./shrinking-list-fixture.ts";
+import { gitBaseReads, textAtBaseFrom } from "./shrinking-list-fixture.ts";
+import type { BlockingBaseline, GrowthJudgement, GrowthMoves, GrowthOptions, GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
 
 export const BASELINE_FILE = "blocking-calls.baseline.json";
-
-export type BlockingBaseline = { files: string[]; commands: Record<string, string> };
 
 /** The first baseline. The list may only lose files: a file not here is refused wherever no base can be read. */
 export const FIRST_BASELINE: readonly string[] = [
@@ -23,27 +22,25 @@ export const FIRST_BASELINE: readonly string[] = [
 
 export const baselineIn = (root: string): BlockingBaseline => JSON.parse(readFileSync(join(root, BASELINE_FILE), "utf8"));
 
-/** What judging the baseline asks of git: the base, and the files renamed since it. */
-export type GrowthReads = BaseReads & Readonly<{ renamed: (repo: string, ref: string) => ReadonlyMap<string, string> }>;
-
 export const gitGrowthReads: GrowthReads = { ...gitBaseReads, renamed: renamedSince };
 
 /** The files `current` lists that `earlier` did not, a moved file's new path not among them (`moves` says where to look): what a change added to the baseline, which nothing excuses. */
-export const grownFrom = (current: readonly string[], earlier: readonly string[], moves: { repo: string; renamed?: ReadonlyMap<string, string> }): string[] =>
+export const grownFrom = (current: readonly string[], earlier: readonly string[], moves: GrowthMoves): string[] =>
   grownEntries({ earlier: entriesOf(earlier), current: entriesOf(current), ...moves });
 
 /**
- * The files the baseline gained against the base of `repo`, empty when it held or shrank. A base with no baseline yet is judged against the first one.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is read under
- * @param reads what answers for git
+ * The files the baseline gained against the base of `repository`, empty when it held or shrank. A base with no baseline yet is judged against the first one.
+ * @param repository the checkout whose change is judged
+ * @param options the options of the judgement
+ * @param options.environment the environment the base is read under
+ * @param options.reads what answers for git
  */
-export function growthAgainstBase(repo: string, env: NodeJS.ProcessEnv = process.env, reads: GrowthReads = gitGrowthReads): { grown: string[]; judged: string } {
-  const atBase = textAtBaseFrom(reads)(repo, BASELINE_FILE, env);
-  const current = baselineIn(repo).files;
-  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE, { repo }), judged: `against the first baseline only (${atBase.unreadable})` };
+export function growthAgainstBase(repository: string, { environment = process.env, reads = gitGrowthReads }: GrowthOptions = {}): GrowthJudgement {
+  const atBase = textAtBaseFrom(reads)(repository, BASELINE_FILE, environment);
+  const current = baselineIn(repository).files;
+  if ("unreadable" in atBase) return { grown: grownFrom(current, FIRST_BASELINE, { repo: repository }), judged: `against the first baseline only (${atBase.unreadable})` };
   const earlier = atBase.text === null ? FIRST_BASELINE : (JSON.parse(atBase.text) as BlockingBaseline).files;
-  return { grown: grownFrom(current, earlier, { repo, renamed: reads.renamed(repo, atBase.ref) }), judged: "against the base" };
+  return { grown: grownFrom(current, earlier, { repo: repository, renamed: reads.renamed(repository, atBase.ref) }), judged: "against the base" };
 }
 
 export const baselineText = (files: readonly string[]): string => JSON.stringify({ files, commands: {} });

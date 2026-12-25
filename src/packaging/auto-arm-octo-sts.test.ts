@@ -14,6 +14,7 @@
  */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
+import type { MintClaims } from "./auto-arm-octo-sts.types.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,24 +27,23 @@ const withoutComments = (text: string) => text.split("\n").filter((line) => !/^\
  * @param code the workflow text with its comment lines removed
  * @param name the job's key, as the workflow spells it
  */
-const jobBlock = (code: string, name: string) => new RegExp(`^ {2}${name}:\\n[\\s\\S]*?(?=^ {2}[a-z-]+:\\n|(?![\\s\\S]))`, "m").exec(code)?.[0] ?? "";
+const jobBlock = (code: string, name: string) => new RegExp(String.raw`^ {2}${name}:\n[\s\S]*?(?=^ {2}[a-z-]+:\n|(?![\s\S]))`, "m").exec(code)?.[0] ?? "";
 
-const fullMatch = (pattern: string, value: string) => new RegExp(`^(?:${pattern})$`).test(value);
 /**
  * The value of a top-level or nested `key: value` line of the policy; the policy is flat enough that a parser would add nothing.
- * @param text the policy file's text
  * @param key the field's name, as the policy spells it
  */
-const field = (text: string, key: string) => new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`, "m").exec(withoutComments(text))?.[1];
+const field = (key: string) => new RegExp(String.raw`^\s*${key}:\s*(.+?)\s*$`, "m").exec(withoutComments(policyText))?.[1];
 
 const REPOSITORY_SUB = "repo:hey-proxie@365637711/atomaut@1388747923";
 const WORKFLOW = "hey-proxie/atomaut/.github/workflows/auto-arm.yml";
+const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
 
 const policyText = read(".github/chainguard/auto-arm.sts.yaml");
 const POLICY = {
-  subject_pattern: field(policyText, "subject_pattern")!,
-  job_workflow_ref: field(policyText, "job_workflow_ref")!,
-  event_name: field(policyText, "event_name")!,
+  subject_pattern: field("subject_pattern")!,
+  job_workflow_ref: field("job_workflow_ref")!,
+  event_name: field("event_name")!,
 };
 
 /**
@@ -54,19 +54,22 @@ const POLICY = {
  * @param claims.job_workflow_ref the workflow ref the job ran from
  * @param claims.event_name the event that started the run
  */
-function mints(policy: typeof POLICY, claims: { sub: string; job_workflow_ref: string; event_name: string }): boolean {
+function mints(policy: typeof POLICY, claims: MintClaims): boolean {
   return fullMatch(policy.subject_pattern, claims.sub)
     && fullMatch(policy.job_workflow_ref, claims.job_workflow_ref)
     && fullMatch(policy.event_name, claims.event_name);
 }
 
+function fullMatch(pattern: string, value: string): boolean {
+  return new RegExp(`^(?:${pattern})$`).test(value);
+}
+
 test("a11ign/a11ign#4199: the policy grants pull-request write, contents write and workflows write, and nothing else (A11-203 added `workflows: write`)", () => {
-  const permissions = withoutComments(policyText).split("permissions:")[1]!.split("\n").map((line) => line.trim()).filter(Boolean);
+  const permissions = withoutComments(policyText).split("permissions:", 2)[1]!.split("\n").map((line) => line.trim()).filter(Boolean);
   assert.deepEqual(permissions, ["pull_requests: write", "contents: write", "workflows: write"]);
 });
 
 test("a11ign/a11ign#4199: the policy mints for the runs of main's copy of this workflow and refuses the ones that are not its own", () => {
-  const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
   const accepted = [
     ["workflow_dispatch on main", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "workflow_dispatch" }],
   ] as const;
@@ -112,7 +115,7 @@ testEach("a11ign/a11ign#4199: only arm-approved mints, for this identity; a pull
 ] as const, (expectation) => {
   const text = read(".github/workflows/auto-arm.yml");
   const code = withoutComments(text);
-  const jobs = [...code.split(/^jobs:\n/m)[1]!.matchAll(/^ {2}([a-z-]+):\n/gm)].map((m) => m[1]!);
+  const jobs = code.split(/^jobs:\n/m, 2)[1]!.matchAll(/^ {2}([a-z-]+):\n/gm).map((m) => m[1]!).toArray();
   const mintingJobs = jobs.filter((name) => jobBlock(code, name).includes("uses: octo-sts/action@")).join(",");
   const sources = { text, code, mintingJobs };
   assert[expectation.expect](sources[expectation.source], expectation.pattern, expectation.message);
