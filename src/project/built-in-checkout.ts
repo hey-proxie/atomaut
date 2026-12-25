@@ -13,9 +13,10 @@ import { rowTracker } from "../row-tracker.ts";
  * so the check is skipped rather than passed. Only a missing declaration reads as cannot tell; any other failure (a git that cannot list
  * the Region) is an error, not a pass.
  * @param body the row's body, which declares the files the row touches
+ * @param read reads the project's and the host's declarations, null when either is not readable
  */
-export function builtInCheckoutOf(body: string): string | null {
-  const configs = readHomeConfigs();
+export function builtInCheckoutOf(body: string, read: () => HomeConfigs | null = readHomeConfigs): string | null {
+  const configs = read();
   if (configs === null) return null;
   const { declaration, host } = configs;
   const { tracker } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
@@ -23,10 +24,12 @@ export function builtInCheckoutOf(body: string): string | null {
   return host.clones?.[tracker.key] ?? null;
 }
 
-function readHomeConfigs(): {
+type HomeConfigs = Readonly<{
   declaration: ReturnType<typeof homeProjectDeclaration>;
   host: ReturnType<typeof homeHostConfig>;
-} | null {
+}>;
+
+function readHomeConfigs(): HomeConfigs | null {
   try {
     return { declaration: homeProjectDeclaration(), host: homeHostConfig() };
   } catch (error) {

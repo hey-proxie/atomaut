@@ -16,7 +16,6 @@
     "plugins/voice/checks.test.ts",
     "plugins/voice/enrol.test.ts",
     "plugins/voice/helper.test.ts",
-    "src/acceptance-keyed-checkout.test.ts",
     "src/acceptance-primary-checkout.test.ts",
     "src/agents/worker-stop-hook.test.ts",
     "src/bin.test.ts",
