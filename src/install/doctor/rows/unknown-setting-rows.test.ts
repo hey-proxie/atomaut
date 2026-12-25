@@ -28,3 +28,9 @@ test("a known setting with a wrong value still fails the host file row, and a fi
   assert.equal(hostCheck(deps({ readFile: () => host("x") })).check.ok, false);
   assert.deepEqual(await unknownSettingChecks(deps({ readFile: () => JSON.stringify({ tickets: { max: 2 } }) })), []);
 });
+
+test("warns about an unknown setting of a file with a newer format, with no newer version folder left", async () => {
+  const text = JSON.stringify({ ...JSON.parse(host(2)), formatVersion: 99 });
+  const [row] = await unknownSettingChecks(deps({ readFile: () => text, newerVersions: newer([]) }));
+  assert.deepEqual([row.name, row.ok, row.warning], [`host setting ${NAME}`, true, true]);
+});
