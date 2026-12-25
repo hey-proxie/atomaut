@@ -106,7 +106,7 @@ function writtenSettings({ host, clones, cloneOrganisation, tickets, planned, te
   return { ...formatOfNewFile(host), ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined, cloneOrganisation }) };
 }
 
-/** A host file onboard creates has this release's format number; an existing file keeps what it has, since only a migration raises it. */
+/** A `host` file onboard creates has this release's format number; an existing one keeps what it has, since only a migration raises it. */
 const formatOfNewFile = (host: Readonly<Record<string, unknown>>): Record<string, unknown> => (Object.keys(host).length === 0 ? { formatVersion: FORMAT_VERSION } : {});
 
 /**

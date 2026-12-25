@@ -9,6 +9,18 @@ import { hostText } from "./host-file-rows.ts";
 const NAME = "host file format";
 
 /**
+ * The format row; none for a file that cannot be read or parsed.
+ * @param deps the doctor's readings
+ */
+export function hostFormatChecks(deps: DoctorDeps): Check[] {
+  const format = formatInFile(deps);
+  if (format === undefined) return [];
+  if (format === null) return [failed(NAME, "formatVersion is not a whole number of 1 or more, so no migration runs on the file", "set formatVersion in host.json to the number its shape has, or remove it")];
+  if (format > FORMAT_VERSION) return [warned(NAME, `written by a newer version (format ${format}, this version knows ${FORMAT_VERSION})`, "update again")];
+  return [ok(NAME, format === FORMAT_VERSION ? `format ${format}` : `format ${format}: the next update moves it to ${FORMAT_VERSION}`)];
+}
+
+/**
  * The format number of the host file: null for a value that is none, and undefined for a file that cannot be read or parsed, which the `host file` row says.
  * @param deps the doctor's readings
  */
@@ -19,16 +31,4 @@ export function formatInFile(deps: DoctorDeps): number | null | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * The format row; none for a file that cannot be read or parsed.
- * @param deps the doctor's readings
- */
-export function hostFormatChecks(deps: DoctorDeps): Check[] {
-  const format = formatInFile(deps);
-  if (format === undefined) return [];
-  if (format === null) return [failed(NAME, "formatVersion is not a whole number of 1 or more, so no migration runs on the file", "set formatVersion in host.json to the number its shape has, or remove it")];
-  if (format > FORMAT_VERSION) return [warned(NAME, `written by a newer version (format ${format}, this version knows ${FORMAT_VERSION})`, "update again")];
-  return [ok(NAME, format === FORMAT_VERSION ? `format ${format}` : `format ${format}: the next update moves it to ${FORMAT_VERSION}`)];
 }

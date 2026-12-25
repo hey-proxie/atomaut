@@ -52,5 +52,5 @@ test("the quiet readers keep what the file names beside an unknown setting", () 
 test("a roll-back reads a file of a newer format, ignoring what it does not know", () => {
   const lines: string[] = [];
   assert.equal(read({ formatVersion: 99, clones: { app: "/r/app" }, tickets: { max: 2, fromTheFuture: true } }, lines).max, 2);
-  assert.match(lines.join(), /tickets\.fromTheFuture/);
+  assert.match(lines.join("\n"), /tickets\.fromTheFuture/);
 });

@@ -23,7 +23,7 @@ export function releaseRuleFailures(facts: ReleaseFacts): string[] {
   return [...goneKeys(facts), ...earlyMigrations(facts)];
 }
 
-/** Each key the previous release describes that is no longer described, and that no migration replaces with a key that release knows. */
+/** Each of the `previousKeys` of the `previous` release that is not among the `currentKeys`, and that none of the `migrations` replaces with a key that release knows. */
 function goneKeys({ previous, previousKeys, currentKeys, migrations }: ReleaseFacts): string[] {
   const renames = new Map(migrations.flatMap(({ removes }) => removes.map(({ from, to }) => [from, to] as const)));
   const [known, kept] = [new Set(previousKeys), new Set(currentKeys)];
@@ -31,7 +31,7 @@ function goneKeys({ previous, previousKeys, currentKeys, migrations }: ReleaseFa
     `${key}, which ${previous} knows, is gone with no replacement that ${previous} knows: a rename or a removal takes two releases (${ADR})`);
 }
 
-/** Each migration whose new form the previous release cannot read. */
+/** Each of the `migrations` whose new form the `previous` release cannot read. */
 function earlyMigrations({ previous, migrations }: ReleaseFacts): string[] {
   return migrations.filter(({ readableFrom }) => compareReleaseTags(readableFrom, previous) > 0).map(({ to, readableFrom }) =>
     `migration ${to} needs ${readableFrom}, which is newer than ${previous}: its new form must ship one release before the migration (${ADR})`);

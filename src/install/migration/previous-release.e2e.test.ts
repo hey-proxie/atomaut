@@ -14,6 +14,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { pinGitCli } from "../../lib/pin-git.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
@@ -95,7 +96,7 @@ test(`the previous release, ${release}, reads the file this version writes`, () 
   assert.deepEqual(releaseRuleFailures({ previous: release, previousKeys: answer.keys, currentKeys, migrations: HOST_MIGRATIONS }), []);
 });
 
-/** Services that answer every program as done, so an update in a throwaway home starts and stops nothing of this machine's. */
+/** Services for the throwaway `home` that answer every program as done, so an update in it starts and stops nothing of this machine's. */
 function standInServices(home: string): ServiceDeps {
   return {
     platform: "linux", env: { PATH: "/usr/bin" }, home, uid: 501, node: process.execPath, toolRoot: join(home, "tool", "current"), commands: {}, user: "alice",
@@ -106,8 +107,7 @@ function standInServices(home: string): ServiceDeps {
 test(`an old host file goes to format ${FORMAT_VERSION} through an update, and ${release} reads it after a roll-back`, async () => {
   const home = tmpDir("migration-home-");
   const hostPath = join(home, "host.json");
-  const { github: _github, ...tickets } = AGENTS_HOST;
-  const old = `${JSON.stringify({ ...tickets, home, binDir: join(home, "bin"), stateDir: join(home, "state") }, null, 2)}\n`;
+  const old = `${JSON.stringify({ ...withoutKeys(AGENTS_HOST, "github"), home, binDir: join(home, "bin"), stateDir: join(home, "state") }, null, 2)}\n`;
   writeFileSync(hostPath, old);
   const env = { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath };
   const said: string[] = [];

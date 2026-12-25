@@ -114,6 +114,9 @@ function holdFolders(folders: readonly MovableFolder[], refusal: string, warn: W
 /**
  * Where the host file of an install stands once {@link migrateInstall} ran, which may have moved its folder, and the version folders the runs hold, read only when asked.
  * @param install the person's home, the host file the update named and its environment
+ * @param install.home the person's home
+ * @param install.hostPath the host file the update named
+ * @param install.env the update's environment
  */
 export function hostAfterMove({ home, hostPath, env }: Pick<Install, "home" | "hostPath" | "env">): Readonly<{ hostPath: string; heldRoots: () => string[] | null }> {
   return { hostPath: pathAfterHomeMove(hostFileBeforeHomeMove(hostPath, home), home), heldRoots: () => versionsHeld(envAfterHomeMove(env, home)) };

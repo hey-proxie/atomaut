@@ -20,7 +20,8 @@ export async function unknownSettingChecks(deps: DoctorDeps): Promise<Check[]> {
   if (names.length === 0) return [];
   const newer = (await deps.newerVersions?.()) ?? [];
   const newerFormat = (formatInFile(deps) ?? 0) > FORMAT_VERSION;
-  return names.map((name) => rowOf(name, newer, newerFormat));
+  const unnamed = newerFormat ? ofNewerFile : mistyped;
+  return names.map((name) => rowOf(name, newer, unnamed));
 }
 
 function unknownNames(deps: DoctorDeps): readonly string[] {
@@ -31,13 +32,13 @@ function unknownNames(deps: DoctorDeps): readonly string[] {
   }
 }
 
-function rowOf(name: string, newer: readonly InstalledSettings[], newerFormat: boolean): Check {
+/** The row of the setting `name`: of the version in `newer` that knows it, or what `unnamed` says of a name none does. */
+function rowOf(name: string, newer: readonly InstalledSettings[], unnamed: (name: string) => Check): Check {
   const knower = newer.find(({ settings }) => settings !== null && knowsName(settings, name));
-  if (knower === undefined && newerFormat) {
-    return warned(`host setting ${name}`, `the host file was written by a newer version, and this version ignores ${name}`, `update again, or remove ${name} from host.json`);
-  }
-  if (knower === undefined) {
-    return failed(`host setting ${name}`, `neither this version nor a newer installed one knows ${name}, so it is ignored`, `correct its name, or remove ${name} from host.json`);
-  }
+  if (knower === undefined) return unnamed(name);
   return warned(`host setting ${name}`, `${name} is a setting of ${knower.version}, and this version ignores it`, `update to ${knower.version} again, or remove ${name} from host.json`);
 }
+
+const mistyped = (name: string): Check => failed(`host setting ${name}`, `neither this version nor a newer installed one knows ${name}, so it is ignored`, `correct its name, or remove ${name} from host.json`);
+
+const ofNewerFile = (name: string): Check => warned(`host setting ${name}`, `the host file was written by a newer version, and this version ignores ${name}`, `update again, or remove ${name} from host.json`);

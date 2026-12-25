@@ -11,7 +11,7 @@ import { WORK_HOST } from "./host-shapes.test.support.ts";
 const NOW = new Date("2026-12-25T10:00:00.000Z");
 const HELD = "/t/versions/v0.200.0";
 
-/** A host file of `content` in a folder of its own, and a run of the migrations on it. */
+/** A host file of `content` in a folder of its own, and a run of the migrations on it, with `move` replacing what the run is given. */
 function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
   const folder = tmpDir("host-format-");
   const path = join(folder, "host.json");
@@ -23,10 +23,15 @@ function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
   return { folder, path, text, warned, run, read, files: () => readdirSync(folder).sort() };
 }
 
-const untouched = (host: ReturnType<typeof hostOf>) => {
-  assert.equal(host.read(), host.text);
-  assert.deepEqual(host.files(), ["host.json"]);
-};
+/** Whether the file is as it was written, with no copy beside it. */
+const untouched = (host: ReturnType<typeof hostOf>): boolean => host.read() === host.text && host.files().join(",") === "host.json";
+
+/** A run over a host file of `content`, with `move` replacing what the run is given: whether it wrote nothing, and what it warned. */
+async function ran(content: unknown, move: Partial<HostFormatMove> = {}): Promise<{ left: boolean; warned: string[] }> {
+  const host = hostOf(content, move);
+  const lines = await host.run();
+  return { left: lines.length === 0 && untouched(host), warned: host.warned };
+}
 
 test("a file with no number and old keys gets both changes and a kept copy, and a second run writes nothing", async () => {
   const host = hostOf(WORK_HOST);
@@ -50,12 +55,10 @@ test("a file with no old key gets the number alone", async () => {
 });
 
 test("waits while a run holds a version that cannot read the new form, or one that names no release", async () => {
-  for (const root of [HELD, "/t/versions/main-1a2b3c4", "/home/a/tools/atomaut"]) {
-    const host = hostOf(WORK_HOST, { heldRoots: () => ["/t/versions/v0.468.0", root] });
-    assert.deepEqual(await host.run(), []);
-    untouched(host);
-    assert.ok(host.warned[0]?.includes(`waits for the runs on ${root},`), host.warned[0]);
-  }
+  const roots = [HELD, "/t/versions/main-1a2b3c4", "/home/a/tools/atomaut"];
+  const runs = await Promise.all(roots.map((root) => ran(WORK_HOST, { heldRoots: () => ["/t/versions/v0.468.0", root] })));
+  assert.deepEqual(runs.map(({ left }) => left), [true, true, true]);
+  runs.forEach(({ warned }, index) => assert.ok(warned[0]?.includes(`waits for the runs on ${roots[index]},`), warned[0]));
 });
 
 test("runs beside runs on versions that read the new form", async () => {
@@ -64,12 +67,9 @@ test("runs beside runs on versions that read the new form", async () => {
 });
 
 test("waits when the queue cannot be read", async () => {
-  for (const heldRoots of [() => null, () => { throw new Error("no queue"); }]) {
-    const host = hostOf(WORK_HOST, { heldRoots });
-    assert.deepEqual(await host.run(), []);
-    untouched(host);
-    assert.match(host.warned[0] ?? "", /queue cannot be read/);
-  }
+  const runs = await Promise.all([() => null, () => { throw new Error("no queue"); }].map((heldRoots) => ran(WORK_HOST, { heldRoots })));
+  assert.deepEqual(runs.map(({ left }) => left), [true, true]);
+  runs.forEach(({ warned }) => assert.match(warned[0] ?? "", /queue cannot be read/));
 });
 
 test("a later entry waits behind one that waits, and the number stops at the last that ran", async () => {
@@ -77,24 +77,20 @@ test("a later entry waits behind one that waits, and the number stops at the las
   const host = hostOf({}, { heldRoots: () => [HELD], migrations: [entry(2, "v0.100.0"), entry(3, "v0.300.0"), entry(4, "v0.100.0")] });
   await host.run();
   assert.equal(JSON.parse(host.read()).formatVersion, 2);
-  assert.match(host.warned.join(), /format 3/);
+  assert.match(host.warned.join("\n"), /format 3/);
 });
 
 test("a roll-back leaves a file with a higher number as it is, saying nothing", async () => {
   const host = hostOf({ formatVersion: 99, tickets: { newSetting: 1 } });
   assert.deepEqual(await host.run(), []);
-  untouched(host);
+  assert.equal(untouched(host), true);
   assert.deepEqual(host.warned, []);
 });
 
 test("writes nothing and says why for a file that is refused, is not JSON or has no format number", async () => {
   const refused = { ...WORK_HOST, tickets: { ...WORK_HOST.tickets, max: "x" } };
-  for (const content of [refused, "{ not json", { formatVersion: "two" }, { formatVersion: 0 }]) {
-    const host = hostOf(content);
-    assert.deepEqual(await host.run(), []);
-    untouched(host);
-    assert.equal(host.warned.length, 1, JSON.stringify(content));
-  }
+  const runs = await Promise.all([refused, "{ not json", { formatVersion: "two" }, { formatVersion: 0 }].map((content) => ran(content)));
+  assert.deepEqual(runs.map(({ left, warned }) => [left, warned.length]), [[true, 1], [true, 1], [true, 1], [true, 1]]);
 });
 
 test("writes nothing for a link, and says nothing for a file that is not there", async () => {
