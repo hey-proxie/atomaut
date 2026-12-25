@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { scanFiles } from "../.github/scripts/leak-scan.ts";
 import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
-import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
+import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
 import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
@@ -43,7 +43,7 @@ const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
 /** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. */
 async function entry(argv: readonly string[], root: string): Promise<number> {
   if (needsSlot(argv, process.env, process.platform)) return runInSlot(root);
-  if (process.platform !== "linux" && !insideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
+  if (process.platform !== "linux" && !isInsideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
   return main(argv, root, { record: { dir: slotDirectory(process.env), label: labelWithTicket(`check:changed (${root})`, process.env) } });
 }
 
@@ -59,7 +59,7 @@ async function entry(argv: readonly string[], root: string): Promise<number> {
  * @returns whether the run needs a suite slot
  */
 export function needsSlot(argv: readonly string[], environment: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean {
-  return platform === "linux" && !insideSlot(environment) && parseArguments(argv)?.plan !== true;
+  return platform === "linux" && !isInsideSlot(environment) && parseArguments(argv)?.plan !== true;
 }
 
 /**

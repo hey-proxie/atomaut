@@ -1,6 +1,5 @@
 // @ts-check
 import { claimOf, overlapHits, repositoryPath, sharedPaths, doesPathsOverlap, isSequenced } from "./overlap-hold.ts";
-import { isSequenced as sequenced } from "./overlap-hold.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { Claim } from "./overlap-hold.types.ts";

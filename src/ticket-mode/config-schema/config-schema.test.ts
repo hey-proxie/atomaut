@@ -15,7 +15,7 @@ import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
 import { ceoOneShotEnabled } from "../../sessions/ceo-one-shot.ts";
 import { orchestratorOneShotEnabled } from "../../sessions/orchestrator-one-shot.ts";
 import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
-import type { ReaderRun, ReviewerFallbackBlock, SchemaEntry } from "./config-schema.types.ts";
+import type { ReaderRun, ReviewerFallbackBlock, ReviewerFallbackEngineBlock, SchemaEntry } from "./config-schema.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 
@@ -61,7 +61,7 @@ function hostReads(): Set<string> {
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as ReviewerFallbackBlock);
-  fallbackEngineOf(recording({ fallbackEngine: "claude" }, "tickets.providers.reviewer", reads) as { fallbackEngine: string });
+  fallbackEngineOf(recording({ fallbackEngine: "claude" }, "tickets.providers.reviewer", reads) as ReviewerFallbackEngineBlock);
   readsOf(reads, () => haikuBriefEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => ceoOneShotEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => orchestratorOneShotEnabled({ ...quiet, read: () => text }));

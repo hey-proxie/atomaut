@@ -8,7 +8,7 @@ export interface Watched { pid: number; slot: number; slotDir: string; label: st
 export type CeilingOptions = { output: "inherit" | "ignore"; write: TextWriter; start?: Start };
 
 /** What starts the shells of a slot run: `spawn`, or what a test gives so that it starts none. */
-export type Start = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
+export type Start = (command: string, arguments_: readonly string[], options: SpawnOptions) => ChildProcess;
 
 /** Answers whether the run was ended by the ceiling, and ends what is left of its tree. */
 export type CeilingEnd = () => boolean;

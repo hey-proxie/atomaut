@@ -8,7 +8,7 @@ import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-rec
 import { instanceLeakPatterns } from "../pane-screen/pane-redact.ts";
 import { logExcerpt } from "./log-excerpt.ts";
 import type { ExcerptLimits } from "./log-excerpt.types.ts";
-import type { CheckFailure } from "./read-failures.types.ts";
+import type { CheckFailure, FailedJob } from "./read-failures.types.ts";
 
 /** The most characters of one check's excerpt, concise and in full. */
 export const EXCERPT_CHARS = 2000;
@@ -34,7 +34,7 @@ export async function checkFailuresOf(codeHost: CodeHost, checks: readonly PullR
  * @param jobs the failed jobs, each with the address of its page
  * @param chars the most characters of one excerpt
  */
-export async function jobFailuresOf(codeHost: CodeHost, jobs: readonly Readonly<{ name: string; detailsUrl: string }>[], chars: number): Promise<CheckFailure[]> {
+export async function jobFailuresOf(codeHost: CodeHost, jobs: readonly FailedJob[], chars: number): Promise<CheckFailure[]> {
   const limits = { chars, patterns: await instanceLeakPatterns() };
   return Promise.all(jobs.map((job, at) => failureOf({ ...job, conclusion: "failed" }, at < MAX_LOGS ? codeHost : null, limits)));
 }

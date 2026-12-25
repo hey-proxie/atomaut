@@ -2,7 +2,6 @@
 import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
 import { classifyDependencyPull, majorKey, redGroupKey } from "./classify.ts";
 import { firstLine, releaseOf, sayOnce, isDue } from "./context.ts";
-import { isDue as due } from "./context.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { loadState, saveState } from "./filed.ts";
 import { watchGroup } from "./red-group.ts";

@@ -6,12 +6,12 @@ import type { DecisionsJudgment, HeadVerdict, PushedVerdict, Reads, Round } from
 /**
  * The judgment of a `reviewed` outcome in a round with a record of a change of the Decisions. `reply` is the worker's final message with its outcome file's text, which is what a reply quoting the change is read from. Null when the round is no such round, a pull request was pushed to, or the reply quotes every new line and says why. PURE apart from the reads it is given.
  * A round whose brief opens with new lines of the Decisions may end `reviewed` only if it answered them. `needs-human` is the escalation list's and `working` is not an end, so only `reviewed` is judged here.
- * @param ticketDir the ticket's folder, where the round's file is
+ * @param ticketDirectory the ticket's folder, where the round's file is
  * @param reply the worker's final message with its outcome file's text
  * @param io the reads the judgment makes
  */
-export function decisionsStop(ticketDir: string, reply: string, io: Reads): DecisionsJudgment {
-  const file = `${ticketDir}/${DECISIONS_ROUND_FILE}`;
+export function decisionsStop(ticketDirectory: string, reply: string, io: Reads): DecisionsJudgment {
+  const file = `${ticketDirectory}/${DECISIONS_ROUND_FILE}`;
   if (!io.exists(file)) return null;
   const round = readRound(file, io);
   if (typeof round === "string") return { say: `ticket:hook: ${round}, so the Decisions round's answer was not checked and the stop is ALLOWED.` };

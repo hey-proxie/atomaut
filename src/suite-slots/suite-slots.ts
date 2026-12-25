@@ -123,7 +123,7 @@ const signalStatus = (signal: NodeJS.Signals): number => SIGNAL_EXIT_BASE + (osC
 export const oneLine = (text: string): string => text.replaceAll(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
 
 /** @param environment @returns {boolean} whether this process is already running in a slot, so a script that re-runs itself under one does not do it twice */
-export const insideSlot = (environment: Record<string, string | undefined> = process.env): boolean => environment[SLOT_ENV] !== undefined;
+export const isInsideSlot = (environment: Record<string, string | undefined> = process.env): boolean => environment[SLOT_ENV] !== undefined;
 
 /** The root of this repository's checkout: where the full suite's globs are relative to. */
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");

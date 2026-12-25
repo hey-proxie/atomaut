@@ -23,10 +23,10 @@ const replyText = (confidence: number, sources: readonly string[]): string => JS
 
 /**
  * What the sources are read from for a run whose folders are given, with no parent and no other runs.
- * @param ticketDir the ticket's folder of files
+ * @param ticketDirectory the ticket's folder of files
  * @param folder the run's folder of worktrees
  */
-const readsFrom = (ticketDir: string, folder: string) => () => sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: null, ticketDir, folder, others: [] });
+const readsFrom = (ticketDirectory: string, folder: string) => () => sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: null, ticketDir: ticketDirectory, folder, others: [] });
 
 test("A11-438: the answerer takes only a question on a live run, off the list or under reserved or contradicts, with the key on, and never the same question twice", () => {
   assert.equal(canAutoAnswer(ON, run(), asked()), true, "off the list");
@@ -46,17 +46,17 @@ test("A11-438: the answerer takes only a question on a live run, off the list or
 
 test("A11-438: the sources are the ticket, its parent, both tickets' files, the run's repositories' docs and the other tickets' Decisions, in that order, empty ones left out", () => {
   const directory = temporaryDirectory("auto-answer-");
-  const ticketDir = join(directory, "ticket");
-  mkdirSync(join(ticketDir, "parent"), { recursive: true });
-  writeFileSync(join(ticketDir, "attachment-1-plan.md"), "The plan: step 1.");
-  writeFileSync(join(ticketDir, "brief.md"), "the brief is the board's own words, not a source");
-  writeFileSync(join(ticketDir, "parent", "attachment-1-epic.md"), "The epic's plan.");
+  const ticketDirectory = join(directory, "ticket");
+  mkdirSync(join(ticketDirectory, "parent"), { recursive: true });
+  writeFileSync(join(ticketDirectory, "attachment-1-plan.md"), "The plan: step 1.");
+  writeFileSync(join(ticketDirectory, "brief.md"), "the brief is the board's own words, not a source");
+  writeFileSync(join(ticketDirectory, "parent", "attachment-1-epic.md"), "The epic's plan.");
   const folder = join(directory, "folder");
   mkdirSync(join(folder, "agent-org"), { recursive: true });
   writeFileSync(join(folder, "agent-org", "AGENTS.md"), "Run pnpm install.");
   const other = run({ ticket: { ...ticket, key: "A11-3", url: "https://linear.app/x/A11-3", description: "x\n\n## Decisions (the chairman, 2026-11-01)\n\n* **Question:** q\n* **Answer:** a\n" } });
   const empty = run({ ticket: { ...ticket, key: "A11-4", description: "" } });
-  const sources = sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: { key: "A11-1", description: "Lands in agent-org.", url: "https://linear.app/x/A11-1" }, ticketDir, folder, others: [run(), other, empty] });
+  const sources = sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: { key: "A11-1", description: "Lands in agent-org.", url: "https://linear.app/x/A11-1" }, ticketDir: ticketDirectory, folder, others: [run(), other, empty] });
   assert.deepEqual(sources.map(({ label }) => label), [
     "the ticket A11-2", "the parent ticket A11-1", "A11-2's file attachment-1-plan.md", "A11-1's file attachment-1-epic.md", "agent-org's AGENTS.md", "the Decisions of A11-3",
   ]);

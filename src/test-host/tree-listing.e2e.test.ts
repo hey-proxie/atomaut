@@ -16,7 +16,7 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "tree-listing-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const REPOSITORY = join(SCRATCH, "repository");
 
-const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: REPOSITORY, env: sandboxGitEnvironment(), encoding: "utf8", stdio: "pipe" });
+const git = (...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...arguments_], { cwd: REPOSITORY, env: sandboxGitEnvironment(), encoding: "utf8", stdio: "pipe" });
 
 function committed(paths: readonly string[]): void {
   for (const path of paths) {
@@ -37,7 +37,7 @@ test("the record read back answers as git does, for each listing and for a folde
   committed(["README.md", "docs/a.md", "docs/é.md", "docsite/b.md"]);
   writeRecord(SCRATCH, listingsOf([REPOSITORY]));
   const record = recordIn(SCRATCH)!;
-  for (const args of [["ls-files"], ["ls-tree", "HEAD", "--"]]) assert.equal(record(REPOSITORY, args), git(...args), args.join(" "));
+  for (const arguments_ of [["ls-files"], ["ls-tree", "HEAD", "--"]]) assert.equal(record(REPOSITORY, arguments_), git(...arguments_), arguments_.join(" "));
   assert.equal(record(REPOSITORY, ["ls-files", "--", "docs/"])!.trim(), git("ls-files", "--", "docs/").trim());
   assert.throws(() => record(REPOSITORY, ["ls-tree", "origin/main", "--"]), /origin\/main/);
 });

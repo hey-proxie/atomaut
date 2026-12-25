@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 import type { FreeSlot, Hold, HoldRequest, LowRun, SlotReportOptions, TakenSlot, WaitSay } from "./suite-slot-hold.types.ts";
 import {
-  CONFLICT_EXIT, END_GRACE_MS, insideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
+  CONFLICT_EXIT, END_GRACE_MS, isInsideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
   isStartedAs, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
 } from "./suite-slots.ts";
 
@@ -47,7 +47,7 @@ ${WATCH_SCRIPT}`;
  */
 export async function holdSuiteSlot(request: HoldRequest): Promise<void> {
   const { env: environment = process.env, platform = process.platform, write = (text: string) => process.stderr.write(text) } = request;
-  if (environment.CI || insideSlot(environment) || process.argv[2] === "list") return;
+  if (environment.CI || isInsideSlot(environment) || process.argv[2] === "list") return;
   if (platform !== "linux") return void write(NOT_LINUX);
   await holdSlot(holdOf(request, environment, write));
 }
@@ -238,7 +238,7 @@ function refused(error: unknown): number {
  */
 export function runLow({ command, args, env: environment = process.env, platform = process.platform }: LowRun): Promise<number> {
   const output = "inherit";
-  if (platform !== "linux" || environment.CI || insideSlot(environment)) return runAsIs({ command, args, env: environment, output });
+  if (platform !== "linux" || environment.CI || isInsideSlot(environment)) return runAsIs({ command, args, env: environment, output });
   const { nice, ionice } = requiredTools(environment);
   return runAsIs({ command: nice, args: ["-n", String(NICE_LEVEL), ionice, "-c", String(IONICE_CLASS), command, ...args], env: environment, output });
 }
@@ -248,7 +248,7 @@ export function runLow({ command, args, env: environment = process.env, platform
  * @param environment the environment of the process that would start the test run
  */
 export function allSlotsHeld(environment: Record<string, string | undefined> = process.env): boolean {
-  if (environment.CI || insideSlot(environment)) return false;
+  if (environment.CI || isInsideSlot(environment)) return false;
   return lockedSlots(slotDirectory(environment), Array.from({ length: SLOT_COUNT }, (_, index) => index)) === SLOT_COUNT;
 }
 

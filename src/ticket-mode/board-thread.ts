@@ -9,7 +9,6 @@ import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED } from "./thread-messages.ts";
 import type { BoardSnapshot, CallMessage, ToBoard, ToRequests } from "./thread-messages.types.ts";
 import type { AnswerRequest, BoardThreadDependencies, BoardThreadHandle, Clock, FigureTimes, FiguresReading, LineSink, MayRestart, QueueCard, RequestSender, RequestThread, SnapshotOptions, SnapshotRequest, ThreadBoard, ThreadHooks } from "./board-thread.types.ts";
-import type { createBoard } from "./server.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 
 /** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */

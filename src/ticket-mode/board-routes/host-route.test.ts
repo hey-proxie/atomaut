@@ -134,6 +134,7 @@ test("HEY-320: the compile cache's status file is served as read: none, unreadab
 
 test("HEY-397: the reviewer's Codex limits are served when the board has a reader of them", async () => {
   const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: true } as const;
-  assert.deepEqual((await readHost({ ...DEPS, reviewLimits: async () => reviewLimits })).reviewLimits, reviewLimits);
+  const withReader = await readHost({ ...DEPS, reviewLimits: async () => reviewLimits });
+  assert.deepEqual(withReader.reviewLimits, reviewLimits);
   assert.equal("reviewLimits" in await readHost(DEPS), false);
 });

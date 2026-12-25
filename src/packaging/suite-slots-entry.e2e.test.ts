@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { findOnPath, insideSlot, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots.ts";
+import { findOnPath, isInsideSlot, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots.ts";
 
 const SELF = fileURLToPath(new URL("../suite-slots/suite-slots.ts", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-entry-"));
@@ -94,10 +94,10 @@ describe("the entry points", () => {
   test("a command running in a slot knows it (`SLOT_ENV`), so a script that re-runs itself under one does not do it twice", async () => {
     const dir = fresh("insideslot");
     const out = join(dir, "out");
-    assert.equal(insideSlot(env()), false);
+    assert.equal(isInsideSlot(env()), false);
     assert.equal(await runUnderSlot({ command: "sh", args: ["-c", `echo "$${SLOT_ENV}" > "$0"`, out], dir, env: env(), ...quick }), 0);
     assert.match(readFileSync(out, "utf8"), /^[01]$/m);
-    assert.equal(insideSlot({ [SLOT_ENV]: "0" }), true);
+    assert.equal(isInsideSlot({ [SLOT_ENV]: "0" }), true);
   });
 
   test("a caller whose home is read-only and whose TMPDIR is private still takes the slot, and a second one finds it held there (a11ign/a11ign#3935)", async () => {
