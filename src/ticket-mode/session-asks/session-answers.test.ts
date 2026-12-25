@@ -59,12 +59,12 @@ function board(queue: Queue, port = 4747) {
 
 test("A11-275: the session's answer is recorded for the run's declaration, and finds it again by ticket, ask and the declaration's time", async () => {
   const { answer, answers, dir } = board(queueWith(["A11-1"], waiting()));
-  assert.deepEqual(await answer("A11-1", { ask: ASK, result: "  installed 0.312.0\n" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000 }]);
-  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT }), "installed 0.312.0");
-  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT + 1 }), null, "an answer given for an earlier declaration does not finish a later one");
-  assert.equal(resultOf(answers(), ["A11-1"], { ask: `${ASK}!`, at: AT }), null);
-  assert.equal(resultOf(answers(), ["A11-2"], { ask: ASK, at: AT }), null);
+  assert.deepEqual(await answer("A11-1", { ask: ASK, result: "  installed 0.312.0\n" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0", run: "at-work" }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000, toldAt: null }]);
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT, since: AT }), "installed 0.312.0");
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT + 1, since: AT + 1 }), null, "an answer given before this run started does not finish its wait");
+  assert.equal(resultOf(answers(), ["A11-1"], { ask: `${ASK}!`, at: AT, since: AT }), null);
+  assert.equal(resultOf(answers(), ["A11-2"], { ask: ASK, at: AT, since: AT }), null);
   assert.ok(sessionAnswersPath(dir).endsWith(join("tickets", "session-answers.json")), "kept beside the queue, in the board's tickets directory");
 });
 
@@ -101,7 +101,7 @@ test("A11-275: the same answer again is accepted and changes nothing; a differen
   const { answer, answers, clock } = board(queueWith(["A11-1"], waiting()));
   await answer("A11-1", { ask: ASK, result: "installed 0.312.0" });
   clock.at = 20_000;
-  assert.deepEqual(await answer("A11-1", { ask: ASK, result: "installed 0.312.0" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0" }]);
+  assert.deepEqual(await answer("A11-1", { ask: ASK, result: "installed 0.312.0" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0", run: "at-work" }]);
   assert.deepEqual(answers().answers.map(({ answeredAt }) => answeredAt), [9_000], "the second post wrote nothing");
   const [status, body] = await answer("A11-1", { ask: ASK, result: "failed" });
   assert.equal(status, 409);
@@ -112,15 +112,15 @@ test("A11-275: the same answer again is accepted and changes nothing; a differen
 test("HEY-282: an ask sent with needs_attention's words in front is recorded as declared, and the same answer again changes nothing", async () => {
   const { answer, answers } = board(queueWith(["A11-1"], waiting()));
   const sent = { ask: `${SESSION_ASK_PREFIX}${ASK}`, result: "ok" };
-  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok" }]);
-  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000 }]);
+  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
+  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000, toldAt: null }]);
 });
 
 test("HEY-282: an ask declared with those words is matched as it is", async () => {
   const own = `${SESSION_ASK_PREFIX}${ASK}`;
   const declared = board(queueWith(["A11-1"], waiting({ waits: [{ kind: "session", ask: own }] })));
-  assert.deepEqual(await declared.answer("A11-1", { ask: own, result: "ok" }), [200, { key: "A11-1", ask: own, result: "ok" }]);
+  assert.deepEqual(await declared.answer("A11-1", { ask: own, result: "ok" }), [200, { key: "A11-1", ask: own, result: "ok", run: "at-work" }]);
 });
 
 test("HEY-282: the words in front of an unknown ask are still refused, naming the item's ask field", async () => {
@@ -130,10 +130,21 @@ test("HEY-282: the words in front of an unknown ask are still refused, naming th
   assert.deepEqual(answers().answers, []);
 });
 
+test("HEY-405: the reply says whether the run waits now, is at work, or was already told", async () => {
+  const waitingNow = board(queueWith(["A11-1"], waiting({ idleSince: AT })));
+  const reply = async () => ((await waitingNow.answer("A11-1", { ask: ASK, result: "ok" }))[1] as { run: string }).run;
+  assert.equal(await reply(), "waiting");
+  const path = sessionAnswersPath(waitingNow.dir);
+  writeFileSync(path, JSON.stringify({ answers: waitingNow.answers().answers.map((record) => ({ ...record, toldAt: 9_500 })) }));
+  assert.equal(await reply(), "told");
+  const atWork = board(queueWith(["A11-1"], waiting()));
+  assert.equal(((await atWork.answer("A11-1", { ask: ASK, result: "ok" }))[1] as { run: string }).run, "at-work");
+});
+
 test("A11-275: an answer given by any ticket of a batch finishes the batch's wait", async () => {
   const { answer, answers } = board(queueWith(["A11-1", "A11-2"], waiting()));
   assert.equal((await answer("A11-2", { ask: ASK, result: "ok" }))[0], 200);
-  assert.equal(resultOf(answers(), ["A11-1", "A11-2"], { ask: ASK, at: AT }), "ok", "the run's seam asks with every ticket of the run");
+  assert.equal(resultOf(answers(), ["A11-1", "A11-2"], { ask: ASK, at: AT, since: AT }), "ok", "the run's seam asks with every ticket of the run");
 });
 
 test("A11-275: a file of answers that cannot be read throws, and is never read as no answers", async () => {

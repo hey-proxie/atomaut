@@ -6,6 +6,7 @@ import { watchWorking } from "../queue/queue-transitions.ts";
 import { type Background, BACKGROUND_GONE, BACKGROUND_GONE_MS, type Entry, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
 import { type WaitSeams } from "../wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
@@ -96,8 +97,8 @@ function stallLine(who: string, note: WorkingNote, stallMinutes: number): string
 }
 
 /**
- * What the board reads a run's declared wait with: the code host, the tracker, the `fleet` program and the session's answers, or the seams a test gave. The answers are those given for THIS declaration (the note's `at`) to any
- * ticket of the run, so an answer given for an earlier declaration never finishes a later one (A11-275).
+ * What the board reads a run's declared wait with: the code host, the tracker, the `fleet` program and the session's answers, or the seams a test gave. The answers are those given to any ticket of the run for THIS declaration
+ * (the note's `at`), and those the worker has not been told (HEY-405): one it has been told never finishes a later declaration (A11-275).
  * @param ctx the pool
  * @param entry the run as the queue holds it
  * @param note the run's working note
@@ -107,7 +108,7 @@ function waitSeamsOf(ctx: PoolContext, entry: Entry, note: WorkingNote): WaitSea
   const keys = runMembers(ctx, entry).map((member) => member.ticket.key);
   return {
     codeHost, source, now: ctx.now, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
-    sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
+    sessionResult: sessionResultsFrom(settings.stateDir, keys, { at: note.at, since: ciSinceOf(entry) }),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }

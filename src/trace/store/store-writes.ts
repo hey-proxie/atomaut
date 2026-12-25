@@ -6,9 +6,10 @@ import { dirname } from "node:path";
 import { restampStoreBytes } from "../ingest-state.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-reading.ts";
+import { openTraceIndex, type TraceIndex, type Upserted, withStoreLock } from "./trace-index.ts";
 
-/** What a store file holds: its lines, the ids among them, the lines a rewrite removes (all but the last copy of an id) and how many of those are of each `kind`. */
-type StoreCount = { lines: number; distinct: number; removed: number; byKind: Record<string, number>; };
+/** What a store file holds: its lines, the ids among them, the lines a rewrite removes (all but the last copy of an id), how many of those are of each `kind`, and the empty lines a correction left. */
+type StoreCount = { lines: number; distinct: number; removed: number; byKind: Record<string, number>; blank: number; };
 
 const TAIL_POLLS = 100;
 const TAIL_POLL_MS = 10;
@@ -43,10 +44,11 @@ export function compactStore({ store, dryRun, now = Date.now() }: { store: strin
   if (!existsSync(store)) throw new Error(`no store at ${store}`);
   const before = rewriteStore(store, { dryRun: true });
   const out = [countLine("before", before)];
+  if (before.blank > 0) out.push(`blank: ${before.blank} bytes left by corrections, which a rewrite reclaims`);
   if (dryRun) return [...out, `dry run: ${before.removed} lines would be removed; nothing was written`];
-  if (before.removed === 0) return [...out, "nothing to remove: the store was not rewritten and no backup was made"];
+  if (before.removed === 0 && before.blank === 0) return [...out, "nothing to remove: the store was not rewritten and no backup was made"];
   out.push(`backup: ${backUpStore(store, now)}`);
-  const done = rewriteStore(store);
+  const done = withStoreLock(store, () => rewriteStore(store));
   out.push(`rewritten: ${done.removed} lines removed`);
   return [...out, countLine("after", rewriteStore(store, { dryRun: true }))];
 }
@@ -127,7 +129,7 @@ function renamingOver(temp: string, path: string): { putInPlace: () => void; ren
 type Pass = { fd: number; temp: string; putInPlace: () => void; };
 
 /** The last copy of each id a pass has met (`line` is not held on a dry run), and the earlier copies it dropped, counted by kind. */
-type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; };
+type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; blank: Map<"bytes", number>; };
 
 /**
  * A pass returns `null` when another rewrite replaced the file under it, since what that rewrite wrote is not in this pass.
@@ -140,7 +142,7 @@ type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropp
  * @returns what the store held, or `null` when the file was replaced under the pass
  */
 function rewritePass(path: string, pass: Pass, { appended, dryRun, during }: RewriteOptions): StoreCount | null {
-  const copies: Copies = { kept: new Map(), dropped: new Map(), dryRun };
+  const copies: Copies = { kept: new Map(), dropped: new Map(), dryRun, blank: new Map() };
   const scanned = keepCopies(pass.fd, copies, { appended, during });
   const count = countOf(copies);
   if (dryRun) return count;
@@ -150,9 +152,9 @@ function rewritePass(path: string, pass: Pass, { appended, dryRun, during }: Rew
   return count;
 }
 
-function countOf({ kept, dropped }: Copies): StoreCount {
+function countOf({ kept, dropped, blank }: Copies): StoreCount {
   const removed = [...dropped.values()].reduce((sum, lines) => sum + lines, 0);
-  return { lines: kept.size + removed, distinct: kept.size, removed, byKind: Object.fromEntries(dropped) };
+  return { lines: kept.size + removed, distinct: kept.size, removed, byKind: Object.fromEntries(dropped), blank: blank.get("bytes") ?? 0 };
 }
 
 /** Takes the file at `fd` and then `appended` into `copies`, calling `during` between the two; returns the bytes up to and including the last newline read, past which a writer is still writing its line. */
@@ -164,12 +166,12 @@ function keepCopies(fd: number, copies: Copies, { appended, during }: { appended
     keepLine(copies, line);
   });
   during("scanned");
-  for (const line of linesOf(Buffer.from(appended))) keepLine(copies, line);
+  for (const line of linesOf(Buffer.from(appended))) if (line.length > 0) keepLine(copies, line);
   return consumed;
 }
 
 function keepLine(copies: Copies, line: Buffer) {
-  if (line.length === 0) return;
+  if (line.length === 0) return void copies.blank.set("bytes", (copies.blank.get("bytes") ?? 0) + 1);
   const event = JSON.parse(line.toString("utf8"));
   const earlier = copies.kept.get(event.id);
   if (earlier) dropEarlier(copies, event.id, earlier.kind);
@@ -257,21 +259,45 @@ export const appendEvents = (path: string, events: TraceEvent[]) => appendToStor
  * nothing). A copy that DIFFERS supersedes it, and the superseded line does not stay on disk: the file is rewritten (`rewriteStore`) with each id once. A batch of only new ids is
  * a plain append that touches nothing already on disk. A correction is how a fix to the attribution of a turn reaches the turns stored before the fix: ids are stable, so without
  * it they would stay as first read.
- * @param store the open store, as `openStore` or `openStoreLight` gives it
+ * @param store the open store, as `openStore` gives it
  * @param store.path the store's file
  * @param store.events the events the store holds
  * @param store.at the position of each id in the events
- * @param store.unparsed the ids a light run only parsed for their ids
  * @param events the events to add or correct
  * @returns how many were added, how many superseded a stored copy, and how many were skipped as identical
  */
-export function appendToStore(store: { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed?: Set<string>; }, events: TraceEvent[]): { added: number; superseded: number; skipped: number; } {
+export function appendToStore(store: OpenStore, events: TraceEvent[]): { added: number; superseded: number; skipped: number; } {
   const changes = events.map((event) => ({ event, change: holdEvent(store, event) }));
   const fresh = changes.filter(({ change }) => change !== "skipped").map(({ event }) => event);
   const superseded = changes.filter(({ change }) => change === "superseded").length;
   if (fresh.length > 0) writeFreshEvents(store.path, fresh, superseded);
   return { added: fresh.length - superseded, superseded, skipped: events.length - fresh.length };
 }
+
+/**
+ * {@link appendToStore} for a run beside the ingest: the file is written through its index (`trace-index.ts`), which appends a correction and blanks the old line instead of rewriting the store, and the
+ * events read are kept in step.
+ * @param store the open store, as `openStore` gives it
+ * @param events the events to add or correct
+ * @returns what the file gained and had corrected
+ */
+export function appendThroughIndex(store: OpenStore, events: TraceEvent[]): Upserted {
+  const index = openTraceIndex(store.path);
+  try {
+    return writeAndHold(index, store, events);
+  } finally {
+    index.close();
+  }
+}
+
+/** Writes `events` through `index`, and holds them in the open `store` as well. */
+function writeAndHold(index: TraceIndex, store: OpenStore, events: TraceEvent[]): Upserted {
+  const written = index.upsert(events);
+  for (const event of events) holdEvent(store, event);
+  return written;
+}
+
+type OpenStore = { path: string; events: TraceEvent[]; at: Map<string, number>; };
 
 function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number): void {
   const lines = fresh.map((event) => `${JSON.stringify(event)}\n`).join("");
@@ -283,11 +309,10 @@ function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number)
 }
 
 /**
- * Puts `event` into the open `store` in memory and says what that did. An id `openStoreLight` read for its id only cannot be compared, so it is never superseded here: the hourly full run does that.
+ * Puts `event` into the open `store` in memory and says what that did.
  * A new event is pushed on its own, never `push(...fresh)`: a cold run is tens of thousands of events, past the argument limit.
  */
-function holdEvent(store: Parameters<typeof appendToStore>[0], event: TraceEvent): "added" | "superseded" | "skipped" {
-  if (store.unparsed?.has(event.id)) return "skipped";
+function holdEvent(store: OpenStore, event: TraceEvent): "added" | "superseded" | "skipped" {
   const held = store.at.get(event.id);
   if (held === undefined) return addEvent(store, event);
   if (JSON.stringify(store.events[held]) === JSON.stringify(event)) return "skipped";

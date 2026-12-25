@@ -27,7 +27,7 @@ export type Carry = {
 };
 export type FileState = { offset: number; size: number; mtimeMs: number; headBytes: number; headHash: string; firstReadAt: number; settleAt: number | null; carry: Carry };
 /**
- * Per transcript, the byte offset already read with its size, mtime and head hash at that read. `lastRekeyAt` is when a run last re-keyed the stored `gh` calls, which supersedes them and so rewrites the whole store; absent means never, so the next run does.
+ * Per transcript, the byte offset already read with its size, mtime and head hash at that read. `lastRekeyAt` is when a run last settled wake outcomes; absent means never, so the next run does. It keeps its name from when that run also re-keyed the stored `gh` calls, so that an older release reads it.
  */
 export type IngestState = { version: number; firstRunAt: number; firstRunSince: number; storeBytes: number; files: Record<string, FileState>; lastRekeyAt?: number };
 

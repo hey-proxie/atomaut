@@ -1,5 +1,24 @@
-import type { Verdict } from "./wait-verdict.ts";
-import type { Woke } from "./wait-types.ts";
+import { lineOf, type Verdict } from "./wait-verdict.ts";
+import { oneLine, subjectOf, type Woke } from "./wait-types.ts";
+
+/** An answer of the person's session the worker has not been told, which the wait's reading does not word (HEY-405). */
+export type UntoldAnswer = Readonly<{ ask: string; result: string }>;
+
+/** The sentence for each of `answers`, the ask in full: asks often share their first words. PURE. */
+const alsoAnswered = (answers: readonly UntoldAnswer[]): string =>
+  answers.map(({ ask, result }) => ` The person's session also answered "${oneLine(ask)}": ${oneLine(result)}.`).join("");
+
+/** `verdict` with the line of each ask `answers` answers, read before the answer arrived, saying so instead of that it has none. PURE. */
+const withAnswered = (verdict: Verdict, answers: readonly UntoldAnswer[]): Verdict => ({ ...verdict, lines: verdict.lines.map((line) => answeredLine(line, answers)) });
+
+function answeredLine(line: string, answers: readonly UntoldAnswer[]): string {
+  const stale = answers.map(({ ask }) => ({ kind: "session", ask }) as const).find((wait) => line === lineOf({ wait, status: "pending", result: null }));
+  return stale === undefined ? line : `${subjectOf(stale)} was answered since the board last read it`;
+}
+
+/** The asks of the session whose answers the prompt for `verdict` words: a finished or failed wait names each item that ended, a pending one only what is pending. PURE. */
+export const wordedAsks = (verdict: Verdict | null): string[] =>
+  (verdict === null || verdict.outcome === "pending" ? [] : verdict.ended.flatMap((wait) => (wait.kind === "session" ? [wait.ask] : [])));
 
 /** What every wake ends with: act on it, and do not wait on the same thing again. */
 const ACT = "Act on it: write the outcome the run ended on, or a new working outcome for anything you still wait on, and do not declare the same wait again.";
@@ -18,20 +37,26 @@ const undeclaredPrompt = (deadline: string): string => `your wait has passed its
  * reading. `deadline` is the wait's, as an ISO time. PURE. A new line typed into a pane would submit the prompt early, so the text stays one line.
  * @param woke the wake the board made for the wait
  * @param verdict the latest reading of the wait's items, null for an undeclared wait
- * @param deadline the wait's bound, in ms since the epoch
+ * @param said the wait's bound, in ms since the epoch (`deadline`), and the session's `answers` the worker has not been told and `verdict` does not word, added after what happened
+ * @param said.deadline the wait's bound, in ms since the epoch
+ * @param said.answers the answers to add
  */
-export const wakePrompt = (woke: Woke, verdict: Verdict | null, deadline: number): string =>
-  verdict === null ? undeclaredPrompt(new Date(deadline).toISOString()) : declaredPrompt(woke, verdict, new Date(deadline).toISOString());
+export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [] }: Readonly<{ deadline: number; answers?: readonly UntoldAnswer[] }>): string {
+  const until = new Date(deadline).toISOString();
+  return verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict: withAnswered(verdict, answers), deadline: until, also: alsoAnswered(answers) });
+}
 
 /**
  * The one line sent to a worker woken for a declared wait: what each item came to, from the latest reading. PURE.
- * @param woke the wake the board made for the wait, with whether the run is stuck
- * @param verdict the latest reading of the wait's items
- * @param deadline the wait's bound as an ISO time
+ * @param said the wake, the latest reading, the bound and the other answers
+ * @param said.woke the wake the board made, with whether the run is stuck
+ * @param said.verdict the latest reading of the wait's items
+ * @param said.deadline the wait's bound as an ISO time
+ * @param said.also the sentences for other answers
  */
-function declaredPrompt(woke: Woke, verdict: Verdict, deadline: string): string {
+function declaredPrompt({ woke, verdict, deadline, also }: Readonly<{ woke: Woke; verdict: Verdict; deadline: string; also: string }>): string {
   const lines = verdict.lines.join("; ");
-  if (verdict.outcome === "failed") return `Your wait failed: ${verdict.reason}. All of it: ${lines}. ${woke.stuck === undefined ? ACT : STUCK_ACT}`;
-  if (woke.why === "late") return `Your wait passed its deadline (${deadline}) with these still pending: ${lines}. Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.`;
-  return `What you waited on has finished: ${lines}. ${ACT}`;
+  if (verdict.outcome === "failed") return `Your wait failed: ${verdict.reason}. All of it: ${lines}.${also} ${woke.stuck === undefined ? ACT : STUCK_ACT}`;
+  if (woke.why === "late") return `Your wait passed its deadline (${deadline}) with these still pending: ${lines}.${also} Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.`;
+  return `What you waited on has finished: ${lines}.${also} ${ACT}`;
 }
