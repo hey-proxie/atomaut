@@ -1,6 +1,6 @@
-import type { Sample } from "../host-pressure/sample.ts";
-import type { HostSample } from "../host-pressure/sample.ts";
-import type { PressureState } from "../host-pressure/state.ts";
+import type { Sample } from "../host-pressure/sample.types.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { PressureState } from "../host-pressure/state.types.ts";
 
 /** What the report reads and writes: the sample (none when absent), the watchdog's record, which the marker lies beside, and its log. */
 export type PressureReport = Readonly<{ sample?: () => Promise<Sample>; recordPath: string; log: (line: string) => void }>;

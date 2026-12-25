@@ -5,7 +5,7 @@
  * the counters as last read. Everything is in memory, so a restarted board starts with no minute.
  */
 import type { LoopReading } from "../instance-health/loop-delay.ts";
-import type { SetAside } from "../host-pressure/state.ts";
+import type { SetAside } from "../host-pressure/state.types.ts";
 import { causedBy, ShareWindow } from "./share.ts";
 import type { BoardShare, OwnResource } from "./share.types.ts";
 import { readUsage } from "./usage.ts";

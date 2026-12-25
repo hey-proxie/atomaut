@@ -7,7 +7,8 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type DiskBytes, hostDiskBytes } from "../host-pressure/host-disk.ts";
+import { hostDiskBytes } from "../host-pressure/host-disk.ts";
+import type { DiskBytes } from "../host-pressure/host-disk.types.ts";
 import { ioBytesOf } from "../host-pressure/run-processes.ts";
 import type { Usage, UsageSeams } from "./usage.types.ts";
 

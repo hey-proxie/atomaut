@@ -8,7 +8,7 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { saveChecks, afterMergeChecksPath } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";

@@ -1,5 +1,5 @@
 import type { Answer, Ask, Asker, Look } from "./index.types.ts";
-import type { Peaks } from "../host-pressure/peaks.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Lease } from "./index.types.ts";
 
 export type Reply = (answer: Answer) => void;

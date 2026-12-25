@@ -9,7 +9,7 @@
 import type { Ledger, Lease } from "./index.types.ts";
 import type { Lent } from "./ledger.types.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { HostSample } from "../host-pressure/sample.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
 

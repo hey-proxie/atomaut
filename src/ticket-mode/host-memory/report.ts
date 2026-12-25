@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { type HostSample, runUsage } from "../host-pressure/sample.ts";
+import { runUsage } from "../host-pressure/sample.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import { amountWords, gbWords, runLabel } from "./words.ts";
 import type { PressureReport, PressedCall, LogLine, MarkWrite } from "./report.types.ts";

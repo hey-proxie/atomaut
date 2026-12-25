@@ -4,7 +4,7 @@ import { availableParallelism, homedir, loadavg } from "node:os";
 import { readCompileCache } from "../../compile-cache/status.ts";
 import { defaultServiceDeps as defaultServiceDependencies, type RunResult, SERVICE_NAMES, type ServiceName, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
-import type { HostSample } from "../host-pressure/sample.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";

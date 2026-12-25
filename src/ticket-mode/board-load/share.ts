@@ -6,7 +6,7 @@
  * THE BOARD CAUSES A DISK STALL when it made at least half of the disk's writes. Two more things must hold, so that a run's stall is not taken for the board's: it moved at least half of all bytes, since a run that reads a lot stalls the disk
  * with few writes; and it wrote at least {@link CAUSE_BYTES_PER_SECOND}, since half of next to nothing stalls no disk.
  */
-import type { DiskBytes } from "../host-pressure/host-disk.ts";
+import type { DiskBytes } from "../host-pressure/host-disk.types.ts";
 import type { BoardShare, OwnResource } from "./share.types.ts";
 import type { Usage } from "./usage.types.ts";
 

@@ -10,8 +10,8 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { RunProcess } from "../host-pressure/run-processes.ts";
-import type { HostSample, Sample } from "../host-pressure/sample.ts";
+import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { type Command, commandsOf, type Linked, messageFor, type Purposes, ticksOf, waitsOnPurpose } from "./commands.ts";
 
 /** What became of one telling: `told`; `later`, the run does not wait on it now; `refused`, the pane or the transcript could not be used; `never`, there is nothing to tell of this command. */

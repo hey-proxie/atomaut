@@ -1,6 +1,6 @@
-import type { Peaks } from "../host-pressure/peaks.ts";
-import type { Sample } from "../host-pressure/sample.ts";
-import type { PressureState } from "../host-pressure/state.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Sample } from "../host-pressure/sample.types.ts";
+import type { PressureState } from "../host-pressure/state.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Answer } from "./index.types.ts";
 

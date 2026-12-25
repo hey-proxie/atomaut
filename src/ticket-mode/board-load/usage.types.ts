@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of the board's usage: the counters at a look, and the seams they are read through. */
-import type { DiskBytes } from "../host-pressure/host-disk.ts";
+import type { DiskBytes } from "../host-pressure/host-disk.types.ts";
 
 /** The counters at `at`, each since its own start: the board's service and the whole host's disks, the bytes the board's threads wrote, and the CPU time of the board's service and of the host, in µs. */
 export type Usage = Readonly<{

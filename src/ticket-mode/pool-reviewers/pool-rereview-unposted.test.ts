@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";

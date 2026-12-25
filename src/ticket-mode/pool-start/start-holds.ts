@@ -15,7 +15,7 @@ import { isRebootHeld } from "./pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import { levelLine } from "../../lib/level-line.ts";
-import type { Wait } from "../host-pressure/pool-fit.ts";
+import type { Wait } from "../host-pressure/pool-fit.types.ts";
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 export const DRAINING = "an update is draining, so no run starts until it has applied";

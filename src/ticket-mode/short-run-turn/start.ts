@@ -4,7 +4,8 @@
  * {@link Starters}.
  */
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
-import { fitGate, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
+import { fitGate, waitKept } from "../host-pressure/pool-fit.ts";
+import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { PUBLISH_KEYS, roleRunKeys } from "../host-pressure/run-keys.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";

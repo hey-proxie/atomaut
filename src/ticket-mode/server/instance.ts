@@ -16,7 +16,7 @@ import type { startBoardThread } from "../board-thread.ts";
 import type { startHealth } from "../health-route.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import { hostFileReadable } from "../run-environment/host-file-check.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldLoad } from "../host-pressure/state.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";

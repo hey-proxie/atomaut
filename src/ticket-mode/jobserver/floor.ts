@@ -6,7 +6,7 @@
  *
  * SWAP ONLY RAISES THE FLOOR AND NEVER HOLDS BY ITSELF. Pages stay swapped out long after a spike (`host-pressure/state.ts`), so a host with full swap and memory to spare still admits.
  */
-import type { HostSample } from "../host-pressure/sample.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 

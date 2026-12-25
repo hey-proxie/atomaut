@@ -11,7 +11,7 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";

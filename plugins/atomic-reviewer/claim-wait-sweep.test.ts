@@ -23,7 +23,7 @@ import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/review
 import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
 import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
-import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts";
+import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
