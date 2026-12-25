@@ -3,6 +3,8 @@
  */
 import type { SchemaEntry } from "../config-schema/config-schema.ts";
 import { isObject } from "./json-value.ts";
+import type { PathExists } from "./index.types.ts";
+import type { SecretWordRequest, ShownValue } from "./value-words.types.ts";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -18,7 +20,7 @@ export const rawOf = (value: unknown): string => (typeof value === "string" ? va
  * @param entry the schema entry of the key
  * @param exists whether a secret path's file is there
  */
-export function showValue(shown: Readonly<{ key: string; value: unknown }>, entry: SchemaEntry, exists: (path: string) => boolean): string {
+export function showValue(shown: ShownValue, entry: SchemaEntry, exists: PathExists): string {
   const { key, value } = shown;
   const secret = secretWord({ key, value, entry, exists });
   return secret ?? plainWord(value);
@@ -35,9 +37,9 @@ export function showValue(shown: Readonly<{ key: string; value: unknown }>, entr
  * @param seams.exists whether a secret path's file is there
  * @returns the secret's word, or `null`
  */
-function secretWord({ key, value, entry, exists }: { key: string; value: unknown; entry: SchemaEntry; exists: (path: string) => boolean; }): string | null {
-  if (entry.secret === "path" && typeof value === "string") return `${value} (the file ${exists(value) ? "exists" : "is missing"})`;
-  if (entry.secret === "keychain" && typeof value === "string") return `the Keychain service ${value}; this page does not read the key`;
+function secretWord({ key, value, entry, exists }: SecretWordRequest): string | null {
+  if (typeof value === "string" && entry.secret === "path") return `${value} (the file ${exists(value) ? "exists" : "is missing"})`;
+  if (typeof value === "string" && entry.secret === "keychain") return `the Keychain service ${value}; this page does not read the key`;
   if (key === "tickets.linearKey" && isObject(value)) return "keychain" in value ? "a Keychain service, named below" : "a file, named below";
   return null;
 }

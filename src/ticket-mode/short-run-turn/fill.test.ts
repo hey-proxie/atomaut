@@ -14,8 +14,9 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { createPool } from "../pool/pool.ts";
 import { PLANNER, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
-import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
+import type { Fixture, FullBoardOptions, QueuedRun, Standoff } from "./fill.types.ts";
 
 const NOW = 100_000_000;
 const MINUTE = 60_000;
@@ -25,23 +26,23 @@ const PUBLISH = { publish: { run: "Post these pull requests: {prs}, then write {
 const publisher = createFakePublisher(PUBLISH.publish.connectors, { model: "haiku", effort: "low" });
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "Agent: the doctor passes.", owner: "Agent", runner: "agent", listedAt: 0, state: "open" };
 
-type Fixture = ReturnType<typeof poolFixture>;
-
 /** Add the new-ticket run `run`, queued at `queuedAt`, to `made`: a person's request unless it names an `agent`. */
-function ask(made: Fixture, { queuedAt, ...run }: Partial<WriterRun> & Readonly<{ id: string; queuedAt: number }>): void {
+function ask(made: Fixture, { queuedAt, ...run }: QueuedRun): void {
   made.store.set(queueWriter(made.store.get(), { request: "file it", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" }, ...run } as Parameters<typeof queueWriter>[1], queuedAt));
 }
 
 const changeEntry = (queue: Queue, key: string, over: Partial<Entry>): Queue => ({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, ...over } : entry)) });
 
 /** A board of `max` slots, each taken by a ticket run, with one ticket run more that is ready, under the settings `tickets` beside its own. `free` ends the first `count` running ones. */
-async function fullBoard(max = 1, tickets: Record<string, unknown> = {}) {
+async function fullBoard({ max = 1, tickets = {} }: FullBoardOptions = {}) {
   const keys = Array.from({ length: max + 1 }, (_, index) => `NBF-${index + 1}`);
   const made = poolFixture({ keys, max, now: () => NOW, tickets: { ...WRITER, ...PUBLISH, ...tickets } });
   const pool = made.restart({ publisher });
   await pool.tick();
   assert.equal(made.entry(keys[max]).phase, "queued", "the board is full");
-  const free = (count = 1): void => keys.slice(0, count).forEach((key) => made.store.set(changeEntry(made.store.get(), key, { phase: "finished", workspace: undefined, pane: undefined })));
+  const free = (count = 1): void => {
+    for (const key of keys.slice(0, count)) made.store.set(changeEntry(made.store.get(), key, { phase: "finished", workspace: undefined, pane: undefined }));
+  };
   const phase = (id: string): string | undefined => made.store.get().writers?.find((run) => run.id === id)?.phase;
   return { ...made, pool, free, phase, ready: () => made.entry(keys[max]).phase };
 }
@@ -97,7 +98,7 @@ test("HEY-284: the oldest due run goes first, and two free slots start two due r
   one.free();
   await one.pool.tick();
   assert.deepEqual([one.phase("older"), one.phase("newer")], ["running", "queued"]);
-  const two = await fullBoard(2);
+  const two = await fullBoard({ max: 2 });
   ask(two, { id: "w1", queuedAt: WAITED, agent: "mcp" });
   ask(two, { id: "w2", queuedAt: WAITED, agent: "mcp" });
   two.free(2);
@@ -153,8 +154,6 @@ test("HEY-284: a due run does not take the slot kept for an urgent run that was 
   assert.equal(made.store.get().writers?.[0].phase, "queued");
 });
 
-type Standoff = Readonly<{ load?: number; change?: (queue: Queue) => Queue; preflightFails?: boolean; waited?: number }>;
-
 /**
  * A stand-off whose deciding round is queued, `waited` ms ago, on a board of one slot that a higher-priority ticket run, ready to start, would take otherwise; then one pass under `load`, the queue as `change` leaves it and, with
  * `preflightFails`, a preflight that fails. The pool that queued the round shares the queue, so its woken pass ends before the board is set up.
@@ -177,7 +176,7 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails ? { preflight: failing } : {}) });
   await pool.tick();
   const phase = (key: string): string | undefined => fixture.store.get().entries.find((entry) => entry.ticket.key === key)?.phase;
-  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((args) => args.includes("create")).length, asked, pool };
+  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((arguments_) => arguments_.includes("create")).length, asked, pool };
 }
 
 test("HEY-284: a stand-off's deciding round that has waited 5 minutes takes the next free slot, with the load past the cores", async () => {
@@ -210,7 +209,7 @@ test("HEY-284: a due deciding round on a board with no free slot asks no preflig
 });
 
 test("HEY-284: a person's request made while a pass runs takes the slot left before an agent's run that is not due", async () => {
-  const board = await fullBoard(2, { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] });
+  const board = await fullBoard({ max: 2, tickets: { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] } });
   ask(board, { id: "agents", queuedAt: NOW, agent: "mcp" });
   board.free(2);
   const preflight = async () => {

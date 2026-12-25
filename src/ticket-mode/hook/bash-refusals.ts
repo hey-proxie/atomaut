@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
-import { mayWriteBoardFile, namesPattern, type RunPlace } from "../shell-reading/board-file-writes.ts";
+import { canWriteBoardFile, namesPattern } from "../shell-reading/board-file-writes.ts";
+import type { RunPlace } from "../shell-reading/board-file-writes.types.ts";
 import { AGENT_REQUESTS_FILE } from "../board-filing/agent-requests.ts";
 import { HELD_FILE } from "../board-filing/held.ts";
 import { FILING_LEDGER_FILE } from "../board-filing/ledger.ts";
@@ -51,7 +52,7 @@ export const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
   why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool. The board's own database in its tickets folder is the board's alone, and is read with \`sqlite3 -readonly\`` };
 
 /** {@link MARK_REFUSAL} of a Bash command run at `place`: a write is refused, and a mention is not (`board-file-writes.ts`). */
-export const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => mayWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
+export const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => canWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
 /**
  * The board's key and its queue actions are a person's (A11-250). The server's one boundary is the key, and a run is the same Unix user as the file that holds it: a run that read the key could call the answer route
  * and write a decision into its own ticket, which only a person's answer may do. So no run names the key's file in a command or opens it with a file tool, and none names a queue action route (`/api/queue/<key>/<verb>`) or a tracker write route (`/api/tracker/...`, A11-476: a run never calls these routes, and the board files a worker's findings for it from `found-on-path.json`, A11-554; A11-507 adds `unlink`, HEY-138 `move`). The read of a ticket's text (`/api/tracker/<KEY>/text`, A11-507) writes nothing and is let through.

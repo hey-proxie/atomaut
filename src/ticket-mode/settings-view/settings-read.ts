@@ -2,40 +2,22 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChoicePart } from "../config-schema/config-schema.ts";
-import { pluginProblems, type ProblemOptions } from "../plugin-settings/plugins.ts";
+import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { HOST_FILE_ENV } from "../settings/settings.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import { hostLevelRefusal, isTicketOnly, type Json, projectRefusal, refusalOf, ticketsRefusal } from "./settings-verdict.ts";
+import { hostLevelRefusal, isTicketOnly, projectRefusal, refusalOf, ticketsRefusal } from "./settings-verdict.ts";
+import type { Json } from "./settings-verdict.types.ts";
 import { isObject } from "./json-value.ts";
-import { settingsView, type Section, type View } from "./settings-view.ts";
+import { settingsView } from "./settings-view.ts";
+import type { Section, View } from "./settings-view.types.ts";
+import type { HostFileRead, ProjectConfig, ProjectPathRead, ProjectSection, QueueRead, SettingsReadOptions, Sections, WriterOfHost } from "./settings-read.types.ts";
 import { defaultSchema, keysOfOtherPlugins } from "../../plugins/schema.ts";
 
 /** The models and efforts the board offers, which a saved choice is held to. */
 export const MODELS = ["opus", "sonnet", "haiku"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-export type SettingsReadOptions = Readonly<{
-  /** The host file `ATOMAUT_HOST` names, read now. */
-  hostPath: string;
-  /** The project's declaration, when it is not the one this process serves (a test's); else the declaration under `HOME_SETTINGS`. */
-  projectPath?: string;
-  settings: TicketSettings;
-  /** The queue file, and the number of workers the queue holds: its own `max`, else the one the board was made with. */
-  queuePath: string;
-  queueMax: number;
-  choicePath: string;
-  /** Claude Code's install record, when it is not the default one. */
-  pluginRecord?: string;
-  /** What the plugins' contract rows read the release and the path through, when not the machine's programs: the instance's request thread spawns nothing on a read (A11-282). */
-  problems?: Pick<ProblemOptions, "agentOrgVersion" | "onPath">;
-  /** Loads `project-config.ts`: the default is the import. A test passes one that fails, to see the failure is shown and not hidden. */
-  loadProject?: () => Promise<ProjectConfig>;
-}>;
-
-export type ProjectConfig = typeof import("../../project/project-config.ts");
-type Sections = Readonly<{ host: Section; tickets: Section; project: Section; notes: readonly string[]; hostWriter: Readonly<{ writerModel?: string; writerEffort?: string }>; hostRaw: Readonly<Record<string, unknown>> | null }>;
 
 /** The note a machine that names no primary gets: it is a board-only machine, and not an error. */
 const NO_PROJECT = "This machine declares no project: its host file names no primary, so no project.json is read.";
@@ -65,7 +47,7 @@ export async function readSettingsView(options: SettingsReadOptions): Promise<Vi
  * The host file's text and parsed object, or the refusal that says why it cannot be read.
  * @param hostPath the host file's path, which the environment names
  */
-function hostFile(hostPath: string): { text: string; host: Json } | { refusal: string } {
+function hostFile(hostPath: string): HostFileRead {
   const text = readOrNull(hostPath);
   if (text === null) return { refusal: `ticket mode: \`${HOST_FILE_ENV}\` names ${hostPath}, which cannot be read` };
   const host = objectOf(text);
@@ -109,14 +91,14 @@ function readOrNull(path: string): string | null {
  * @param options the paths and loader the read was given
  * @param host the host file's parsed object
  */
-async function projectSection(options: SettingsReadOptions, host: Json): Promise<Readonly<{ section: Section; notes: readonly string[] }>> {
+async function projectSection(options: SettingsReadOptions, host: Json): Promise<ProjectSection> {
   const resolved = await projectPathOrRefusal(options, host);
   if ("refusal" in resolved) return { section: { file: "project.json", raw: null, refusal: resolved.refusal }, notes: [] };
   if (resolved.path === null) return { section: { file: "project.json", raw: null, refusal: null }, notes: [NO_PROJECT] };
   return { section: await declarationOf(resolved.path), notes: [] };
 }
 
-async function projectPathOrRefusal(options: SettingsReadOptions, host: Json): Promise<{ path: string | null } | { refusal: string }> {
+async function projectPathOrRefusal(options: SettingsReadOptions, host: Json): Promise<ProjectPathRead> {
   try {
     return { path: await projectPathOf(options, host) };
   } catch (error) {
@@ -179,7 +161,7 @@ function pluginsOf(options: SettingsReadOptions): ReturnType<typeof pluginProble
   return pluginProblems({ wanted: options.settings.plugins, folder: ticketFolder(options.settings, "<ticket>"), host: hostFactsOf(options.settings) }, { ...options.problems, ...pluginRecord });
 }
 
-function queueOf(options: SettingsReadOptions, sections: Sections): { max: number; source: "queue.json" | "host.json" | "built-in default" } {
+function queueOf(options: SettingsReadOptions, sections: Sections): QueueRead {
   return { max: options.queueMax, source: maxSource(options.queuePath, sections.hostRaw ?? {}) };
 }
 
@@ -215,7 +197,7 @@ function ticketsSection(host: Json): Section {
 /** The host file's writer model and effort, when its `tickets.writer` names them: what a choice made nowhere else falls back to.
  * @param host the host file's parsed object
  */
-function writerOfHost(host: Json): Readonly<{ writerModel?: string; writerEffort?: string }> {
+function writerOfHost(host: Json): WriterOfHost {
   const writer = isObject(host.tickets) && isObject(host.tickets.writer) ? host.tickets.writer : {};
   return {
     ...(typeof writer.model === "string" ? { writerModel: writer.model } : {}),

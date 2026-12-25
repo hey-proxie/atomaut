@@ -5,7 +5,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands } from "../shell-reading/git-commands.ts";
-import { mayRun, readCommand, type Held } from "../shell-reading/unread-commands.ts";
+import { canRun, readCommand } from "../shell-reading/unread-commands.ts";
+import type { Held } from "../shell-reading/unread-commands.types.ts";
 import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, firstLine, refuse, type HookResult, type Refusal } from "./refusal.ts";
 import { FILE_TOOLS } from "./tool-verdicts.ts";
@@ -56,7 +57,7 @@ function prReviewVerdict(call: Readonly<{ toolName: string; input: Record<string
  * @param command the Bash command
  */
 export function heldCommand(command: string): boolean {
-  return mayRun(command, readCommand(command), PUSH_OR_OPEN);
+  return canRun(command, readCommand(command), PUSH_OR_OPEN);
 }
 
 /**

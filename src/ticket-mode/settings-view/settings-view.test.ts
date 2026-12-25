@@ -10,7 +10,9 @@ import { defaultSchema } from "../../plugins/schema.ts";
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings. */
 const SCHEMA = defaultSchema();
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { PAGE_ORDER, settingsPageOf, settingsView, type Row, type Section, type View, type ViewInput } from "./settings-view.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { PAGE_ORDER, settingsPageOf, settingsView } from "./settings-view.ts";
+import type { Overrides, Row, Section, View } from "./settings-view.types.ts";
 import type { PluginState } from "../plugin-settings/plugins.ts";
 
 const read = (file: string, raw: Record<string, unknown>): Section => ({ file, raw, refusal: null });
@@ -18,7 +20,6 @@ const refused = (file: string, message: string): Section => ({ file, raw: null, 
 const absent = (file: string): Section => ({ file, raw: null, refusal: null });
 const NO_PLUGINS = { readable: true, plugins: [] as PluginState[] };
 
-type Overrides = Omit<Partial<ViewInput>, "host" | "tickets" | "project"> & { host?: Record<string, unknown> | null; tickets?: Record<string, unknown> | null; project?: Record<string, unknown> };
 /**
  * The view of a host file and a project, with the defaults every test shares: no saved choice, and a queue of three from the built-in default.
  * @param overrides the values a test sets; each one it leaves out keeps the shared default
@@ -47,7 +48,7 @@ const row = (view: View, key: string): Row => {
 };
 
 test("every group the view draws is one the page names, in the page's order, and the page's order names each group once", () => {
-  assert.deepEqual([...PAGE_ORDER].sort(), [...GROUPS].sort(), "the page's order names every group, once");
+  assert.deepEqual([...PAGE_ORDER].toSorted(compareCodeUnits), [...GROUPS].toSorted(compareCodeUnits), "the page's order names every group, once");
   const view = viewOf({ host: { tickets: { reviewer: "atomic" } } });
   const order = view.groups.map((group) => group.group);
   assert.deepEqual(order, PAGE_ORDER);
@@ -122,15 +123,15 @@ test("a machine with no project declaration says so as a note, not as a refusal"
 });
 
 test("a secret shows its path and whether the file is there, and none of its text", () => {
-  const dir = tmpDir("settings-view-secret-");
-  const keyFile = join(dir, "linear.key");
+  const directory = tmpDir("settings-view-secret-");
+  const keyFile = join(directory, "linear.key");
   writeFileSync(keyFile, "lin_api_SECRET_TEXT_DO_NOT_SHOW\n");
-  const view = viewOf({ host: { tickets: { linearKey: { path: keyFile } }, events: { receiver: { port: 8787, secretPath: join(dir, "hook.secret"), tunnel: "cloudflare" } } },
+  const view = viewOf({ host: { tickets: { linearKey: { path: keyFile } }, events: { receiver: { port: 8787, secretPath: join(directory, "hook.secret"), tunnel: "cloudflare" } } },
     exists: (path) => path === keyFile });
   const path = row(view, "tickets.linearKey.path");
   assert.equal(path.secret, true);
   assert.equal(path.value, `${keyFile} (the file exists)`);
-  assert.equal(row(view, "events.receiver.secretPath").value, `${join(dir, "hook.secret")} (the file is missing)`);
+  assert.equal(row(view, "events.receiver.secretPath").value, `${join(directory, "hook.secret")} (the file is missing)`);
   assert.equal(JSON.stringify(view).includes("SECRET_TEXT"), false, "the key's text is not in the answer");
 });
 
@@ -176,7 +177,8 @@ test("the connectors and deny rules say in plain words what a worker may call an
 });
 
 test("the explanation and what breaks are carried on every row, so the page can say both", () => {
-  for (const candidate of rowsOf(viewOf({ host: { tickets: { reviewer: "atomic", drafts: false } } }))) {
+  const candidates = rowsOf(viewOf({ host: { tickets: { reviewer: "atomic", drafts: false } } }));
+  for (const candidate of candidates) {
     assert.ok(candidate.explanation.length > 0 && candidate.breaks.length > 0, candidate.key);
   }
 });

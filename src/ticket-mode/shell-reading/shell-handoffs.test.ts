@@ -11,14 +11,14 @@ const program = (command: string): string | undefined => {
   return words[programAt(words)];
 };
 
-const runs = (expected: string, commands: readonly string[]) => commands.map((command) => ({ name: command, command, expected }));
+const runs = (commands: readonly string[]) => commands.map((command) => ({ name: command, command, expected: "rm" }));
 
-testEach("the program behind a wrapper's flag that takes no value is found", runs("rm", [
+testEach("the program behind a wrapper's flag that takes no value is found", runs([
   "xargs -r rm", "xargs -0 -r rm -f", "xargs --no-run-if-empty rm", "sudo -n rm -f x", "sudo -E rm x", "sudo -- rm x", "doas -n rm x",
   "env -i rm x", "timeout --foreground 10 rm x", "nohup sudo -n rm x", "setsid -w rm x", "command -p rm x", "flock -n /tmp/l rm x",
 ]), ({ command, expected }) => assert.equal(program(command), expected));
 
-testEach("a wrapper option's value is not taken for the program", runs("rm", [
+testEach("a wrapper option's value is not taken for the program", runs([
   "sudo -u root rm x", "sudo -nu root rm x", "sudo -uroot rm x", "sudo --user root rm x", "sudo --user=root rm x", "env -u HOME rm x",
   "nice -n 10 rm x", "ionice -c 3 rm x", "ionice -c3 rm x", "timeout -s KILL 10 rm x", "timeout -k 5 10 rm x", "xargs -n 1 -P 4 rm",
   "xargs -I {} rm {}", "stdbuf -o L rm x", "exec -a name rm x", "flock /tmp/l rm x", "flock -w 5 /tmp/l rm x", "sudo -n env -u A rm x",

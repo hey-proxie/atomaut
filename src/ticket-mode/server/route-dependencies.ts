@@ -13,7 +13,7 @@ import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/o
 import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { View } from "../settings-view/settings-view.ts";
+import type { View } from "../settings-view/settings-view.types.ts";
 import { pageAddressOf } from "../board-routes/page-address-route.ts";
 import { defaultHostDeps as defaultHostDependencies, readHost } from "../board-routes/host-route.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";

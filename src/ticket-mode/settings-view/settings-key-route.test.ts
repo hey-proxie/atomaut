@@ -8,7 +8,9 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";
-import { type KeySet, type KeysRead, settingsKeyRoute, type SettingsKeyDeps } from "./settings-key-route.ts";
+import { settingsKeyRoute } from "./settings-key-route.ts";
+import type { KeySet, KeysRead } from "./settings-key-route.types.ts";
+import type { ErrorBody, SettingsKeyDependencies } from "./settings-key-route.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -20,12 +22,12 @@ const KEY_PATH = "tickets.providers.tracker.key.path";
 
 /**
  * A ticket-only host file (no `primary`), whose tracker reads its key from `keyFile`, at mode 600 as the real one is.
- * @param dir the test's temporary folder, where the state folder is
+ * @param directory the test's temporary folder, where the state folder is
  * @param keyFile the path of the key file the tracker reads
  */
-const hostText = (dir: string, keyFile: string) => `{
+const hostText = (directory: string, keyFile: string) => `{
   "clones": { "agent-org": "/r/agent-org" },
-  "stateDir": "${join(dir, "state")}",
+  "stateDir": "${join(directory, "state")}",
   "tickets": {
     "port": 4747,
     "uiPort": 4748,
@@ -36,29 +38,30 @@ const hostText = (dir: string, keyFile: string) => `{
 
 /** A host file, a key file that exists, the fake tracker holding A11-504, and the routes over them. */
 function setup() {
-  const dir = tmpDir("settings-key-route-");
-  const hostPath = join(dir, "host.json");
-  const keyFile = join(dir, "linear.key");
+  const directory = tmpDir("settings-key-route-");
+  const hostPath = join(directory, "host.json");
+  const keyFile = join(directory, "linear.key");
   writeFileSync(keyFile, "lin_api_SECRET_NEVER_READ", { mode: 0o600 });
-  writeFileSync(hostPath, hostText(dir, keyFile), { mode: 0o600 });
+  writeFileSync(hostPath, hostText(directory, keyFile), { mode: 0o600 });
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11", description: "## Problem\n\nNo ssh.\n" })]);
-  const queuePath = join(dir, "queue.json");
-  const deps: SettingsKeyDeps = {
+  const queuePath = join(directory, "queue.json");
+  const hostSettings = () => parseTicketSettings(JSON.parse(readFileSync(hostPath, "utf8")));
+  const dependencies: SettingsKeyDependencies = {
     hostPath, queuePath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => NOW },
-    view: () => readSettingsView({ hostPath, settings: parseTicketSettings(JSON.parse(readFileSync(hostPath, "utf8"))), queuePath, queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json") }),
+    view: () => readSettingsView({ hostPath, settings: hostSettings(), queuePath, queueMax: 3, choicePath: join(directory, "choice.json"), pluginRecord: join(directory, "none.json") }),
   };
   const read = async (path?: string) => {
-    const answer = await settingsKeyRoute(deps, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams(path === undefined ? {} : { path }) });
+    const answer = await settingsKeyRoute(dependencies, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams(path === undefined ? {} : { path }) });
     assert.ok(answer);
     return answer as [number, KeysRead];
   };
   const set = async (body: Record<string, unknown>) => {
-    const answer = await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() });
+    const answer = await settingsKeyRoute(dependencies, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() });
     assert.ok(answer);
-    return answer as [number, KeySet | { error: string }];
+    return answer as [number, KeySet | ErrorBody];
   };
-  return { dir, hostPath, keyFile, tracker, deps, read, set };
+  return { directory, hostPath, keyFile, tracker, deps: dependencies, read, set };
 }
 
 type SettingSetter = ReturnType<typeof setup>["set"];
@@ -66,7 +69,7 @@ type SettingSetter = ReturnType<typeof setup>["set"];
 async function assertPluginSettingRefused(set: SettingSetter, key: string, value: unknown) {
   const [status, answer] = await set({ key, value, ticket: "A11-504", confirm: true });
   assert.equal(status, 400, key);
-  assert.equal((answer as { error: string }).error, `${key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
+  assert.equal((answer as ErrorBody).error, `${key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
 }
 
 async function assertRecordingHeldRefused(set: SettingSetter) {
@@ -82,13 +85,13 @@ async function assertRecordingHeldRefused(set: SettingSetter) {
 async function assertSetRefusedWhileHeld(set: SettingSetter) {
   const [status, answer] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true });
   assert.equal(status, 409);
-  assert.match((answer as { error: string }).error, /; host\.json was not changed$/);
+  assert.match((answer as ErrorBody).error, /; host\.json was not changed$/);
 }
 
 async function assertMalformedSetRefused(set: SettingSetter, body: Record<string, unknown>, said: RegExp) {
   const [status, answer] = await set(body);
   assert.equal(status, 400);
-  assert.match((answer as { error: string }).error, said);
+  assert.match((answer as ErrorBody).error, said);
 }
 
 test("masks a keyPath and a secret: a key file's path never leaves the route, only whether it is set and the file exists", async () => {
@@ -139,7 +142,7 @@ test("a schema refusal changes nothing: the readers' sentence, the file's bytes 
   const before = readFileSync(hostPath, "utf8");
   const [status, answer] = await set({ key: "tickets.max", value: 0, ticket: "A11-504", confirm: true });
   assert.equal(status, 400);
-  assert.match((answer as { error: string }).error, /tickets\.max.*: nothing was written, and no decision was recorded$/);
+  assert.match((answer as ErrorBody).error, /tickets\.max.*: nothing was written, and no decision was recorded$/);
   const [typed] = await set({ key: "tickets.herdrSession", value: "a name with spaces", ticket: "A11-504", confirm: true });
   assert.equal(typed, 400, "a value the readers refuse by name is refused too");
   assert.equal(readFileSync(hostPath, "utf8"), before);
@@ -161,8 +164,8 @@ test("without confirm: true a set is a preview: nothing written, nothing recorde
 });
 
 test("a set of a key path is masked in the answer and in the Decisions entry: the path is never written into a ticket", async () => {
-  const { set, dir, keyFile, tracker } = setup();
-  const moved = join(dir, "moved.key");
+  const { set, directory, keyFile, tracker } = setup();
+  const moved = join(directory, "moved.key");
   const [status, answer] = await set({ key: KEY_PATH, value: moved, ticket: "A11-504", confirm: true });
   assert.equal(status, 200, JSON.stringify(answer));
   assert.deepEqual([(answer as KeySet).old, (answer as KeySet).new], ["set (masked; the file exists)", "set (masked; the file is missing)"]);
@@ -172,14 +175,14 @@ test("a set of a key path is masked in the answer and in the Decisions entry: th
 });
 
 test("a plugin's own setting the page keeps read-only is set with plugins: true, as atomaut plugin sets it, and masked: the tracker's key object", async () => {
-  const { set, dir, hostPath, keyFile, tracker } = setup();
-  const moved = join(dir, "moved.key");
+  const { set, directory, hostPath, keyFile, tracker } = setup();
+  const moved = join(directory, "moved.key");
   const [status, answer] = await set({ key: "tickets.providers.tracker.key", value: { path: moved }, ticket: "A11-504", confirm: true });
   assert.equal(status, 200, JSON.stringify(answer));
   assert.deepEqual(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.tracker.key, { path: moved });
   assert.deepEqual([(answer as KeySet).old, (answer as KeySet).new, (answer as KeySet).written], ["set (masked)", "set (masked)", true]);
   const description = tracker.ticketOf("A11-504")?.description ?? "";
-  assert.ok(![description, JSON.stringify(answer)].some((text) => text.includes(keyFile) || text.includes(moved)), "neither path is in the ticket or the answer");
+  assert.ok([description, JSON.stringify(answer)].every((text) => !(text.includes(keyFile) || text.includes(moved))), "neither path is in the ticket or the answer");
 });
 
 test("a plugin's block, its provider and enabled, and the exposure block are atomaut plugin's: refused, nothing written and nothing recorded", async () => {
@@ -199,7 +202,7 @@ test("a decision that cannot be recorded writes nothing, and says so", async () 
   await assertRecordingHeldRefused(set);
   const [missing, refusal] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-999", confirm: true });
   assert.equal(missing, 404);
-  assert.match((refusal as { error: string }).error, /the tracker has no ticket A11-999; host\.json was not changed$/);
+  assert.match((refusal as ErrorBody).error, /the tracker has no ticket A11-999; host\.json was not changed$/);
   assert.equal(readFileSync(hostPath, "utf8"), before);
   assert.equal(existsSync(`${hostPath}.bak`), false);
 });

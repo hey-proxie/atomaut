@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { KeyRow, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
+import type { KeyRow, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
 import { settingsKeyRoute } from "../ticket-mode/settings-view/settings-key-route.ts";
 import type { TicketSource } from "../ticket-mode/ticket-source/source.ts";
 import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";

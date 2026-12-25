@@ -15,7 +15,8 @@ import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
 import { type PullRouteDeps, pullRoute } from "../pull-routes/pull-route.ts";
 import { repoFileRoute } from "./repo-file-route.ts";
 import { type RunChangesDeps, runChangesRoute } from "./run-changes-route.ts";
-import { type SettingsKeyDeps, settingsKeyRoute } from "../settings-view/settings-key-route.ts";
+import { settingsKeyRoute } from "../settings-view/settings-key-route.ts";
+import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
 import { type TrackerWriteDeps, trackerWriteRoute } from "./tracker-write-route.ts";
@@ -31,7 +32,7 @@ export type McpRouteDeps = Readonly<{
   source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>;
   boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead>; host?: () => Promise<HostRead>; pane?: (key: string, lines: number) => Promise<PaneTail | null>;
   pageAddress?: () => Promise<PageAddress>;
-  settings?: Omit<SettingsKeyDeps, "decision">; doctor?: () => Promise<DoctorRead>;
+  settings?: Omit<SettingsKeyDependencies, "decision">; doctor?: () => Promise<DoctorRead>;
   /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent or null on a board told of none. */
   monitoringLogs?: string | null;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { View } from "../settings-view/settings-view.ts";
+import type { View } from "../settings-view/settings-view.types.ts";
 import { board, epicBoard } from "./board-fixture.ts";
 import type { SettingsPreview } from "./settings-and-preflight.types.ts";
 

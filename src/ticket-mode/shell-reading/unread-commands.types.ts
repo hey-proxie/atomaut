@@ -1,0 +1,16 @@
+import type { ShellCommand } from "./shell-script.types.ts";
+
+/** A command the reader saw, with the commands before it in its pipe. */
+export type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly ShellCommand[] }>;
+
+/** What the reader came to: the commands, the texts it read as scripts, and why it gave up on each script it did not read. */
+export type Recorded = Readonly<{ seen: Seen[]; scripts: Set<string>; givenUp: string[] }>;
+
+/** What the commands judged so far leave behind: the texts read as scripts, the files written, and whether a variable was given a phrase. */
+export type Judged = { readonly scripts: ReadonlySet<string>; readonly written: Set<string>; readonly assignedPhrases: string[] };
+
+/** What the guards read of one command: the calls it runs, and whether that is surely all of them. */
+export type Reading = Readonly<{ calls: readonly string[]; sure: boolean }>;
+
+/** A held call, as it is listed among the calls and as the text of a command names it. */
+export type Held = Readonly<{ call: (call: string) => boolean; text: RegExp }>;

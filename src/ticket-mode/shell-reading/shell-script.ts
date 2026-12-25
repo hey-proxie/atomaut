@@ -3,35 +3,16 @@
  *
  * @module
  */
-
-/** A heredoc's body, and the commands of the line that opened it, which may pipe it on. */
-export type Heredoc = Readonly<{ body: string; line: readonly ShellCommand[] }>;
-
-/**
- * One simple command. `substituted` holds every script the shell runs for it: to make its words, or to feed it as a file (`<(...)`). A `piped` one reads what another writes.
- * `writes` and `reads` are the files its redirections name. `unfollowed` names what of it the reader could not follow: a substitution nested too deeply, or output into a process.
- */
-export type ShellCommand = {
-  readonly words: string[];
-  readonly substituted: ShellScript[];
-  readonly heredocs: Heredoc[];
-  readonly hereStrings: string[];
-  readonly writes: string[];
-  readonly reads: string[];
-  readonly unfollowed: string[];
-  piped?: true;
-};
-
-/** A script in the order the shell reads it: its commands, and the parentheses that open and close a subshell. */
-export type ShellScript = ReadonlyArray<"(" | ")" | ShellCommand>;
-
-/** A heredoc whose marker was read and whose body starts after the line ends. */
-export type PendingHeredoc = Readonly<{ delimiter: string; literal: boolean; indented: boolean; command: ShellCommand }>;
+import type { HeredocMarker, PendingHeredoc, ShellCommand, ShellScript } from "./shell-script.types.ts";
 
 const emptyCommand = (): ShellCommand => ({ words: [], substituted: [], heredocs: [], hereStrings: [], writes: [], reads: [], unfollowed: [] });
 
-/** How many `case`s a command opens, less those it closes, as its `first` word says. */
-function casesOpened({ words: [first] }: ShellCommand): number {
+/**
+ * How many `case`s a command opens, less those it closes, as its `first` word says.
+ * @param command the command read
+ */
+function casesOpened(command: ShellCommand): number {
+  const [first] = command.words;
   if (first === "case") return 1;
   return first === "esac" ? -1 : 0;
 }
@@ -92,11 +73,11 @@ export class ScriptBuilder {
 
   private isEmpty(): boolean {
     const { words, substituted, hereStrings, writes, reads } = this.current;
-    return [words, substituted, hereStrings, writes, reads].every((part) => part.length === 0) && !this.pending.some(({ command }) => command === this.current);
+    return [words, substituted, hereStrings, writes, reads].every((part) => part.length === 0) && this.pending.every(({ command }) => command !== this.current);
   }
 
   /** A heredoc whose marker is the word `marker`: a quoted one keeps the shell out of its body. */
-  awaitHeredoc(marker: Readonly<{ value: string; quoted: boolean; indented: boolean }>): void {
+  awaitHeredoc(marker: HeredocMarker): void {
     this.pending.push({ delimiter: marker.value, literal: marker.quoted, indented: marker.indented, command: this.current });
   }
 

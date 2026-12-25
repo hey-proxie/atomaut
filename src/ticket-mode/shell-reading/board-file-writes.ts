@@ -19,14 +19,9 @@ import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { followCommands } from "./git-commands.ts";
 import { DATABASE_FILE } from "../queue-store/outside-file.ts";
 import { baseName, handedScripts, programAt } from "./shell-handoffs.ts";
-import type { ShellCommand } from "./shell-syntax.ts";
 import { isReadOnlyQuery, KNOWN_READERS, writtenPaths } from "./unread-commands.ts";
-
-/** Where the run is: its ticket folder, and the directory its command runs in. */
-export type RunPlace = Readonly<{ ticketDir?: string; cwd?: string }>;
-
-/** What is asked of one command: the board files' names, whether the reader followed all the command runs, and where the run is. */
-export type BoardFileQuestion = Readonly<{ files: readonly string[]; sure: boolean; place: RunPlace }>;
+import type { ShellCommand } from "./shell-script.types.ts";
+import type { BoardFileQuestion, CommandsRead, DatabaseQuestion, Given, Judged, NameValue, Names, NamesSource, ReachesQuestion, Seen } from "./board-file-writes.types.ts";
 
 /** The programs that only read, beside {@link KNOWN_READERS}. `git` and `gh` count as readers here: what they write by an option is an output. */
 const MORE_READERS: ReadonlySet<string> = new Set(["stat", "file", "git", "gh"]);
@@ -53,22 +48,11 @@ const DATABASE_NAMES: ReadonlySet<string> = new Set(["", "-wal", "-shm", "-journ
 /** A path's opening `~` or `$HOME`. */
 const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=$|\/)/;
 
-/** The board's names as judged: whether a word is one's path, and whether a text names one. */
-type Names = Readonly<{ isPath: (word: string) => boolean; named: RegExp }>;
-
-type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly ShellCommand[] }>;
-
-/** What the commands judged so far leave behind: the texts read as scripts, and the variables that hold a board file's path. */
-type Judged = Readonly<{ names: Names; scripts: ReadonlySet<string>; variables: Map<string, string> }>;
-
-/** A command as its program is given it: its words with the variables filled in. */
-type Given = Readonly<{ program: string; words: readonly string[]; seen: Seen }>;
-
 /** A text that names one of `files`, whatever it does with it. PURE. */
-export const namesPattern = (files: readonly string[]): RegExp => new RegExp(`\\b(?:${files.map(escapeRegExp).join("|")})\\b`);
+export const namesPattern = (files: readonly string[]): RegExp => new RegExp(String.raw`\b(?:${files.map(escapeRegExp).join("|")})\b`);
 
 /** Whether `command` may write one of `files`; `sure` says the reader followed all it runs, and `place` is where the run is. PURE. */
-export function mayWriteBoardFile(command: string, { files, sure, place }: BoardFileQuestion): boolean {
+export function canWriteBoardFile(command: string, { files, sure, place }: BoardFileQuestion): boolean {
   const named = namesPattern([...files, DATABASE_FILE]);
   if (!named.test(command)) return false;
   const { seen, scripts } = commandsOf(command);
@@ -77,19 +61,19 @@ export function mayWriteBoardFile(command: string, { files, sure, place }: Board
   const names = namesOf(files, { named, isDatabase });
   const judged: Judged = { names, scripts, variables: new Map() };
   const given = seen.map((each) => noteAndFill(each, judged));
-  if (given.some((each) => writesByPath(each, judged))) return true;
-  return (!sure || isGivenCode(given, judged)) && reachesBoardFolders({ command, folders }, names, place.ticketDir);
+  if (given.some((each) => doesWriteByPath(each, judged))) return true;
+  return (!sure || isGivenCode(given, judged)) && doesReachBoardFolders({ command, folders }, names, place.ticketDir);
 }
 
 /** The commands `command` runs, in reading order, and the texts the reader read as scripts. */
-function commandsOf(command: string): Readonly<{ seen: readonly Seen[]; scripts: ReadonlySet<string> }> {
+function commandsOf(command: string): CommandsRead {
   const seen: Seen[] = [];
   const scripts = new Set<string>();
-  followCommands(command, { command: (each, upstream) => seen.push({ command: each, upstream }), script: (text) => scripts.add(text), gaveUp: () => {} });
+  followCommands(command, { command: (each, upstream) => { seen.push({ command: each, upstream }); }, script: (text) => scripts.add(text), gaveUp: () => {} });
   return { seen, scripts };
 }
 
-function namesOf(files: readonly string[], { named, isDatabase }: Readonly<{ named: RegExp; isDatabase: (path: string) => boolean }>): Names {
+function namesOf(files: readonly string[], { named, isDatabase }: NamesSource): Names {
   const isPath = (word: string): boolean => {
     const path = word.replace(/^[\w-]*=/, "").replace(/\/+$/, "");
     if (!PLAIN_PATH.test(withoutSubstitutions(path))) return false;
@@ -103,19 +87,19 @@ function namesOf(files: readonly string[], { named, isDatabase }: Readonly<{ nam
  * Whether `path`, used from one of `folders`, is the database of the board that the run of `ticketDir` belongs to, or a file beside it. A folder written with a variable or a substitution cannot be
  * told, so it counts when the `command` it is in reaches the board's folders.
  */
-export function isBoardDatabase(path: string, { ticketDir, folders = [], command = "" }: Readonly<{ ticketDir?: string; folders?: readonly string[]; command?: string }>): boolean {
+export function isBoardDatabase(path: string, { ticketDir, folders = [], command = "" }: DatabaseQuestion): boolean {
   const name = baseName(path);
   const isDatabaseName = DATABASE_NAMES.has(name) || (GLOB.test(name) && name.startsWith(DATABASE_FILE));
   if (ticketDir === undefined || !isDatabaseName) return false;
   const state = stateFolderOf(ticketDir);
-  const folder = dirname(path.replace(HOME_PREFIX, homedir()));
-  if (/[$`]/.test(folder)) return namesStatePath(command, state) || folders.some((from) => leadsToBoard(from, state));
+  const folder = dirname(path.replace(HOME_PREFIX, () => homedir()));
+  if (/[$`]/.test(folder)) return doesNameStatePath(command, state) || folders.some((from) => doesLeadToBoard(from, state));
   return (isAbsolute(folder) ? [sep] : folders).some((from) => resolve(from, folder) === join(state, "tickets"));
 }
 
 /** `text` with every substitution gone, those inside another first. */
 function withoutSubstitutions(text: string): string {
-  const inner = text.replace(INNERMOST_SUBSTITUTION, "");
+  const inner = text.replaceAll(INNERMOST_SUBSTITUTION, "");
   return inner === text ? text : withoutSubstitutions(inner);
 }
 
@@ -126,14 +110,17 @@ function noteAndFill(seen: Seen, { names, variables }: Judged): Given {
   const filled = words.map((word) => fill(word, variables));
   const program = at < 0 ? "" : baseName(words[at]);
   const assigned = program === "read" ? readFrom(seen, filled) : assignmentsIn(filled, at);
-  assigned.forEach(([name, value]) => holdPath({ name, value }, { names, variables }));
+  for (const [name, value] of assigned) holdPath({ name, value }, { names, variables });
   return { program, words: filled, seen };
 }
 
 /** Note in `variables` that `name` holds a board file's path, when its `value` is one of the `names` or a substitution that gives one. */
-function holdPath({ name, value }: Readonly<{ name: string; value: string }>, { names, variables }: Pick<Judged, "names" | "variables">): void {
+function holdPath({ name, value }: NameValue, { names, variables }: Pick<Judged, "names" | "variables">): void {
   if (names.isPath(value)) variables.set(name, value);
-  else if (GIVES_PATHS.test(value)) names.named.exec(value)?.forEach((file) => variables.set(name, file));
+  else if (GIVES_PATHS.test(value)) {
+    const found = names.named.exec(value) ?? [];
+    for (const file of found) variables.set(name, file);
+  }
 }
 
 /** Each variable a `read` of `words` sets, to each word `seen` is fed by a pipe or a here-string. */
@@ -143,13 +130,13 @@ function readFrom(seen: Seen, words: readonly string[]): (readonly [string, stri
   return variables.flatMap((name) => fed.map((value) => [name, value] as const));
 }
 
-const fill = (word: string, variables: ReadonlyMap<string, string>): string => word.replace(VARIABLE, (written, braced: string, bare: string) => variables.get(braced ?? bare) ?? written);
+const fill = (word: string, variables: ReadonlyMap<string, string>): string => word.replaceAll(VARIABLE, (written, braced: string, bare: string) => variables.get(braced ?? bare) ?? written);
 
 /** Each variable `words` set and to what, the program standing at `at`: assignments, `export` and its kind, `for` and `printf -v`. */
 function assignmentsIn(words: readonly string[], at: number): (readonly [string, string])[] {
   const program = at < 0 ? "" : words[at];
   if (program === "for") return words.slice(at + 3).map((value) => [words[at + 1], value] as const);
-  if (program === "printf" && words[at + 1] === "-v") return [[words[at + 2] ?? "", words[words.length - 1]]];
+  if (program === "printf" && words[at + 1] === "-v") return [[words[at + 2] ?? "", words.at(-1) ?? ""]];
   const assigning = at < 0 || ASSIGNERS.has(program) ? words : words.slice(0, at);
   return assigning.flatMap((word) => {
     const found = ASSIGNMENT.exec(word);
@@ -158,26 +145,25 @@ function assignmentsIn(words: readonly string[], at: number): (readonly [string,
 }
 
 /** Whether `program`, given `words`, may do more than read. */
-const mayAct = ({ program, words }: Given): boolean => program !== "" && !ASSIGNERS.has(program) && !onlyReads(program, words);
+const canAct = ({ program, words }: Given): boolean => program !== "" && !ASSIGNERS.has(program) && !doesOnlyRead(program, words);
 
-const onlyReads = (program: string, words: readonly string[]): boolean =>
-  program === "find" ? !words.some((word) => FIND_ACTS.test(word)) : KNOWN_READERS.has(program) || MORE_READERS.has(program) || isReadOnlyQuery(program, words);
+const doesOnlyRead = (program: string, words: readonly string[]): boolean =>
+  program === "find" ? words.every((word) => !FIND_ACTS.test(word)) : KNOWN_READERS.has(program) || MORE_READERS.has(program) || isReadOnlyQuery(program, words);
 
 /** Rules 1 to 3: `given` writes one of the board's `names` it has as a path, or as what `variables` hold. */
-function writesByPath(given: Given, { names, variables }: Judged): boolean {
+function doesWriteByPath(given: Given, { names, variables }: Judged): boolean {
   const { command } = given.seen;
   const writes = command.writes.map((target) => fill(target, variables));
-  if (writes.some(names.isPath)) return true;
-  if (writtenPaths({ ...command, words: [...given.words], writes: [] }).some(names.isPath)) return true;
-  return writesByProgram(given, names);
+  if (writes.some(names.isPath) || writtenPaths({ ...command, words: [...given.words], writes: [] }).some(names.isPath)) return true;
+  return doesWriteByProgram(given, names);
 }
 
-function writesByProgram(given: Given, names: Names): boolean {
+function doesWriteByProgram(given: Given, names: Names): boolean {
   const { program, words } = given;
   if ([...lockFile(words), ...optionOutputs(program, words)].some(names.isPath)) return true;
-  if (program === "sed") return sedWrites(words, names);
+  if (program === "sed") return doesSedWrite(words, names);
   if (program === "uniq") return uniqOutput(words).some(names.isPath);
-  return mayAct(given) && pathsGiven(given).some(names.isPath);
+  return canAct(given) && pathsGiven(given).some(names.isPath);
 }
 
 /** The file `flock` creates to lock on: its first operand in `words`, which the reader takes for an argument of a wrapper. */
@@ -198,9 +184,9 @@ function optionOutputs(program: string, words: readonly string[]): readonly stri
 }
 
 /** `sed` writes the files its `words` edit in place, told by `isPath`, and the one a `w` of its script has `named`. */
-function sedWrites(words: readonly string[], { isPath, named }: Names): boolean {
+function doesSedWrite(words: readonly string[], { isPath, named }: Names): boolean {
   if (words.some((word) => IN_PLACE.test(word)) && words.some(isPath)) return true;
-  const written = new RegExp(`(?:^|[\\s;{}/\\d$gp])[wW]\\s+[^;\\n]*${named.source}`);
+  const written = new RegExp(String.raw`(?:^|[\s;{}/\d$gp])[wW]\s+[^;\n]*${named.source}`);
   return words.some((word) => written.test(word));
 }
 
@@ -210,22 +196,27 @@ const uniqOutput = (words: readonly string[]): readonly string[] => words.slice(
 /** The `words` a program is given as its own, not as a script it hands on; through `xargs`, what `seen` has piped to it too. */
 function pathsGiven({ words, seen }: Given): readonly string[] {
   const handed = handedScripts(words).map(({ text }) => text);
-  const own = words.filter((word) => !handed.some((text) => text.includes(word)));
+  const own = words.filter((word) => handed.every((text) => !text.includes(word)));
   return words.some((word) => baseName(word) === "xargs") ? [...own, ...seen.upstream().flatMap((before) => before.words)] : own;
 }
 
 /** Whether a program of `given` that may run it is given text that has one of the board's `names`, is no plain path and is not among the `scripts` read. What is piped to a command is walked only when some command holds such text: the walk grows with the square of a pipeline's length. */
+/**
+ * The texts a command holds: its words, its here-strings and the bodies of its heredocs.
+ * @param command the command, with its words, here-strings and heredocs
+ */
+const textsOf = (command: ShellCommand): string[] => [...command.words, ...command.hereStrings, ...command.heredocs.map(({ body }) => body)];
+
 function isGivenCode(given: readonly Given[], { names, scripts }: Judged): boolean {
   const isCode = (text: string): boolean => names.named.test(text) && !names.isPath(text) && !scripts.has(text);
-  const textsOf = ({ words, hereStrings, heredocs }: ShellCommand): string[] => [...words, ...hereStrings, ...heredocs.map(({ body }) => body)];
   const coded = new Set(given.map(({ seen }) => seen.command).filter((command) => textsOf(command).some(isCode)));
-  return coded.size > 0 && given.some((each) => mayAct(each) && (coded.has(each.seen.command) || each.seen.upstream().some((before) => coded.has(before))));
+  return coded.size > 0 && given.some((each) => canAct(each) && (coded.has(each.seen.command) || each.seen.upstream().some((before) => coded.has(before))));
 }
 
 /** The folders the command runs in: `cwd`, and each that a `cd` or `pushd` among `seen` moves to from the one before it. */
 function foldersEntered(seen: readonly Seen[], cwd: string | undefined): readonly string[] {
   const entered = cwd === undefined ? [] : [cwd];
-  for (const { command } of seen) entered.push(...folderAfter(command.words, entered[entered.length - 1]));
+  for (const { command } of seen) entered.push(...folderAfter(command.words, entered.at(-1)));
   return entered;
 }
 
@@ -234,18 +225,18 @@ function folderAfter(words: readonly string[], from: string | undefined): readon
   const at = programAt(words);
   if (!DIRECTORY_CHANGERS.has(words[at] ?? "")) return [];
   const target = words.slice(at + 1).find((word) => !word.startsWith("-")) ?? "~";
-  const path = target.replace(HOME_PREFIX, homedir());
+  const path = target.replace(HOME_PREFIX, () => homedir());
   if (isAbsolute(path)) return [resolve(path)];
   return from === undefined ? [] : [resolve(from, path)];
 }
 
 /** Whether unread code in `command`, which has a board file `named`, can reach it at its real place from one of the `folders` it runs in, by the run of `ticketDir`. With no ticket folder to tell by, it may. */
-function reachesBoardFolders({ command, folders }: Readonly<{ command: string; folders: readonly string[] }>, { named }: Names, ticketDir: string | undefined): boolean {
+function doesReachBoardFolders({ command, folders }: ReachesQuestion, { named }: Names, ticketDir: string | undefined): boolean {
   if (ticketDir === undefined) return true;
   const state = stateFolderOf(ticketDir);
-  const goesUp = new RegExp(`\\.\\./[^\\s'"]*${named.source}`);
-  const inTicket = new RegExp(`(?<![\\w.-])${escapeRegExp(basename(ticketDir))}/${named.source}`);
-  return namesStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || folders.some((folder) => leadsToBoard(folder, state));
+  const goesUp = new RegExp(String.raw`\.\./[^\s'"]*${named.source}`);
+  const inTicket = new RegExp(String.raw`(?<![\w.-])${escapeRegExp(basename(ticketDir))}/${named.source}`);
+  return doesNameStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || folders.some((folder) => doesLeadToBoard(folder, state));
 }
 
 /** The folder whose `tickets` the ticket folder stands in, or `ticketDir` itself when it stands in none. */
@@ -257,15 +248,17 @@ function stateFolderOf(ticketDir: string): string {
 }
 
 /** Whether `command` names the `state` folder or a path in it, but not one in the runs' worktrees. A folder under the home is told by its path from there, however the home is written. */
-function namesStatePath(command: string, state: string): boolean {
+function doesNameStatePath(command: string, state: string): boolean {
   const home = homedir();
   const told = state.startsWith(`${home}${sep}`) ? state.slice(home.length + 1) : state;
-  return new RegExp(`${escapeRegExp(told)}(?![\\w.-])(?!/tickets/worktrees(?![\\w.-]))`).test(command);
+  return new RegExp(String.raw`${escapeRegExp(told)}(?![\w.-])(?!/tickets/worktrees(?![\w.-]))`).test(command);
 }
 
+/** Whether `path` is `parent` or sits under it, as a folder. */
+const isWithin = (path: string, parent: string): boolean => `${path}${sep}`.startsWith(parent.endsWith(sep) ? parent : `${parent}${sep}`);
+
 /** Whether a relative path from `folder` may be a board file's: it is in the `state` folder, outside the worktrees, or above it. */
-function leadsToBoard(folder: string, state: string): boolean {
+function doesLeadToBoard(folder: string, state: string): boolean {
   const full = resolve(folder);
-  const isWithin = (path: string, parent: string): boolean => `${path}${sep}`.startsWith(parent.endsWith(sep) ? parent : `${parent}${sep}`);
   return isWithin(state, full) || (isWithin(full, state) && !isWithin(full, resolve(state, "tickets", "worktrees")));
 }

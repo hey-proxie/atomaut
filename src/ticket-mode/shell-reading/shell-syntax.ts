@@ -4,12 +4,9 @@
  *
  * @module
  */
-import { ScriptBuilder, type PendingHeredoc, type ShellCommand, type ShellScript } from "./shell-script.ts";
-
-export type { Heredoc, ShellCommand, ShellScript } from "./shell-script.ts";
-
-/** A word as read: its value, and whether any of it was quoted or escaped. */
-type Word = Readonly<{ value: string; quoted: boolean }>;
+import { ScriptBuilder } from "./shell-script.ts";
+import type { PendingHeredoc, ShellCommand, ShellScript } from "./shell-script.types.ts";
+import type { Word } from "./shell-syntax.types.ts";
 
 const REDIRECTION = /<<<|<<-|<<|>>|>\||>&|<&|<>|&>>|&>|<|>/y;
 const ENDS_A_WORD = /[ \t\r\n;&|()<>]/;
@@ -65,13 +62,13 @@ class Reader {
     if (next === "\\\n") this.at += 2;
     else if (this.opensProcess(next)) this.processInput(builder.command);
     else if (next === "((" && this.arithmetic(builder.command, 0)) return;
-    else if (next[0] === "<" || next[0] === ">" || next === "&>") this.redirection(builder);
+    else if (next === "&>" || next[0] === "<" || next[0] === ">") this.redirection(builder);
     else if (ENDS_A_WORD.test(next[0])) this.separator(builder, next);
     else this.commentOrWord(builder);
   }
 
   private opensProcess(next: string): boolean {
-    return (next === "<(" || next === ">(") && this.level < MAX_NESTING;
+    return this.level < MAX_NESTING && (next === "<(" || next === ">(");
   }
 
   private commentOrWord(builder: ScriptBuilder): void {
@@ -80,7 +77,7 @@ class Reader {
   }
 
   private separator(builder: ScriptBuilder, next: string): void {
-    const isDouble = next === "||" || next === "&&" || next === "|&";
+    const isDouble = ["||", "&&", "|&"].includes(next);
     this.at += isDouble ? 2 : 1;
     const [first] = next;
     if (first === "(" || first === ")") builder.parenthesis(first);
@@ -200,12 +197,12 @@ class Reader {
 
   private word(command: ShellCommand): Word {
     let value = "";
-    let quoted = false;
+    let isQuoted = false;
     while (this.more() && !ENDS_A_WORD.test(this.text[this.at])) {
-      quoted ||= /^(?:["'\\]|\$')/.test(this.text.slice(this.at, this.at + 2));
+      isQuoted ||= /^(?:["'\\]|\$')/.test(this.text.slice(this.at, this.at + 2));
       value += this.piece(command);
     }
-    return { value, quoted };
+    return { value, quoted: isQuoted };
   }
 
   private piece(command: ShellCommand): string {
