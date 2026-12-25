@@ -84,7 +84,6 @@
     "src/packaging/auto-arm-stack-merge.test.ts",
     "src/packaging/auto-arm-workflow-honours-hold.test.ts",
     "src/packaging/bin-commands.test.ts",
-    "src/packaging/blocking-calls-ratchet.test.ts",
     "src/packaging/board-outside.test.ts",
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts",
