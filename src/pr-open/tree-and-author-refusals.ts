@@ -1,7 +1,7 @@
 /**
  * The refusals that stop a create or an edit before anything is sent when the tree, its branch, the draft, the review-only lane or the owner does not match the pull request.
  */
-import { messageOf, flagAfter } from "./invocation-args.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
 import { defaultPrHead, defaultGit, defaultLogin, localDiffReading } from "./git-and-row-reads.ts";
 import { repositoryOfEntry, rowBodyOrWhy, remoteSlugOf } from "./region-and-claim-checks.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";

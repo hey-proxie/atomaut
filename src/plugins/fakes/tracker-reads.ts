@@ -5,8 +5,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketText } from "../contracts/tracker.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";
-import { EPOCH, heldOf, isOpen, type Tickets } from "./tracker-held.ts";
+import { EPOCH, heldOf, isOpen } from "./tracker-held.ts";
+import type { Tickets } from "./tracker-held.types.ts";
 import { changesReadOf } from "./tracker-changes.ts";
+import type { BoardComment } from "./tracker-reads.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const ME: Assignee = { id: "fake-me", name: "Fake Person" };
 
@@ -19,7 +22,7 @@ const textOf = (ticket: Ticket): TicketText => ({ description: ticket.descriptio
  * @param calls the list the reads the board records are recorded in
  * @param comments the comments the board posted
  */
-export function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
+export function readsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
   return {
     ...assignedAndReadOf(held, calls),
     ...viewerAndScopeReadsOf(held),
@@ -35,7 +38,7 @@ function assignedAndReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "
   return {
     async assigned() {
       calls.push("assigned");
-      return [...held.values()].filter(isOpen).map(({ ticket }) => ({ ...ticket, assignee: ME }));
+      return held.values().filter(isOpen).map(({ ticket }) => ({ ...ticket, assignee: ME })).toArray();
     },
     async read(key) {
       calls.push(`read ${key}`);
@@ -49,24 +52,24 @@ function viewerAndScopeReadsOf(held: Tickets): Pick<TicketSource, "viewer" | "me
     viewer: async () => ME.name,
     me: async () => ME,
     async people(): Promise<People> {
-      const open = [...held.values()].filter(isOpen).length;
+      const open = held.values().filter(isOpen).toArray().length;
       return { people: [{ ...ME, count: open }], unassigned: 0, total: open };
     },
-    scoped: async (_scope: string, after: string | null): Promise<ScopePage> => ({ tickets: after === null ? [...held.values()].map(({ ticket }) => ticket) : [], next: null }),
+    scoped: async (_scope: string, after: string | null): Promise<ScopePage> => ({ tickets: after === null ? held.values().map(({ ticket }) => ticket).toArray() : [], next: null }),
   };
 }
 
 /**
- * A ticket the fake was never seeded with has no files, as a core test that downloads for any ticket it queued expects. A file it holds is written into `dir`, as a download is.
+ * A ticket the fake was never seeded with has no files, as a core test that downloads for any ticket it queued expects. A file it holds is written into `directory`, as a download is.
  * @param held the tickets the fake holds
  * @param calls the list the call is recorded in
  */
 function downloadReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "download"> {
   return {
-    async download(ticket, dir) {
+    async download(ticket, directory) {
       calls.push(`download ${ticket.key}`);
       return (held.get(ticket.key)?.files ?? []).map(({ name, text }) => {
-        const path = join(dir, name);
+        const path = join(directory, name);
         writeFileSync(path, text);
         return path;
       });
@@ -94,7 +97,7 @@ function ticketFieldReadsOf(held: Tickets): Pick<TicketSource, "stateTypes" | "t
  * @param calls the list the call is recorded in
  * @param comments the comments the board posted
  */
-function readCommentsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "readComments"> {
+function readCommentsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Pick<TicketSource, "readComments"> {
   return {
     async readComments(key) {
       calls.push(`readComments ${key}`);
@@ -107,13 +110,15 @@ function readCommentsOf(held: Tickets, calls: string[], comments: readonly { key
 function blockersReadOf(held: Tickets): Pick<TicketSource, "blockers"> {
   return {
     async blockers(keys) {
-      const blockerOf = (blocker: string): Blocker => {
-        const { statusType, ticket, pulls, titles } = heldOf(held, blocker);
-        return { key: blocker, state: statusType, status: ticket.status, pulls, ...(Object.keys(titles).length === 0 ? {} : { titles }) };
-      };
-      return new Map(keys.flatMap((key): [string, Blocker[]][] => (held.has(key) ? [[key, heldOf(held, key).blockedBy.map(blockerOf)]] : [])));
+      return new Map(keys.flatMap((key): [string, Blocker[]][] => (held.has(key) ? [[key, heldOf(held, key).blockedBy.map((blocker) => blockerOf(held, blocker))]] : [])));
     },
   };
+}
+
+/** The blocker `blocker` names, as the board reads it from `held`. */
+function blockerOf(held: Tickets, blocker: string): Blocker {
+  const { statusType, ticket, pulls, titles } = heldOf(held, blocker);
+  return { key: blocker, state: statusType, status: ticket.status, pulls, ...(Object.keys(titles).length === 0 ? {} : { titles }) };
 }
 
 /**
@@ -121,10 +126,10 @@ function blockersReadOf(held: Tickets): Pick<TicketSource, "blockers"> {
  * @param held the tickets the fake holds
  */
 export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "projectPage" | "search"> {
-  const open = (): Ticket[] => [...held.values()].filter(isOpen).map(({ ticket }) => ticket);
-  const every = (): Ticket[] => [...held.values()].map(({ ticket }) => ticket);
+  const open = (): Ticket[] => held.values().filter(isOpen).map(({ ticket }) => ticket).toArray();
+  const every = (): Ticket[] => held.values().map(({ ticket }) => ticket).toArray();
   return {
-    projects: async () => [...new Set(open().flatMap(({ project }) => (project === null ? [] : [project])))].sort().map((name) => ({ id: `project-${name}`, name })),
+    projects: async () => [...new Set(open().flatMap(({ project }) => (project === null ? [] : [project])))].toSorted(compareCodeUnits).map((name) => ({ id: `project-${name}`, name })),
     projectPage: async (project, after) => ({ tickets: after === null ? open().filter((ticket) => ticket.project === project) : [], next: null }),
     async search(text, options = {}) {
       const term = text.trim().toLowerCase();

@@ -2,7 +2,7 @@
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField } from "../contracts/code-host-rows-audit.types.ts";
 
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 import type { AskedOperation, ClosingReferencesAnswer, FakeAudit, Operations, Listings, Facts, Heartbeat } from "./code-host-audit.types.ts";
 
 export const emptyAudit = (): FakeAudit => ({ reportedOpen: new Map(), reopenedAt: new Map(), milestones: new Map(), blockedByAdded: new Map(), variables: new Map() });
@@ -29,7 +29,7 @@ function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   return foreign;
 }
 
-const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"));
+const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 /**
  * The pull requests that resolve as closing `number` of `repo`.

@@ -1,7 +1,9 @@
 /**
  * The reads `pr-open` makes of git, of the code host's rows and of the project's verify stamp, each injectable in tests and wired to the real program by default.
  */
-import { messageOf, flagAfter } from "./invocation-args.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
+import type { PrHead } from "./git-and-row-reads.types.ts";
+import type { CommandRead } from "./index.types.ts";
 import { execFileSync } from "node:child_process";
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -23,7 +25,7 @@ const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER,
  * @param repo the repository the pull request is in
  * @param number the pull request's number
  */
-export const defaultPrHead = (repo: string, number: string): { ref: string; oid: string; } | null => rows().pullHeadForOpening({ repo, number, run: readerRun() });
+export const defaultPrHead = (repo: string, number: string): PrHead | null => rows().pullHeadForOpening({ repo, number, run: readerRun() });
 
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is
@@ -49,10 +51,10 @@ export const defaultVerifyStamp = (body: string) => readVerifyStamp({ dir: defau
 
 /**
  * `sandboxGitEnv()` CALLED: git exports GIT_DIR into every hook environment.
- * @param args the git arguments
+ * @param commandArguments the git arguments
  */
-export const defaultGit = (args: string[]) =>
-  execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }).trim();
+export const defaultGit = (commandArguments: string[]) =>
+  execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
 /**
  * agent-org#753: the commit `repo` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such
@@ -63,7 +65,7 @@ export const defaultGit = (args: string[]) =>
 export const defaultBranchHead = (repo: string, branch: string): string | null => rows().branchHeadForOpening({ repo, branch, run: quietRun() });
 
 /** The login `gh` will author the pull request as -- `gh pr create` runs under the same account (or App) and `GH_CONFIG_DIR`. */
-export const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.ATOMAUT_GH_ROLE);
+export const defaultLogin = () => loginThrough((commandArguments) => quietRun()(commandArguments), process.env.ATOMAUT_GH_ROLE);
 
 /**
  * #811: THE LOGIN `gh` WILL AUTHOR THE PULL REQUEST AS, FROM `gh api user` AND, WHERE THAT IS REFUSED, FROM THE GRAPHQL VIEWER.
@@ -85,7 +87,7 @@ export const defaultLogin = () => loginThrough((args) => quietRun()(args), proce
  * @param gh runs `gh` with the args and returns its stdout, or throws
  * @param role the caller's declared App role; absent in a test unless it is the subject, so the environment cannot reach it
  */
-export function loginThrough(gh: (args: string[]) => string, role?: string): string {
+export function loginThrough(gh: CommandRead, role?: string): string {
   const found = rows().authoringLoginOf({ run: gh });
   if ("login" in found) return found.login;
   if (role && Object.hasOwn(APP_ROLE_LANE_OWNER, role)) return `app:${role}`;
@@ -103,12 +105,12 @@ export function loginThrough(gh: (args: string[]) => string, role?: string): str
  * @param rest the args handed to `gh pr <mode>`
  * @param git the function that runs one git command and returns its stdout
  */
-export function localDiffReading(rest: string[], git: (args: string[]) => string = defaultGit): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
+export function localDiffReading(rest: string[], git: CommandRead = defaultGit): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
   const base = diffBaseOf(rest, git);
   try {
     return changedFilesReading(base, git);
   } catch (error) {
-    return { ok: false, why: `git said: ${messageOf(error).split("\n")[0]}` };
+    return { ok: false, why: `git said: ${messageOf(error).split("\n", 1)[0]}` };
   }
 }
 
@@ -117,7 +119,7 @@ export function localDiffReading(rest: string[], git: (args: string[]) => string
  * @param base the ref the diff is taken against
  * @param git runs one git command and returns its stdout
  */
-function changedFilesReading(base: string, git: (args: string[]) => string): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
+function changedFilesReading(base: string, git: CommandRead): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
   const files = git(["diff", "--name-only", "--no-renames", "--diff-filter=ACMR", "-z", `${base}...HEAD`]);
   const added = git(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", `${base}...HEAD`]);
   return { ok: true, files: files.split("\0").filter(Boolean), added: added.split("\0").filter(Boolean) };
@@ -130,7 +132,7 @@ function changedFilesReading(base: string, git: (args: string[]) => string): imp
  * @param git runs one git command and returns its stdout
  * @returns the ref the diff is taken against
  */
-export function diffBaseOf(rest: string[], git: (args: string[]) => string): string {
+export function diffBaseOf(rest: string[], git: CommandRead): string {
   const named = flagAfter(rest, "--base");
   if (named !== null) return baseFrom(named, null);
   return originHeadBase(git);
@@ -140,7 +142,7 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
  * The base `origin/HEAD` names, or the default when git cannot say.
  * @param git runs one git command and returns its stdout
  */
-function originHeadBase(git: (args: string[]) => string): string {
+function originHeadBase(git: CommandRead): string {
   try {
     return baseFrom(null, git(ORIGIN_HEAD_ARGS));
   } catch (error) {

@@ -3,9 +3,9 @@ import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, Qu
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { ArmedPullNode, ArmingOperations, DispatcherOperations, GuardOperations, NothingLeftToArm, PullTimeline, RowWithBlockers, StateSpelling, SweepOperations } from "./code-host-merge.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
-const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"));
+const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 const pullOf = (world: FakeRowsWorld, number: number | string): FakeRowPull => {
   const pull = world.pulls.get(Number(number));

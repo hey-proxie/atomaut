@@ -3,7 +3,7 @@ import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { WorldRead } from "./code-host-gate.types.ts";
 import type { FakeMisc, PullStateFacts } from "./code-host-misc.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyMisc = (): FakeMisc => ({ stateReasons: new Map(), closingPulls: new Map() });
 
@@ -36,7 +36,7 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => 
  * @param pull.merged whether the pull request was merged
  * @param pull.closedAt when the pull request closed, or null while it is open
  */
-const stateOfPull = (pull: PullStateFacts): string => (pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"));
+const stateOfPull = (pull: PullStateFacts): string => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 const removeLabelsOn = (world: FakeRowsWorld, { repo, number, labels }: Parameters<CodeHostRows["removeLabelsFromRow"]>[0]): void => {
   const row = rowOf(world, repo, number);

@@ -2,10 +2,8 @@
  * The fake tracker's `changedSince` (contract 1.16). A ticket's `updatedAt` here is when the fake first saw it as it is now, whatever write changed it, so it moves on every change and never otherwise.
  */
 import type { TicketSource } from "../contracts/tracker.types.ts";
-import { type Held, type Tickets } from "./tracker-held.ts";
-
-/** Each ticket as it was last seen, and when. */
-type Seen = Map<string, { as: string; at: number }>;
+import type { Held, Tickets } from "./tracker-held.types.ts";
+import type { SeenTickets } from "./tracker-changes.types.ts";
 
 /**
  * The read of what changed. The call is recorded in `calls`.
@@ -13,7 +11,7 @@ type Seen = Map<string, { as: string; at: number }>;
  * @param calls the list the call is recorded in
  */
 export function changesReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "changedSince"> {
-  const seen: Seen = new Map();
+  const seen: SeenTickets = new Map();
   return {
     async changedSince(since) {
       calls.push("changedSince");
@@ -22,7 +20,7 @@ export function changesReadOf(held: Tickets, calls: string[]): Pick<TicketSource
   };
 }
 
-function changedAt(seen: Seen, key: string, { ticket, statusType }: Held): number {
+function changedAt(seen: SeenTickets, key: string, { ticket, statusType }: Held): number {
   const as = JSON.stringify([statusType, ticket]);
   const last = seen.get(key);
   if (last?.as === as) return last.at;

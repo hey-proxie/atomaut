@@ -2,7 +2,7 @@
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { FakeMessaging, MessagingOperations } from "./code-host-messaging.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyMessaging = (): FakeMessaging => ({ rest: new Map(), runs: new Map(), latestReleases: new Map(), reviewDecisions: new Map(), commenterAssociation: "MEMBER" });
 
@@ -21,7 +21,7 @@ const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString(
  */
 const notFound = (path: string): Error => Object.assign(new Error(`gh: Not Found (HTTP 404): the fake holds no document at ${path}`), { status: 1, stderr: "gh: Not Found (HTTP 404)" });
 
-const stateOfPull = (pull: FakeRowPull): "open" | "closed" => (pull.merged || closedUnmerged(pull) ? "closed" : "open");
+const stateOfPull = (pull: FakeRowPull): "open" | "closed" => (pull.merged || isClosedUnmerged(pull) ? "closed" : "open");
 
 /**
  * One comment the way the comments endpoint gives it.
@@ -55,7 +55,7 @@ function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowAsync" 
 
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullChecksAsync" | "restGetAsync" | "pullReviewDecisionAsync"> {
   return {
-    openPullChecksAsync: async ({ limit }) => world.pulls.values().filter((pull) => !pull.merged && !closedUnmerged(pull)).toArray().slice(0, limit)
+    openPullChecksAsync: async ({ limit }) => world.pulls.values().filter((pull) => !pull.merged && !isClosedUnmerged(pull)).toArray().slice(0, limit)
       .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup === undefined ? {} : { statusCheckRollup: pull.rollup }) })),
     restGetAsync: async ({ path }) => structuredClone(restDocumentOf(world, path)),
     pullReviewDecisionAsync: async ({ number }) => reviewDecisionOf(world, number),

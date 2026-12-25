@@ -1,7 +1,7 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 import type { FakeWake } from "./code-host-wake.types.ts";
 
 export const emptyWake = (): FakeWake => ({});
@@ -81,14 +81,14 @@ function lastLabelEventOfRow(world: FakeRowsWorld, { number, label }: Parameters
 function pullStateWordOfPull(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["pullStateWordOf"]>[0]) {
   const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
   if (pull === undefined) throw new Error(`the fake holds no pull request ${repo}#${number}`);
-  return pull.merged || closedUnmerged(pull) ? "closed" : "open";
+  return pull.merged || isClosedUnmerged(pull) ? "closed" : "open";
 }
 
 function issueStateAndLabelsOfRow(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["issueStateAndLabelsOf"]>[0]) {
   const row = findRow(world, repo, number);
   if (row !== null) return { open: row.state === "OPEN", labels: [...row.labels] };
   const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
-  return pull === undefined ? null : { open: !pull.merged && !closedUnmerged(pull), labels: [...pull.labels] };
+  return pull === undefined ? null : { open: !pull.merged && !isClosedUnmerged(pull), labels: [...pull.labels] };
 }
 
 function refuseRestJson(): never {

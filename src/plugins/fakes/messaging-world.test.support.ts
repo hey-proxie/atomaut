@@ -1,7 +1,7 @@
 import type { AsyncRowsRun } from "../contracts/code-host-rows-facts.types.ts";
 import { substituteCodeHost } from "../active.ts";
 import { createFakeCodeHost } from "./code-host.ts";
-import type { FakeRowsWorld } from "./code-host-rows.ts";
+import type { MessagingSeed } from "./messaging-world.types.ts";
 import { watchedRows } from "./watched-rows.test.support.ts";
 
 export { forgetActivation } from "../active.ts";
@@ -13,7 +13,7 @@ export { fakeRowPull } from "./code-host-messaging.ts";
  * @param repo the repository the fake tracker points at
  * @param seed seeds the fake's world before the rows are watched
  */
-export function messagingHost(repo: string, seed: (world: FakeRowsWorld) => void = () => undefined) {
+export function messagingHost(repo: string, seed: MessagingSeed = () => undefined) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = repo;
   seed(host.rowsWorld);

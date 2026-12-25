@@ -2,7 +2,9 @@
  * Refuses a pull request whose diff adds no acceptance file, and writes that file from the body's own sections when the body carries them (ADR 0044).
  */
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import { flagAfter } from "./invocation-args.ts";
+import type { AcceptanceFileSeams, AcceptanceRefusalInput, AcceptanceTarget } from "./acceptance-file-step.types.ts";
+import type { CommandRead } from "./index.types.ts";
+import { flagAfter } from "./invocation-arguments.ts";
 import { defaultGit, localDiffReading, diffBaseOf } from "./git-and-row-reads.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile } from "../specs/acceptance-file.ts";
@@ -24,16 +26,14 @@ import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptan
  * @param deps.err prints a refusal
  * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
-export function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
-    git?: (args: string[]) => string; write?: (path: string, text: string) => void; err: (line: string) => void;
-  }): number | null {
+export function acceptanceFileStep(body: string, rest: string[], { git, write, err }: AcceptanceFileSeams): number | null {
   if (!write) return null;
   const diff = localDiffReading(rest, git);
   if (!diff.ok || (diff.added ?? []).some(isAcceptanceFile)) return null;
   const target = acceptanceTarget(rest, git);
-  const carries = bodyCarriesAcceptance(body);
-  if (carries) write(target.path, body);
-  err(acceptanceFileRefusal({ ...target, carries }));
+  const isCarries = isBodyCarryingAcceptance(body);
+  if (isCarries) write(target.path, body);
+  err(acceptanceFileRefusal({ ...target, carries: isCarries }));
   return EXIT_NOTHING_SENT;
 }
 
@@ -42,7 +42,7 @@ export function acceptanceFileStep(body: string, rest: string[], { git, write, e
  * @param rest the args handed to `gh pr <mode>`
  * @param git the seam that runs one git command, or the real one
  */
-function acceptanceTarget(rest: string[], git: ((args: string[]) => string) | undefined): { own: string; base: string; path: string; } {
+function acceptanceTarget(rest: string[], git: CommandRead | undefined): AcceptanceTarget {
   const branch = flagAfter(rest, "--head") ?? (git ?? defaultGit)(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const own = acceptanceFileForBranch(branch);
   const base = diffBaseOf(rest, git ?? defaultGit);
@@ -50,7 +50,7 @@ function acceptanceTarget(rest: string[], git: ((args: string[]) => string) | un
   return { own, base, path };
 }
 
-function bodyCarriesAcceptance(body: string): boolean {
+function isBodyCarryingAcceptance(body: string): boolean {
   const declared = extractAcceptanceSection(body).kind;
   return declared === "commands" || declared === "none";
 }
@@ -63,7 +63,7 @@ function bodyCarriesAcceptance(body: string): boolean {
  * @param deps.path the file the step writes or names
  * @param deps.carries whether the body carried its Acceptance section
  */
-function acceptanceFileRefusal({ own, base, path, carries }: { own: string; base: string; path: string; carries: boolean; }): string {
+function acceptanceFileRefusal({ own, base, path, carries }: AcceptanceRefusalInput): string {
   const taken = path === own ? "" : `\`${own}\` is already on \`${base}\` from an earlier pull request of this branch; leave it as it is. `;
   return `pr-open: REFUSED -- the diff adds no file under ${ACCEPTANCE_DIR}, and CI reads the Acceptance from the file a pull request adds `
     + `(ADR 0044). ${carries ? `Wrote ${path} from the body's own sections; \`git add\` it, commit and push, then run pr-open again`
@@ -78,7 +78,7 @@ function acceptanceFileRefusal({ own, base, path, carries }: { own: string; base
  * @param base the ref the pull request's diff is taken against
  * @param git the seam that runs one git command
  */
-function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): Set<string> {
+function acceptanceFilesOnBase(base: string, git: CommandRead): Set<string> {
   try {
     return new Set(git(["ls-tree", "-r", "--name-only", "-z", base, "--", ACCEPTANCE_DIR]).split("\0").filter(isAcceptanceFile));
   } catch (error) {

@@ -4,7 +4,7 @@
 import type { SinceRead } from "../contracts/code-host-rows.ts";
 import type { LabelNode } from "./code-host-rules.types.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { NodesConnection } from "./code-host-health.types.ts";
 
@@ -38,7 +38,7 @@ export function sinceRows(world: FakeRowsWorld, ask: SinceRead): any[] {
 
 function nodesOfKind(world: FakeRowsWorld, ask: SinceRead): any[] {
   return ask.kind === "issues" ? world.rows.values().map(nodeOf).toArray() : world.pulls.values().map((pull) => ({ ...projected(pull, "number,body,headRefName,labels,isDraft"),
-    state: pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null,
+    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null,
     ...sinceExtras(pull, ask.select) })).toArray();
 }
 

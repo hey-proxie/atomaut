@@ -68,11 +68,10 @@ import { rows } from "../plugins/rows.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
 import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
-import type { HeldPr } from "../pr-hold/host-reads.ts";
+import type { HeldPr } from "../pr-hold/host-reads.types.ts";
 import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
 import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-line.ts";
 
-export type { HeldPr } from "../pr-hold/host-reads.ts";
 export { prLabels } from "../pr-hold/host-reads.ts";
 export { holdRepository } from "../pr-hold/command-line.ts";
 

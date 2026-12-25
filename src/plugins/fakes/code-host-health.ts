@@ -7,7 +7,7 @@ import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.
 import type { FakeForeignPull, FakeHealth, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
 
 export type { FakeForeignPull } from "./code-host-health.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyHealth = (): FakeHealth => ({ foreignPulls: new Map(), teamRepositories: new Map(), releaseRuns: new Map(), releaseJobs: new Map(), changesets: new Map() });
 
@@ -79,7 +79,7 @@ function repositoryTextOperations(world: FakeRowsWorld): Pick<CodeHostRows, "tea
 function openRowsAndPullsOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openRowLabelsOf" | "openPullsNamingRowsOf"> {
   return {
     openRowLabelsOf: ({ repo, limit }) => (refusal(world, "openRowLabelsOf", repo), rowsOf(world, repo)).filter((row) => row.state === "OPEN").toSorted((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, labels: row.labels.map((name) => ({ name })) })),
-    openPullsNamingRowsOf: ({ repo, limit }) => (refusal(world, "openPullsNamingRowsOf", repo), pullsOf(world, repo)).filter((pull) => !pull.merged && !closedUnmerged(pull)).toSorted((a, b) => b.number - a.number).slice(0, limit)
+    openPullsNamingRowsOf: ({ repo, limit }) => (refusal(world, "openPullsNamingRowsOf", repo), pullsOf(world, repo)).filter((pull) => !pull.merged && !isClosedUnmerged(pull)).toSorted((a, b) => b.number - a.number).slice(0, limit)
       .map((pull) => ({ number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) })),
   };
 }
@@ -185,7 +185,7 @@ function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): an
 
 function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): any[] {
   return ask.kind === "issues" ? foreignRowsOf(world, ask.repo).filter((row) => ask.states.includes(row.state)).map(rowNode)
-    : pullsOf(world, ask.repo).filter((pull) => ask.states.includes(pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"))).map(pullNode);
+    : pullsOf(world, ask.repo).filter((pull) => ask.states.includes(pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"))).map(pullNode);
 }
 
 function rowNode(row: FakeRow) {
@@ -195,7 +195,7 @@ function rowNode(row: FakeRow) {
 
 function pullNode(pull: FakeForeignPull) {
   return { number: pull.number, title: pull.title ?? "", body: pull.body, headRefName: pull.headRefName, baseRefName: pull.baseRefName ?? "main", isDraft: pull.isDraft, labels: labelsOf(pull.labels),
-    state: pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt,
+    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt,
     mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit }, files: { nodes: (pull.files ?? []).map((path) => ({ path })) } };
 }
 

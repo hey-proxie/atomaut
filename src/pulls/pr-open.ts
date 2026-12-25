@@ -6,13 +6,13 @@
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
-import { messageOf, flagAfter, bodyFromArgs, usage } from "../pr-open/invocation-args.ts";
+import { messageOf, flagAfter, bodyFromArguments, usage } from "../pr-open/invocation-arguments.ts";
 import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists } from "../pr-open/git-and-row-reads.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
 import { type OpenPull, regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
 import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
-import { writeErr, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
+import { writeError, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
 import { runForReal, checkBody, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
 import { realpathSync } from "node:fs";
@@ -35,7 +35,7 @@ import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
 
 export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "../pr-open/exit-codes.ts";
-export { bodyFromArgs } from "../pr-open/invocation-args.ts";
+export { bodyFromArguments } from "../pr-open/invocation-arguments.ts";
 export { loginThrough, localDiffReading, diffBaseOf } from "../pr-open/git-and-row-reads.ts";
 export { MACHINERY_PATHS, machineryFilesIn, machineryRefusal, machineryDeclarationProblems } from "../pr-open/machinery-declaration.ts";
 export { checkRegion, originRepoOf } from "../pr-open/region-and-claim-checks.ts";
@@ -43,7 +43,7 @@ export type { OpenPull } from "../pr-open/region-and-claim-checks.ts";
 export { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 export { ownerOfPr, rowOwnerLabel } from "../pr-open/pr-owner.ts";
 export { PR_OPEN_ENV, defaultGh, sendToGitHub, armAfterCreate, ciPendingLine, labelAfterCreate, sendFailureLine, readQueuedEntry } from "../pr-open/create-send-and-labels.ts";
-export { acceptanceEnv, checkBody } from "../pr-open/body-check-and-verify-stamp.ts";
+export { acceptanceEnvironment, checkBody } from "../pr-open/body-check-and-verify-stamp.ts";
 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
@@ -189,7 +189,7 @@ type Seams = MainSeams & { out: (line: string) => void; err: (line: string) => v
 type Invocation = { mode: string; body: string; rest: string[]; crossRepo: string | null; };
 
 function withDefaults(deps: MainSeams): Seams {
-  return { ...deps, out: deps.out ?? writeOut, err: deps.err ?? writeErr, runMutation: deps.runMutation ?? runForReal };
+  return { ...deps, out: deps.out ?? writeOut, err: deps.err ?? writeError, runMutation: deps.runMutation ?? runForReal };
 }
 
 /**
@@ -252,7 +252,7 @@ type InvocationDeps = {
 function invocationOf(argv: string[], deps: InvocationDeps): { mode: string; body: string; rest: string[]; crossRepo: string | null; } | { refusal: string; } {
   const [mode, ...given] = argv;
   if (mode !== "create" && mode !== "edit") return { refusal: usage() };
-  const body = bodyFromArgs(given);
+  const body = bodyFromArguments(given);
   if (body === null) return { refusal: `pr-open ${mode}: --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it was never given. Use \`gh pr ${mode}\` directly, unguarded, for an interactive editor session.\n` };
   const crossRepo = otherRepositoryOf({ mode, rest: given, body, ...deps });
   return { mode, body, crossRepo, rest: crossRepo !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepo] : given };

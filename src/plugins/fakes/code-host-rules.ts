@@ -5,13 +5,13 @@ import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world
 import type { WorldRead } from "./code-host-gate.types.ts";
 import type { BlockedByEdge, FakeRules, LabelNode } from "./code-host-rules.types.ts";
 import { isLabelKnown, refusal } from "./code-host-claim.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyRules = (): FakeRules => ({ otherRepos: new Map(), reviews: new Map(), commits: new Map(), crossReferences: new Map(), subIssues: new Map(), bodyless: new Set(), uncarried: new Set(), listings: new Map(), listRefused: new Map(), pagedFilesRefused: new Map(), compare: new Map() });
 
 const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repository);
 
-const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"));
+const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 /**
  * The pull requests of `repo`, in number order.

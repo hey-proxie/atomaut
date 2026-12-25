@@ -2,7 +2,7 @@
  * The Region check (#2417) and the claimed-row check (agent-org#744) that `pr-open` runs before a body is sent, reading each row's Region through the parser the claim rules use.
  */
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import { messageOf, flagAfter } from "./invocation-args.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { readTreeRoot, type TreeRoot } from "../region-paths/tree-root.ts";

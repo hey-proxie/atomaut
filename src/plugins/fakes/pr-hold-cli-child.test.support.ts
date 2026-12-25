@@ -6,9 +6,11 @@ import type { CodeHost } from "../contracts/code-host.types.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakePull } from "./code-host-pulls.ts";
 import { fakeRow } from "./code-host-rows.ts";
-import type { HoldRepoSpec, HoldSpec } from "./pr-hold-cli.test.support.ts";
+import type { HoldRepoSpec } from "./pr-hold-cli.types.ts";
+import type { ClosedRow, HoldChildSpec, RowRequest } from "./pr-hold-cli-child.types.ts";
+import type { RowOperation } from "./watched-rows.types.ts";
 
-const spec = JSON.parse(readFileSync(String(process.env.PR_HOLD_FAKE_SPEC), "utf8")) as HoldSpec & { cli: string; out: string };
+const spec = JSON.parse(readFileSync(String(process.env.PR_HOLD_FAKE_SPEC), "utf8")) as HoldChildSpec;
 /** Every call is noted here with the repository it names. The worlds are written out when the process ends, whichever way it ends. */
 const asked: string[] = [];
 
@@ -22,7 +24,8 @@ function hostOf(repo: string, seed: HoldRepoSpec): ReturnType<typeof createFakeC
   const world = host.rowsWorld;
   world.repo = repo;
   seedPulls(world, seed.pulls ?? {});
-  for (const [key, row] of Object.entries(seed.rows ?? {})) seedRow(world, key, row);
+  const seededRows = Object.entries(seed.rows ?? {});
+  for (const [key, row] of seededRows) seedRow(world, key, row);
   if (seed.repoLabels !== undefined) world.tail.pullwork.repoLabels = new Set(seed.repoLabels);
   world.tail.pullwork.closingUnread = new Map(Object.entries(seed.closingUnread ?? {}));
   world.tail.pullwork.onWrite = writeRefusalOf(seed.refuse);
@@ -61,13 +64,13 @@ function seedRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], key:
  * A row a pull request closes: by its number in the pull request's own repository, or as `owner/repo#number` in another.
  * @param closed the row's number, or `owner/repo#number` for a row of another repository
  */
-function closedRow(closed: number | string): { number: number; labels: string[]; repo?: string } {
+function closedRow(closed: number | string): ClosedRow {
   if (typeof closed === "number") return { number: closed, labels: [] };
-  const [repo, number] = closed.split("#");
-  return { number: Number(number), labels: [], repo };
+  const [repository, number] = closed.split("#", 2);
+  return { number: Number(number), labels: [], repo: repository };
 }
 
-const hosts = new Map(Object.entries(spec.repos).map(([repo, seed]) => [repo, hostOf(repo, seed)]));
+const hosts = new Map(Object.entries(spec.repos).map(([repository, seed]) => [repository, hostOf(repository, seed)]));
 const home = hosts.get(spec.home)!;
 
 /**
@@ -81,17 +84,17 @@ const noted = (operation: string, request: any): string =>
 /** An operation that names a repository goes to that repository's world, and one that names none to the home world, so each call lands on the world it was aimed at. */
 const rows = Object.fromEntries(Object.entries(home.rows!).map(([name, member]) => {
   if (typeof member !== "function" || name === "runnerWith") return [name, member];
-  return [name, (...args: unknown[]) => {
-    const request = args[0] as { repo?: unknown } | null;
+  return [name, (...commandArguments: unknown[]) => {
+    const request = commandArguments[0] as RowRequest;
     asked.push(noted(name, request));
     const target = hosts.get(typeof request?.repo === "string" ? request.repo : spec.home) ?? home;
-    return (target.rows![name as keyof typeof target.rows] as (...given: unknown[]) => unknown).apply(target.rows, args);
+    return (target.rows![name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
   }];
 })) as unknown as NonNullable<CodeHost["rows"]>;
 substituteCodeHost({ ...home, rows });
 
 process.on("exit", () => {
-  const repos = Object.fromEntries([...hosts].map(([repo, host]) => [repo, {
+  const repos = Object.fromEntries([...hosts].map(([repository, host]) => [repository, {
     pulls: Object.fromEntries([...host.rowsWorld.pulls].map(([number, pull]) => [number, { labels: pull.labels, comments: pull.comments, armed: pull.armed }])),
     repoLabels: host.rowsWorld.tail.pullwork.repoLabels === null ? null : [...host.rowsWorld.tail.pullwork.repoLabels],
     written: host.rowsWorld.calls,

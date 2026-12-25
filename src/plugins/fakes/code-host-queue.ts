@@ -5,7 +5,7 @@ import type { CheckRunBrief, RowsQueue } from "../contracts/code-host-rows-queue
 import { mergeOperations } from "./code-host-merge.ts";
 import type { FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { FakeQueue, GhFailure } from "./code-host-queue.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyQueue = (): FakeQueue => ({ mainSha: null, checkRunTotals: new Map(), checks: new Map(), trunkRuns: new Map(), annotations: new Map(), originPulls: new Map(), checkoutRuns: new Map(), runsOnMain: new Map(),
   budget: null, dispatched: [], dispatchRefusal: null, onDispatch: null });
@@ -30,7 +30,7 @@ const answer = <T>(found: T | Error): T => {
   return found;
 };
 
-const isOpen = (pull: FakeRowPull): boolean => !pull.merged && !closedUnmerged(pull);
+const isOpen = (pull: FakeRowPull): boolean => !pull.merged && !isClosedUnmerged(pull);
 
 const openPulls = (world: FakeRowsWorld): FakeRowPull[] => world.pulls.values().filter(isOpen).toArray();
 

@@ -2,12 +2,12 @@
  * The auto-merge steps of a hold's release and take: turning a PR's auto-merge on again when a release finds the re-arm marker, and
  * turning it off when a take holds the PR, each read back from the API rather than trusted to the write's exit code.
  */
-import type { AutoMergeRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { EXIT } from "./command-line.ts";
 import { aimedIfKeyed, hostRun, mention, readAutoMerge } from "./host-reads.ts";
-import type { HeldPr } from "./host-reads.ts";
+import type { HeldPr } from "./host-reads.types.ts";
+import type { AutoMergeAfterDisarm, DisarmVerdict } from "./auto-merge-steps.types.ts";
 
 /**
  * PUT BACK WHAT THE HOLD TOOK AWAY, and prove it from the API.
@@ -70,7 +70,7 @@ function requestAutoMerge(pr: HeldPr): void {
  *
  * @param pr the held pull request
  */
-export function disarmAutoMerge(pr: HeldPr): { disarmed: boolean; reason: string; } {
+export function disarmAutoMerge(pr: HeldPr): DisarmVerdict {
   requestDisarm(pr);
   const read = autoMergeAfterDisarm(pr);
   if ("failure" in read) return { disarmed: false, reason: read.failure };
@@ -86,11 +86,11 @@ function requestDisarm(pr: HeldPr): void {
   }
 }
 
-function autoMergeAfterDisarm(pr: HeldPr): { read: AutoMergeRead } | { failure: string } {
+function autoMergeAfterDisarm(pr: HeldPr): AutoMergeAfterDisarm {
   try {
     return { read: rows().autoMergeRequestOfHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() }) };
-  } catch (cause) {
+  } catch (error) {
     return { failure: "COULD NOT READ `autoMergeRequest` back after disarming: "
-      + `${(cause as Error).message}. Unverified is not disarmed -- check by hand.` };
+      + `${(error as Error).message}. Unverified is not disarmed -- check by hand.` };
   }
 }

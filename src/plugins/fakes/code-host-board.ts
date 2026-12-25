@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 export type { FakeDiscussion } from "./code-host-board.types.ts";
 import type { FakeBoard, Operations } from "./code-host-board.types.ts";
 
@@ -131,7 +131,7 @@ function pullsListedReading(world: FakeRowsWorld): Operations["pullsListedIn"] {
   const pullsOf = (repository: string): FakeRowPull[] => (isHome(world, repository) ? world.pulls.values().toArray() : board.pullsByRepo.get(repository) ?? []);
   return ({ repo, state, limit, fields }) => {
     reach(repo, `pullsListedIn ${state}`);
-    return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !closedUnmerged(pull))).toSorted((a, b) => b.number - a.number).slice(0, limit)
+    return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !isClosedUnmerged(pull))).toSorted((a, b) => b.number - a.number).slice(0, limit)
       .map((pull) => Object.fromEntries(fields.split(",").map((field) => [field, ({ number: pull.number, title: pull.title, body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) } as Record<string, unknown>)[field]]).filter(([, value]) => value !== undefined)));
   };
 }

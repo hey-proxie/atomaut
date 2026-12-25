@@ -4,7 +4,7 @@ import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.
 import type { PullStateFacts } from "./code-host-misc.types.ts";
 import type { FakeCommit, FakeHistory, FakePullDetail, FakeReadouts, FakeWorkflow, PathCommitsQuery, ReadoutsOperations, WorkflowRead } from "./code-host-readouts.types.ts";
 import type { WorldRead } from "./code-host-gate.types.ts";
-import { closedUnmerged } from "./pull-closed.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyReadouts = (): FakeReadouts => ({ trees: new Map(), workflows: new Map(), files: new Map(), histories: new Map(), pulls: new Map(), associated: new Map(), probes: new Map(), probeAsks: [] });
 
@@ -29,7 +29,7 @@ const seeded = <T>(held: T | undefined, what: string): T => {
   return held;
 };
 
-const isOpenPull = (pull: PullStateFacts): boolean => !pull.merged && !closedUnmerged(pull);
+const isOpenPull = (pull: PullStateFacts): boolean => !pull.merged && !isClosedUnmerged(pull);
 
 export function readoutsOperations(world: FakeRowsWorld): ReadoutsOperations {
   return {

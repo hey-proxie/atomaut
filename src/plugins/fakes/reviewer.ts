@@ -1,24 +1,8 @@
 // @ts-check
-import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.types.ts";
+import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, RetireHow } from "../contracts/reviewer.types.ts";
+import type { FakeCheckout, FakeReviewer, FakeStallCalls, RefPredicate, StartRequest } from "./reviewer.types.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
-
-type FakeReviewer = {
-  refusal: string | null;
-  loaded: boolean;
-  live: Map<string, { label: string; turn: ReviewerSettled }>;
-  checkout: ReturnType<typeof fakeCheckout>;
-  started: ReviewerRef[];
-  briefs: (ReviewBrief | undefined)[];
-  closed: ReviewerRef[];
-  retired: string[];
-  reposted: { ref: ReviewerRef; file: string }[];
-  reprompted: ReviewerRef[];
-  stalls: ReturnType<typeof fakeProgress>;
-  panes: ReturnType<typeof fakePanes>;
-  markLoaded: () => void;
-  setRefusal: (reason: string | null) => void;
-};
 
 /**
  * A reviewer is a record of a head: it starts nothing, and a test sets what it wrote and how its turn stands.
@@ -32,7 +16,7 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     markLoaded: () => { fake.loaded = true; }, setRefusal: (reason) => { fake.refusal = reason; },
   };
   const reviewer: Reviewer = { ...lifecycleOf(fake), ...readsOf(fake), ...requestsOf(fake) };
-  return Object.assign(reviewer, { ...controlsOf(fake), ...recordsOf(fake), ...stallRecordsOf(fake) });
+  return Object.assign(reviewer, controlsOf(fake), recordsOf(fake), stallRecordsOf(fake));
 }
 
 function lifecycleOf(fake: FakeReviewer): Pick<Reviewer, "load" | "refusal" | "start" | "live" | "close" | "retire"> {
@@ -48,7 +32,7 @@ function lifecycleOf(fake: FakeReviewer): Pick<Reviewer, "load" | "refusal" | "s
 
 function readsOf(fake: FakeReviewer): Pick<Reviewer, "listedPulls" | "settled" | "verdictFileOf" | "blockedOf"> {
   return {
-    listedPulls: async () => [...new Set([...fake.live.keys()].map((held) => held.slice(0, held.lastIndexOf("@"))))],
+    listedPulls: async () => [...new Set(fake.live.keys().map((held) => held.slice(0, held.lastIndexOf("@"))))],
     settled: async (ref) => fake.live.get(key(ref))?.turn ?? "gone",
     verdictFileOf: (ref) => fake.checkout.fileOf(ref),
     blockedOf: (ref) => fake.checkout.blockOf(ref),
@@ -91,7 +75,7 @@ function refusalOf(fake: FakeReviewer): string | null {
   return fake.refusal;
 }
 
-function startOf({ fake, ref, brief, how }: { fake: FakeReviewer; ref: ReviewerRef; brief: ReviewBrief | undefined; how: StartHow | undefined }): Awaited<ReturnType<Reviewer["start"]>> {
+function startOf({ fake, ref, brief, how }: StartRequest): Awaited<ReturnType<Reviewer["start"]>> {
   if (fake.refusal !== null) return { refusal: fake.refusal };
   fake.started.push(ref);
   fake.stalls.startedHow.push(how);
@@ -135,16 +119,14 @@ function wroteTurn(fake: FakeReviewer, ref: ReviewerRef, file: string | null): v
 }
 
 /** What each live reviewer (`isLive`) shows of its progress, by `url@head` (HEY-260; null, as before any is set, is none to judge), the continues sent, and how each start and retire was asked. */
-function fakeProgress(isLive: (ref: ReviewerRef) => boolean) {
+function fakeProgress(isLive: RefPredicate) {
   const shown = new Map<string, ReviewerProgress>();
-  const calls: Calls = { nudged: [], startedHow: [], retiredHow: [] };
+  const calls: FakeStallCalls = { nudged: [], startedHow: [], retiredHow: [] };
   return { ...calls, ...progressSeams(shown, calls, isLive) };
 }
 
-type Calls = Readonly<{ nudged: ReviewerRef[]; startedHow: (StartHow | undefined)[]; retiredHow: (RetireHow | undefined)[] }>;
-
 /** The progress methods over what each reviewer has `shown`, recording its continues in `nudged`, for the reviewers `isLive` says are there. */
-function progressSeams(shown: Map<string, ReviewerProgress>, { nudged }: Calls, isLive: (ref: ReviewerRef) => boolean) {
+function progressSeams(shown: Map<string, ReviewerProgress>, { nudged }: FakeStallCalls, isLive: RefPredicate) {
   const nudge = async (ref: ReviewerRef) => {
     nudged.push(ref);
     return isLive(ref) ? { prompted: true as const } : { refusal: `no reviewer for ${ref.pr}` };
@@ -163,7 +145,7 @@ const progressingOf = (shown: Map<string, ReviewerProgress>) => (ref: ReviewerRe
  * The verdict file each head's reviewer wrote, by `url@head` (A11-290): it stays in the checkout when the reviewer closes, as the atomic reviewer's does, until the pull request is retired, so the board can read the verdict of a
  * re-review the door refused after the reviewer is gone.
  */
-function fakeCheckout() {
+function fakeCheckout(): FakeCheckout {
   const files = new Map<string, string>();
   const blocks = new Map<string, BlockedRead>();
   return {
@@ -171,15 +153,21 @@ function fakeCheckout() {
     blockOf: (ref: ReviewerRef): BlockedRead | null => blocks.get(key(ref)) ?? null,
     keep: (ref: ReviewerRef, file: string | null): void => { if (file === null) files.delete(key(ref)); else files.set(key(ref), file); },
     fileOf: (ref: ReviewerRef): string | null => files.get(key(ref)) ?? null,
-    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, blocks, live]) [...held.keys()].forEach((each) => { if (each.startsWith(`${pr}@`)) held.delete(each); }); },
+    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, blocks, live]) deletePrefixed(held, `${pr}@`); },
   };
+}
+
+/** Deletes from `held` each key that starts with `prefix`. */
+function deletePrefixed(held: Map<string, unknown>, prefix: string): void {
+  const stale = held.keys().filter((each) => each.startsWith(prefix));
+  for (const name of stale) held.delete(name);
 }
 
 /**
  * What each reviewer's pane shows, by `url@head`: the answer `unblock` gives (null for a reviewer that is not live), set by a test, and every ref it was asked about.
  * @param isLive says whether a reviewer is live, so that `unblock` answers null for one that is not
  */
-function fakePanes(isLive: (ref: ReviewerRef) => boolean) {
+function fakePanes(isLive: RefPredicate) {
   const dialogs = new Map<string, ReviewerDialog>();
   const unblocked: ReviewerRef[] = [];
   return {

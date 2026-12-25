@@ -1,11 +1,7 @@
 // @ts-check
-import type { PluginRepairs } from "../manifest.types.ts";
 import type { ExecResult } from "../manifest.types.ts";
-import type { Edit } from "../../ticket-mode/settings-view/json-edit.ts";
 import { agentOrgRepair, guardedRepair, type RepairSeams } from "../../install/doctor/doctor-repair.ts";
-
-/** What the fake repairs did. */
-export type RepairsRecord = { ran: string[][]; moved: string[]; edits: Edit[][]; projectEdits: Edit[][] };
+import type { AgentOrgAnswer, FakePluginRepairs, FileEdits, RepairsRecord } from "./repairs.types.ts";
 
 const done: ExecResult = { status: 0, stdout: "", stderr: "" };
 
@@ -15,12 +11,13 @@ const done: ExecResult = { status: 0, stdout: "", stderr: "" };
  * @param agentOrg what an `agent-org` call answers, exit 0 unless a test says
  * @param project the declaration as an edit reads it
  */
-export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, agentOrg: (args: readonly string[]) => ExecResult = () => done,
-  project: Readonly<Record<string, unknown>> = {}): PluginRepairs & { record: RepairsRecord } {
+
+// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in plugins/linear pass the host positionally and it cannot be edited now
+export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, agentOrg: AgentOrgAnswer = () => done, project: Readonly<Record<string, unknown>> = {}): FakePluginRepairs {
   const record: RepairsRecord = { ran: [], moved: [], edits: [], projectEdits: [] };
   return {
     record,
-    agentOrg: (args, runs) => agentOrgRepair(agentOrgSeams(record, agentOrg), args, runs),
+    agentOrg: (commandArguments, runs) => agentOrgRepair(agentOrgSeams(record, agentOrg), commandArguments, runs),
     guarded: guardedRepair,
     moveAside: (path) => { record.moved.push(path); return `${path}.unreadable-test`; },
     editHostFile: (edits) => editHostRecorded(record, host, edits),
@@ -28,19 +25,19 @@ export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, 
   };
 }
 
-function agentOrgSeams(record: RepairsRecord, agentOrg: (args: readonly string[]) => ExecResult): RepairSeams {
-  const seams = { agentOrg: (args: readonly string[]) => { record.ran.push([...args]); return Promise.resolve(agentOrg(args)); } } as Pick<RepairSeams, "agentOrg"> as RepairSeams;
+function agentOrgSeams(record: RepairsRecord, agentOrg: AgentOrgAnswer): RepairSeams {
+  const seams = { agentOrg: (commandArguments: readonly string[]) => { record.ran.push([...commandArguments]); return Promise.resolve(agentOrg(commandArguments)); } } as Pick<RepairSeams, "agentOrg"> as RepairSeams;
   return seams;
 }
 
-function editHostRecorded(record: RepairsRecord, host: Readonly<Record<string, unknown>>, edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]): string | null {
+function editHostRecorded(record: RepairsRecord, host: Readonly<Record<string, unknown>>, edits: FileEdits): string | null {
   const wanted = edits(host);
   if (wanted.length === 0) return null;
   record.edits.push([...wanted]);
   return "/host.json.before-repair-test";
 }
 
-async function editProjectRecorded(record: RepairsRecord, project: Readonly<Record<string, unknown>>, edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]): Promise<string | null> {
+async function editProjectRecorded(record: RepairsRecord, project: Readonly<Record<string, unknown>>, edits: FileEdits): Promise<string | null> {
   const wanted = edits(project);
   if (wanted.length === 0) return null;
   record.projectEdits.push([...wanted]);
