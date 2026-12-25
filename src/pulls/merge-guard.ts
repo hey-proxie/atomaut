@@ -14,45 +14,47 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 
-import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { delegates } from "../plugins/rows.ts";
-import { type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
-import { gh, lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
+import type { ArmedPrNumber, MergeFacts, MergeOutcomeReport, MergeReadiness, ReadinessFacts } from "./merge-guard.types.ts";
+import { lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
   lookupApprovalFacts }
   from "../merge-guard/lookups.ts";
 import { baseReason } from "../merge-guard/base-rule.ts";
 import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
-import { SATISFIED, checkReasons } from "../merge-guard/checks-rule.ts";
+import { checkReasons } from "../merge-guard/checks-rule.ts";
 import { stalenessReason } from "../merge-guard/staleness-rule.ts";
 import { ancestryReason } from "../merge-guard/ancestry-rule.ts";
 import {
-  closingClaimReasons, claimedCloseCoveredBy, applyAllowClaimedClose,
+  closingClaimReasons, applyAllowClaimedClose,
 } from "../merge-guard/claimed-row-rule.ts";
 import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
-import { approvalHeadReasons, type ApprovalFacts } from "../merge-guard/approval-head-rule.ts";
+import { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
 import { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
 import {
-  appendJsonl, gitCommonDir, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor,
+  appendJsonl, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor,
   realOutcomeFor, reconcile,
 } from "../merge-guard/reconciliation.ts";
 
 const reads = delegates("pullForCiGate", "pullForGuard", "mainTipDateOf", "behindByOf", "pullOutcomeOf");
 
-export {
-  reasonKind,
-  gh, lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
-  baseReason, headTipMismatchReason, SATISFIED, checkReasons, stalenessReason, ancestryReason,
-  closingClaimReasons, claimedCloseCoveredBy, prHoldReasons, approvalHeadReasons, lookupApprovalFacts,
-  racesAnArmedMerge, lookupArmedPrStatus,
-  appendJsonl, gitCommonDir, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor,
-  realOutcomeFor, reconcile,
-};
+export { reasonKind } from "../merge-guard/reason-kind.ts";
+export { gh, lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupApprovalFacts } from "../merge-guard/lookups.ts";
+export { baseReason } from "../merge-guard/base-rule.ts";
+export { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
+export { SATISFIED, checkReasons } from "../merge-guard/checks-rule.ts";
+export { stalenessReason } from "../merge-guard/staleness-rule.ts";
+export { ancestryReason } from "../merge-guard/ancestry-rule.ts";
+export { closingClaimReasons, claimedCloseCoveredBy } from "../merge-guard/claimed-row-rule.ts";
+export { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
+export { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
+export { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
+export { appendJsonl, gitCommonDir, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor, realOutcomeFor, reconcile } from "../merge-guard/reconciliation.ts";
 
 import {
-  EXIT, testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict,
+  EXIT, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict,
 } from "../merge-guard/safety-verdict.ts";
-export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict };
-export type { TestsFirstFacts };
+export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
+export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
 const USAGE = "Usage: node packages/agent-org/src/pulls/merge-guard.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
     + "       node packages/agent-org/src/pulls/merge-guard.ts --reconcile <pr-number>\n"
@@ -73,7 +75,7 @@ function main() {
     { entry: import.meta.url, command: "node packages/agent-org/src/pulls/merge-guard.ts" });
   const armedBranch = flagValue(process.argv, "armed-check");
   if (armedBranch !== undefined) return armedCheckCommand(armedBranch);
-  const number = process.argv.slice(2).find((arg) => /^\d+$/.test(arg));
+  const number = process.argv.slice(2).find((argument) => /^\d+$/.test(argument));
   if (!number) refuseMissingNumber();
   if (process.argv.includes("--reconcile")) return reconcileCommand(Number(number));
   if (process.argv.includes("--ci-gate")) return ciGateCommand(Number(number));
@@ -96,7 +98,7 @@ function mergeCommand(number: number) {
   reportMergeOutcome({ number, verdictCode: verdict.code, overridden, remaining, allowClaimedClose });
 }
 
-function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: { number: number; verdictCode: number; overridden: string[]; remaining: string[]; allowClaimedClose: string | null }) {
+function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: MergeOutcomeReport) {
   reportOverrides(overridden, allowClaimedClose);
   const code = verdictCode === EXIT.CANNOT_ASK ? EXIT.CANNOT_ASK
     : (remaining.length > 0 ? EXIT.REFUSED : EXIT.READY);
@@ -153,7 +155,7 @@ function armedCheckCommand(branch: string) {
 }
 
 function refuseArmedRace(status: ReturnType<typeof lookupArmedPrStatus>): never {
-  console.error(`REFUSING: #${(status as {number: number}).number} is armed and its gate `
+  console.error(`REFUSING: #${(status as ArmedPrNumber).number} is armed and its gate `
     + "is already green -- pushing now risks racing a merge that can complete before this push "
     + "finishes (#386), stranding the commit on a branch nothing can find afterward. Wait a moment "
     + "and push again once the merge has landed, or if this is deliberate:\n"
@@ -223,34 +225,6 @@ function ciGateFacts(number: number) {
   return { pr, branchTip, prLabels, approvals, testsFirst };
 }
 
-type MergeFacts = {
-  pr: { number: number; state: string; baseRefName: string; headRefOid: string; };
-  required: string[] | null;
-  runs: { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null;
-  mainTipIso: string | null;
-  behindBy: number | null;
-  branchTip: string | null;
-  closes?: { number: number; title?: string; labels: string[]; }[] | null;
-  prLabels?: string[] | null;
-  session?: string | null;
-  approvals?: ApprovalFacts | null;
-  testsFirst?: TestsFirstFacts | null;
-};
-
-type ReadinessFacts = {
-  pr: MergeFacts["pr"];
-  session: string | null;
-  behindBy: number | null;
-  approvals: ApprovalFacts | null | undefined;
-  testsFirst: TestsFirstFacts | null | undefined;
-  knownRequired: string[];
-  knownRuns: NonNullable<MergeFacts["runs"]>;
-  knownMainTipIso: string;
-  knownBranchTip: string;
-  knownCloses: NonNullable<MergeFacts["closes"]>;
-  knownPrLabels: string[];
-};
-
 /**
  * THE VERDICT, PURE — composes all eight rules so every state can be exercised without a network,
  * including the one no fixture gives you for free (a real run against a base that has since moved).
@@ -276,7 +250,7 @@ type ReadinessFacts = {
  * @param facts.approvals the reviews and the commits since each approval
  * @param facts.testsFirst the tests its rows name, its first commit and its reviews
  */
-export function mergeReadiness(facts: MergeFacts): { code: number; reasons: string[]; notes: string[]; } {
+export function mergeReadiness(facts: MergeFacts): MergeReadiness {
   const { pr, required, runs, mainTipIso, behindBy, branchTip, closes = [], prLabels = [], session = null, approvals = undefined, testsFirst = undefined } = facts;
   const missingLookups = missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst });
   if (missingLookups.length > 0) return cannotSayReadiness(pr.number, missingLookups);
@@ -288,7 +262,7 @@ export function mergeReadiness(facts: MergeFacts): { code: number; reasons: stri
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons, notes };
 }
 
-function cannotSayReadiness(number: number, missingLookups: (string | false)[]): { code: number; reasons: string[]; notes: string[] } {
+function cannotSayReadiness(number: number, missingLookups: (string | false)[]): MergeReadiness {
   return { code: EXIT.CANNOT_ASK, notes: [], reasons: [
     `CANNOT SAY whether #${number} is tested: could not read ${missingLookups.join("; ")}.\n`
     + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential.",

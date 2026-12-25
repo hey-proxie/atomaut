@@ -1,4 +1,4 @@
-import type { MergedPr, OpenPr } from "../../pulls/approved-unqueued.ts";
+import type { MergedPr, OpenPr } from "../../pulls/approved-unqueued.types.ts";
 import { rows } from "../rows.ts";
 import { fakeRow, messagingHost, type FakeRowsWorld } from "./messaging-world.test.support.ts";
 import type { FakeRowPull } from "./code-host-rows.ts";

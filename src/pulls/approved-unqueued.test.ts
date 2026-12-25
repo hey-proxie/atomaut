@@ -8,9 +8,10 @@ import { after, afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { forgetActivation, seeded as seededIn, type Seed } from "../plugins/fakes/approved-unqueued-world.test.support.ts";
 import {
-  APPROVED_UNQUEUED_KIND, MERGED_WINDOW, P90_TARGET_MINUTES, PERSIST_DAYS, READING_ROW, UNQUEUED_MINUTES, approvalToQueueMinutes, approvedSince, countOf, failingCheck, incidentEvents,
-  listingOf, p90Of, parseKey, postApprovedUnqueued, readReading, renderReading, repositoryP90, streakEnding, type MergedPr, type OpenPr, type ReviewRead,
+  APPROVED_UNQUEUED_KIND, MERGED_WINDOW, P90_TARGET_MINUTES, PERSIST_DAYS, READING_ROW, UNQUEUED_MINUTES, approvalToQueueMinutes, approvedSince, countOf, isFailingCheck, incidentEvents,
+  listingOf, p90Of, parseKey, postApprovedUnqueued, readReading, renderReading, repositoryP90, streakEnding,
 } from "./approved-unqueued.ts";
+import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");
@@ -28,7 +29,7 @@ const pr = (over: Partial<OpenPr> = {}, minutes = 16): OpenPr => ({
   repo: REPO, number: 7, title: "a change", isDraft: false, reviewDecision: "APPROVED", labels: [], reviews: approvedAgo(minutes),
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }], ...over,
 });
-const list = (candidate: OpenPr, { armed = false }: { armed?: boolean } = {}) => listingOf({ pr: candidate, approvedAt: Date.parse(candidate.reviews?.[0].submittedAt as string), armed, now: NOW });
+const list = (candidate: OpenPr, { armed = false }: ListOptions = {}) => listingOf({ pr: candidate, approvedAt: Date.parse(candidate.reviews?.[0].submittedAt as string), armed, now: NOW });
 
 test("the named constants are the row's figures", () => {
   assert.deepEqual([UNQUEUED_MINUTES, P90_TARGET_MINUTES, MERGED_WINDOW, PERSIST_DAYS, READING_ROW], [15, 5, 40, 2, 928]);
@@ -60,11 +61,12 @@ test("a draft is listed with reason `draft`, and a hold on it does not change th
 test("a failing check is `failing check`; a superseded failed run, a pending one and a green one are `not armed`", () => {
   const red = { name: "gate", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
   assert.equal(list(pr({ statusCheckRollup: [red] }))?.reason, "failing check");
-  assert.equal(list(pr({ statusCheckRollup: [{ ...red, completedAt: ago(30) }, { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", completedAt: ago(5) }] }))?.reason, "not armed");
+  const superseded = pr({ statusCheckRollup: [{ ...red, completedAt: ago(30) }, { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", completedAt: ago(5) }] });
+  assert.equal(list(superseded)?.reason, "not armed");
   const holdsOwn = { name: "deliberateRefusals", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
-  assert.equal(failingCheck({ statusCheckRollup: [holdsOwn] }), true);
-  assert.equal(failingCheck({ labels: [{ name: "hold:worker-1" }], statusCheckRollup: [holdsOwn] }), false);
-  assert.equal(failingCheck({ statusCheckRollup: [{ ...red, conclusion: "SUCCESS" }] }), false);
+  assert.equal(isFailingCheck({ statusCheckRollup: [holdsOwn] }), true);
+  assert.equal(isFailingCheck({ labels: [{ name: "hold:worker-1" }], statusCheckRollup: [holdsOwn] }), false);
+  assert.equal(isFailingCheck({ statusCheckRollup: [{ ...red, conclusion: "SUCCESS" }] }), false);
 });
 
 test("an armed one is not listed; the same pull request unarmed is", () => {
@@ -88,9 +90,9 @@ test("the p90 is the nearest-rank value, always one that was measured", () => {
   assert.equal(p90Of([10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 50]), 10);
 });
 
-const merged = (number: number, { approvedMin, queuedMin, mergedMin = (queuedMin ?? 0) - 1, reviews }: { approvedMin?: number; queuedMin: number | null; mergedMin?: number; reviews?: ReviewRead[] }): MergedPr => ({
+const merged = (number: number, { approvedMin, queuedMin, mergedMin = (queuedMin ?? 0) - 1 }: MergedFixture): MergedPr => ({
   number, mergedAt: ago(mergedMin),
-  reviews: reviews ?? (approvedMin === undefined ? [] : [{ state: "APPROVED", submittedAt: ago(approvedMin) }]),
+  reviews: approvedMin === undefined ? [] : [{ state: "APPROVED", submittedAt: ago(approvedMin) }],
   queuedAt: queuedMin === null ? [] : [ago(queuedMin)],
 });
 
@@ -129,9 +131,9 @@ test("a reading lists the unarmed ones, asks for arming only past the threshold,
   const prs = [pr({ number: 1 }), pr({ number: 2 }, 5), pr({ number: 3, isDraft: true }), pr({ number: 4, labels: ["hold:worker-9"] }), pr({ number: 5 }), pr({ number: 6, reviewDecision: "REVIEW_REQUIRED" })];
   const gh = seeded({ prs, armed: [5] });
   const reading = readReading({ prs, repos: [REPO], now: NOW, run: gh.run });
-  assert.deepEqual(reading.listed.map((row) => [row.number, row.reason]).sort(), [[1, "not armed"], [3, "draft"], [4, "hold"]]);
+  assert.deepEqual(reading.listed.map((row) => [row.number, row.reason]).toSorted((a, b) => Number(a[0]) - Number(b[0])), [[1, "not armed"], [3, "draft"], [4, "hold"]]);
   const armingAsked = gh.asked("armedNodeOf").map((request) => request.number);
-  assert.deepEqual(armingAsked.sort(), [1, 4, 5]);
+  assert.deepEqual(armingAsked.toSorted((a, b) => a - b), [1, 4, 5]);
   assert.deepEqual(gh.asked("reviewsOf"), [], "the tick's list carries the reviews, so none is read");
   assert.deepEqual(reading.unread, []);
 });
@@ -200,34 +202,34 @@ test("a third day of the same wait is not a second incident; a gap, or an unread
 const dayBody = (day: string, count: number) => `<!-- approved-unqueued: ${day} count=${count} -->\nthe day's reading`;
 /** A private directory for the failure ledger, removed after the file's tests (an `rmSync` of each path this file made). */
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 const scratch = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "approved-unqueued-"));
-  made.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "approved-unqueued-"));
+  made.push(directory);
+  return directory;
 };
-const ledgerIn = (dir: string) => {
+const ledgerIn = (directory: string) => {
   try {
-    return parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"));
+    return parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8"));
   } catch {
     return [];
   }
 };
 
 test("the first post of the day creates ONE comment, and files nothing for a first day", () => {
-  const dir = scratch();
+  const directory = scratch();
   const gh = seeded({ prs: [pr()], merged: [merged(1, { approvedMin: 200, queuedMin: 196 })] });
-  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(dir, FAILURE_LEDGER_FILE) });
+  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
   assert.deepEqual([result.posted, (result as any).how, (result as any).count, result.incidents], [true, "created", 1, 0]);
   assert.equal(gh.writes().length, 1);
   assert.deepEqual([gh.writes()[0].op, gh.writes()[0].request.row, gh.writes()[0].request.repo], ["postRowComment", READING_ROW, REPO]);
   assert.match(gh.comments()[0].body, /\| o\/home \| 4\.0 \| 1 of 1 \| within \|/);
-  assert.deepEqual(ledgerIn(dir), []);
+  assert.deepEqual(ledgerIn(directory), []);
 });
 
 test("a re-run edits the day's comment and does not duplicate it; the tick's own call reads nothing more", () => {
-  const dir = scratch();
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const directory = scratch();
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
   const gh = seeded({ prs: [pr({ number: 1 }), pr({ number: 2 })] });
   postApprovedUnqueued({ prs: [pr({ number: 1 })], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath });
   const before = gh.calls.length;
@@ -244,49 +246,49 @@ test("a re-run edits the day's comment and does not duplicate it; the tick's own
 });
 
 test("two consecutive days above 0 file ONE incident through the failure ledger, once however often it runs", () => {
-  const dir = scratch();
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const directory = scratch();
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
   const gh = seeded({ prs: [pr()], comments: [{ id: 5, body: dayBody("2026-10-10", 2) }] });
   const first = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath });
   assert.equal(first.incidents, 1);
   postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW + 2 * MIN, run: gh.run, logPath });
   postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW + 4 * MIN, run: gh.run, logPath, refresh: true });
-  const entries = ledgerIn(dir);
+  const entries = ledgerIn(directory);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].classKey, APPROVED_UNQUEUED_KIND);
 });
 
 test("a 0 day between two days above 0 files nothing", () => {
-  const dir = scratch();
+  const directory = scratch();
   const gh = seeded({ prs: [pr()], comments: [{ id: 5, body: dayBody("2026-10-09", 2) }, { id: 6, body: dayBody("2026-10-10", 0) }] });
-  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(dir, FAILURE_LEDGER_FILE) });
+  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
   assert.equal(result.incidents, 0);
-  assert.deepEqual(ledgerIn(dir), []);
+  assert.deepEqual(ledgerIn(directory), []);
 });
 
 test("a refused open-pull-request list posts nothing: not a 0", () => {
-  const dir = scratch();
+  const directory = scratch();
   const gh = seeded();
-  const result = postApprovedUnqueued({ prs: null, repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(dir, FAILURE_LEDGER_FILE) });
+  const result = postApprovedUnqueued({ prs: null, repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
   assert.deepEqual([result.posted, (result as any).why], [false, "unread"]);
   assert.deepEqual(gh.writes(), []);
 });
 
 test("a merged read that is refused is `not read` in its repository's row, and the open half is still posted", () => {
-  const dir = scratch();
+  const directory = scratch();
   const gh = seeded({ prs: [pr()] });
   gh.held.failures.set("mergedWindowOf", new Error("gh refused: the merged read"));
-  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(dir, FAILURE_LEDGER_FILE) });
+  const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
   assert.equal(result.posted, true);
   assert.match(gh.comments()[0].body, /\| o\/home \| unknown \| 0 of 0 \| not read/);
 });
 
 test("nothing it reads is changed: the only writes are the day's comment", () => {
-  const dir = scratch();
+  const directory = scratch();
   const prs = [pr(), pr({ number: 2, isDraft: true }), pr({ number: 3, labels: ["hold:worker-1"] })];
   const gh = seeded({ prs, merged: [merged(1, { approvedMin: 200, queuedMin: 190 })] });
-  const pulls = JSON.stringify([...gh.held.pulls.values()]);
-  postApprovedUnqueued({ prs, repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(dir, FAILURE_LEDGER_FILE) });
+  const pulls = JSON.stringify(gh.held.pulls.values().toArray());
+  postApprovedUnqueued({ prs, repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
   assert.deepEqual(gh.writes().map((call) => call.op), ["postRowComment"]);
-  assert.equal(JSON.stringify([...gh.held.pulls.values()]), pulls, "no pull request was merged, armed, commented on or labelled");
+  assert.equal(JSON.stringify(gh.held.pulls.values().toArray()), pulls, "no pull request was merged, armed, commented on or labelled");
 });
