@@ -3,6 +3,7 @@
  * (and the few a test seeds a case with), and refusing every other one by name. A worktree is a real folder holding its commit's files, because the claim
  * asks the file system whether it is there. `claim-git.e2e.test.ts` runs one list of cases against it and against real git, so it cannot drift.
  */
+import { resolve } from "node:path";
 import { gitRepository, type Repository } from "./claim-git-memory-commands.test.support.ts";
 
 export type ClaimGit = {
@@ -29,9 +30,14 @@ export function memoryClaimGit(): ClaimGit {
 
 function gitOver(repositories: Repository[]): ClaimGit["git"] {
   return (cwd, ...args) => {
-    const [folder, rest] = args[0] === "-C" ? [args[1]!, args.slice(2)] : [cwd, args];
+    const [folder, rest] = afterFolders(cwd, args);
     return repositoryOf(repositories, folder).answer(folder, rest);
   };
+}
+
+/** The folder a command runs in and the rest of its `args`: from `cwd`, each leading `-C <folder>` moves there and a relative one is read from where the one before left it, as git does. */
+function afterFolders(cwd: string, args: string[]): [string, string[]] {
+  return args[0] === "-C" ? afterFolders(resolve(cwd, args[1]!), args.slice(2)) : [cwd, args];
 }
 
 function repositoryOf(repositories: Repository[], folder: string): Repository {

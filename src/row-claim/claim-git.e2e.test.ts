@@ -38,6 +38,7 @@ const STEPS: [where: "." | "tree", ...args: string[]][] = [
   ["tree", "rev-parse", "--abbrev-ref", "HEAD"],
   ["tree", "symbolic-ref", "--short", "HEAD"],
   ["tree", "status", "--porcelain"],
+  [".", "-C", "../tree", "symbolic-ref", "--short", "HEAD"],
   [".", "worktree", "list", "--porcelain"],
   [".", "rev-parse", "--verify", "--quiet", "refs/heads/agent/new-2"],
   [".", "rev-parse", "--verify", "--quiet", "refs/heads/nothing"],
