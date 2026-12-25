@@ -1,5 +1,6 @@
 /** Shared by the readings tests: the contract's own example (the header of `reading.ts`), and readings made from it. */
-import type { Miss, Reading } from "./reading.ts";
+import type { Reading } from "./reading.ts";
+import type { Miss } from "./reading.types.ts";
 
 /** One missed target as a reading lists it. */
 export const PASS_RATE: Miss = { id: "acme/app firstRunPassRate", label: "acme/app: First-run pass rate", value: "72%", target: "at least 80%" };

@@ -14,10 +14,10 @@
  */
 import { homedir } from "node:os";
 import type { MessagingOn } from "../../messaging/config.ts";
-import type { createMessenger } from "../../messaging/core.ts";
 import type { messagingProvider } from "../../messaging/providers/plugin.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
 import type { Reading } from "./reading.ts";
+import type { AnnounceSeams, Declaration, Messaging, MessengerDecision, OnRefusal, Sending } from "./announce.types.ts";
 
 /** The existing kind the announcement rides on: `summary` is the one silent kind, is never reminded and has no hold-down. */
 export const READING_KIND = "summary";
@@ -28,24 +28,6 @@ export const NOTHING_ASKED = "Told, not asked: nothing here needs an answer.";
 
 /** The ledger key of a reading: one announcement for each `name` and `period`. */
 export const readingKey = ({ name, period }: Pick<Reading, "name" | "period">): string => `${READING_KIND}:reading:${name}:${period}`;
-
-/** What the announcer reads and writes beside the messenger: where the project's declaration is, whose home holds the secrets and the ledger, the clock, where a line is said, and which lines were already said. A test gives its own. */
-export type AnnounceSeams = Readonly<{
-  /** The checkout whose `.agent-org/project.json` declares `messaging`; none (an empty text) is a board with no project checkout. */
-  checkout: string;
-  home?: string;
-  now: () => number;
-  say: (line: string) => void;
-  /** The lines said already, by reading and reason, so a state that lasts (messaging off) is said once for each reading and not at each read. */
-  said?: Set<string>;
-  /** The kinds' declarations the messenger is made with: {@link READING_CONFIG}. A test gives the kind as an ask, to see the destination assertion fail. */
-  config?: Parameters<typeof createMessenger>[0]["config"];
-  /** How the provider is built from the configuration: `messagingProvider`. */
-  providerFor?: (config: MessagingOn, context: Readonly<{ log: (line: string) => void }>) => ReturnType<typeof messagingProvider>;
-}>;
-
-/** The project's messaging declaration when it is on, or why it is not. */
-type Declaration = Readonly<{ config: MessagingOn; why?: undefined } | { config: null; why: string }>;
 
 /** The lines said for a reading already, for a board that runs for days: a line is said once for each reading and reason. */
 const saidAlready = new Set<string>();
@@ -59,10 +41,21 @@ const SENT = new Set(["sent", "duplicate"]);
  */
 export async function announceReadings(readings: readonly Reading[], seams: AnnounceSeams): Promise<ReadonlySet<string>> {
   if (readings.length === 0) return new Set();
-  return tellAll(readings, seams).catch((error: unknown) => {
+  return tellOrSayFailure(readings, seams);
+}
+
+/**
+ * `tellAll`, and a failure of it is one line through `seams`, with no set of keys told.
+ * @param readings the readings to tell
+ * @param seams what the announcer reads and writes beside the messenger
+ */
+async function tellOrSayFailure(readings: readonly Reading[], seams: AnnounceSeams): Promise<ReadonlySet<string>> {
+  try {
+    return await tellAll(readings, seams);
+  } catch (error: unknown) {
     seams.say(`readings: could not tell the chairman ${readings.map(readingKey).join(", ")}: ${Error.isError(error) ? error.message : String(error)}`);
     return new Set<string>();
-  });
+  }
 }
 
 /** Send `readings` when the declaration of `seams` has messaging on, and answer the keys told; else say, for each, that it was not sent, and why. */
@@ -75,18 +68,13 @@ async function tellAll(readings: readonly Reading[], seams: AnnounceSeams): Prom
 }
 
 /** The messaging modules a reading is told with, loaded together. */
-async function loadMessaging() {
+export async function loadMessaging() {
   const [config, core, ledger, plugin, secret, state] = await Promise.all([
     import("../../messaging/config.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger/ledger.ts"),
     import("../../messaging/providers/plugin.ts"), import("../../messaging/providers/secret.ts"), import("../../messaging/ledger/state.ts"),
   ]);
   return { config, core, ledger, plugin, secret, state };
 }
-
-type Messaging = Awaited<ReturnType<typeof loadMessaging>>;
-
-/** What a send is made with: the `seams` of the announcer and the loaded `messaging` modules. */
-type Sending = Readonly<{ seams: AnnounceSeams; messaging: Messaging }>;
 
 /** The project's messaging declaration when it is on, or why it is not, from the `seams` and the loaded `messaging` modules (null for none, when there is no checkout): no checkout to read it from, a declaration that is refused, or messaging not configured or switched off. A failure that is none of these THROWS. */
 function declarationOf(seams: AnnounceSeams, messaging: Messaging | null): Declaration {
@@ -136,7 +124,7 @@ async function providerOf(config: MessagingOn, readings: readonly Reading[], { s
 }
 
 /** Null after `say`, when `error` is a refused secret file of the secret module of `messaging`; any other failure THROWS. */
-function refusedSecret(error: unknown, messaging: Messaging, say: () => void): null {
+function refusedSecret(error: unknown, messaging: Messaging, say: OnRefusal): null {
   if (!(error instanceof messaging.secret.SecretFileRefusal)) throw error;
   say();
   return null;
@@ -146,7 +134,7 @@ function refusedSecret(error: unknown, messaging: Messaging, say: () => void): n
 const eventOf = (reading: Reading, at: number): Record<string, unknown> => ({ key: readingKey(reading), kind: READING_KIND, severity: "info", firstSeenAt: at, text: renderAnnouncement(reading) });
 
 /** Say, through `seams`, each of `events` the messenger's `decisions` say was neither sent nor already told. */
-function reportUnsent(events: readonly Record<string, unknown>[], decisions: readonly Readonly<{ key: string; action: string }>[], seams: AnnounceSeams): void {
+function reportUnsent(events: readonly Record<string, unknown>[], decisions: readonly MessengerDecision[], seams: AnnounceSeams): void {
   for (const { key } of events) {
     const action = decisions.find((decision) => decision.key === key)?.action ?? "none";
     if (!SENT.has(action)) sayOnce(seams, String(key), `readings: ${String(key)} was not sent (${action}); it is tried again at the next read`);

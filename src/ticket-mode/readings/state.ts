@@ -11,13 +11,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import { daysBetween, type Miss, periodStart, type Reading } from "./reading.ts";
-
-/** What is kept of one period's reading: the period, how long a period lasts, and the targets it missed. */
-export type SeenReading = Readonly<{ period: string; cadenceDays: number; misses: readonly Miss[] }>;
-
-/** The last two periods seen of each reading, by its name, oldest first. */
-export type ReadingsRecord = Readonly<Record<string, readonly SeenReading[]>>;
+import { daysBetween, periodStart, type Reading } from "./reading.ts";
+import type { Miss } from "./reading.types.ts";
+import type { PeriodDates, ReadingsRecord, SeenReading } from "./state.types.ts";
 
 /** How many periods are kept of a reading: two is all the rule needs. */
 export const PERIODS_KEPT = 2;
@@ -31,21 +27,21 @@ export const ACT = "no board action: a target the chairman set; the reading is i
 
 const MS_PER_DAY = 86_400_000;
 
-/** The file the record is kept in, in the board's state directory `stateDir`. */
-export const readingsStatePath = (stateDir: string): string => join(stateDir, "readings-state.json");
+/** The file the record is kept in, in the board's state directory `stateDirectory`. */
+export const readingsStatePath = (stateDirectory: string): string => join(stateDirectory, "readings-state.json");
 
-/** The record in `stateDir`, or none when there is no file. A file that cannot be read THROWS, and the caller says so: it is not read as an empty record without a word. */
-export function loadReadings(stateDir: string): ReadingsRecord {
-  const path = readingsStatePath(stateDir);
+/** The record in `stateDirectory`, or none when there is no file. A file that cannot be read THROWS, and the caller says so: it is not read as an empty record without a word. */
+export function loadReadings(stateDirectory: string): ReadingsRecord {
+  const path = readingsStatePath(stateDirectory);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) throw new Error(`${path} is not a record of the readings seen`);
   return parsed;
 }
 
-/** Replace the record in `stateDir` with `record`: written beside the old file, then renamed over it. */
-export function saveReadings(stateDir: string, record: ReadingsRecord): void {
-  const path = readingsStatePath(stateDir);
+/** Replace the record in `stateDirectory` with `record`: written beside the old file, then renamed over it. */
+export function saveReadings(stateDirectory: string, record: ReadingsRecord): void {
+  const path = readingsStatePath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(record, null, 2)}\n`);
@@ -94,7 +90,7 @@ const areConsecutive = (earlier: SeenReading, later: SeenReading): boolean => da
 const isStale = (later: SeenReading, now: number): boolean => now - (periodStart(later.period) ?? 0) > (STALE_AFTER_CADENCES * later.cadenceDays + LATE_GRACE_DAYS) * MS_PER_DAY;
 
 /** The signal for a target missed as `before` in the earlier period and as `miss` in the later, named by the later reading's words; `periods` are the two periods' dates. PURE. */
-function signalOf(before: Miss, miss: Miss, periods: Readonly<{ earlier: string; later: string }>): BoardSignal {
+function signalOf(before: Miss, miss: Miss, periods: PeriodDates): BoardSignal {
   const reason = `${miss.label} missed two readings running: ${before.value} (${periods.earlier}), ${miss.value} (${periods.later}); target ${miss.target}`;
   return { kind: "target-missed", key: null, reason, since: periodStart(periods.later), act: ACT };
 }

@@ -17,7 +17,8 @@ import { putReading } from "./put-command.ts";
 import { GOOD, PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";
 import { READING_ARTIFACT, READING_FILE, type Reading } from "./reading.ts";
 import { ACT, readingsStatePath } from "./state.ts";
-import { MAX_AHEAD_MS, projectCheckout, queuedFiles, READ_EVERY_MS, type ReadingReads, syncReadings } from "./sweep.ts";
+import { MAX_AHEAD_MS, projectCheckout, queuedFiles, READ_EVERY_MS, syncReadings } from "./sweep.ts";
+import type { HeldArtifact, Release, ReadingReads, StoredRecord } from "./sweep.types.ts";
 
 /** The Tuesday after the week of 2026-11-16 ended: the board reads the reading its project published on the Monday. */
 const NOW = Date.parse("2026-11-24T09:00:00Z");
@@ -32,7 +33,7 @@ async function assertBothRead(order: readonly Reading[]): Promise<void> {
   for (const item of order) board.publish(item);
   await board.read();
   assert.deepEqual(board.told().toSorted(compareCodeUnits), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))).toSorted(compareCodeUnits), ["ci-health", "nightly-ruleset-read"]);
+  assert.deepEqual(Object.keys(recordOf(board.stateDir)).toSorted(compareCodeUnits), ["ci-health", "nightly-ruleset-read"]);
   assert.equal(board.asked.length, 0, "the newest artifact alone is not asked for");
 }
 
@@ -53,10 +54,18 @@ async function readHourly(board: Pick<ReturnType<typeof boardOver>, "clock" | "r
   }
 }
 
+/** The readings record a board keeps in `stateDirectory`, as the file holds it. */
+function recordOf(stateDirectory: string): StoredRecord {
+  return JSON.parse(readFileSync(readingsStatePath(stateDirectory), "utf8"));
+}
+
+/** The release of a read that is not waited for: a test sets it when it has a slow read to finish. */
+const noRelease: Release = () => undefined;
+
 /** A board over a code host that reads every recent artifact: `publish` puts one more up, newer than those before it, as a project's workflows do between two reads. */
 function boardOverHistory() {
   const board = boardOver();
-  const held: { text: string; createdAt: string }[] = [];
+  const held: HeldArtifact[] = [];
   Object.assign(board.ctx.codeHost, { readArtifactFiles: async () => [...held] });
   const publish = (reading: Reading | string): void => {
     held.unshift({ text: typeof reading === "string" ? reading : JSON.stringify(reading), createdAt: new Date(board.clock.ms + held.length * 1000).toISOString() });
@@ -69,7 +78,7 @@ function boardOverHistory() {
  * checkout that declares messaging as `declaration`, and the fake provider with a channel. `publish` is a project putting this week's reading up; `read` is a refresh at the clock's time, and `weeks` moves the clock on.
  */
 function boardOver({ declaration = DECLARED as Record<string, unknown>, repositories = [A11IGN] as readonly string[], hostHasRead = true } = {}) {
-  const stateDir = tmpDir("readings-state-");
+  const stateDirectory = tmpDir("readings-state-");
   const home = tmpDir("readings-home-");
   const checkout = tmpDir("readings-checkout-");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
@@ -88,13 +97,13 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
       return held === null ? null : { text: held, createdAt: new Date(clock.ms).toISOString() };
     } } : {}),
   } as unknown as CodeHost;
-  const context = { codeHost, settings: { stateDir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost, settings: { stateDir: stateDirectory }, now: () => clock.ms } as unknown as PoolContext;
   const reads: ReadingReads = {
     repositories: async () => repositories, queued: queuedFiles, say: (line) => { said.push(line); },
     announce: (readings) => announceReadings(readings, { checkout, home, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
   };
   return {
-    stateDir, provider, artifacts, asked, said, built, clock, ctx: context, reads,
+    stateDir: stateDirectory, provider, artifacts, asked, said, built, clock, ctx: context, reads,
     publish: (reading: Reading | string) => artifacts.set(A11IGN, typeof reading === "string" ? reading : JSON.stringify(reading)),
     read: () => syncReadings(context, reads),
     week: async (reading: Reading) => {
@@ -103,7 +112,7 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
       clock.ms += WEEK_MS;
     },
     weeks: (count: number) => { clock.ms += count * WEEK_MS; },
-    signals: () => loadSignals(stateDir).filter((signal) => signal.kind === "target-missed"),
+    signals: () => loadSignals(stateDirectory).filter((signal) => signal.kind === "target-missed"),
     told: () => provider.sent.filter((each) => each.destination === AUDIENCE.announcement).map((each) => each.text.split("\n", 1)[0]),
   };
 }
@@ -266,7 +275,7 @@ test("A11-548: the readings are read once an hour and not at every refresh, and 
   await board.read();
   assert.equal(board.asked.length, 2);
   board.clock.ms += READ_EVERY_MS;
-  let release: () => void = () => undefined;
+  let release: Release = noRelease;
   const slow = { ...board.reads, repositories: () => new Promise<readonly string[]>((resolve) => { release = () => resolve([A11IGN]); }) };
   const first = syncReadings(board.ctx, slow);
   await syncReadings(board.ctx, slow);
@@ -290,7 +299,7 @@ test("A11-548: a record that cannot be read is said and started again, and the r
   await board.read();
   assert.match(board.said[0], /the record of the readings seen could not be read, so it starts again/);
   assert.equal(board.told().length, 1);
-  assert.deepEqual(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))["ci-health"].map((each: { period: string }) => each.period), ["2026-11-23"]);
+  assert.deepEqual(recordOf(board.stateDir)["ci-health"].map((each) => each.period), ["2026-11-23"]);
 });
 
 test("A11-548: the source replaces its own list and leaves the other sources' signals as they are", async () => {
@@ -381,7 +390,7 @@ test("HEY-388: of two artifacts with the same name and period the newer is kept,
   board.publish(readingOf("2026-11-23", [QUEUE_FAILURES]));
   await board.read();
   assert.equal(board.told().length, 1);
-  assert.deepEqual(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))["ci-health"].map((each: { misses: { id: string }[] }) => each.misses.map((miss) => miss.id)), [[QUEUE_FAILURES.id]]);
+  assert.deepEqual(recordOf(board.stateDir)["ci-health"].map((each) => each.misses.map((miss) => miss.id)), [[QUEUE_FAILURES.id]]);
 });
 
 test("HEY-388: one artifact that is not a reading is said once over several reads, with the time it was made, and the valid ones are read", async () => {

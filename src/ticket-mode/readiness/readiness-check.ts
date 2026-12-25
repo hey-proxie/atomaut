@@ -4,6 +4,7 @@ import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { join } from "node:path";
 import { LOW_READINESS } from "./readiness.ts";
+import type { CheckedTicket, CheckPaths, CheckResult, GroupMeans, LinkMeasures, LinkScore, PublicResult, ScoredTicket, TicketHistory } from "./readiness-check.types.ts";
 
 /** The most tickets one set may hold (A11-429, grill Q4: at most 10 tickets per eval set). */
 export const MAX_SET = 10;
@@ -14,21 +15,9 @@ export const MIN_PER_GROUP = 3;
 /** How many times the rest's mean the low tickets' mean must be on a measure for the measure to show a link. */
 export const LINK_RATIO = 1.5;
 
-/** How one ticket's runs went: how many runs it had, their rounds, the rounds that ended needing a person, and how often its plan was written again. */
-export type TicketHistory = Readonly<{ ticket: string; runs: number; rounds: number; needsYou: number; replans: number }>;
-
-/** A ticket of the set with its score, or null when the scorer could not score it (it is then left out of the comparison and said). */
-export type CheckedTicket = TicketHistory & Readonly<{ score: number | null }>;
-
 /** The three measures the bar reads, each a mean per ticket: rounds per run, re-plans, and rounds that ended needing a person. */
 export const MEASURES = ["roundsPerRun", "replans", "needsYou"] as const;
 export type Measure = (typeof MEASURES)[number];
-
-/** One side of the comparison: how many tickets, and each measure's mean over them (null for no ticket). */
-export type GroupMeans = Readonly<{ tickets: number } & Record<Measure, number | null>>;
-
-/** The result's score: how many tickets were checked and scored, both sides' means, the measures that show a link, the ones that go against it, and whether that meets the bar. */
-export type LinkScore = Readonly<{ checked: number; scored: number; low: GroupMeans; rest: GroupMeans; linked: readonly Measure[]; against: readonly Measure[]; meetsBar: boolean }>;
 
 /**
  * The time a run started, from its id (`<key>@<ms>`), or null for an id of another shape. PURE.
@@ -78,7 +67,7 @@ const mean = (values: readonly number[]): number | null => (values.length === 0 
  * @param rest the rest's means
  * @param measure the measure compared
  */
-const showsLink = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
+const doesShowLink = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
   const [lowMean, restMean] = [low[measure], rest[measure]];
   return lowMean !== null && restMean !== null && lowMean > 0 && lowMean >= restMean * LINK_RATIO;
 };
@@ -89,7 +78,7 @@ const showsLink = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean
  * @param rest the rest's means
  * @param measure the measure compared
  */
-const goesAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
+const doesGoAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
   const [lowMean, restMean] = [low[measure], rest[measure]];
   return lowMean !== null && restMean !== null && lowMean < restMean;
 };
@@ -104,7 +93,7 @@ const goesAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boole
  * @param measures.linked the measures on which the low tickets show a link
  * @param measures.against the measures on which the low tickets did better
  */
-export const meetsBar = (low: GroupMeans, rest: GroupMeans, measures: Readonly<{ linked: readonly Measure[]; against: readonly Measure[] }>): boolean =>
+export const doesMeetBar = (low: GroupMeans, rest: GroupMeans, measures: LinkMeasures): boolean =>
   low.tickets >= MIN_PER_GROUP && rest.tickets >= MIN_PER_GROUP && measures.linked.length > 0 && measures.against.length === 0;
 
 /**
@@ -112,12 +101,12 @@ export const meetsBar = (low: GroupMeans, rest: GroupMeans, measures: Readonly<{
  * @param checked the tickets of the set, scored or not
  */
 export function linkOf(checked: readonly CheckedTicket[]): LinkScore {
-  const scored = checked.filter((each): each is CheckedTicket & { score: number } => each.score !== null);
+  const scored = checked.filter((each): each is ScoredTicket => each.score !== null);
   const low = meansOf(scored.filter(({ score }) => score < LOW_READINESS));
   const rest = meansOf(scored.filter(({ score }) => score >= LOW_READINESS));
-  const linked = MEASURES.filter((measure) => showsLink(low, rest, measure));
-  const against = MEASURES.filter((measure) => goesAgainst(low, rest, measure));
-  return { checked: checked.length, scored: scored.length, low, rest, linked, against, meetsBar: meetsBar(low, rest, { linked, against }) };
+  const linked = MEASURES.filter((measure) => doesShowLink(low, rest, measure));
+  const against = MEASURES.filter((measure) => doesGoAgainst(low, rest, measure));
+  return { checked: checked.length, scored: scored.length, low, rest, linked, against, meetsBar: doesMeetBar(low, rest, { linked, against }) };
 }
 
 /**
@@ -176,23 +165,14 @@ function missesOf(score: LinkScore): string[] {
 }
 
 /**
- * Where the check reads and writes on a host whose state directory is `stateDir`, from a checkout at `root`: the set (`--set` overrides it), the full result (always in the state directory,
+ * Where the check reads and writes on a host whose state directory is `stateDirectory`, from a checkout at `root`: the set (`--set` overrides it), the full result (always in the state directory,
  * whatever `--set` names, so the model's reasons never land in the public checkout), the public result (in the checkout), and the folder the model is asked in (the state directory, as the
  * board's scorer asks it, `instanceReadiness`). PURE.
  */
-export function checkPaths(stateDir: string, root: string): Readonly<{ set: string; full: string; public: string; askIn: string }> {
-  const dir = join(stateDir, "evals", "readiness");
-  return { set: join(dir, "tickets.json"), full: join(dir, "result.json"), public: join(root, "evals", "readiness", "result.json"), askIn: stateDir };
+export function checkPaths(stateDirectory: string, root: string): CheckPaths {
+  const directory = join(stateDirectory, "evals", "readiness");
+  return { set: join(directory, "tickets.json"), full: join(directory, "result.json"), public: join(root, "evals", "readiness", "result.json"), askIn: stateDirectory };
 }
-
-/** One ticket as the full result keeps it, on the host: its history, its score or why it has none, and the model's reasons. */
-export type CheckedResult = CheckedTicket & Readonly<{ reasons: readonly string[]; failed?: string }>;
-
-/** The result the check stores beside its set: when and how it ran, every ticket, the score and its verdict. */
-export type CheckResult = Readonly<{ ranAt: string; sha: string; model: string; capped: boolean; score: LinkScore; verdict: string; tickets: readonly CheckedResult[] }>;
-
-/** The result as it is checked in to the public repository: keys, scores and the board's counts, with no reason and no text from the tickets. */
-export type PublicResult = Omit<CheckResult, "tickets"> & Readonly<{ tickets: readonly CheckedTicket[] }>;
 
 /** `result` with every reason and failure text taken out: atomaut is public, so the tickets' text and the model's reasons stay on the host. PURE. */
 export function publicResultOf(result: CheckResult): PublicResult {
