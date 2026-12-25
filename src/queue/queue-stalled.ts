@@ -10,7 +10,7 @@ import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { outsideArmOn } from "../pulls/arm-pr.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
@@ -39,7 +39,7 @@ export const DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS = 5 * 60 * 1000;
  * @param headSha the PR's head commit
  * @param runGit runs git and returns its status and stdout
  */
-export function behindByCount(base: string, headSha: string, runGit: (args: string[]) => { status: number; stdout: string; }): number {
+export function behindByCount(base: string, headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout: string; }): number {
   const { status, stdout } = runGit(["rev-list", "--count", `${headSha}..${base}`]);
   if (status !== 0) return 0;
   const commitsBehind = Number.parseInt(stdout.trim(), 10);
@@ -51,7 +51,7 @@ export function behindByCount(base: string, headSha: string, runGit: (args: stri
  *
  * @param args the arguments to `gh`
  */
-const gh: RowsRun = (args) => rows().runnerWith({})(args).trim();
+const gh: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments).trim();
 
 export type CheckRun = { name?: string, conclusion?: string | null, completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null };
 export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: { enabledAt: string } | null, statusCheckRollup?: CheckRun[], isDraft?: boolean };
@@ -62,8 +62,8 @@ export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: 
 function main() {
   refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
   exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
-  const repo = repositoryFromEnvOrExit();
-  const prs = listOpenPullsOrExit(repo);
+  const repository = repositoryFromEnvironmentOrExit();
+  const prs = listOpenPullsOrExit(repository);
   fetchBranchTipsOrExit();
   const now = Date.now();
   const sinks = { stalled: [], superseded: [], neverScheduled: [] };
@@ -73,26 +73,28 @@ function main() {
 }
 
 function exitUnlessOutsideArmed(switchesPath: string | undefined) {
-  if (switchesPath !== undefined && !outsideArmOn(switchesPath)) {
-    console.log(`QUEUE: outside.arm is off (${switchesPath}), so the outside home examines nothing. The project's own report is unaffected.`);
-    process.exit(EXIT.EXAMINED);
+  if (switchesPath === undefined || outsideArmOn(switchesPath)) {
+    return;
   }
+
+  console.log(`QUEUE: outside.arm is off (${switchesPath}), so the outside home examines nothing. The project's own report is unaffected.`);
+  process.exit(EXIT.EXAMINED);
 }
 
-function repositoryFromEnvOrExit(): string {
-  const repo = process.env.GITHUB_REPOSITORY;
-  if (!repo) {
+function repositoryFromEnvironmentOrExit(): string {
+  const repository = process.env.GITHUB_REPOSITORY;
+  if (!repository) {
     console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to examine.");
     process.exit(EXIT.CANNOT_ASK);
   }
-  return repo;
+  return repository;
 }
 
-function listOpenPullsOrExit(repo: string) {
+function listOpenPullsOrExit(repository: string) {
   try {
-    return rows().openMainPullRollupsOf({ repo, run: gh });
-  } catch (cause) {
-    console.error(`CANNOT ASK: listing open PRs failed -- ${cause instanceof Error ? cause.message : cause}`);
+    return rows().openMainPullRollupsOf({ repo: repository, run: gh });
+  } catch (error) {
+    console.error(`CANNOT ASK: listing open PRs failed -- ${Error.isError(error) ? error.message : error}`);
     process.exit(EXIT.CANNOT_ASK);
   }
 }
@@ -100,9 +102,9 @@ function listOpenPullsOrExit(repo: string) {
 function fetchBranchTipsOrExit() {
   try {
     execFileSync("git", ["fetch", "origin", "--quiet", "+refs/heads/*:refs/remotes/origin/*"],
-      { stdio: "pipe", env: sandboxGitEnv() });
-  } catch (cause) {
-    console.error(`CANNOT ASK: fetching branch tips failed -- ${cause instanceof Error ? cause.message : cause}`);
+      { stdio: "pipe", env: sandboxGitEnvironment() });
+  } catch (error) {
+    console.error(`CANNOT ASK: fetching branch tips failed -- ${Error.isError(error) ? error.message : error}`);
     process.exit(EXIT.CANNOT_ASK);
   }
 }
@@ -129,16 +131,16 @@ function printSummary(sinks: { stalled: number[]; superseded: number[]; neverSch
  * @param now the current time, in milliseconds since the epoch
  * @param runGit reads git's answer; a test supplies a fake, and the default is the real git binary
  */
-export function examinePr(pr: QueuedPr, now: number, runGit: (args: string[]) => { status: number; stdout: string; } = runGitForReal): {
+export function examinePr(pr: QueuedPr, now: number, runGit: (commandArguments: string[]) => { status: number; stdout: string; } = runGitForReal): {
     conflicting?: { number: number; reason: string; files: string[]; };
     superseded?: { number: number; reason: string; };
     neverScheduled?: { number: number; reason: string; }; examined: boolean;
 } {
-  const armed = pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined;
-  const superseded = supersededOf({ pr, armed });
+  const isArmed = pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined;
+  const superseded = supersededOf({ pr, armed: isArmed });
   const neverScheduled = neverScheduledOf({ pr, now, runGit });
-  if (!isGreen({ pr, armed })) return { superseded, neverScheduled, examined: false };
-  const conflicting = conflictingOf({ pr, armed, now, runGit });
+  if (!isGreen({ pr, armed: isArmed })) return { superseded, neverScheduled, examined: false };
+  const conflicting = conflictingOf({ pr, armed: isArmed, now, runGit });
   return { conflicting, neverScheduled, examined: true };
 }
 
@@ -151,7 +153,7 @@ function isGreen({ pr, armed }: { pr: QueuedPr; armed: boolean; }): boolean {
   return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate")) === SUCCESS;
 }
 
-function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runGit: (args: string[]) => { status: number; stdout: string; }; }) {
+function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runGit: (commandArguments: string[]) => { status: number; stdout: string; }; }) {
   const headCommitAt = headCommittedAt(pr.headRefOid, runGit);
   const prAgeMs = headCommitAt ? now - Date.parse(headCommitAt) : 0;
   const checkRunCount = (pr.statusCheckRollup ?? []).length;
@@ -159,7 +161,7 @@ function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runG
   return scheduleVerdict.stalled ? { number: pr.number, reason: scheduleVerdict.reason } : undefined;
 }
 
-function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolean; now: number; runGit: (args: string[]) => { status: number; stdout: string; }; }) {
+function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolean; now: number; runGit: (commandArguments: string[]) => { status: number; stdout: string; }; }) {
   const ageMs = armed && pr.autoMergeRequest ? now - Date.parse(pr.autoMergeRequest.enabledAt) : 0;
   const { conflict, files } = mergeTreeConflict("origin/main", pr.headRefOid, runGit);
   const verdict = stalledVerdict({ armed, gateConclusion: newestConclusion(pr.statusCheckRollup, "gate"), conflict, ageMs });
@@ -267,14 +269,14 @@ function supersessionVerdict({ newest, succeeded, conclusion }: { newest: CheckR
     + `${conclusion} after run ${succeededId}'s gate succeeded at this head -- re-run workflow run ${newestId} to clear it` };
 }
 
-function runGitForReal(args: string[]) {
+function runGitForReal(commandArguments: string[]) {
   try {
-    const stdout = execFileSync("git", args,
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: sandboxGitEnv() });
+    const stdout = execFileSync("git", commandArguments,
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: sandboxGitEnvironment() });
     return { status: 0, stdout };
-  } catch (cause) {
-    const err = (cause as { status?: number, stdout?: string });
-    return { status: err.status ?? 1, stdout: err.stdout ?? "" };
+  } catch (error) {
+    const failure = (error as { status?: number, stdout?: string });
+    return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
   }
 }
 
@@ -294,7 +296,7 @@ function runGitForReal(args: string[]) {
  * @param runGit runs git and returns its status and stdout
  * @returns the commit's committer date, or null when git could not answer
  */
-export function headCommittedAt(headSha: string, runGit: (args: string[]) => { status: number; stdout?: string; }): string | null {
+export function headCommittedAt(headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout?: string; }): string | null {
   const result = runGit(["log", "-1", "--format=%cI", headSha]);
   if (result.status !== 0) return null;
   const value = (result.stdout ?? "").trim();
@@ -310,10 +312,10 @@ export function headCommittedAt(headSha: string, runGit: (args: string[]) => { s
  * @param runGit runs git and returns its status and stdout; a test supplies captured output
  * @returns whether the merge conflicts, and the conflicting paths
  */
-export function mergeTreeConflict(base: string, headSha: string, runGit: (args: string[]) => { status: number; stdout: string; }): { conflict: boolean; files: string[]; } {
+export function mergeTreeConflict(base: string, headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout: string; }): { conflict: boolean; files: string[]; } {
   const { status, stdout } = runGit(["merge-tree", "--write-tree", "--name-only", base, headSha]);
   if (status === 0) return { conflict: false, files: [] };
-  const [fileSection = ""] = stdout.split("\n\n");
+  const [fileSection = ""] = stdout.split("\n\n", 1);
   const files = fileSection.split("\n").slice(1).filter(Boolean);
   return { conflict: true, files };
 }

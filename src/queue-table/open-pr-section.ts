@@ -21,7 +21,7 @@ type OpenPrRow = {
 
 function openPrLine(row: OpenPrRow): string {
   const behind = row.behind === null ? "?" : String(row.behind);
-  const red = row.red === null ? " red:?" : row.red.length > 0 ? ` red: ${row.red.join(" ")}` : "";
+  const red = row.red === null ? " red:?" : (row.red.length > 0 ? ` red: ${row.red.join(" ")}` : "");
   const arm = row.holders.length > 0
     ? (row.armed ? `HELD+ARMED(${row.holders.join(",")})` : `HELD(${row.holders.join(",")})`)
     : armedWord(row);

@@ -316,7 +316,7 @@ test("(#1618) a row refused for budget is deferred, not an error, and is NOT ask
   reportUnpark(first, (line) => lines.push(line));
   assert.equal(lines.length, 1, "said once");
   assert.match(lines[0], /^DEFERRED unpark #40: gate-budget: refused `gh issue view` at 0\/0 points; not asked again until 2026-10-11T00:20:00\.000Z\n$/, "with the time, and not as COULD NOT");
-  assert.ok(!lines.some((line) => /COULD NOT/.test(line)));
+  assert.ok(lines.every((line) => !/COULD NOT/.test(line)));
   const second = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW + 150_000 }, io, defer);
   assert.deepEqual([second.errors, second.deferred, asked()], [[], undefined, 1], "the next tick asks nothing: the read count did not move");
   const later = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW + BUDGET_DEFER_MS + 1 }, io, defer);

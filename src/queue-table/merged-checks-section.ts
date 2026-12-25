@@ -18,14 +18,14 @@ export const NOT_RED = ["SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", ""];
 export function renderMergedChecks(merged: any[] | null, required: string[] | null): { lines: string[]; incomplete: boolean; } {
   if (!merged) return { lines: ["   ? could not list merged PRs"], incomplete: true };
   const since = windowOf(merged);
-  const timesMissing = merged.length > 0 && since === null;
+  const isTimesMissing = merged.length > 0 && since === null;
   const header = merged.length === 0
     ? "   (no merged PRs in range)"
     : `   since ${since ?? "(merge times unreadable)"}`;
   const { byName, unreadable } = nonSuccessByName(merged);
   const lines = [header, ...(byName.size === 0 ? ["   none"] : nameLines(byName, merged.length, required))];
   if (unreadable.length > 0) lines.push(`   ? checks unreadable on #${unreadable.join(", #")}`);
-  return { lines, incomplete: unreadable.length > 0 || timesMissing || required === null };
+  return { lines, incomplete: unreadable.length > 0 || isTimesMissing || required === null };
 }
 
 function nameLines(byName: Map<string, (number | null)[]>, total: number, required: string[] | null): string[] {

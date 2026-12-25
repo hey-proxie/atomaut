@@ -99,9 +99,9 @@ export function hostContention(host: { load: number | null; gitProcesses: number
   const unknown = [];
   if (host.load === null || Number.isNaN(host.load)) unknown.push("load");
   if (host.gitProcesses === null) unknown.push("git process count");
-  const contended = (host.load !== null && !Number.isNaN(host.load) && host.load > LOAD_CEILING)
+  const isContended = (host.load !== null && !Number.isNaN(host.load) && host.load > LOAD_CEILING)
     || (host.gitProcesses !== null && host.gitProcesses > GIT_PROCESS_CEILING);
-  return { contended, unknown };
+  return { contended: isContended, unknown };
 }
 
 /**
@@ -161,7 +161,7 @@ export function gitProcessCount(): number | null {
   try {
     return execFileSync("pgrep", ["-x", "git"], { encoding: "utf8" })
       .trim().split("\n").filter(Boolean).length;
-  } catch (err) {
-    return (err as {status?: number}).status === 1 ? 0 : null;
+  } catch (error) {
+    return (error as {status?: number}).status === 1 ? 0 : null;
   }
 }

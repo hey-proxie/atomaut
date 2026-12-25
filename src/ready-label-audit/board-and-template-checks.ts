@@ -114,13 +114,13 @@ function statusLabelRowFor(issue: LabelledIssue | undefined, status: string | nu
  * @returns one of `STATUS_LABEL_KINDS`, or `null` when the two agree
  */
 function statusLabelKind(status: string, labels: string[]): string | null {
-  const labelSaysReady = labels.includes(READY_LABEL);
-  const statusSaysReady = status === READY_STATUS;
-  if (statusSaysReady && !labelSaysReady) {
+  const isLabelSaysReady = labels.includes(READY_LABEL);
+  const isStatusSaysReady = status === READY_STATUS;
+  if (isStatusSaysReady && !isLabelSaysReady) {
     return labels.includes(BACKLOG_LABEL)
       ? STATUS_LABEL_KINDS.INTERRUPTED_PROMOTION : STATUS_LABEL_KINDS.STATUS_READY_LABEL_ABSENT;
   }
-  if (labelSaysReady && !statusSaysReady) return STATUS_LABEL_KINDS.LABEL_READY_STATUS_ELSEWHERE;
+  if (isLabelSaysReady && !isStatusSaysReady) return STATUS_LABEL_KINDS.LABEL_READY_STATUS_ELSEWHERE;
   return null;
 }
 

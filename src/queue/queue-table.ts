@@ -10,8 +10,9 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { behindByCount } from "./queue-stalled.ts";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
+export {newestPerName} from "../ci/newest-check-run.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { brokenChecks } from "../pulls/red-pr.ts";
 import { armedFromApi } from "../pulls/pr-armed-state.ts";
@@ -50,13 +51,13 @@ let ghCalls = 0;
  * The code host's own runner, counted: every call the table's reads make goes through it, so the count is the table's cost. Its stderr is kept to the failure's message, because a refused read here is a `?`, never a journal line.
  * @param args the arguments for the `gh` call
  */
-const gh: RowsRun = (args) => {
+const gh: RowsRun = (commandArguments) => {
   ghCalls += 1;
-  return rows().runnerWith({ echo: false })(args);
+  return rows().runnerWith({ echo: false })(commandArguments);
 };
-const git = (args: string[]) => {
+const git = (commandArguments: string[]) => {
   try {
-    return { status: 0, stdout: execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }) };
+    return { status: 0, stdout: execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() }) };
   } catch {
     return { status: 1, stdout: "" };
   }
@@ -66,13 +67,13 @@ const git = (args: string[]) => {
  * Throws on failure, unlike the local `git` above: a completeness statement that swallowed its own read would report "OK, 0 of 0 checked" having asked nothing.
  * @param args the arguments for `git`
  */
-const defaultRunGit: (args: string[]) => string = (args): string => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+const defaultRunGit: (commandArguments: string[]) => string = (commandArguments): string => execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /**
  * The live `run` that `collect()` hands `apiBudget`. It is not counted in `ghCalls`, so a meter does not report its own observation as consumption.
  * @param args the arguments for the `gh` call
  */
-export const ghHeaders: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
+export const ghHeaders: RowsRun = (commandArguments) => rows().runnerWith({ echo: false })(commandArguments);
 
 function main() {
   refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-table.ts" });
@@ -99,12 +100,12 @@ function printJsonTable(data: ReturnType<typeof collect>) {
  * @param now the moment the table is drawn
  */
 export function collect(now = new Date()) {
-  const fetched = fetchRefs(git);
+  const isFetched = fetchRefs(git);
   const trunk = trunkState();
   const raw = openPRs();
   const base = trunk?.sha ?? "origin/main";
   const prs = raw === null ? null : prRowsOf(raw, base, now);
-  const data = { trunk, prs, merged: recentlyMerged(), now, fetched, required: requiredContexts(),
+  const data = { trunk, prs, merged: recentlyMerged(), now, fetched: isFetched, required: requiredContexts(),
     host: hostState(), branchCensus: ask(() => fetchRemoteBranchesChecked()) };
   return { ...data, budget: apiBudget({ run: ghHeaders }), spent: ghCallsMade() };
 }
@@ -138,11 +139,11 @@ export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: type
   return { branches, remoteCount };
 }
 
-function readOrRefuse(run: typeof defaultRunGit, args: string[], refusal: string): string {
+function readOrRefuse(run: typeof defaultRunGit, commandArguments: string[], refusal: string): string {
   try {
-    return run(args);
-  } catch (cause) {
-    throw new Error(`${refusal}${(cause as Error).message}`, { cause });
+    return run(commandArguments);
+  } catch (error) {
+    throw new Error(`${refusal}${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -191,7 +192,7 @@ type PrFacts = {
 };
 
 function prIdentity(pr: PrFacts, behind: number | null) {
-  const owner = pr.headRefName.includes("/") ? pr.headRefName.split("/")[0] : "(no prefix)";
+  const owner = pr.headRefName.includes("/") ? pr.headRefName.split("/", 1)[0] : "(no prefix)";
   return { number: pr.number, owner, behind };
 }
 
@@ -328,7 +329,7 @@ export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}):
   const log = ask(() => run(limit));
   if (log === null) return null;
   return log.trim().split("\n").filter(Boolean).map((line) => {
-    const [sha, date, subject] = line.split("\t");
+    const [sha, date, subject] = line.split("\t", 3);
     const named = /Merge pull request #(\d+)/.exec(subject ?? "");
     return { sha, date: date ?? null, pr: named ? Number(named[1]) : null };
   });
@@ -337,7 +338,7 @@ export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}):
 function defaultGitLog(limit: number) {
   return execFileSync("git",
     ["log", "--first-parent", "-n", String(limit), "--format=%H%x09%cI%x09%s", "origin/main"],
-    { encoding: "utf8", env: sandboxGitEnv() });
+    { encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 /**
@@ -369,7 +370,7 @@ export function hostState() {
 
 function worktreeCount(): number {
   return ask(() => execFileSync("git", ["worktree", "list"],
-    { encoding: "utf8", env: sandboxGitEnv() }).trim().split("\n").length) ?? 0;
+    { encoding: "utf8", env: sandboxGitEnvironment() }).trim().split("\n").length) ?? 0;
 }
 
 /**
@@ -377,7 +378,7 @@ function worktreeCount(): number {
  * @param runGit runs a git command and returns its status and output
  * @returns whether the fetch succeeded; a failed fetch is reported, never silently tolerated
  */
-export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: string; }): boolean {
+export function fetchRefs(runGit: (commandArguments: string[]) => { status: number; stdout: string; }): boolean {
   return runGit(["fetch", "--quiet", "origin", "+refs/heads/*:refs/remotes/origin/*"]).status === 0;
 }
 
@@ -464,6 +465,3 @@ function withBudget(host: { lines: string[]; incomplete: boolean; }, budget: Ret
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
-
-/** Re-exported so `queue-table.test.ts` keeps its import; the definition lives in one place (#634). */
-export { newestPerName };

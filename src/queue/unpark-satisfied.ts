@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUDGET_DEFER_MS, BUDGET_REFUSAL, fileDeferral, type Deferral } from "../unpark-satisfied/budget-deferral.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { PARKED_LABEL, conditionHolds, declaredWaitsOf, isItemWait, waitFieldsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
 import type { WaitFacts, WaitItem } from "../holds/wait-condition.ts";
@@ -73,11 +73,11 @@ export type UnparkResult = { unparked: Unparked[], unread: { number: number, rea
 
 type ParkedRow = Parameters<typeof unparkSatisfied>[0]["rows"][number];
 
-export type GitExec = (args: string[], cwd: string) => { status: number | null, output: string };
+export type GitExec = (commandArguments: string[], cwd: string) => { status: number | null, output: string };
 export type TickWorktree = { dir: string } | { refusal: string };
 
-const gitExec: GitExec = (args, cwd) => {
-  const ran = spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_TIMEOUT_MS });
+const gitExec: GitExec = (commandArguments, cwd) => {
+  const ran = spawnSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), timeout: GIT_TIMEOUT_MS });
   return { status: ran.status, output: `${ran.stdout ?? ""}${ran.stderr ?? ""}${ran.error?.message ?? ""}`.trim() };
 };
 
@@ -92,7 +92,7 @@ const gitExec: GitExec = (args, cwd) => {
  * @param deps.defer holds the rows refused for budget; the state file when the real gh is used
  * @returns the wrapped read, which returns what readWaits returned
  */
-export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null, { run, log = (line) => process.stderr.write(line), io, defer = io === undefined ? fileDeferral() : undefined }: { run: (args: string[]) => string; log?: (line: string) => void; io?: UnparkIo; defer?: Deferral; }): (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null {
+export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null, { run, log = (line) => process.stderr.write(line), io, defer = io === undefined ? fileDeferral() : undefined }: { run: (commandArguments: string[]) => string; log?: (line: string) => void; io?: UnparkIo; defer?: Deferral; }): (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null {
   return (input) => {
     const waits = readWaits(input);
     if (waits === null || !Array.isArray(input.openRowsRead)) return waits;
@@ -111,7 +111,7 @@ export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; op
  * @param deps.repo the repository of the rows this reads and writes; the home tracker when absent
  * @returns the GitHub reads and writes that unparkSatisfied uses
  */
-export function githubIo(run: (args: string[]) => string, { worktree = tickWorktree, repo = REPO }: { worktree?: () => TickWorktree; repo?: string; } = {}): UnparkIo {
+export function githubIo(run: (commandArguments: string[]) => string, { worktree = tickWorktree, repo = REPO }: { worktree?: () => TickWorktree; repo?: string; } = {}): UnparkIo {
   return {
     readLabels: (number) => rows().rowLabelsAndStateOf({ repo, number, run }),
     setLabels: (number, labels) => { rows().setRowLabels({ repo, number, labels, run }); },
@@ -122,11 +122,11 @@ export function githubIo(run: (args: string[]) => string, { worktree = tickWorkt
   };
 }
 
-function closedDateOf({ repo, number, run }: { repo: string; number: number; run: (args: string[]) => string; }) {
+function closedDateOf({ repo, number, run }: { repo: string; number: number; run: (commandArguments: string[]) => string; }) {
   try {
     return rows().closedAtOf({ repo, number, run });
-  } catch (cause) {
-    process.stderr.write(`unpark-satisfied: could not date the close of #${number} (${cause instanceof Error ? cause.message.split("\n")[0] : cause}); the comment says "not dated"\n`);
+  } catch (error) {
+    process.stderr.write(`unpark-satisfied: could not date the close of #${number} (${Error.isError(error) ? error.message.split("\n", 1)[0] : error}); the comment says "not dated"\n`);
     return null;
   }
 }
@@ -145,7 +145,7 @@ function closedDateOf({ repo, number, run }: { repo: string; number: number; run
 export function tickWorktree({ git = gitExec, exists = existsSync, codeDir = dirname(fileURLToPath(import.meta.url)) }: { git?: GitExec; exists?: (path: string) => boolean; codeDir?: string; } = {}): TickWorktree {
   const top = git(["rev-parse", "--show-toplevel"], codeDir);
   const head = git(["rev-parse", "HEAD"], codeDir);
-  if (top.status !== 0 || head.status !== 0) return { refusal: `the checkout ${codeDir} runs from could not be read (${(top.status !== 0 ? top : head).output.split("\n")[0]})` };
+  if (top.status !== 0 || head.status !== 0) return { refusal: `the checkout ${codeDir} runs from could not be read (${(top.status === 0 ? head : top).output.split("\n", 1)[0]})` };
   const checkout = top.output;
   const dir = join(dirname(checkout), TICK_WORKTREE);
   git(["worktree", "prune"], checkout);
@@ -155,15 +155,15 @@ export function tickWorktree({ git = gitExec, exists = existsSync, codeDir = dir
 
 function addTickWorktree({ git, checkout, dir, head }: { git: GitExec; checkout: string; dir: string; head: string; }): TickWorktree {
   const made = git(["worktree", "add", "--detach", dir, head], checkout);
-  return made.status === 0 ? { dir } : { refusal: `could not create ${dir} (${made.output.split("\n")[0]})` };
+  return made.status === 0 ? { dir } : { refusal: `could not create ${dir} (${made.output.split("\n", 1)[0]})` };
 }
 
 function reuseTickWorktree({ git, checkout, dir, head }: { git: GitExec; checkout: string; dir: string; head: string; }): TickWorktree {
   const listed = git(["worktree", "list", "--porcelain"], checkout).output.split("\n");
   if (!listed.includes(`worktree ${dir}`)) return { refusal: `${dir} exists and is not a worktree of ${checkout}: left alone, and nothing was run from it` };
-  const detached = git(["symbolic-ref", "-q", "HEAD"], dir).status !== 0;
-  const clean = git(["status", "--porcelain", "--untracked-files=no"], dir).output === "";
-  if (detached && clean) git(["checkout", "--quiet", "--detach", head], dir);
+  const isDetached = git(["symbolic-ref", "-q", "HEAD"], dir).status !== 0;
+  const isClean = git(["status", "--porcelain", "--untracked-files=no"], dir).output === "";
+  if (isDetached && isClean) git(["checkout", "--quiet", "--detach", head], dir);
   return { dir };
 }
 
@@ -195,7 +195,7 @@ export function promoteViaModule(number: number, worktree: () => TickWorktree = 
  * @param repo the row's own repository
  * @returns the merged pull requests that name the row
  */
-export function mergedClosersOf(number: number, run: (args: string[]) => string, repo: string = REPO): { number: number; mergedAt: string; }[] {
+export function mergedClosersOf(number: number, run: (commandArguments: string[]) => string, repo: string = REPO): { number: number; mergedAt: string; }[] {
   return rows().mergedClosersOf({ repo, number, run });
 }
 
@@ -204,7 +204,7 @@ export function mergedClosersOf(number: number, run: (args: string[]) => string,
  * @param log writes each line of the report
  */
 export function reportUnpark(result: UnparkResult, log: (line: string) => void) {
-  for (const { number, to, why } of result.unparked) log(`DID unpark #${number} -> ${to}${why === null ? "" : ` (answer:${PRODUCT_MANAGER}: ${why.split("\n")[0]})`} -- every condition it declared is true\n`);
+  for (const { number, to, why } of result.unparked) log(`DID unpark #${number} -> ${to}${why === null ? "" : ` (answer:${PRODUCT_MANAGER}: ${why.split("\n", 1)[0]})`} -- every condition it declared is true\n`);
   for (const { number, message, until } of result.deferred ?? []) log(`DEFERRED unpark #${number}: ${message}; not asked again until ${new Date(until).toISOString()}\n`);
   for (const { number, message } of result.errors) log(`COULD NOT unpark #${number}: ${message}\n`);
 }
@@ -232,8 +232,7 @@ function unparkOneRow(result: UnparkResult, { row, facts, now, io, defer }: { ro
   const number = Number(row.number);
   const satisfaction = readSatisfaction(row, facts, { now: now, closedAt: io.closedAt });
   if (satisfaction.verdict === "unread") result.unread.push({ number, reason: satisfaction.reason });
-  if (satisfaction.verdict !== "satisfied") return;
-  if ((defer?.until(number) ?? 0) > now) return;
+  if ((satisfaction.verdict !== "satisfied") || ((defer?.until(number) ?? 0) > now)) return;
   recordOutcome(result, row, unparkRow({ row, conditions: satisfaction.conditions, number, io, now, defer }));
 }
 
@@ -265,7 +264,7 @@ function unparkRow({ row, conditions, number, io, now, defer }: { row: any; cond
  * @returns the row's failure, or its deferral when the refusal was for budget
  */
 function unparkFailure({ error, number, now, defer }: { error: unknown; number: number; now: number; defer: Deferral | undefined; }): { deferred?: { number: number; message: string; until: number }; failed?: { number: number; message: string }; } {
-  const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  const message = Error.isError(error) ? error.message.split("\n", 1)[0] : String(error);
   if (defer !== undefined && BUDGET_REFUSAL.test(message)) {
     defer.hold(number, now + BUDGET_DEFER_MS);
     return { deferred: { number, message, until: now + BUDGET_DEFER_MS } };
@@ -426,12 +425,12 @@ export const AUTO_UNPARK_FLAG = "rows.autoUnpark";
  * @param options.log writes each line of the report
  * @param options.deferralOf the deferrals of one repository
  */
-export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repo) => fileDeferral(undefined, repo) }: { state: CanaryState; scopes: { repo: string; rows: any[] | null; }[]; facts: WaitFacts | null; now: number; run: (args: string[]) => string; log: (line: string) => void; deferralOf?: (repo: string) => Deferral; }): void {
+export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repository) => fileDeferral(undefined, repository) }: { state: CanaryState; scopes: { repo: string; rows: any[] | null; }[]; facts: WaitFacts | null; now: number; run: (commandArguments: string[]) => string; log: (line: string) => void; deferralOf?: (repository: string) => Deferral; }): void {
   if (!machineryFlagOn(state, AUTO_UNPARK_FLAG)) return;
   for (const { repo, rows } of scopes) unparkScope({ repo, rows, facts, now, run, log, deferralOf });
 }
 
-function unparkScope({ repo, rows, facts, now, run, log, deferralOf }: { repo: string; rows: ParkedRow[] | null; facts: WaitFacts | null; now: number; run: (args: string[]) => string; log: (line: string) => void; deferralOf: (repo: string) => Deferral; }): void {
+function unparkScope({ repo, rows, facts, now, run, log, deferralOf }: { repo: string; rows: ParkedRow[] | null; facts: WaitFacts | null; now: number; run: (commandArguments: string[]) => string; log: (line: string) => void; deferralOf: (repository: string) => Deferral; }): void {
   if (!Array.isArray(rows)) {
     log(`unpark-satisfied: ${repo} rows were not read; its parked rows stay parked this tick\n`);
     return;

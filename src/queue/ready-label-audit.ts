@@ -7,7 +7,7 @@
  * Every GitHub read goes through the code host's operations, never a direct `gh` call.
  * Labels and vocabulary come from the module that owns them and are never restated here, because two copies of one fact drifted.
  * `labelsToStrip` is imported for its pure decision only, and `close-rows-for-merged-pr.ts` must never import this file back, or the two form a cycle.
- * `READY_LABEL` and `WAS_READY_LABEL` are imported and then exported in two statements, because a bare re-export would not create the local names this file's code uses.
+ * `READY_LABEL` and `WAS_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { execFileSync } from "node:child_process";
@@ -15,28 +15,40 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { inScope, fetchOpenIssuesChecked, fetchReadyRowsWithBodies, fetchReportedOpenIssueNumbers } from "../ready-label-audit/tracker-walk.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
+export {WAS_READY_LABEL} from "../claims/claim-labels.ts";
+export {READY_LABEL} from "../claims/claim-labels.ts";
+import { inScope, fetchOpenIssuesChecked,   } from "../ready-label-audit/tracker-walk.ts";
+export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
 import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
 import type { StaleClaim } from "../ready-label-audit/dead-claims.ts";
-import { MUTEX_LABELS, reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
-import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard, openRowsAbsentFromBoard } from "../ready-label-audit/board-and-template-checks.ts";
-import { reportInvisibleRows, reportLabelless, reportClosedDebris, invisibleRows, labellessRows } from "../ready-label-audit/reachability-and-debris.ts";
+import {  reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
+export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
+export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
+import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard,  } from "../ready-label-audit/board-and-template-checks.ts";
+export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
+import { reportInvisibleRows, reportLabelless, reportClosedDebris } from "../ready-label-audit/reachability-and-debris.ts";
+export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
+export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
 import { reportAlreadyMerged, reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks.ts";
 import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
-import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift, readRowFilingDoc } from "../ready-label-audit/coverage-and-filing-checks.ts";
-import { reportProseBlockers, reportNewUmbrellaEdges, newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift } from "../ready-label-audit/coverage-and-filing-checks.ts";
+export {readRowFilingDoc} from "../ready-label-audit/coverage-and-filing-checks.ts";
+import { reportProseBlockers, reportNewUmbrellaEdges } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
+export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 
-export { READY_LABEL, WAS_READY_LABEL, MUTEX_LABELS, fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, fetchReadyRowsWithBodies, invisibleRows, labellessRows, reportStateLabels, openRowsAbsentFromBoard, readRowFilingDoc, UMBRELLA_EDGE_REFUSED_FROM, newUmbrellaEdges };
 
 /**
  * Runs `git`, and only git (`branchAges`); the GitHub reads go through the code host, with `ghRun`.
- * @param cmd the program to run
- * @param args its arguments
+ * @param command the program to run
+ * @param commandArguments its arguments
  */
-const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv() });
+const defaultRun: (command: string, commandArguments: string[]) => string = (command, commandArguments): string => execFileSync(command, commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** Reports the claims nobody is working. Returns the count, so the caller decides severity. */
 function reportDeadClaims() {
@@ -99,14 +111,14 @@ function branchAges(numbers: number[], run: typeof defaultRun): Map<number, numb
  * @param given.numbers the row numbers to look for
  */
 function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: { line: string; now: number; numbers: number[]; }): void {
-  const [name, when] = line.trim().split(/\s+/);
+  const [name, when] = line.trim().split(/\s+/, 2);
   if (!name || !when) return;
   const match = /-(\d+)$/.exec(name);
   if (!match || !numbers.includes(Number(match[1]))) return;
   const rowNumber = Number(match[1]);
   const minutes = Math.floor((now - Number(when)) / 60);
-  const prev = ages.get(rowNumber);
-  if (prev === undefined || minutes < prev) ages.set(rowNumber, minutes);
+  const previous = ages.get(rowNumber);
+  if (previous === undefined || minutes < previous) ages.set(rowNumber, minutes);
 }
 
 /**
@@ -220,10 +232,10 @@ function reportSkippedChecks(skipped: string[]): void {
  * @param options.checks the checks to run, `CHECKS` by default
  */
 export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { checks?: [string, () => number][]; } = {}): { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; } {
-  const several = scopes.length > 1;
+  const isSeveral = scopes.length > 1;
   const result: AuditResult = { findings: 0, refused: [], notRun: [], skipped: [], total: checks.length * scopes.length };
   for (const [position, scope] of scopes.entries()) {
-    result.findings += auditTracker({ position, scope, several, checks, result });
+    result.findings += auditTracker({ position, scope, several: isSeveral, checks, result });
   }
   return result;
 }

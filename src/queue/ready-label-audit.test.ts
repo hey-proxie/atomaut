@@ -13,31 +13,31 @@ const ORG = "a11ign/agent-org";
 
 afterEach(() => forgetActivation());
 
-type FixtureRepo = { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; };
+type FixtureRepository = { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; };
 
 /**
  * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as `gh` refused it.
  * @param fixture each repository's open rows, and whether its reads fail
  * @param body the audit, run while its stdout and stderr are captured
  */
-function withFakeHost<T>(fixture: Record<string, FixtureRepo>, body: () => T) {
+function withFakeHost<T>(fixture: Record<string, FixtureRepository>, body: () => T) {
   holdFixtureRepos(fixture);
   return captureOutput(body);
 }
 
-function holdFixtureRepos(fixture: Record<string, FixtureRepo>): void {
+function holdFixtureRepos(fixture: Record<string, FixtureRepository>): void {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = HOME;
-  for (const [repo, held] of Object.entries(fixture)) holdFixtureRepo(world, repo, held);
+  for (const [repository, held] of Object.entries(fixture)) holdFixtureRepository(world, repository, held);
   substituteCodeHost(host);
 }
 
-function holdFixtureRepo(world: FakeRowsWorld, repo: string, held: FixtureRepo): void {
+function holdFixtureRepository(world: FakeRowsWorld, repository: string, held: FixtureRepository): void {
   const rows = held.open.map((r) => fakeRow(world, r.number, { title: r.title, labels: [...r.labels] }));
-  if (repo === HOME) rows.forEach((row) => world.rows.set(row.number, row));
-  else holdRepository(world, repo, { rows });
-  if (held.fail) ["issueListingOf", "reportedOpenIssueNumbersOf"].forEach((operation) => world.failures.set(`${operation} ${repo}`, new Error(`HTTP 502 reading ${repo}`)));
+  if (repository === HOME) rows.forEach((row) => world.rows.set(row.number, row));
+  else holdRepository(world, repository, { rows });
+  if (held.fail) for (const operation of ["issueListingOf", "reportedOpenIssueNumbersOf"]) world.failures.set(`${operation} ${repository}`, new Error(`HTTP 502 reading ${repository}`));
 }
 
 function captureOutput<T>(body: () => T) {

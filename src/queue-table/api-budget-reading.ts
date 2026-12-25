@@ -15,7 +15,7 @@ import { rows } from "../plugins/rows.ts";
  */
 export function apiBudget({ run }: { run?: RowsRun; } = {}): { core: Pool | null; graphql: Pool | null; } | null {
   if (typeof run !== "function") {
-    throw new Error("apiBudget: no run given -- it is required, because a defaulted one is two live gh calls "
+    throw new TypeError("apiBudget: no run given -- it is required, because a defaulted one is two live gh calls "
       + "(#1405: render() reached them on every run of queue-table.test.ts, 24 calls a run).");
   }
   return rows().apiBudgetOf({ repo: REPO, run });
