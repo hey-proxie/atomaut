@@ -25,8 +25,8 @@ export type UpdateFixtureOptions = { states?: Partial<Record<ServiceName, Servic
 /** The UI source a fixture's update fetches its builds from. */
 export type FixtureUi = { ui: UiSource };
 
-/** The options of a release a fixture cuts: whether it ships a UI build, and the files it holds. */
-export type ReleaseOptions = { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> };
+/** The options of a release a fixture cuts: its changelog summary, whether it ships a UI build, and the files it holds. */
+export type ReleaseOptions = { summary?: string; shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> };
 
 /** A release a fixture writes into its repository: its folder, its version, its files and whether it ships a UI build. */
 export type ReleaseWriting = { work: string; version: string; files: Readonly<Record<string, string>>; shipsUiBuild: boolean };

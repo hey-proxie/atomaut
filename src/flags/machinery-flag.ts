@@ -55,7 +55,7 @@ export const USAGE = [
  * @param seams.out where output goes, stdout by default
  * @param seams.err where refusals are written, stderr by default
  */
-export function main(argv: readonly string[] = process.argv.slice(2), { dir: directory = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err: writeError = (text: string) => process.stderr.write(text) }: MachineryFlagSeams = {}): number {
+export function main(argv: readonly string[], { dir: directory = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err: writeError = (text: string) => process.stderr.write(text) }: MachineryFlagSeams = {}): number {
   const [verb, ...rest] = argv;
   const unknown = rest.filter((argument) => argument.startsWith("--") && !/^--(signals|session)=/.test(argument));
   if (unknown.length > 0) return refuse(`REFUSED unknown-flag: ${unknown.join(" ")}\n${USAGE}\n`, writeError);
@@ -177,4 +177,4 @@ function refuse(text: string, writeError: TextWriter): number {
   return REFUSED;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main();
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main(process.argv.slice(2));

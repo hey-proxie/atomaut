@@ -3,7 +3,8 @@
  * CHECK THE PROGRAMS AN INSTALL NEEDS: Node, pnpm, the launcher and Chromium.
  */
 
-import { type PnpmRunner, TOOL_PNPM_VERSION, COREPACK_FIXES } from "../../programs/pnpm.ts";
+import { TOOL_PNPM_VERSION, COREPACK_FIXES } from "../../programs/pnpm.ts";
+import type { PnpmRunner } from "../../programs/pnpm.types.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

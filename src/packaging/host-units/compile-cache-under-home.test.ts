@@ -31,7 +31,7 @@ test("#2458: every shipped service puts the compile cache under a home's .cache"
   const listed = [...readdirSync(SHIPPED_DIR).filter((f) => f.endsWith(".service.in") && !Object.hasOwn(OPTIONAL_UNITS, f) && !Object.hasOwn(HOST_OPTIONAL_UNITS, f)).map((f) => `a11ign-${f.slice(0, -".in".length)}`),
     ...readdirSync(PROJECT_UNITS_DIR).filter((f) => f.endsWith(".service"))].toSorted(compareCodeUnits);
   const services = listed;
-  assert.deepEqual(services, shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING }).filter((unit) => unit.endsWith(".service")));
+  assert.deepEqual(services, shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING }).filter((unit) => unit.endsWith(".service")));
   assert.notDeepEqual(services, [], "nothing ships, so the emptiness below would prove nothing");
   assert.deepEqual(compileCacheDrift({ declaredKeys: WITHOUT_MESSAGING }), []);
   for (const service of services) {

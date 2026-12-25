@@ -2,8 +2,8 @@ import type { HostModeReading } from "./host-mode.types.ts";
 import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import type { readdirSync } from "node:fs";
 
-/** The options of listing the shipped units: the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
-export type ShippedUnitsOptions = { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
+/** The options of listing the shipped units: the directory they are in, the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
+export type ShippedUnitsOptions = { directory?: string; read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
 
 /** The seams the refusals of the templates are read with: the declared keys, the host, the environment and the exposure provider. */
 export type RefusalSeams = { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] };
@@ -26,8 +26,8 @@ export type Computation<T> = () => T;
 /** A computation remembered after its first call. */
 export type Memoized<T> = () => T;
 
-/** The seams the host's scripts are listed with: the directory reader and the plugin's host directory, or none. */
-export type ShippedHostScriptsSeams = { read?: typeof readdirSync; pluginDir?: string | null; };
+/** The seams the host's scripts are listed with: the directory they are in, the directory reader and the plugin's host directory, or none. */
+export type ShippedHostScriptsSeams = { directory?: string; read?: typeof readdirSync; pluginDir?: string | null; };
 
 /** What the refusals read about the host and the project: each read on first need, and kept for the templates after it. */
 export type RefusalReads = {

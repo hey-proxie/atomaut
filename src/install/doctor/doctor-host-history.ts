@@ -36,7 +36,7 @@ export function hostHistoryRows(text: string | null, now: number, path: string):
 /** The row for a `week` nothing fails: ok, or the warning when its latest reading failed. PURE. */
 function unbreachedRow(week: readonly HistoryEntry[]): Check {
   const failed = week.filter((entry) => !entry.reading.ok).length;
-  const latestReading = week[week.length - 1].reading;
+  const latestReading = week.at(-1)!.reading;
   if (!latestReading.ok) return unmeasured(`the latest reading failed (${failed} of ${week.length} in the last ${WINDOW_DAYS} days did), so nothing says the host is clear: ${latestReading.why}`);
   return { name: "host-check history", ok: true, fix: null, detail: cleanWords(week, failed) };
 }
@@ -54,7 +54,7 @@ function failingRow(breaches: readonly Breach[]): Check {
 
 /** What a clean `week` says: how many entries it has, the releases they span, and how many of its readings `failed`. PURE. */
 const cleanWords = (week: readonly HistoryEntry[], failed: number): string =>
-  `${counted(week.length, "update")} read in the last ${WINDOW_DAYS} days, ${week[0].to} to ${week[week.length - 1].to}, ${counted(failed, "failed reading")}; no DIVERGED, DRIFTED or host-install-pending finding outlasted an update`;
+  `${counted(week.length, "update")} read in the last ${WINDOW_DAYS} days, ${week[0].to} to ${week.at(-1)!.to}, ${counted(failed, "failed reading")}; no DIVERGED, DRIFTED or host-install-pending finding outlasted an update`;
 
 /** A breach for each unit of `week` with a named-class finding in two consecutive successful readings: its latest such pair. PURE. */
 function lastingFindings(week: readonly HistoryEntry[]): Breach[] {

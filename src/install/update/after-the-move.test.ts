@@ -65,7 +65,7 @@ test("A11-184: herdr's upkeep runs when nothing is newer, when the build fails, 
   draining.release("0.1.0");
   didUpdate({ version: undefined, channel: "release" }, draining.deps());
   draining.runFromVersion("v0.1.0");
-  draining.release("0.2.0", "Breaking: the queue file moves");
+  draining.release("0.2.0", { summary: "Breaking: the queue file moves" });
   draining.state.live = 2;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, draining.deps({ herdr: count })), false, "the breaking release waits on the live runs");
   assert.equal(ran, 3, "a drain");
@@ -321,7 +321,7 @@ test("HEY-37: an update that finds nothing newer, a drain and a refused move add
   const nothing = keepingHistory();
   didUpdate({ version: "v0.327.2", channel: "release" }, nothing.deps());
   const drained = keepingHistory();
-  drained.rig.release("0.327.4", "Breaking: a run cannot resume");
+  drained.rig.release("0.327.4", { summary: "Breaking: a run cannot resume" });
   drained.rig.state.live = 1;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
   const refused = keepingHistory();

@@ -2,7 +2,7 @@ import type { GitRead } from "../settings-uncommitted.types.ts";
 import type { Environment } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { PnpmRunner } from "../programs/pnpm.ts";
+import type { PnpmRunner } from "../programs/pnpm.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.types.ts";

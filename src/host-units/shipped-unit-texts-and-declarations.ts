@@ -97,7 +97,7 @@ const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  * @param deps.exposureProvider what answers for the host's exposure, which decides whether the tunnel ships
  */
 export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDependencies = {}) {
-  return shippedUnits(shippedDirectory, { read: readDirectory, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
+  return shippedUnits({ directory: shippedDirectory, read: readDirectory, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
 }
 
 /**
@@ -105,10 +105,18 @@ export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, r
  * they install as) and, when there is one, the project's.
  * An `OPTIONAL_UNITS` template is listed only when `declaredKeys` holds its key: the real project's, read on first need, for the real directory,
  * and none for a fixture's, so a test directory is never switched on by a11ign's own declaration.
- * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host`, `env` and `exposureProvider` stand in for this machine's own.
- * @returns
+ * @param options the units' seams
+ * @param options.directory the folder that holds the templates, the shipped one by default
+ * @param options.read the directory reader
+ * @param options.projectUnitsDir the project's units folder, or null for none
+ * @param options.prefix the unit prefix
+ * @param options.declaredKeys the keys the project declares
+ * @param options.host the host this machine is
+ * @param options.env the environment, where the host's mode is read from
+ * @param options.exposureProvider what answers for the host's exposure
+ * @returns the unit names, sorted
  */
-export function shippedUnits(directory: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: ShippedUnitsOptions = {}): string[] {
+export function shippedUnits({ directory = SHIPPED_DIR, read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: ShippedUnitsOptions = {}): string[] {
   const projectDirectory = projectUnitsDir === undefined ? (directory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir;
   const whyNot = templateRefusals(directory, { declaredKeys, host, env, exposureProvider });
   const own = namesIn(directory, read).filter((name) => whyNot(name) === null).flatMap((name) => {
@@ -460,12 +468,12 @@ export function binDirectory({ host }: ShippedDependencies = {}) {
  *
  * `.sh` AND NOT "everything that is not a unit", so a README in that directory is still not a finding --
  * the property `shippedUnits`'s own test already pins one level up.
- * @param directory the directory the units are in
- * @param deps the directory reader and the plugin's host directory
- * @param deps.read the directory reader
- * @param deps.pluginDir the GitHub plugin's host directory, or null for none
+ * @param options the directory reader and the plugin's host directory
+ * @param options.directory the directory the units are in
+ * @param options.read the directory reader
+ * @param options.pluginDir the GitHub plugin's host directory, or null for none
  */
-export function shippedHostScripts(directory: string = SHIPPED_DIR, { read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsSeams = {}): string[] {
+export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsSeams = {}): string[] {
   const scriptsIn = (where: string): string[] => {
     try {
       return read(where).map(String).filter((n) => n.endsWith(".sh"));

@@ -56,7 +56,7 @@ test("A11-301 (1) CONTROL: after a removal that a late writer undoes, the toolch
 test("A11-301 (1) BEHAVIOUR: this repository's helper removes the whole tree again, and the directory is gone when it returns", () => {
   const writer = lateWriter();
   let directory = "";
-  withGitSandbox((box) => { directory = box.dir; }, undefined, { remove: writer.remove, pauseMs: 1, settleMs: 1 });
+  withGitSandbox((box) => { directory = box.dir; }, { plan: { remove: writer.remove, pauseMs: 1, settleMs: 1 } });
   assert.ok(directory.length > 0);
   assert.equal(existsSync(directory), false, "gone when the helper returns");
   assert.equal(writer.removals(), UNDONE_REMOVALS + 1, "one removal per undoing, and the one that held");
@@ -66,7 +66,7 @@ test("A11-301 (2) CONTROL: a removal that never takes effect is still SandboxNot
   const lines: string[] = [];
   let directory = "";
   assert.throws(
-    () => withGitSandbox((box) => { directory = box.dir; }, undefined, { remove: () => {}, attempts: 3, pauseMs: 1, report: (line) => { lines.push(line); } }),
+    () => withGitSandbox((box) => { directory = box.dir; }, { plan: { remove: () => {}, attempts: 3, pauseMs: 1, report: (line) => { lines.push(line); } } }),
     (error: unknown) => Error.isError(error) && error.name === "SandboxNotRemovedError" && error.message.includes(directory),
   );
   assert.equal(lines.length, 1);
@@ -78,12 +78,12 @@ test("A11-301 (2) BEHAVIOUR: the last transient refusal is named in the report, 
   const lines: string[] = [];
   let directory = "";
   assert.throws(
-    () => withGitSandbox((box) => { directory = box.dir; }, undefined, {
+    () => withGitSandbox((box) => { directory = box.dir; }, { plan: {
       remove: () => { throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); },
       attempts: 2,
       pauseMs: 1,
       report: (line) => { lines.push(line); },
-    }),
+    } }),
     (error: unknown) => Error.isError(error) && error.name === "SandboxNotRemovedError",
   );
   assert.match(lines[0] ?? "", /last refusal: ENOTEMPTY/);

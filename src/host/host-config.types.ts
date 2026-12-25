@@ -28,3 +28,6 @@ export type HostSpineParts = { primary: string; projects: HostProject[]; };
 
 /** The options of the host declaration's path: the environment it is read from, and the checkout root. */
 export type HostConfigPathOptions = { env?: Record<string, string | undefined>; root?: string; };
+
+/** The host declaration this tool reads once and keeps: empty until the first read. */
+export type HomeHostCache = { config?: Readonly<HostConfig> };

@@ -1,6 +1,7 @@
 import type { MoveDependencies } from "./herdr/herdr-move.types.ts";
 import type { ServiceName } from "./service/service-types.ts";
 import type { ServiceDependencies } from "./service/index.types.ts";
+import type { Answer } from "./service/service-rig-fixture.types.ts";
 
 /** Where a warning line goes. */
 export type WarnLine = (line: string) => void;
@@ -13,6 +14,9 @@ export type RenameOptions = { names?: readonly ServiceName[]; liveRuns?: () => n
 
 /** The seams a single renamed unit is moved through: the live-run reader and where warnings go. */
 export type RenameSeams = { liveRuns: () => number | null; warn: WarnLine };
+
+/** The options of the fixture of a service test: the service manager the machine runs, and what its calls answer. */
+export type OnDiskOptions = { platform?: NodeJS.Platform; answers?: Record<string, Answer> };
 
 /** The options of the service command: where its lines go, and a test's seams for the move of herdr. */
 export type MainOptions = { out?: ConsoleOut; moveDeps?: MoveDependencies };

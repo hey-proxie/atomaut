@@ -45,7 +45,7 @@ function installed(live: number, { breaking = false }: InstalledOptions = {}) {
   rig.release("0.1.0");
   didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.runFromVersion("v0.1.0");
-  rig.release("0.2.0", breaking ? "Breaking: the queue file moves" : "a fix");
+  rig.release("0.2.0", { summary: breaking ? "Breaking: the queue file moves" : "a fix" });
   rig.said.length = 0;
   rig.restarted.length = 0;
   rig.state.live = live;

@@ -43,7 +43,7 @@ test("A11-160: the scripts that run `gh` are the GitHub plugin's, listed by name
   assert.deepEqual(inPlugin, [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "the plugin's directory holds exactly the scripts the tool records for it");
   assert.deepEqual(readdirSync(SHIPPED_DIR).filter((name) => name.endsWith(".sh")), [], "and `host/` holds no script: the units stay there, their programs are the plugin's");
   assert.deepEqual(shippedHostScripts(), [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "`shippedHostScripts` reads both directories");
-  assert.deepEqual(shippedHostScripts("/stand-in", { read: (() => ["x.sh", "y.in"]) as never }), ["x.sh"], "a directory a test stands in for the tool's is read alone: the plugin's is not added to it");
+  assert.deepEqual(shippedHostScripts({ directory: "/stand-in", read: (() => ["x.sh", "y.in"]) as never }), ["x.sh"], "a directory a test stands in for the tool's is read alone: the plugin's is not added to it");
   const starts: Record<string, string> = { "board-report-dispatch.sh": "board-report.service.in", "manager-spend-post.sh": "manager-spend-post.service.in", "trace-weekly-post.sh": "trace-weekly.service.in" };
   assert.deepEqual(Object.keys(starts).toSorted(compareCodeUnits), [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "POSITIVE CONTROL: every script has the unit that starts it named here");
   for (const [script, unit] of Object.entries(starts)) {

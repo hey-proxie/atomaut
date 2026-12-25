@@ -18,7 +18,7 @@ import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.t
 import { checkToolForm, readMode, readToolVersion, UNIT_SAFE_PATH } from "../host-config/tool-and-mode-reading.ts";
 import { readClones, readProjects } from "../host-config/projects-and-clones-reading.ts";
 import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
-import type { CheckoutFields, HostConfig } from "./host-config.types.ts";
+import type { CheckoutFields, HomeHostCache, HostConfig } from "./host-config.types.ts";
 import type { AssembledParts, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export { HostConfigRefusal } from "../host-config/declaration-fields.ts";
@@ -163,12 +163,13 @@ function declaredHomeHost(): Readonly<HostConfig> | undefined {
   return statSync(hostConfigPath(), { throwIfNoEntry: false }) === undefined ? undefined : homeHostConfig();
 }
 
-let homeHost: Readonly<HostConfig> | undefined;
+/** The host declaration this tool read, once: held in an object so the cache is a `const`. */
+const homeHost: HomeHostCache = {};
 
 /** The host this tool is running on, read once. @returns {Readonly<HostConfig>} */
 export function homeHostConfig(): Readonly<HostConfig> {
-  homeHost ??= readHostConfig();
-  return homeHost;
+  homeHost.config ??= readHostConfig();
+  return homeHost.config;
 }
 
 /**

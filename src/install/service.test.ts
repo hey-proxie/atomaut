@@ -8,8 +8,7 @@ import { COMMANDS } from "../commands.ts";
 import { updatesOffPath } from "./update/update-safety.ts";
 import { activeForMs, areUpdatesOff, main, registerService, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type ServiceDependencies } from "./service.ts";
 import { done, absent, withTerminal, dependencies } from "./service/service-rig-fixture.ts";
-import type { Answer } from "./service/service-rig-fixture.types.ts";
-import type { ProbeCase } from "./service.types.ts";
+import type { OnDiskOptions, ProbeCase } from "./service.types.ts";
 
 test("start ui writes a unit that runs ticket:ui, and start instance one that runs ticket:serve", async () => {
   const { deps: serviceDependencies, files } = dependencies("linux");
@@ -68,10 +67,11 @@ test("start refuses without a host file, and an unknown service or platform, wit
 
 /**
  * `deps` over real files in its temporary home, which a start and a stop of the auto-update write and delete.
- * @param platform the service manager the machine runs
- * @param answers what its calls answer, by the program and its first argument
+ * @param options the machine's seams
+ * @param options.platform the service manager the machine runs
+ * @param options.answers what its calls answer, by the program and its first argument
  */
-function onDisk(platform: NodeJS.Platform = "linux", answers: Record<string, Answer> = {}) {
+function onDisk({ platform = "linux", answers = {} }: OnDiskOptions = {}) {
   const made = dependencies(platform, { answers: answers, overrides: {
     exists: existsSync, read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
@@ -159,7 +159,7 @@ test("HEY-280: stop auto-update stops a timer that still has its old name, and a
 });
 
 test("HEY-280: updates that still run are not off, whatever the mark says", () => {
-  const { deps: serviceDependencies, home } = onDisk("linux", { "systemctl --user": () => done("active\n") });
+  const { deps: serviceDependencies, home } = onDisk({ answers: { "systemctl --user": () => done("active\n") } });
   serviceDependencies.write(updatesOffPath(serviceDependencies.env, home), "off\n");
   assert.equal(areUpdatesOff(serviceDependencies), true);
   serviceDependencies.write(join(home, ".config", "systemd", "user", "agent-org-auto-update.timer"), "[Timer]\n");
@@ -167,7 +167,7 @@ test("HEY-280: updates that still run are not off, whatever the mark says", () =
 });
 
 test("HEY-280: stop auto-update on launchd unloads and disables a job that still has its old name", async () => {
-  const { deps: serviceDependencies, calls, home } = onDisk("darwin");
+  const { deps: serviceDependencies, calls, home } = onDisk({ platform: "darwin" });
   serviceDependencies.write(join(home, "Library", "LaunchAgents", "io.github.agent-org.auto-update.plist"), "<plist/>\n");
   await stopService("auto-update", serviceDependencies);
   assert.deepEqual(calls, ["launchctl bootout gui/501/io.github.agent-org.auto-update", "launchctl disable gui/501/io.github.agent-org.auto-update"]);
@@ -175,13 +175,13 @@ test("HEY-280: stop auto-update on launchd unloads and disables a job that still
 });
 
 test("HEY-280: updates are off when a person disabled the timer, and not while a rename is unfinished", () => {
-  const disabled = onDisk("linux", { "systemctl --user": () => done("disabled\n") });
+  const disabled = onDisk({ answers: { "systemctl --user": () => done("disabled\n") } });
   assert.equal(areUpdatesOff(disabled.deps), false, "no timer is registered, and nothing says a person chose that");
   disabled.deps.write(unitFor("auto-update", disabled.deps).path, "[Timer]\n");
   assert.equal(areUpdatesOff(disabled.deps), true);
   disabled.deps.write(join(disabled.home, ".config", "systemd", "user", "agent-org-auto-update.service"), "[Service]\n");
   assert.equal(areUpdatesOff(disabled.deps), false);
-  const mac = onDisk("darwin", { "launchctl print": () => absent, "launchctl print-disabled": () => done('\t"io.github.atomaut.auto-update" => disabled\n') });
+  const mac = onDisk({ platform: "darwin", answers: { "launchctl print": () => absent, "launchctl print-disabled": () => done('\t"io.github.atomaut.auto-update" => disabled\n') } });
   mac.deps.write(unitFor("auto-update", mac.deps).path, "<plist/>\n");
   assert.equal(areUpdatesOff(mac.deps), true);
 });

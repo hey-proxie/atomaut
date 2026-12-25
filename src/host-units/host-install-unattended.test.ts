@@ -230,14 +230,14 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   const rendered = () => shippedUnitText(SERVICE, { shippedDir: join(rig.tool, "current", "host"), host, units: UNITS, projectUnitsDir: null }) ?? "";
   const onDisk = () => readFileSync(join(installedDirectory, SERVICE), "utf8");
 
-  rig.release("0.1.0", "a fix", { files: shipsUnits("a11ign: the janitor of 0.1.0") });
+  rig.release("0.1.0", { files: shipsUnits("a11ign: the janitor of 0.1.0") });
   didUpdate({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
   const first = rendered();
   assert.equal(onDisk(), first, "the first release's unit is installed");
   assert.deepEqual(manager.filter((call) => call[0] === "enable"), [["enable", "--now", TIMER]], "and its timer, which was not installed before, is started");
 
   rig.runFromVersion("v0.1.0");
-  rig.release("0.2.0", "the janitor changes", { files: shipsUnits("a11ign: the janitor of 0.2.0") });
+  rig.release("0.2.0", { summary: "the janitor changes", files: shipsUnits("a11ign: the janitor of 0.2.0") });
   rig.said.length = 0;
   manager.length = 0;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), true);
