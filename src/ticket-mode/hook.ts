@@ -31,7 +31,7 @@ import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errLine, firstLine, refuse, refuses, type HookResult, type Refusal } from "./hook/refusal.ts";
 import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
 import type { StopOptions } from "./hook/stop-types.ts";
-import type { PullNow } from "./pull-now-command.ts";
+import type { PullNow } from "./pull-now-command.types.ts";
 
 export type { HookResult } from "./hook/refusal.ts";
 export type { OutcomeRead } from "./hook/stop-types.ts";

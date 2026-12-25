@@ -1,7 +1,7 @@
 // @ts-check
 import { missingQuoteAsk, missingReasonAsk, saysWhy, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
-import type { PullNow } from "../pull-now-command.ts";
+import type { PullNow } from "../pull-now-command.types.ts";
 
 /** What the judgment reads: the files of the ticket's folder and the head a pull request has now. */
 type Reads = Readonly<{ exists: (path: string) => boolean; read: (path: string) => string; pull: (url: string) => PullNow | null }>;

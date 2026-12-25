@@ -11,14 +11,10 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import type { PullFeedback, PullNow, PullNowAnswer } from "./pull-now-command.types.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
-
-/**
- * What `ticket:pull-now` prints for a pull request the code host read. The stop hook (`standoffStop` in `hook.ts`) reads the head and description now, because a stand-off round may end `reviewed` only when it changed something.
- */
-export type PullNow = Readonly<{ head: string; body: string }>;
 
 async function printPullNow(url: string): Promise<void> {
   const settings = hostSettingsOf(process.env);
@@ -34,7 +30,7 @@ async function printPullNow(url: string): Promise<void> {
  * @param url the pull request's address, as the user typed it
  * @param feedback the code host's read of that pull request, or null when it read nothing
  */
-export function pullNowOf(url: string, feedback: Readonly<{ head: string | null; body?: string }> | null): { code: 0; out: string } | { code: 1 | 2; out: string } {
+export function pullNowOf(url: string, feedback: PullFeedback | null): PullNowAnswer {
   if (!PULL_URL.test(url)) return { code: 2, out: "usage: ticket:pull-now https://github.com/<owner>/<repo>/pull/<number>" };
   if (feedback === null || feedback.head === null) return { code: 1, out: `ticket:pull-now: ${url} could not be read` };
   return { code: 0, out: JSON.stringify({ head: feedback.head, body: feedback.body ?? "" } satisfies PullNow) };

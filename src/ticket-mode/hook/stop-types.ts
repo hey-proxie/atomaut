@@ -2,7 +2,7 @@
  * The shapes a stop's judgment passes between its checks: the outcome file as it was read, the filesystem a stop uses, the judgment a check returns, and the options `stopVerdict` takes.
  */
 import type { PaperworkAnswer } from "../paperwork/command-read.ts";
-import type { PullNow } from "../pull-now-command.ts";
+import type { PullNow } from "../pull-now-command.types.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import type { HookResult } from "./refusal.ts";
 
