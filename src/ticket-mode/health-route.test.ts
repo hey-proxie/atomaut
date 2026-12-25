@@ -6,7 +6,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import childProcess, { spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import childProcess from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -23,6 +24,7 @@ import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 6_680, at: 1_761_400_000_000 };
+
 const SITES: BlockingSite[] = Array.from({ length: 12 }, (_, made) => ({ site: `plugins/github/pulls/pull-feedback.ts:${made + 1}`, program: "gh", count: 1, totalMs: 100 - made, maxMs: 100 - made }));
 
 const GH_CALLS: GithubCallCounts = { since: "2026-10-28T00:00:00.000Z", total: 41, perMinute: 7, notModified: 5, byKind: { graphql: 12, rest: 25, cli: 4 },
@@ -75,6 +77,8 @@ test("the request thread's health is both loops, how old the board thread's snap
 });
 
 test("the request thread counts and says each synchronous spawn after it listens, and none before", () => {
+  const real = childProcess.spawnSync;
+  childProcess.spawnSync = (() => ({ status: 0 })) as unknown as typeof childProcess.spawnSync;
   const said: string[] = [];
   const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => said.push(line) });
   childProcess.spawnSync("sh", ["-c", "true"]);
@@ -84,9 +88,12 @@ test("the request thread counts and says each synchronous spawn after it listens
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 1);
   assert.match(said.join(""), /^ERROR request thread: synchronous sh at \S+\n$/);
+  childProcess.spawnSync = real;
+  syncBuiltinESMExports();
 });
 
 const CALLS = { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 100, failures: 0, failuresPer100: 0 } };
+
 const POOL = {
   runs: { sinceLastStartMs: 60_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
   fill: { sinceLastCompletedMs: 4_000, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 9_000 } },
@@ -139,22 +146,6 @@ test("the last hour's reading is kept for a few seconds, because the snapshot th
   assert.deepEqual([hour(), hour()], [1, 1], "a second read inside the time is the first's");
   clock += 5_000;
   assert.equal(hour(), 2, "and it is worked out again when the time is up");
-});
-
-test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  const dir = tmpDir("health-counting-");
-  const probe = join(dir, "probe.mjs");
-  writeFileSync(probe, [
-    `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,
-    "const health = startHealth(\"probe\");",
-    "const before = health.view().githubCalls;",
-    "health.counting(() => ({ total: 7 }));",
-    "process.stdout.write(JSON.stringify({ before, after: health.view().githubCalls }));",
-    "",
-  ].join("\n"));
-  const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
-  assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(JSON.parse(run.stdout), { before: null, after: { total: 7 } });
 });
 
 test("HEY-274: the board's own load crosses to the request thread in the snapshot, and /api/health serves it", () => {

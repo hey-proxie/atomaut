@@ -159,7 +159,7 @@ jobs:
             skip:*) leave "${verdict#skip: }";;
           esac
           # A PERSON'S HOLD (HEY-305): a draft or a manual dequeue by a person stays until a person marks it ready or queues it, or a new commit is reviewed. The label comes later than the act, and this job can wait minutes for a runner,
-          # so the timeline is read here. MIRRORS `personHoldOf` (src/holds/person-hold.ts): one table of cases is run against both (`auto-arm-person-hold.test.ts`). A read that fails arms nothing.
+          # so the timeline is read here. MIRRORS `personHoldOf` (src/holds/person-hold.ts): one table of cases is run against both (`auto-arm-person-hold.e2e.test.ts`). A read that fails arms nothing.
           read_timeline=no
           for attempt in 1 2 3; do
             if timeline=$(gh api graphql -F owner="${REPOSITORY%/*}" -F name="${REPOSITORY#*/}" -F number="$PULL_REQUEST" -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid timelineItems(last:100,itemTypes:[CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT,ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_REVIEW]){nodes{__typename ... on ConvertToDraftEvent{actor{login}} ... on ReadyForReviewEvent{actor{login}} ... on AddedToMergeQueueEvent{actor{login}} ... on RemovedFromMergeQueueEvent{reason actor{login}} ... on PullRequestReview{state commit{oid}}}}}}}'); then

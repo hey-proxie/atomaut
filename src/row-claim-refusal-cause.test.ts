@@ -1,8 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the read is the fake code host's, failing with what a real `sh` child stands in for `gh` threw; no GitHub call is made.
+// no-token: gh -- the read is the fake code host's, failing as a `gh` child does; no GitHub call is made.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,13 +18,13 @@ const RATE = "GraphQL: API rate limit already exceeded";
 const NOT_THROWN = Symbol("not thrown");
 
 /**
- * A `run` that does what `defaultRun` does when `gh` fails: `execFileSync` throws, carrying the child's stderr, with `sh` standing in for `gh`.
- * The text comes in by environment, not argv: argv is echoed into the error's "Command failed:" line, so the text must come in by environment to keep a silent `gh` silent.
- * @param stderr the text the stand-in writes to its stderr before it fails
+ * A `run` that fails as `defaultRun` does when `gh` fails: it throws what `execFileSync` throws, carrying the child's stderr. `row-claim-refusal-cause.e2e.test.ts` holds a real child's error to the same shape.
+ * @param stderr the text `gh` wrote to its stderr before it failed
  */
-const ghThatRefuses = (stderr: string) => (): string => execFileSync("sh",
-  ["-c", '[ -n "$GH_STDERR" ] && printf \'%s\\n\' "$GH_STDERR" >&2; exit 1'],
-  { encoding: "utf8", env: { ...process.env, GH_STDERR: stderr } });
+const ghThatRefuses = (stderr: string) => (): string => {
+  const written = stderr && `${stderr}\n`;
+  throw Object.assign(new Error(`Command failed: gh api\n${written}`), { status: 1, stderr: written });
+};
 
 /**
  * The message a refused read throws, which is the refusal the claim prints: the code host's read fails with what the child threw, and the claim words the refusal.

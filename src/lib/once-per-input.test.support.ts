@@ -1,0 +1,15 @@
+/** Test support: one start of a program for each distinct input, its result shared by the tests that read different things from it. */
+
+/**
+ * `run`, called once for each distinct input; the input is compared by its JSON, so everything that changes the run must be in it, and no test may change the result.
+ * @param run what starts the program
+ */
+export function oncePerInput<Input extends unknown[], Result>(run: (...input: Input) => Result): (...input: Input) => Result {
+  const ran = new Map<string, { result: Result }>();
+  return (...input) => {
+    const key = JSON.stringify(input);
+    const known = ran.get(key) ?? { result: run(...input) };
+    ran.set(key, known);
+    return known.result;
+  };
+}

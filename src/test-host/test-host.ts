@@ -50,6 +50,8 @@ const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as c
  * outright. With `GH_CONFIG_DIR` and the workspace id both gone the wrapper refuses before `gh-real` and before its ledger. CI has neither variable.
  */
 const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
+/** WHAT A REVIEWER'S SEAT CARRIES: the instance its verdict door claims as. A test that runs the door with it sees one `gh` call more than CI does. */
+const REVIEWER_SEAT_ENV = ["ATOMAUT_INSTANCE"] as const;
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
@@ -211,9 +213,9 @@ function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv, git: Git | undef
   dropAgentRunVariables(env);
 }
 
-/** Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, and the ones `gh` is routed by. */
+/** Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, the ones `gh` is routed by, and a reviewer seat's. */
 function dropAgentRunVariables(env: NodeJS.ProcessEnv): void {
-  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV]) Reflect.deleteProperty(env, name);
+  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV, ...REVIEWER_SEAT_ENV]) Reflect.deleteProperty(env, name);
 }
 
 /**

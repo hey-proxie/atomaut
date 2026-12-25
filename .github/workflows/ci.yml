@@ -67,7 +67,7 @@ jobs:
   # (run 38391781529, 2026-10-13), and most of that is tests that spawn processes, which no worker cap speeds up on a runner they share. rstest splits the files
   # by count, and that run's per-file times put each quarter at 95 to 115 s. `gate` needs `suite`, whose result is `success` only when every shard's is, and
   # `fail-fast` is off, so one red shard does not cancel the others before they report. A step that reads the whole tree rather than running tests runs on shard 1 only.
-  # The matrix is the one place the count is written: every step reads it as `strategy.job-total`, and a script reads it by `env:`, so `ci-suite-shards.test.ts` can run it.
+  # The matrix is the one place the count is written: every step reads it as `strategy.job-total`, and a script reads it by `env:`, so `ci-suite-shards.e2e.test.ts` can run it.
   suite:
     strategy:
       fail-fast: false
