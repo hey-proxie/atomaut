@@ -10,7 +10,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
-import { SRC, FIXTURE_HOME, DEFAULT_STATE, FIXTURE_STATE_DIR, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
+import { SRC, FIXTURE_HOME, FIXTURE_STATE_DIR, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
+
+/** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
+const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 
 test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stateDir` and the documented default otherwise", () => {
   const host = (extra: Record<string, unknown>) => ({ ...JSON.parse(fixtureHost()), ...extra });

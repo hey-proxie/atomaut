@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 
 export const SRC = fileURLToPath(new URL("../", import.meta.url));
 export const FIXTURE_HOME = "/home/fixture";
-export const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 export const FIXTURE_STATE_DIR = "/srv/acme/state";
 /** The fixture project's checkout. It does not exist, and `project-config.ts` now reads `project.json` from the primary's checkout
  * (#2873), so `readFourUnder` swaps in a checkout that does: this file reads the four paths, not the vocabulary. */

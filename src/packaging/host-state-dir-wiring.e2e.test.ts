@@ -13,7 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { homeHostConfig } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { SRC, FIXTURE_HOME, DEFAULT_STATE, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
+import { SRC, FIXTURE_HOME, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
+
+/** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
+const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 
 const REAL_CHECKOUT = HOME_CHECKOUT;
 const STDERR_EXCERPT = 400;
