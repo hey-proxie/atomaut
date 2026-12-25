@@ -5,11 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { EXIT } from "../work-tick.ts";
+import { withQuietSides } from "./work-tick-copy.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
@@ -76,7 +77,7 @@ function writeTickTree(dir: string, gate: string, wake: string) {
 function linkTickSources(src: string) {
   const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
   for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-  copyFileSync(join(SRC, "work-tick.ts"), join(src, "work-tick.ts"));
+  writeFileSync(join(src, "work-tick.ts"), withQuietSides(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
 }
 
 function writeWakeStub(src: string, marker: string, wake: string) {
@@ -101,13 +102,6 @@ test("#3038 layer 2: a work-gate that crashes ends the tick with the crash code,
   assert.match(ran.stderr, /work-gate CRASHED/);
   assert.match(ran.stderr, /ENOENT: open .*project\.json/, "the gate's own stack reaches the journal");
   assert.equal(wakeRan, false, "wake was NOT handed an empty stdin as though the gate had found work");
-});
-
-test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", () => {
-  const { ran, wakeRan } = tickWith({ gate: "process.exit(0);", wake: "process.exit(0);" });
-  assert.equal(ran.status, EXIT.QUIET, ran.stderr);
-  assert.equal(wakeRan, false, ran.stderr);
-  assert.match(ran.stdout.split("\n")[0], /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
 test("#3038: a wake that crashes ends the tick with the crash code and says it was wake", () => {

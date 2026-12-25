@@ -17,6 +17,8 @@ import { SHIPPED_DIR, TOOL_UPDATE_EXEC, programCandidates, toolForm } from "../h
 import { renderTemplate, templateValues, parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { EXIT, GATE, afterGate } from "../work-tick.ts";
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { toolVersionLine } from "../lib/tool-version.ts";
 import { tickHere } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 /** The shipped unit as it renders for a host with no `tool`, and as it renders in tool form. */
@@ -71,6 +73,14 @@ test("#3038 layer 2 (positive controls): a gate that found work reaches wake, an
   const ran = tickHere(tmpDir("tick-crash-"), { gate: () => ({ status: GATE.WORK }), wake: () => ({ status: EXIT.ATTENTION }) });
   assert.equal(ran.delivered.length, 1, "POSITIVE CONTROL: the WORK branch is still taken for a gate that really exited 1, so the crash case can tell the two apart");
   assert.equal(ran.status, EXIT.ATTENTION, "the ATTENTION contract is unchanged, and is still a success to the unit");
+});
+
+test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", () => {
+  const noTag: StandIn = ({ file }) => (file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
+  const ran = answeringProgramsSync(noTag, () => tickHere(tmpDir("tick-crash-"), { gate: () => ({ status: GATE.QUIET }), hands: { versionLine: toolVersionLine } }));
+  assert.equal(ran.status, EXIT.QUIET, ran.stderr);
+  assert.deepEqual(ran.delivered, [], ran.stderr);
+  assert.match(ran.stdout.split("\n")[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
 test("#3038: `afterGate` reads the crash code before the WORK branch, and every other code as it did", () => {

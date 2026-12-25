@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { EXIT, GATE_BUDGET_MS } from "../work-tick.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { withQuietSides } from "./work-tick-copy.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
@@ -35,7 +36,7 @@ function runCopiedTick(dir: string, { gate, wake, budgetMs }: { gate: string; wa
   const tick = readFileSync(join(SRC, "work-tick.ts"), "utf8");
   const budgeted = tick.replace("export const GATE_BUDGET_MS = 300_000;", `export const GATE_BUDGET_MS = ${budgetMs};`);
   assert.notEqual(budgeted, tick, "the budget constant is where this test expects it");
-  writeFileSync(join(src, "work-tick.ts"), budgeted);
+  writeFileSync(join(src, "work-tick.ts"), withQuietSides(budgeted));
   writeFileSync(join(src, "work-gate.ts"), gate);
   const marker = join(dir, "wake-ran");
   writeFileSync(join(src, "wake.ts"),
