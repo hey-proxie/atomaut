@@ -166,7 +166,6 @@
     "src/trace/aggregate/merge-paths.test.ts",
     "src/trace/clock-feed.test.ts",
     "src/trunk/trunk-red.test.ts",
-    "src/unpark-satisfied/owned-worktree.test.ts",
     "src/wake-herdr-stderr.test.ts",
     "src/wake-reviewer-instance.test.ts",
     "src/wakes-per-row/pull-list-and-command.test.ts",
