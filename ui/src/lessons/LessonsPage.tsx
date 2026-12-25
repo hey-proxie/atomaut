@@ -9,24 +9,7 @@ import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { carriedText, countText, dayOf, isEmptyLessons, runLink, ticketOfRun } from "./lessons-model.ts";
-
-/** A person's edit or delete of a lesson, sent to the instance: null once it is taken, or the instance's refusal sentence. */
-type Change = Readonly<{ edit: (repo: string, id: string, text: string) => Promise<string | null>; remove: (repo: string, id: string) => Promise<string | null> }>;
-
-type LessonMode = "read" | "edit" | "delete";
-
-type LessonEditing = Readonly<{
-  mode: LessonMode;
-  setMode: (mode: LessonMode) => void;
-  text: string;
-  setText: (text: string) => void;
-  busy: boolean;
-  refusal: string | null;
-  setRefusal: (refusal: string | null) => void;
-  send: (sent: Promise<string | null>) => Promise<void>;
-}>;
-
-type LessonActionsProps = Readonly<{ repo: string; lesson: Lesson; change: Change; editing: LessonEditing }>;
+import type { LessonActionsProps, LessonAnswer, LessonChange, LessonEditing, LessonItemProps, LessonMode, LessonRunLinkProps, LessonRunsProps, LessonsHeaderProps, LessonsListProps, LessonsRepositoryProps, LessonTextProps, LoadedProps, SettleArguments, UnreadableNoticeProps } from "./LessonsPage.types.ts";
 
 /**
  * The Lessons page (A11-432): what the daily retro learnt from each repository's runs, from `/api/lessons`, which worker and planner briefs carry while `tickets.lessons` is on. A person edits a lesson
@@ -45,30 +28,30 @@ export function LessonsPage() {
   );
 }
 
-function lessonChange(client: Client, lessons: Poll<LessonsView>): Change {
-  const taken = (answer: Readonly<{ ok: true } | { ok: false; refusal: string }>): string | null => {
+function lessonChange(client: Client, lessons: Poll<LessonsView>): LessonChange {
+  const taken = (answer: LessonAnswer): string | null => {
     if (!answer.ok) return answer.refusal;
     lessons.refresh();
     return null;
   };
   return {
-    edit: async (repo, id, text) => taken(await client.editLesson(repo, id, text)),
-    remove: async (repo, id) => taken(await client.deleteLesson(repo, id)),
+    edit: async (repository, id, text) => taken(await client.editLesson(repository, id, text)),
+    remove: async (repository, id) => taken(await client.deleteLesson(repository, id)),
   };
 }
 
-function LessonsHeader({ lessons }: Readonly<{ lessons: Poll<LessonsView> }>) {
+function LessonsHeader({ lessons }: LessonsHeaderProps) {
   return (
     <div className="page-header lessons-header">
       <div className="page-header-title">
         <h1 className="page-heading">Lessons</h1>
-        {lessons.data !== null ? <span className="page-count">{countText(lessons.data)}</span> : lessons.state === "loading" ? <SkeletonBlock shape="count" /> : null}
+        {lessons.data === null ? (lessons.state === "loading" ? <SkeletonBlock shape="count" /> : null) : <span className="page-count">{countText(lessons.data)}</span>}
       </div>
     </div>
   );
 }
 
-function LessonsList({ lessons, change, connection }: Readonly<{ lessons: Poll<LessonsView>; change: Change; connection: string }>) {
+function LessonsList({ lessons, change, connection }: LessonsListProps) {
   return (
     <Lifecycle
       view={lessons}
@@ -87,21 +70,21 @@ function LessonsList({ lessons, change, connection }: Readonly<{ lessons: Poll<L
  * @param props.view the lessons the instance answered with
  * @param props.change the edit and delete a person sends
  */
-function Loaded({ view, change }: Readonly<{ view: LessonsView; change: Change }>) {
+function Loaded({ view, change }: LoadedProps) {
   return (
     <div className="lessons">
       <p className="lessons-carried">{carriedText(view)}</p>
       {view.unreadable.map(({ repo, error }) => <UnreadableNotice key={repo} repo={repo} error={error} />)}
-      {view.repos.filter(({ lessons }) => lessons.length > 0).map(({ repo, lessons }) => <LessonsRepo key={repo} repo={repo} lessons={lessons} change={change} />)}
+      {view.repos.filter(({ lessons }) => lessons.length > 0).map(({ repo, lessons }) => <LessonsRepository key={repo} repo={repo} lessons={lessons} change={change} />)}
     </div>
   );
 }
 
-function UnreadableNotice({ repo, error }: Readonly<{ repo: string; error: string }>) {
+function UnreadableNotice({ repo, error }: UnreadableNoticeProps) {
   return <div role="alert" className="notice notice-danger">{`${repo}'s lessons cannot be read, so none is shown or briefed: ${error}`}</div>;
 }
 
-function LessonsRepo({ repo, lessons, change }: Readonly<{ repo: string; lessons: readonly Lesson[]; change: Change }>) {
+function LessonsRepository({ repo, lessons, change }: LessonsRepositoryProps) {
   return (
     <section className="lessons-repo" aria-labelledby={`lessons-${repo}`}>
       <h2 className="lessons-repo-title" id={`lessons-${repo}`}>{repo}</h2>
@@ -119,7 +102,7 @@ function LessonsRepo({ repo, lessons, change }: Readonly<{ repo: string; lessons
  * @param props.lesson the lesson to draw
  * @param props.change the edit and delete a person sends
  */
-function LessonItem({ repo, lesson, change }: Readonly<{ repo: string; lesson: Lesson; change: Change }>) {
+function LessonItem({ repo, lesson, change }: LessonItemProps) {
   const editing = useLessonEditing(lesson);
   return (
     <li className="lesson">
@@ -134,13 +117,13 @@ function LessonItem({ repo, lesson, change }: Readonly<{ repo: string; lesson: L
 function useLessonEditing(lesson: Lesson): LessonEditing {
   const [mode, setMode] = useState<LessonMode>("read");
   const [text, setText] = useState(lesson.text);
-  const [busy, setBusy] = useState(false);
+  const [isBusy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const send = (sent: Promise<string | null>) => settle({ sent, setBusy, setRefusal, setMode });
-  return { mode, setMode, text, setText, busy, refusal, setRefusal, send };
+  return { mode, setMode, text, setText, isBusy, refusal, setRefusal, send };
 }
 
-async function settle({ sent, setBusy, setRefusal, setMode }: Readonly<{ sent: Promise<string | null>; setBusy: (busy: boolean) => void; setRefusal: (refusal: string | null) => void; setMode: (mode: LessonMode) => void }>): Promise<void> {
+async function settle({ sent, setBusy, setRefusal, setMode }: SettleArguments): Promise<void> {
   setBusy(true);
   const refused = await sent;
   setBusy(false);
@@ -148,14 +131,14 @@ async function settle({ sent, setBusy, setRefusal, setMode }: Readonly<{ sent: P
   if (refused === null) setMode("read");
 }
 
-function LessonText({ repo, lesson, editing }: Readonly<{ repo: string; lesson: Lesson; editing: LessonEditing }>) {
-  const { mode, text, busy, setText } = editing;
+function LessonText({ repo, lesson, editing }: LessonTextProps) {
+  const { mode, text, isBusy, setText } = editing;
   const label = `Lesson text, ${repo}`;
-  if (mode === "edit") return <textarea className="lesson-input" aria-label={label} rows={3} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />;
+  if (mode === "edit") return <textarea className="lesson-input" aria-label={label} rows={3} value={text} disabled={isBusy} onChange={(event) => setText(event.target.value)} />;
   return <p className="lesson-text">{lesson.text}</p>;
 }
 
-function LessonRuns({ lesson }: Readonly<{ lesson: Lesson }>) {
+function LessonRuns({ lesson }: LessonRunsProps) {
   return (
     <p className="lesson-meta">
       <span>Confirmed {dayOf(lesson.confirmedAt)}. Runs: </span>
@@ -164,7 +147,7 @@ function LessonRuns({ lesson }: Readonly<{ lesson: Lesson }>) {
   );
 }
 
-function LessonRunLink({ run, index }: Readonly<{ run: string; index: number }>) {
+function LessonRunLink({ run, index }: LessonRunLinkProps) {
   return (
     <span>
       {index === 0 ? "" : ", "}
@@ -177,7 +160,7 @@ function LessonActions({ repo, lesson, change, editing }: LessonActionsProps) {
   const props = { repo, lesson, change, editing };
   return (
     <div className="lesson-actions">
-      {editing.mode === "read" ? <ReadActions {...props} /> : editing.mode === "edit" ? <EditActions {...props} /> : <DeleteActions {...props} />}
+      {editing.mode === "read" ? <ReadActions {...props} /> : (editing.mode === "edit" ? <EditActions {...props} /> : <DeleteActions {...props} />)}
     </div>
   );
 }
@@ -193,22 +176,22 @@ function ReadActions({ lesson, editing }: LessonActionsProps) {
 }
 
 function EditActions({ repo, lesson, change, editing }: LessonActionsProps) {
-  const { busy, text, send, setRefusal, setMode } = editing;
+  const { isBusy, text, send, setRefusal, setMode } = editing;
   return (
     <>
-      <button type="button" className="ghost ghost-small" disabled={busy} onClick={() => void send(change.edit(repo, lesson.id, text))}>Save</button>
-      <button type="button" className="ghost ghost-small" disabled={busy} onClick={() => { setRefusal(null); setMode("read"); }}>Cancel</button>
+      <button type="button" className="ghost ghost-small" disabled={isBusy} onClick={() => void send(change.edit(repo, lesson.id, text))}>Save</button>
+      <button type="button" className="ghost ghost-small" disabled={isBusy} onClick={() => { setRefusal(null); setMode("read"); }}>Cancel</button>
     </>
   );
 }
 
 function DeleteActions({ repo, lesson, change, editing }: LessonActionsProps) {
-  const { busy, send, setMode } = editing;
+  const { isBusy, send, setMode } = editing;
   return (
     <>
       <span className="lesson-question">Delete this lesson? The next brief carries none.</span>
-      <button type="button" className="ghost ghost-small" disabled={busy} onClick={() => void send(change.remove(repo, lesson.id))}>Delete lesson</button>
-      <button type="button" className="ghost ghost-small" disabled={busy} onClick={() => setMode("read")}>Keep it</button>
+      <button type="button" className="ghost ghost-small" disabled={isBusy} onClick={() => void send(change.remove(repo, lesson.id))}>Delete lesson</button>
+      <button type="button" className="ghost ghost-small" disabled={isBusy} onClick={() => setMode("read")}>Keep it</button>
     </>
   );
 }

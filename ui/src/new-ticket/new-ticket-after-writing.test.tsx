@@ -4,6 +4,7 @@ import type { Fetch } from "../api/request.types.ts";
 import { writerRun, writingConfig } from "./new-ticket-fixtures.ts";
 import { inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";
+import type { DialogOverOptions } from "./new-ticket-after-writing.types.ts";
 
 const QUEUE_DEFAULTS = { model: "sonnet", effort: "high", planModel: "opus", planEffort: "low", writerModel: "", writerEffort: "" };
 const afterWriting = () => inDialog().getByRole("radiogroup", { name: "After writing" });
@@ -14,10 +15,11 @@ const explanation = () => textOf(afterWriting().closest(".nt-placement")?.queryS
 
 /**
  * The page over a board with the given config and queue, its dialog open.
- * @param config the board's config, with the saved queue defaults
- * @param queue the queue's view, with any entries or paused flag it sets
+ * @param options the page's options
+ * @param options.config the board's config, with the saved queue defaults
+ * @param options.queue the queue's view, with any entries or paused flag it sets
  */
-async function dialogOver(config = writingConfig({ choice: QUEUE_DEFAULTS }), queue: Partial<QueueView> = {}) {
+async function dialogOver({ config = writingConfig({ choice: QUEUE_DEFAULTS }), queue = {} }: DialogOverOptions = {}) {
   const page = await pageOver([], { queue: { entries: [], paused: false, ...queue } as unknown as QueueView }, config);
   openDialog();
   return page;
@@ -52,23 +54,22 @@ describe("After writing", () => {
   });
 
   it("on a board with no planner, the Queue pill names the model and effort with no plan first", async () => {
-    await dialogOver(writingConfig({ choice: QUEUE_DEFAULTS, planner: false }));
+    await dialogOver({ config: writingConfig({ choice: QUEUE_DEFAULTS, planner: false }) });
     fireEvent.click(choice("Queue them"));
     expect(textOf(queuePill()?.querySelector(".nt-pill-choice") ?? null)).toBe("sonnet · high");
     expect(queuePill()?.getAttribute("aria-label")).toBe("Queue: sonnet, high effort. Change in Settings");
   });
 
   it("while the queue is paused, says the queued tickets wait there until it is resumed", async () => {
-    await dialogOver(undefined, { paused: true });
+    await dialogOver({ queue: { paused: true } });
     fireEvent.click(choice("Queue them"));
     await waitFor(() => expect(explanation()).toBe("Each ticket the writer files is added to the queue once the writer has finished, and waits there until the queue is resumed. They run on the queue defaults, shown below."));
   });
 
   it("sends after queue and no model, effort or plan, and is disabled while the request is sending", async () => {
-    let release = () => undefined as void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const board = writerBoard([], { queue: { entries: [], paused: false } as unknown as QueueView, post: () => ({ runs: [] }) }, writingConfig({ choice: QUEUE_DEFAULTS }));
-    const wrap = (base: Fetch): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? gate.then(() => base(input, init)) : base(input, init))) as Fetch, base);
+    const wrap = (base: Fetch): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
     const { base } = await pageWith(standOn(board), { wrap });
     openDialog();
     typeRequest("Add a retry button");

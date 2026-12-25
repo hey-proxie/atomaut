@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { QueueView } from "../api/types.ts";
-import type { LifecycleView } from "../lifecycle/Lifecycle.tsx";
+import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { Pool } from "../settings/use-pool.ts";
 import type { SaveState } from "../settings/use-choices.ts";
 import { NOT_PUBLISHED } from "./publish-model.ts";

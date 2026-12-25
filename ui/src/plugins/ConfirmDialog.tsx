@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { backupLine, RESTART_NOTE } from "./plugins-model.ts";
 import type { Given, Pending } from "./use-changes.ts";
-
-type Held = Record<string, string>;
+import type { ConfirmBodyProps, ConfirmDialogProps, ConfirmFieldsProps, ConfirmFootProps, Held } from "./ConfirmDialog.types.ts";
 
 /** What the inputs of `fields` hold to begin with: each setting's suggestion. */
 const suggestions = (fields: Pending["fields"]): Held => Object.fromEntries(fields.map(({ setting, suggested }) => [setting, suggested]));
@@ -20,7 +19,7 @@ const trimmed = (held: Readonly<Held>): Given => Object.fromEntries(Object.entri
  * @param props.onCancel called when the person cancels, and sends nothing
  * @param props.onConfirm called with what the person gave in the inputs, each trimmed
  */
-export function ConfirmDialog({ pending, onCancel, onConfirm }: Readonly<{ pending: Pending; onCancel: () => void; onConfirm: (given: Given) => void }>) {
+export function ConfirmDialog({ pending, onCancel, onConfirm }: ConfirmDialogProps) {
   const { dialog, onKeyDown } = useModalFocus(onCancel);
   const [held, setHeld] = useState(() => suggestions(pending.fields));
   return (
@@ -33,7 +32,7 @@ export function ConfirmDialog({ pending, onCancel, onConfirm }: Readonly<{ pendi
   );
 }
 
-function ConfirmBody({ pending, held, setHeld }: Readonly<{ pending: Pending; held: Held; setHeld: (next: Held) => void }>) {
+function ConfirmBody({ pending, held, setHeld }: ConfirmBodyProps) {
   return (
     <>
       <div className="dialog-head"><h2 id="confirm-title" className="dialog-title">{pending.heading}</h2></div>
@@ -46,7 +45,7 @@ function ConfirmBody({ pending, held, setHeld }: Readonly<{ pending: Pending; he
   );
 }
 
-function ConfirmFields({ fields, held, setHeld }: Readonly<{ fields: Pending["fields"]; held: Held; setHeld: (next: Held) => void }>) {
+function ConfirmFields({ fields, held, setHeld }: ConfirmFieldsProps) {
   return <>{fields.map(({ setting, explanation }) => (
     <label key={setting} className="plugin-add-field">
       <span className="plugin-command-label">{setting}</span>
@@ -56,12 +55,12 @@ function ConfirmFields({ fields, held, setHeld }: Readonly<{ fields: Pending["fi
   ))}</>;
 }
 
-function ConfirmFoot({ pending, held, onCancel, onConfirm }: Readonly<{ pending: Pending; held: Held; onCancel: () => void; onConfirm: (given: Given) => void }>) {
-  const ready = Object.values(held).every((value) => value.trim() !== "");
+function ConfirmFoot({ pending, held, onCancel, onConfirm }: ConfirmFootProps) {
+  const isReady = Object.values(held).every((value) => value.trim() !== "");
   return (
     <div className="dialog-foot">
       <button type="button" className="ghost ghost-body" onClick={onCancel}>Cancel</button>
-      <button type="button" className="primary" disabled={!ready} onClick={() => onConfirm(trimmed(held))}>{pending.confirm}</button>
+      <button type="button" className="primary" disabled={!isReady} onClick={() => onConfirm(trimmed(held))}>{pending.confirm}</button>
     </div>
   );
 }

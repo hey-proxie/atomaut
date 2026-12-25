@@ -12,8 +12,9 @@ import type { ConfigView, ConnectionsView, QueueView, TicketView, ViewConnection
 import { POLL_MS } from "../api/poll-schedule.ts";
 import { usePoll } from "../api/use-poll.ts";
 import type { PollView } from "../api/use-poll.types.ts";
-import type { LifecycleView } from "../lifecycle/Lifecycle.tsx";
-import { NO_WRITERS, useWriterRuns, type WriterRuns } from "../new-ticket/use-writer-runs.ts";
+import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
+import { NO_WRITERS, useWriterRuns } from "../new-ticket/use-writer-runs.ts";
+import type { WriterRuns } from "../new-ticket/use-writer-runs.types.ts";
 import {
   ALL_GOALS_ID, MY_TICKETS, contextParentsOf, goalEntries, goalShown, mergedTickets, ofPicked, pickedProject, pickerEntries, projectRead, runningCount, scopeOf, ticketsInScope, ticketsView, isLive, unreachableOf,
   type GoalEntry,

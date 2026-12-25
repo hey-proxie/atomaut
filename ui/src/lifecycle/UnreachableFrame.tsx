@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { AlertIcon } from "./icons.tsx";
+import type { UnreachableFrameProps, UnreachableTextProps } from "./UnreachableFrame.types.ts";
 
 /**
  * The frame of the Instance unreachable board: the alert with its icon, "Can't reach <name> over SSH." and the backend's sentence, then the last good data beneath it. It
@@ -11,7 +11,7 @@ import { AlertIcon } from "./icons.tsx";
  * @param props.actions the buttons of the unreachable view, or none.
  * @param props.children the last good data, drawn beneath the alert.
  */
-export function UnreachableFrame({ name, refusal, explanation, actions, children }: Readonly<{ name: string; refusal: string; explanation?: ReactNode; actions?: ReactNode; children?: ReactNode }>) {
+export function UnreachableFrame({ name, refusal, explanation, actions, children }: UnreachableFrameProps) {
   return (
     <>
       <div role="alert" className="alert-banner alert-banner-top">
@@ -24,7 +24,7 @@ export function UnreachableFrame({ name, refusal, explanation, actions, children
   );
 }
 
-function UnreachableText({ name, refusal, explanation }: Readonly<{ name: string; refusal: string; explanation?: ReactNode }>) {
+function UnreachableText({ name, refusal, explanation }: UnreachableTextProps) {
   return (
     <div className="alert-banner-text alert-banner-stack">
       <strong className="alert-banner-heading">Can't reach {name} over SSH.</strong>

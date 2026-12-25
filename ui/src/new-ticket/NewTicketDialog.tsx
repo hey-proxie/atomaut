@@ -1,17 +1,16 @@
-import { useEffect, useRef, type RefObject, type SubmitEvent } from "react";
+import { useEffect, useRef, type SubmitEvent } from "react";
 import { MAX_CREATED, WRITER_REQUEST_CHARS } from "../../../src/ticket-mode/run-filing/writer-limits.ts";
-import type { ConfigView } from "../api/types.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { settingsHref } from "../shell/routes.ts";
 import { CloseIcon, SlidersIcon } from "./icons.tsx";
 import { ModeCards } from "./ModeCards.tsx";
-import { queuePillOf, sentenceEnding, writerPillOf, type ManualOptions } from "./new-ticket-model.ts";
+import { queuePillOf, sentenceEnding, writerPillOf } from "./new-ticket-model.ts";
 import { AfterWritingSection } from "./AfterWritingSection.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { PlacementSection } from "./PlacementSection.tsx";
-import type { NewTicketRequest } from "./use-new-ticket-request.ts";
-
-type DialogProps = Readonly<{ request: NewTicketRequest; config: ConfigView; /** The SSH connection that cannot be reached, whose pause holds Write ticket; null while it can. */ paused: string | null; options: ManualOptions; onClose: () => void }>;
+import type { NewTicketRequest } from "./use-new-ticket-request.types.ts";
+import type { CloseDialog } from "./NewTicket.types.ts";
+import type { ChoicePillProps, DialogBodyProps, DialogHeadProps, DialogProps, FooterProps, QueuePillProps, RefusedBoxProps, RequestFieldProps, WriteButtonProps, WriterPillProps } from "./NewTicketDialog.types.ts";
 
 /**
  * The New ticket dialog: the request, Quick or Grill, Auto or Manual placement, what happens to the tickets after writing, and the writer pill. The form and where the request is belong to the page (`request`), so this dialog
@@ -40,7 +39,7 @@ export function NewTicketDialog({ request, config, paused, options, onClose }: D
  * The dialog's focus: the modal's, then the request's box, focused as the dialog opens.
  * @param onClose closes the dialog
  */
-function useDialogFocus(onClose: () => void) {
+function useDialogFocus(onClose: CloseDialog) {
   const modal = useModalFocus<HTMLFormElement>(onClose);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
@@ -52,7 +51,7 @@ function submitRequest(event: SubmitEvent, request: NewTicketRequest) {
   request.send();
 }
 
-function DialogHead({ onClose }: Readonly<{ onClose: () => void }>) {
+function DialogHead({ onClose }: DialogHeadProps) {
   return (
     <div className="nt-head">
       <h2 className="nt-title">New ticket</h2>
@@ -61,7 +60,7 @@ function DialogHead({ onClose }: Readonly<{ onClose: () => void }>) {
   );
 }
 
-function DialogBody({ request, config, paused, options, field }: Readonly<Pick<DialogProps, "request" | "config" | "paused" | "options"> & { field: RefObject<HTMLTextAreaElement | null> }>) {
+function DialogBody({ request, config, paused, options, field }: DialogBodyProps) {
   const { queue } = useShell();
   return (
     <div className="nt-body">
@@ -82,22 +81,22 @@ function DialogBody({ request, config, paused, options, field }: Readonly<Pick<D
  * @param props.paused the unreachable connection that holds Write ticket, or null
  * @param props.onClose closes the dialog
  */
-function Footer({ request, config, paused, onClose }: Pick<DialogProps, "request" | "config" | "paused" | "onClose">) {
-  const queues = request.form.after === "queue";
+function Footer({ request, config, paused, onClose }: FooterProps) {
+  const isQueues = request.form.after === "queue";
   return (
     <div className="nt-foot">
-      <div className="nt-pills"><WriterPill config={config} />{queues ? <QueuePill config={config} /> : null}</div>
+      <div className="nt-pills"><WriterPill config={config} />{isQueues ? <QueuePill config={config} /> : null}</div>
       <button type="button" className="ghost nt-cancel" onClick={onClose}>Cancel</button>
-      <WriteButton request={request} paused={paused} queues={queues} />
+      <WriteButton request={request} paused={paused} queues={isQueues} />
     </div>
   );
 }
 
-function WriteButton({ request, paused, queues }: Readonly<{ request: NewTicketRequest; paused: string | null; queues: boolean }>) {
-  const sending = request.sending.phase === "sending";
+function WriteButton({ request, paused, queues }: WriteButtonProps) {
+  const isSending = request.sending.phase === "sending";
   return (
-    <button type="submit" className="primary nt-write" disabled={!request.start.enabled || sending || paused !== null} aria-busy={sending} title={paused === null ? (request.start.reason ?? "") : `Paused until ${paused} is reachable`}>
-      {sending ? "Sending…" : queues ? "Write and queue" : "Write ticket"}
+    <button type="submit" className="primary nt-write" disabled={!request.start.enabled || isSending || paused !== null} aria-busy={isSending} title={paused === null ? (request.start.reason ?? "") : `Paused until ${paused} is reachable`}>
+      {isSending ? "Sending…" : (queues ? "Write and queue" : "Write ticket")}
     </button>
   );
 }
@@ -107,7 +106,7 @@ function WriteButton({ request, paused, queues }: Readonly<{ request: NewTicketR
  * @param props the saved settings
  * @param props.config the config the writer's model and effort come from
  */
-function WriterPill({ config }: Readonly<{ config: ConfigView }>) {
+function WriterPill({ config }: WriterPillProps) {
   const { model, effort, title, label } = writerPillOf(config);
   return <ChoicePill name="Writer" choice={`${model} · ${effort}`} title={title} label={label} />;
 }
@@ -121,7 +120,7 @@ function WriterPill({ config }: Readonly<{ config: ConfigView }>) {
  * @param props.label the pill's accessible label
  * @param props.className the pill's class, the default one unless given
  */
-function ChoicePill({ name, choice, title, label, className = "nt-pill" }: Readonly<{ name: string; choice: string; title: string; label: string; className?: string }>) {
+function ChoicePill({ name, choice, title, label, className = "nt-pill" }: ChoicePillProps) {
   return (
     <a className={className} href={settingsHref} title={title} aria-label={label}>
       <SlidersIcon />
@@ -136,7 +135,7 @@ function ChoicePill({ name, choice, title, label, className = "nt-pill" }: Reado
  * @param props the saved settings
  * @param props.config the config the queue defaults come from
  */
-function QueuePill({ config }: Readonly<{ config: ConfigView }>) {
+function QueuePill({ config }: QueuePillProps) {
   const { choice, title, label } = queuePillOf(config);
   return <ChoicePill name="Queue" choice={choice} title={title} label={label} className="nt-pill nt-queue-pill" />;
 }
@@ -146,7 +145,7 @@ function QueuePill({ config }: Readonly<{ config: ConfigView }>) {
  * @param props the refusal
  * @param props.sentence the server's sentence for the refusal
  */
-function RefusedBox({ sentence }: Readonly<{ sentence: string }>) {
+function RefusedBox({ sentence }: RefusedBoxProps) {
   return (
     <div role="alert" className="nt-refused">
       <strong>Not sent.</strong> {sentenceEnding(sentence)} Your request is still here.
@@ -161,7 +160,7 @@ function RefusedBox({ sentence }: Readonly<{ sentence: string }>) {
  * @param props.onChange called with the new text as the person types
  * @param props.field the ref the box is focused through
  */
-function RequestField({ request, onChange, field }: Readonly<{ request: string; onChange: (request: string) => void; field: RefObject<HTMLTextAreaElement | null> }>) {
+function RequestField({ request, onChange, field }: RequestFieldProps) {
   return (
     <div className="nt-field">
       <label htmlFor="new-ticket-request" className="nt-label">What is the ticket for?</label>

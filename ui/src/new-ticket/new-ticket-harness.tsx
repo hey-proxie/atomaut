@@ -4,7 +4,11 @@ import type { Fetch } from "../api/request.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
-import { TICKETS, writerBoard, type Run, type WriterBoard } from "./new-ticket-fixtures.ts";
+import { writerBoard } from "./new-ticket-fixtures.ts";
+import type { WriterBoard } from "./new-ticket-fixtures.types.ts";
+import type { PageWithOptions } from "./new-ticket-harness.types.ts";
+import type { Run } from "./use-writer-runs.types.ts";
+export { TICKETS } from "./new-ticket-fixtures.ts";
 
 export const standOn = ({ instance }: WriterBoard): Stand => ({ connections: [HERE], instances: { here: instance } });
 
@@ -14,12 +18,11 @@ export const standOn = ({ instance }: WriterBoard): Stand => ({ connections: [HE
  * @param more the board's other answers, as `writerBoard` takes them
  * @param config the instance's config
  */
-export const pageOver = (runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = {}, config?: Parameters<typeof writerBoard>[2]) => {
+export const pageOver = async (runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = {}, config?: Parameters<typeof writerBoard>[2]) => {
   const board = writerBoard(runs, more, config);
-  return pageWith(standOn(board), { writes: config?.writer !== false }).then(async (page) => {
-    if (runs.length > 0 && config?.writer !== false) await screen.findAllByRole("region", { name: "New ticket request" });
-    return { ...page, board };
-  });
+  const page = await pageWith(standOn(board), { writes: config?.writer !== false });
+  if (runs.length > 0 && config?.writer !== false) await screen.findAllByRole("region", { name: "New ticket request" });
+  return { ...page, board };
 };
 
 /**
@@ -29,7 +32,7 @@ export const pageOver = (runs: readonly Run[] = [], more: Parameters<typeof writ
  * @param options.wrap stands between the page and its `fetch`
  * @param options.writes whether the instance writes tickets, so its button and requests are waited for
  */
-export async function pageWith(stand: Stand, { wrap = (base) => base, writes = true }: Readonly<{ wrap?: (base: ReturnType<typeof standFetch>) => Fetch; writes?: boolean }> = {}) {
+export async function pageWith(stand: Stand, { wrap = (base) => base, writes = true }: PageWithOptions = {}) {
   const base = standFetch(stand);
   const view = renderTicketsPage(wrap(base));
   await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
@@ -61,5 +64,3 @@ export const textOf = (element: Element | null): string => element?.textContent 
  * @param base the stand's fetch, with the requests it has made
  */
 export const sent = (base: ReturnType<typeof standFetch>) => base.requests.filter(({ method, path }) => method === "POST" && path === "/c/here/api/writer").map(({ body }) => body);
-
-export { TICKETS };

@@ -1,7 +1,5 @@
 import { useMemo, useState } from "react";
-import type { OutcomesView } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
-import type { Poll } from "../api/use-poll.types.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
@@ -9,7 +7,9 @@ import { outcomesHref } from "../shell/routes.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { OutcomeRuns } from "./OutcomeRuns.tsx";
 import { OutcomeTable } from "./OutcomeTable.tsx";
-import { countText, outcomesQueryOf, sameChoice, TABLES, weekAfter, weekBefore, windowQuery, windowText, type Choice } from "./outcomes-model.ts";
+import { countText, isSameChoice, outcomesQueryOf, TABLES, weekAfter, weekBefore, windowQuery, windowText } from "./outcomes-model.ts";
+import type { Choice } from "./outcomes-model.types.ts";
+import type { HeaderProps, LoadedProps, OutcomesLifecycleProps, OutcomesTitleProps, WindowNavProps } from "./OutcomesPage.types.ts";
 
 /**
  * The Outcomes page (A11-430): what the runs of a window cost and how they went, by model and effort, by repository and by label, from `/api/outcomes`. The window is the page's own `?from=&to=`,
@@ -29,7 +29,7 @@ export function OutcomesPage() {
   );
 }
 
-function OutcomesLifecycle({ outcomes, connection }: Readonly<{ outcomes: Poll<OutcomesView>; connection: string }>) {
+function OutcomesLifecycle({ outcomes, connection }: OutcomesLifecycleProps) {
   return (
     <Lifecycle
       view={outcomes}
@@ -47,9 +47,9 @@ function OutcomesLifecycle({ outcomes, connection }: Readonly<{ outcomes: Poll<O
  * @param props what the page shows
  * @param props.view the outcomes the instance answered with
  */
-function Loaded({ view }: Readonly<{ view: OutcomesView }>) {
+function Loaded({ view }: LoadedProps) {
   const [choice, setChoice] = useState<Choice | null>(null);
-  const choose = (next: Choice) => setChoice((before) => (sameChoice(before, next) ? null : next));
+  const choose = (next: Choice) => setChoice((before) => (isSameChoice(before, next) ? null : next));
   return (
     <div className="outcomes">
       <p className="outcomes-priced">Dollar figures are {view.pricedAt}: the prices <code>tickets.prices</code> in the host file names, or the published ones when it names none.</p>
@@ -65,7 +65,7 @@ function Loaded({ view }: Readonly<{ view: OutcomesView }>) {
  * @param props.view the outcomes read, or null before a read has answered
  * @param props.loading true while the outcomes are read
  */
-function Header({ view, loading }: Readonly<{ view: OutcomesView | null; loading: boolean }>) {
+function Header({ view, loading }: HeaderProps) {
   const after = view === null ? null : weekAfter(view.window, Date.now());
   return (
     <div className="page-header outcomes-header">
@@ -75,16 +75,16 @@ function Header({ view, loading }: Readonly<{ view: OutcomesView | null; loading
   );
 }
 
-function OutcomesTitle({ view, loading }: Readonly<{ view: OutcomesView | null; loading: boolean }>) {
+function OutcomesTitle({ view, loading }: OutcomesTitleProps) {
   return (
     <div className="page-header-title">
       <h1 className="page-heading">Outcomes</h1>
-      {view !== null ? <span className="page-count">{countText(view)}</span> : loading ? <SkeletonBlock shape="count" /> : null}
+      {view === null ? (loading ? <SkeletonBlock shape="count" /> : null) : <span className="page-count">{countText(view)}</span>}
     </div>
   );
 }
 
-function WindowNav({ view, after }: Readonly<{ view: OutcomesView; after: ReturnType<typeof weekAfter> }>) {
+function WindowNav({ view, after }: WindowNavProps) {
   return (
     <nav aria-label="Window" className="outcomes-window">
       <a className="outcomes-step" href={`${outcomesHref}${windowQuery(weekBefore(view.window))}`}>Previous week</a>

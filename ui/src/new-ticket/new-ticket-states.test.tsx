@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { REQUEST, STAGES, writerRun, writingConfig, type Stage } from "./new-ticket-fixtures.ts";
+import { REQUEST, STAGES, writerRun, writingConfig } from "./new-ticket-fixtures.ts";
+import type { UnderWay } from "./new-ticket-states.types.ts";
 import { pageOver, strips, textOf } from "./new-ticket-harness.tsx";
 import { standInTab } from "../../test/fixtures.ts";
 
-type UnderWay = Exclude<Stage, "done" | "failed">;
 const UNDER_WAY: readonly UnderWay[] = ["queued", "writing", "waiting"];
 const LABEL: Readonly<Record<UnderWay, string>> = { queued: "Queued", writing: "Writing", waiting: "Waiting for you" };
 const BUTTONS: Readonly<Record<UnderWay, readonly string[]>> = { queued: ["Stop"], writing: ["Open terminal", "Stop"], waiting: ["Open terminal", "Stop"] };

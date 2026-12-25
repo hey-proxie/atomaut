@@ -2,7 +2,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
 import type { QueueView } from "../api/types.ts";
-import type { LifecycleView } from "../lifecycle/Lifecycle.tsx";
+import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { SaveState } from "./use-choices.ts";
 
 export type Pool = Readonly<{

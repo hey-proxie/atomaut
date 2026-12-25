@@ -162,7 +162,7 @@ describe("the writer pill and the buttons", () => {
     await pageOver([], {}, writingConfig({ choice: { model: "sonnet", effort: "high", planModel: "opus", planEffort: "low", writerModel: "opus", writerEffort: "low" } } as never));
     openDialog();
     const pill = inDialog().getByRole("link", { name: "Ticket writer: opus, low effort. Change in Settings" });
-    expect(textOf(pill)).toBe("Writer" + "opus · low");
+    expect(textOf(pill)).toBe("Writeropus · low");
     expect(pill.getAttribute("href")).toBe("/settings/models");
     expect(pill.getAttribute("title")).toBe("Ticket writer model and effort. Change in Settings");
   });
@@ -178,7 +178,7 @@ describe("the writer pill and the buttons", () => {
     openDialog();
     expect(writeButton().disabled).toBe(true);
     expect(writeButton().title).toBe("Write what the ticket is for, in plain words");
-    typeRequest("   ");
+    typeRequest(" ".repeat(3));
     expect(writeButton().disabled).toBe(true);
     typeRequest("Add a retry button");
     expect(writeButton().disabled).toBe(false);

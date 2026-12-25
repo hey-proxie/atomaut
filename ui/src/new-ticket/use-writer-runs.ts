@@ -1,35 +1,7 @@
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
-import type { Client } from "../api/client.ts";
-import type { ViewConnection, WritersView } from "../api/types.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePoll } from "../api/use-poll.ts";
-import type { Poll, PollState } from "../api/use-poll.types.ts";
-
-type Runs = WritersView["runs"];
-type Run = Runs[number];
-
-export type WriterRuns = Readonly<{
-  runs: Runs;
-  /** When the runs were last read, or null before they have been: a terminal link older than one poll interval is read again before it is followed. */
-  readAt: number | null;
-  /** True while the runs are the tab's kept copy (A11-270): Stop and Dismiss wait for the instance's own answer. */
-  cached: boolean;
-  /** The sentence of the last failure, a read that failed or a Stop, Dismiss or Clear all the server refused, or null. */
-  failure: string | null;
-  /** The sentence of the last Stop, Dismiss or Clear all the server refused, or null: what the notification centre shows, which has no read to retry. */
-  refusal: string | null;
-  /** The ids of the requests a Stop or Dismiss is out for, and `ALL_FINISHED` while a Clear all is. */
-  acting: ReadonlySet<string>;
-  retry: () => void;
-  dismissFailure: () => void;
-  /** Hides the sentence of the last refused Stop, Dismiss or Clear all. */
-  dismissRefusal: () => void;
-  stop: (id: string) => void;
-  dismiss: (id: string) => void;
-  /** Clears every finished request at once, whatever the panel's filter. */
-  dismissFinished: () => void;
-  /** Takes in the run an accepted request was answered with, which the poll may not hold yet. */
-  learn: (run: Run) => void;
-}>;
+import type { PollState } from "../api/use-poll.types.ts";
+import type { AnsweredRuns, Newness, Run, RunState, RunsAction, RunsViewArguments, Runs, Setter, TicketsRefresh, UseWriterRunsProps, WriterAction, WriterActions, WriterActionsArguments, WriterCall, WriterRuns, WritersPoll } from "./use-writer-runs.types.ts";
 
 const noop = () => undefined;
 
@@ -41,7 +13,7 @@ export const NO_WRITERS: WriterRuns = {
 /** What `acting` holds while a Clear all is out. A request's id is letters, digits, `_` and `-`, so it is never this. */
 export const ALL_FINISHED = "*";
 
-const holds = (runs: Runs, id: string): boolean => runs.some((run) => run.id === id);
+const hasRun = (runs: Runs, id: string): boolean => runs.some((run) => run.id === id);
 
 /**
  * The new-ticket requests of the instance: `/api/writer`, polled every 5s as the shell's reads are, with Stop, Dismiss and Clear all. The shell owns it, so every page has the same runs: the
@@ -54,7 +26,7 @@ const holds = (runs: Runs, id: string): boolean => runs.some((run) => run.id ===
  * @param props.tickets the tickets read, which is read again when the runs hold a ticket it did not
  * @param props.enabled false for an instance that writes no tickets, which is not asked
  */
-export function useWriterRuns({ client, connection, tickets, enabled }: Readonly<{ client: Client; connection: ViewConnection | null; tickets: Readonly<{ refresh: () => void }>; enabled: boolean }>): WriterRuns {
+export function useWriterRuns({ client, connection, tickets, enabled }: UseWriterRunsProps): WriterRuns {
   const poll = usePoll(client.writer, { connection, isEmpty: (view) => view.runs.length === 0, enabled });
   const kept = useAnsweredRuns();
   const state = useRunState();
@@ -65,21 +37,6 @@ export function useWriterRuns({ client, connection, tickets, enabled }: Readonly
   useRefreshTicketsOnNew(polled, tickets);
   return runsView({ client, poll, polled, kept, state });
 }
-
-type Setter<S> = Dispatch<SetStateAction<S>>;
-
-type AnsweredRuns = Readonly<{ answered: Runs; setAnswered: Setter<Runs>; learn: (run: Run) => void }>;
-
-type RunState = Readonly<{
-  refusal: string | null;
-  setRefusal: Setter<string | null>;
-  dismissedRead: string | null;
-  setDismissedRead: Setter<string | null>;
-  acting: ReadonlySet<string>;
-  setActing: Setter<ReadonlySet<string>>;
-  gone: ReadonlySet<string>;
-  setGone: Setter<ReadonlySet<string>>;
-}>;
 
 function useAnsweredRuns(): AnsweredRuns {
   const [answered, setAnswered] = useState<Runs>([]);
@@ -97,13 +54,13 @@ function useRunState(): RunState {
 
 function usePruneAnswered(polled: Runs | null, answered: Runs, setAnswered: Setter<Runs>): void {
   useEffect(() => {
-    if (polled !== null && answered.some((run) => holds(polled, run.id))) setAnswered((before) => before.filter((run) => !holds(polled, run.id)));
+    if (polled !== null && answered.some((run) => hasRun(polled, run.id))) setAnswered((before) => before.filter((run) => !hasRun(polled, run.id)));
   }, [polled, answered]);
 }
 
 function usePruneGone(polled: Runs | null, gone: ReadonlySet<string>, setGone: Setter<ReadonlySet<string>>): void {
   useEffect(() => {
-    if (polled !== null && [...gone].some((id) => !holds(polled, id))) setGone((before) => new Set([...before].filter((id) => holds(polled, id))));
+    if (polled !== null && [...gone].some((id) => !hasRun(polled, id))) setGone((before) => new Set([...before].filter((id) => hasRun(polled, id))));
   }, [polled, gone]);
 }
 
@@ -113,8 +70,8 @@ function useDismissedReset(pollState: PollState, setDismissedRead: Setter<string
   }, [pollState]);
 }
 
-function runsView({ client, poll, polled, kept, state }: Readonly<{ client: Client; poll: Poll<WritersView>; polled: Runs | null; kept: AnsweredRuns; state: RunState }>): WriterRuns {
-  const listed = polled === null ? kept.answered : [...polled, ...kept.answered.filter((run) => !holds(polled, run.id))];
+function runsView({ client, poll, polled, kept, state }: RunsViewArguments): WriterRuns {
+  const listed = polled === null ? kept.answered : [...polled, ...kept.answered.filter((run) => !hasRun(polled, run.id))];
   const runs = listed.filter((run) => !state.gone.has(run.id));
   const failure = state.refusal ?? (poll.state === "error" && poll.refusal !== state.dismissedRead ? poll.refusal : null);
   return {
@@ -123,9 +80,9 @@ function runsView({ client, poll, polled, kept, state }: Readonly<{ client: Clie
   };
 }
 
-function writerActions({ client, poll, state, runs }: Readonly<{ client: Client; poll: Poll<WritersView>; state: RunState; runs: Runs }>): Pick<WriterRuns, "retry" | "dismissFailure" | "dismissRefusal" | "stop" | "dismiss" | "dismissFinished"> {
+function writerActions({ client, poll, state, runs }: WriterActionsArguments): WriterActions {
   const finishedIds = runs.filter((run) => run.phase === "finished").map((run) => run.id);
-  const act = (key: string, call: () => ReturnType<Client["stopWriterRun"]>, afterwards: () => void = () => undefined) => runWriterAction({ key, call, afterwards, poll, state });
+  const act = (key: string, call: WriterCall, afterwards: RunsAction = () => undefined) => runWriterAction({ key, call, afterwards, poll, state });
   return {
     retry: retryRead(poll, state),
     dismissFailure: dismissReadFailure(poll, state),
@@ -136,7 +93,7 @@ function writerActions({ client, poll, state, runs }: Readonly<{ client: Client;
   };
 }
 
-function retryRead(poll: Poll<WritersView>, state: RunState): () => void {
+function retryRead(poll: WritersPoll, state: RunState): RunsAction {
   return () => {
     state.setRefusal(null);
     state.setDismissedRead(null);
@@ -144,7 +101,7 @@ function retryRead(poll: Poll<WritersView>, state: RunState): () => void {
   };
 }
 
-function dismissReadFailure(poll: Poll<WritersView>, state: RunState): () => void {
+function dismissReadFailure(poll: WritersPoll, state: RunState): RunsAction {
   return () => {
     state.setRefusal(null);
     state.setDismissedRead(poll.refusal);
@@ -154,14 +111,6 @@ function dismissReadFailure(poll: Poll<WritersView>, state: RunState): () => voi
 function leaveRuns(state: RunState, ids: readonly string[]): void {
   state.setGone((before) => new Set([...before, ...ids]));
 }
-
-type WriterAction = Readonly<{
-  key: string;
-  call: () => ReturnType<Client["stopWriterRun"]>;
-  afterwards: () => void;
-  poll: Poll<WritersView>;
-  state: RunState;
-}>;
 
 async function runWriterAction({ key, call, afterwards, poll, state }: WriterAction): Promise<void> {
   if (state.acting.has(key)) return;
@@ -179,7 +128,7 @@ async function runWriterAction({ key, call, afterwards, poll, state }: WriterAct
  * @param runs the runs the page last read, or null before it is read
  * @param tickets the tickets list to read again
  */
-function useRefreshTicketsOnNew(runs: Runs | null, tickets: Readonly<{ refresh: () => void }>): void {
+function useRefreshTicketsOnNew(runs: Runs | null, tickets: TicketsRefresh): void {
   const seen = useRef<ReturnType<typeof newnessOf> | null>(null);
   useEffect(() => {
     if (runs === null) return;
@@ -195,7 +144,7 @@ function useRefreshTicketsOnNew(runs: Runs | null, tickets: Readonly<{ refresh: 
  * The keys of every ticket the runs made, and the ids of the Grill runs on a ticket that have finished: what the tickets list is read again for.
  * @param runs the runs to read the tickets and the finished Grill runs from
  */
-function newnessOf(runs: Runs): Readonly<{ made: ReadonlySet<string>; grilled: ReadonlySet<string> }> {
+function newnessOf(runs: Runs): Newness {
   return {
     made: new Set(runs.flatMap((run) => run.tickets.map((ticket) => ticket.key))),
     grilled: new Set(runs.filter((run) => run.ticket !== undefined && run.phase === "finished").map((run) => run.id)),

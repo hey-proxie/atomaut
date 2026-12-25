@@ -1,23 +1,13 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState } from "react";
 import { writerStart } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "../tickets/terminal.ts";
-import { bodyOf, EMPTY_FORM, type NewTicketForm } from "./new-ticket-model.ts";
+import { bodyOf, EMPTY_FORM } from "./new-ticket-model.ts";
+import type { NewTicketForm } from "./new-ticket-model.types.ts";
+import type { AcceptedRuns, NewTicketRequest, PointRunTabArguments, RefuseArguments, SendInputs, Sending } from "./use-new-ticket-request.types.ts";
 
 /** Where the request is: not sent, being sent, or refused with the server's sentence. An accepted request is a run in the strip, so the form is empty again. */
-export type Sending = Readonly<{ phase: "idle" } | { phase: "sending" } | { phase: "refused"; sentence: string }>;
-
 const IDLE: Sending = { phase: "idle" };
-
-export type NewTicketRequest = Readonly<{
-  form: NewTicketForm;
-  change: (fields: Partial<NewTicketForm>) => void;
-  sending: Sending;
-  /** Whether the request can be sent now, and what it says when it cannot (`writerStart`'s reason). */
-  start: Readonly<{ enabled: boolean; reason: string | null }>;
-  send: () => void;
-}>;
 
 /**
  * The New ticket form and its send. It belongs to the page, not to the dialog, so closing the dialog stops nothing: a send in flight carries on, and a dialog opened again shows
@@ -27,7 +17,7 @@ export type NewTicketRequest = Readonly<{
  * @param accepted takes the runs the server answered with, once the request is accepted.
  * @param prefill the request the form starts with, or "" for none.
  */
-export function useNewTicketRequest(accepted: (view: WritersView) => void, prefill = ""): NewTicketRequest {
+export function useNewTicketRequest(accepted: AcceptedRuns, prefill = ""): NewTicketRequest {
   const { client, config, connection } = useShell();
   const [form, setForm] = useState<NewTicketForm>(() => ({ ...EMPTY_FORM, request: prefill }));
   const [sending, setSending] = useState<Sending>(IDLE);
@@ -36,19 +26,6 @@ export function useNewTicketRequest(accepted: (view: WritersView) => void, prefi
 
   return { form, change: (fields) => setForm((before) => ({ ...before, ...fields })), sending, start, send };
 }
-
-type Shell = Pick<ReturnType<typeof useShell>, "client" | "config" | "connection">;
-type Run = WritersView["runs"][number];
-
-type SendInputs = Readonly<{
-  shell: Shell;
-  form: NewTicketForm;
-  start: NewTicketRequest["start"];
-  sending: Sending;
-  setForm: Dispatch<SetStateAction<NewTicketForm>>;
-  setSending: Dispatch<SetStateAction<Sending>>;
-  accepted: (view: WritersView) => void;
-}>;
 
 async function sendRequest({ shell, form, start, sending, setForm, setSending, accepted }: SendInputs): Promise<void> {
   if (!start.enabled || sending.phase === "sending") return;
@@ -62,12 +39,12 @@ async function sendRequest({ shell, form, start, sending, setForm, setSending, a
   pointRunTab({ tab, run: answer.data.runs.at(-1), shell });
 }
 
-function refuseRequest({ tab, sentence, setSending }: Readonly<{ tab: Window | null; sentence: string; setSending: Dispatch<SetStateAction<Sending>> }>): void {
+function refuseRequest({ tab, sentence, setSending }: RefuseArguments): void {
   tab?.close();
   setSending({ phase: "refused", sentence });
 }
 
-function pointRunTab({ tab, run, shell }: Readonly<{ tab: Window | null; run: Run | undefined; shell: Shell }>): void {
+function pointRunTab({ tab, run, shell }: PointRunTabArguments): void {
   if (tab === null) return;
   if (run === undefined) tab.close();
   else openTerminalWhenReady(tab, shell.connection, lookAtWriterRun(shell.client, shell.config?.terminal ?? null, run.id));

@@ -1,32 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CloseIcon } from "../new-ticket/icons.tsx";
 import { ticketHrefOf } from "../new-ticket/new-ticket-model.ts";
 import { ALL_FINISHED } from "../new-ticket/use-writer-runs.ts";
 import { BellIcon } from "../shell/icons.tsx";
-import { useShell, type ShellValue } from "../shell/ShellProvider.tsx";
-import {
-  agoOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, FILTERS, filtered, notificationsOf, type FiledTicket, type Notification, type NotificationFilter, type Queueing,
-  type QueueReading,
-} from "./notifications-model.ts";
+import { useShell } from "../shell/ShellProvider.tsx";
+import { agoOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, FILTERS, filtered, notificationsOf } from "./notifications-model.ts";
+import type { NotificationFilter, QueueReading } from "./notifications-model.types.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 import { useArrivals } from "./use-arrivals.ts";
+import type { CentreViewProps, CloseAndFocusArguments, CloseOnEscapeArguments, EmptyNoticeProps, EscapeCloseArguments, FiledRowProps, FiledTicketsProps, FilterTabsProps, ItemProps, NotificationStatusProps, PanelFiltersProps, PanelHeadProps, PanelListProps, PanelProps, PanelRefusalProps, QueueingNoteProps, SendQueueArguments } from "./NotificationCentre.types.ts";
 
 /** The time the ages are counted to, read again every half minute while the panel is open. */
 const AGE_REFRESH_MS = 30_000;
-
-type ItemProps = Readonly<{ item: Notification; now: number; busy: boolean; onClear: (id: string) => void }>;
-
-type PanelProps = Readonly<{
-  ref: Ref<HTMLDivElement>; items: readonly Notification[]; busy: boolean; acting: ReadonlySet<string>; refusal: string | null; onClear: (id: string) => void; onClearAll: () => void; onHideRefusal: () => void;
-  onClose: () => void;
-}>;
 
 const isEscape = (event: KeyboardEvent): boolean => event.key === "Escape" && !event.defaultPrevented;
 /**
  * A control that takes Escape for itself, as the ticket search does.
  * @param target the element the key went to
  */
-const keepsEscape = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
+const isKeepingEscape = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
 
 /**
  * The bell in the sidebar's head and the panel under it, on every page: the finished new-ticket requests with what each filed or why it failed, cleared one at a time or all at once.
@@ -34,49 +26,49 @@ const keepsEscape = (target: EventTarget | null): boolean => target instanceof H
  */
 export function NotificationCentre() {
   const { writers, unreachable, queue, config } = useShell();
-  const [open, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(false);
   const bell = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const openPanel = useCallback(() => setOpen(true), []);
   const fresh = useArrivals(writers.runs, openPanel);
-  useEscapeClose({ open, setOpen, bell, panel });
+  useEscapeClose({ isOpen, setOpen, bell, panel });
   const items = notificationsOf(writers.runs, fresh, queueReadingOf(queue.data, config));
   const paused = unreachable !== null || writers.cached;
-  return <CentreView open={open} setOpen={setOpen} bell={bell} panel={panel} items={items} paused={paused} writers={writers} />;
+  return <CentreView isOpen={isOpen} setOpen={setOpen} bell={bell} panel={panel} items={items} paused={paused} writers={writers} />;
 }
 
-function CentreView({ open, setOpen, bell, panel, items, paused, writers }: Readonly<{ open: boolean; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null>; items: readonly Notification[]; paused: boolean; writers: ShellValue["writers"] }>) {
+function CentreView({ isOpen, setOpen, bell, panel, items, paused, writers }: CentreViewProps) {
   return (
     <>
-      <button ref={bell} type="button" className="bell" aria-label={bellLabelOf(items.length)} aria-haspopup="dialog" aria-expanded={open} title="Notifications" onClick={() => setOpen(!open)}>
+      <button ref={bell} type="button" className="bell" aria-label={bellLabelOf(items.length)} aria-haspopup="dialog" aria-expanded={isOpen} title="Notifications" onClick={() => setOpen(!isOpen)}>
         <BellIcon />
         {items.length === 0 ? null : <span className="bell-badge" aria-hidden="true">{items.length}</span>}
       </button>
-      {open ? <Panel ref={panel} items={items} busy={paused} acting={writers.acting} refusal={writers.refusal} onClear={writers.dismiss} onClearAll={writers.dismissFinished} onHideRefusal={writers.dismissRefusal} onClose={() => closeAndFocus({ setOpen, bell })} /> : null}
+      {isOpen ? <Panel ref={panel} items={items} busy={paused} acting={writers.acting} refusal={writers.refusal} onClear={writers.dismiss} onClearAll={writers.dismissFinished} onHideRefusal={writers.dismissRefusal} onClose={() => closeAndFocus({ setOpen, bell })} /> : null}
     </>
   );
 }
 
-function closeAndFocus({ setOpen, bell }: Readonly<{ setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null> }>) {
+function closeAndFocus({ setOpen, bell }: CloseAndFocusArguments) {
   setOpen(false);
   bell.current?.focus();
 }
 
-function useEscapeClose({ open, setOpen, bell, panel }: Readonly<{ open: boolean; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null> }>) {
+function useEscapeClose({ isOpen, setOpen, bell, panel }: EscapeCloseArguments) {
   useEffect(() => {
-    if (!open) return;
+    if (!isOpen) return;
     const onKeydown = (event: KeyboardEvent) => closeOnEscape({ event, setOpen, bell, panel });
     document.addEventListener("keydown", onKeydown);
     return () => document.removeEventListener("keydown", onKeydown);
-  }, [open, setOpen, bell, panel]);
+  }, [isOpen, setOpen, bell, panel]);
 }
 
-function closeOnEscape({ event, setOpen, bell, panel }: Readonly<{ event: KeyboardEvent; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null> }>) {
-  const inside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
-  const ignoresEscape = !isEscape(event) || (!inside && keepsEscape(event.target));
-  if (ignoresEscape) return;
+function closeOnEscape({ event, setOpen, bell, panel }: CloseOnEscapeArguments) {
+  const isInside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
+  const isIgnored = !isEscape(event) || (!isInside && isKeepingEscape(event.target));
+  if (isIgnored) return;
   setOpen(false);
-  if (inside) bell.current?.focus();
+  if (isInside) bell.current?.focus();
 }
 
 /**
@@ -115,7 +107,7 @@ function Panel({ ref, items, busy, acting, refusal, onClear, onClearAll, onHideR
   );
 }
 
-function PanelHead({ items, busy, acting, onClearAll, onClose }: Readonly<{ items: readonly Notification[]; busy: boolean; acting: ReadonlySet<string>; onClearAll: () => void; onClose: () => void }>) {
+function PanelHead({ items, busy, acting, onClearAll, onClose }: PanelHeadProps) {
   return (
     <div className="notifications-head">
       <span className="notifications-title">Notifications</span>
@@ -126,7 +118,7 @@ function PanelHead({ items, busy, acting, onClearAll, onClose }: Readonly<{ item
   );
 }
 
-function PanelFilters({ items, filter, setFilter }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; setFilter: (filter: NotificationFilter) => void }>) {
+function PanelFilters({ items, filter, setFilter }: PanelFiltersProps) {
   return (
     <div className="notifications-filters">
       <FilterTabs items={items} filter={filter} setFilter={setFilter} />
@@ -134,7 +126,7 @@ function PanelFilters({ items, filter, setFilter }: Readonly<{ items: readonly N
   );
 }
 
-function FilterTabs({ items, filter, setFilter }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; setFilter: (filter: NotificationFilter) => void }>) {
+function FilterTabs({ items, filter, setFilter }: FilterTabsProps) {
   const counts = countsOf(items);
   return (
     <div role="group" aria-label="Filter notifications" className="notifications-tabs">
@@ -147,7 +139,7 @@ function FilterTabs({ items, filter, setFilter }: Readonly<{ items: readonly Not
   );
 }
 
-function PanelRefusal({ refusal, onHideRefusal }: Readonly<{ refusal: string | null; onHideRefusal: () => void }>) {
+function PanelRefusal({ refusal, onHideRefusal }: PanelRefusalProps) {
   if (refusal === null) return null;
   return (
     <div role="alert" className="notifications-refusal">
@@ -157,7 +149,7 @@ function PanelRefusal({ refusal, onHideRefusal }: Readonly<{ refusal: string | n
   );
 }
 
-function PanelList({ items, filter, now, busy, acting, onClear }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; now: number; busy: boolean; acting: ReadonlySet<string>; onClear: (id: string) => void }>) {
+function PanelList({ items, filter, now, busy, acting, onClear }: PanelListProps) {
   const shown = filtered(items, filter);
   const empty = emptyOf(filter, items.length);
   return (
@@ -168,7 +160,7 @@ function PanelList({ items, filter, now, busy, acting, onClear }: Readonly<{ ite
   );
 }
 
-function EmptyNotice({ title, note }: Readonly<{ title: string; note: string }>) {
+function EmptyNotice({ title, note }: EmptyNoticeProps) {
   return (
     <li className="notifications-empty">
       <div className="notifications-empty-title">{title}</div>
@@ -217,19 +209,19 @@ function NotificationHead({ item, now, busy, onClear }: ItemProps) {
   );
 }
 
-function NotificationStatus({ item }: Readonly<{ item: Notification }>) {
-  const failed = item.outcome === "failed";
+function NotificationStatus({ item }: NotificationStatusProps) {
+  const isFailed = item.outcome === "failed";
   return (
     <>
       <span className={`notification-dot notification-dot-${item.outcome}`} aria-hidden="true" />
-      <strong className={`notification-label notification-label-${item.outcome}`}>{failed ? "Failed" : "Done"}</strong>
+      <strong className={`notification-label notification-label-${item.outcome}`}>{isFailed ? "Failed" : "Done"}</strong>
       {item.fresh ? <span className="notification-chip">New</span> : null}
       <span className="notification-by">{item.headline}</span>
     </>
   );
 }
 
-function FiledTickets({ item }: Readonly<{ item: Notification }>) {
+function FiledTickets({ item }: FiledTicketsProps) {
   if (item.tickets.length === 0) return null;
   return (
     <div className="notification-made">
@@ -246,7 +238,7 @@ function FiledTickets({ item }: Readonly<{ item: Notification }>) {
  * @param props.queueing how the queueing went, and the keys and choice to queue them with
  * @param props.busy whether the note's button is disabled
  */
-function QueueingNote({ queueing, busy }: Readonly<{ queueing: Queueing; busy: boolean }>) {
+function QueueingNote({ queueing, busy }: QueueingNoteProps) {
   const { client, queue } = useShell();
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -259,7 +251,7 @@ function QueueingNote({ queueing, busy }: Readonly<{ queueing: Queueing; busy: b
   );
 }
 
-async function sendQueue({ client, queue, queueing, setSending, setRefusal }: Readonly<{ client: ShellValue["client"]; queue: ShellValue["queue"]; queueing: Extract<Queueing, { queued: false }>; setSending: (sending: boolean) => void; setRefusal: (refusal: string | null) => void }>): Promise<void> {
+async function sendQueue({ client, queue, queueing, setSending, setRefusal }: SendQueueArguments): Promise<void> {
   setSending(true);
   setRefusal(null);
   const answer = await client.enqueue(queueing.keys, queueing.choice);
@@ -275,7 +267,7 @@ async function sendQueue({ client, queue, queueing, setSending, setRefusal }: Re
  * @param props.ticket the ticket the request filed
  * @param props.queued whether the queue holds the ticket
  */
-function FiledRow({ ticket, queued }: Readonly<{ ticket: FiledTicket; queued: boolean }>) {
+function FiledRow({ ticket, queued }: FiledRowProps) {
   const href = ticketHrefOf(ticket);
   const content = (
     <>

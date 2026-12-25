@@ -1,14 +1,10 @@
 import type { MouseEvent } from "react";
 import { safeHref, terminalOpenHref, WRITER_STATUS_LABEL, writerRunActions } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
-import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady, runLink } from "../tickets/terminal.ts";
 import { headlineOf, queuesWhenDoneOf } from "./new-ticket-model.ts";
-
-type Run = WritersView["runs"][number];
-
-type CardProps = Readonly<{ run: Run; readAt: number | null; /** A Stop is out, or the connection is paused: the button waits. */ busy: boolean; onStop: (id: string) => void }>;
+import type { CardProps, FollowTerminalArguments, OpenTerminalProps, Run, RunHeadProps, RunNoteProps } from "./RunCard.types.ts";
 
 /**
  * One new-ticket request still under way, as the boards draw it: its status and who is writing (and the queueing it will do when done, A11-420), Open terminal and Stop, the request, and the note. A finished request is no card: it is a
@@ -31,7 +27,7 @@ export function RunCard({ run, readAt, busy, onStop }: CardProps) {
   );
 }
 
-function RunHead({ run, queues, readAt, busy, stop, onStop }: Readonly<{ run: Run; queues: string; readAt: number | null; busy: boolean; stop: boolean; onStop: (id: string) => void }>) {
+function RunHead({ run, queues, readAt, busy, stop, onStop }: RunHeadProps) {
   return (
     <div className="run-head">
       <span className="run-dot" aria-hidden="true" />
@@ -49,7 +45,7 @@ function RunHead({ run, queues, readAt, busy, stop, onStop }: Readonly<{ run: Ru
  * @param props the note's inputs.
  * @param props.run the request the note belongs to.
  */
-function RunNote({ run }: Readonly<{ run: Run }>) {
+function RunNote({ run }: RunNoteProps) {
   if (run.status === "waiting" && run.waiting !== undefined) return <div className="run-note">{run.waiting.question}</div>;
   return null;
 }
@@ -61,7 +57,7 @@ function RunNote({ run }: Readonly<{ run: Run }>) {
  * @param props.run the request the link opens the terminal of.
  * @param props.readAt when the runs were last read, or null before the first read.
  */
-function OpenTerminal({ run, readAt }: Readonly<{ run: Run; readAt: number | null }>) {
+function OpenTerminal({ run, readAt }: OpenTerminalProps) {
   const shell = useShell();
   const href = useTerminalHref(run);
   if (href === null) return null;
@@ -69,9 +65,9 @@ function OpenTerminal({ run, readAt }: Readonly<{ run: Run; readAt: number | nul
   return <a className="ghost" href={href} target="_blank" rel="noreferrer" title="Opens the writer's session in herdr" onClick={follow}>Open terminal</a>;
 }
 
-function followTerminalClick(event: MouseEvent, { run, readAt, shell }: Readonly<{ run: Run; readAt: number | null; shell: ReturnType<typeof useShell> }>): void {
-  const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-  if (!plain || readAt === null || Date.now() - readAt <= POLL_MS) return;
+function followTerminalClick(event: MouseEvent, { run, readAt, shell }: FollowTerminalArguments): void {
+  const isPlain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (!isPlain || readAt === null || Date.now() - readAt <= POLL_MS) return;
   const tab = window.open("", "_blank");
   if (tab === null) return;
   event.preventDefault();
@@ -85,5 +81,5 @@ function followTerminalClick(event: MouseEvent, { run, readAt, shell }: Readonly
 function useTerminalHref(run: Run): string | null {
   const { config, connection } = useShell();
   const link = writerRunActions(run).terminal ? runLink(config?.terminal ?? null, run) : null;
-  return link !== null && connection !== null && safeHref(link) !== "" ? terminalOpenHref(connection, link) : null;
+  return link === null || connection === null || safeHref(link) === "" ? null : terminalOpenHref(connection, link);
 }

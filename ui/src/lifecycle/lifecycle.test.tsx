@@ -3,20 +3,21 @@ import type { PollView } from "../api/use-poll.types.ts";
 import { CodeWords } from "./CodeWords.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { ErrorState } from "./ErrorState.tsx";
-import { Lifecycle, type LifecycleView } from "./Lifecycle.tsx";
+import { Lifecycle } from "./Lifecycle.tsx";
+import type { LifecycleView, TestLifecycleExtra, TestLifecycleView } from "./Lifecycle.types.ts";
 import { DetailSkeleton, ListSkeleton, SidebarSkeleton, Skeleton, SkeletonBlock } from "./Skeleton.tsx";
 import { UnreachableFrame } from "./UnreachableFrame.tsx";
 
 const textOf = (element: HTMLElement): string => element.textContent ?? "";
 
-function viewOf<T>(state: PollView<T>["state"], data: T | null = null, refusal: string | null = null): LifecycleView<T> & Readonly<{ refreshed: () => number }> {
+function viewOf<T>(state: PollView<T>["state"], data: T | null = null, refusal: string | null = null): TestLifecycleView<T> {
   let refreshes = 0;
   return { state, data, refusal, cached: false, refresh: () => { refreshes += 1; }, refreshed: () => refreshes };
 }
 
 const page = (data: readonly string[]) => <ul>{data.map((item) => <li key={item}>{item}</li>)}</ul>;
 
-function lifecycleOf(view: LifecycleView<readonly string[]>, extra: Readonly<{ onDismiss?: () => void }> = {}) {
+function lifecycleOf(view: LifecycleView<readonly string[]>, extra: TestLifecycleExtra = {}) {
   return render(
     <Lifecycle view={view} connection="personal" skeleton={<Skeleton label="Loading things"><SkeletonBlock /></Skeleton>} empty={<EmptyState title="Nothing here" text="Add one." />} {...extra}>
       {page}

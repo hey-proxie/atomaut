@@ -1,49 +1,9 @@
 /** PURE: the functions here only compute from their arguments. */
-import type { WritersView } from "../api/types.ts";
 import { headlineOf, queueChoiceLabel } from "../new-ticket/new-ticket-model.ts";
+import type { Run } from "../new-ticket/use-writer-runs.types.ts";
+import type { EmptyCopy, FilterOption, Notification, NotificationFilter, QueueReading, Queueing } from "./notifications-model.types.ts";
 
-type Run = WritersView["runs"][number];
-
-/** What a notification is about. Today only a finished ticket-writer request is one; another kind is added with a mapper beside `writerNotificationOf`, and the panel draws it unchanged. */
-export type NotificationKind = "writer";
-
-export type NotificationOutcome = "succeeded" | "failed";
-
-/** A ticket a notification says was filed. */
-export type FiledTicket = Run["tickets"][number];
-
-/** One entry of the panel. `at` is when it finished, or null for one the board kept no time for. `failure` is the reason it failed, in the backend's own words. */
-export type Notification = Readonly<{
-  id: string;
-  kind: NotificationKind;
-  outcome: NotificationOutcome;
-  at: number | null;
-  /** "Ticket writer · sonnet/high · Quick": who produced it. */
-  headline: string;
-  /** What was asked. */
-  text: string;
-  failure: string | null;
-  tickets: readonly FiledTicket[];
-  /** The keys of its tickets the live queue holds, each marked Queued (A11-420): a ticket queued by the run, by the note's button, or by hand. */
-  queuedKeys: ReadonlySet<string>;
-  /** How the queueing a request asked for went (A11-420), or null for a request that kept its tickets in the backlog. */
-  queueing: Queueing | null;
-  /** Arrived while this page was open: marked New. */
-  fresh: boolean;
-}>;
-
-/** What a model, effort and plan a request's tickets were queued on, as `POST /api/queue` takes them. */
-export type QueueChoice = Readonly<{ model: string; effort: string; plan: boolean }>;
-
-/**
- * How a request's queueing went (A11-420): its tickets queued, said with what they were queued on, or not, with the run's recorded reason and the keys "Queue them" sends, on the
- * choice the request was stamped with.
- */
-export type Queueing = Readonly<{ queued: true; text: string } | { queued: false; reason: string; keys: readonly string[]; choice: QueueChoice }>;
-
-export type NotificationFilter = "all" | "succeeded" | "failed";
-
-export const FILTERS: readonly Readonly<{ id: NotificationFilter; label: string }>[] = [
+export const FILTERS: readonly FilterOption[] = [
   { id: "all", label: "All" },
   { id: "succeeded", label: "Succeeded" },
   { id: "failed", label: "Failed" },
@@ -51,9 +11,6 @@ export const FILTERS: readonly Readonly<{ id: NotificationFilter; label: string 
 
 /** The amber note's words when a run recorded no reason, as a request stopped by an older board did. */
 const NOT_QUEUED = "Written, but not queued. They are in the backlog.";
-
-/** What the board reads to tell a request's queueing (A11-420): the keys the live queue holds, or null before the queue is read, and whether the board plans, which says "plan first". */
-export type QueueReading = Readonly<{ keys: ReadonlySet<string> | null; planner: boolean }>;
 
 /** No queue read yet, on a board that does not plan. */
 export const NO_QUEUE: QueueReading = { keys: null, planner: false };
@@ -73,7 +30,7 @@ const noLongerQueued = (keys: readonly string[]): string =>
  */
 export function notificationsOf(runs: readonly Run[], fresh: ReadonlySet<string>, queue: QueueReading = NO_QUEUE): readonly Notification[] {
   const finished = runs.filter((run) => run.phase === "finished").map((run) => ({ ...writerNotificationOf(run, queue), fresh: fresh.has(run.id) }));
-  return finished.map((item, at) => ({ item, at })).sort((a, b) => Number(b.item.fresh) - Number(a.item.fresh) || (b.item.at ?? -1) - (a.item.at ?? -1) || b.at - a.at).map(({ item }) => item);
+  return finished.map((item, at) => ({ item, at })).toSorted((a, b) => Number(b.item.fresh) - Number(a.item.fresh) || (b.item.at ?? -1) - (a.item.at ?? -1) || b.at - a.at).map(({ item }) => item);
 }
 
 /**
@@ -100,7 +57,7 @@ export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): 
  */
 export function queueingOf(run: Pick<Run, "queueAfter" | "afterWriting" | "tickets">, { keys: inQueue, planner }: QueueReading): Queueing | null {
   const after = run.queueAfter;
-  if (after === undefined || run.tickets.length === 0 || inQueue === null) return null;
+  if (inQueue === null || after === undefined || run.tickets.length === 0) return null;
   const waiting = run.tickets.map(({ key }) => key).filter((key) => !inQueue.has(key));
   if (waiting.length === 0) {
     const count = run.tickets.length;
@@ -164,7 +121,7 @@ export const bellLabelOf = (count: number): string => `Notifications, ${count}`;
  * @param filter the filter the panel shows
  * @param total how many notifications there are in all, before the filter
  */
-export function emptyOf(filter: NotificationFilter, total: number): Readonly<{ title: string; note: string }> {
+export function emptyOf(filter: NotificationFilter, total: number): EmptyCopy {
   if (total === 0) return { title: "You are all caught up", note: "Results from the ticket writer arrive here, with what each one filed or why it failed." };
   if (filter === "succeeded") return { title: "No succeeded notifications", note: "Nothing has finished successfully since these were last cleared." };
   return { title: "No failed notifications", note: "Nothing has failed since these were last cleared." };
