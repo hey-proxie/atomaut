@@ -14,7 +14,8 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import { type BudgetView } from "../board-routes/budget-route.ts";
 import { type PressureRead } from "../board-routes/host-route.ts";
-import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
+import { type Readiness } from "../readiness/readiness.ts";
+import { type ReadinessDependencies } from "../readiness/readiness.types.ts";
 import { type ReadBoard } from "../read-routes.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
 
@@ -66,7 +67,7 @@ export type BoardDeps = PoolGiven & Readonly<{
   /** Told the queue after every change to it: the board thread posts the request thread a snapshot (A11-282). */
   queueChanged?: (queue: Queue) => void;
   /** How a ticket's readiness is asked of the model (A11-443): a headless `claude` on the cheap model unless a test names its own. */
-  askReadiness?: ReadinessDeps["ask"];
+  askReadiness?: ReadinessDependencies["ask"];
 }>;
 
 /** What the routes act on: the reads' board (`read-routes.ts`), with the seams, the queue's store and pool as the writes take them, and the functions that make a queue change. */

@@ -1,4 +1,4 @@
-import type { SavedQueue } from "./queue.ts";
+import type { SavedQueue } from "./queue.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The tables, each of a key and its JSON. `board` holds the queue's other fields by name, and the tickets' order. */

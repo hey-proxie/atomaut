@@ -8,7 +8,7 @@ import type {
 } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
-import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
 
 /** What a queued run is started with: the model and effort, and whether it is planned first. */

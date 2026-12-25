@@ -28,7 +28,7 @@ import { diffText, type Finding, PREVIOUS_PLAN_DIR } from "../brief-text/brief-t
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { heldRepoOf as heldRepositoryOf } from "../repo-holds/holds.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";

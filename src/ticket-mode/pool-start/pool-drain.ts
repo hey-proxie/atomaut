@@ -6,7 +6,7 @@ import { defaultServiceDeps as defaultServiceDependencies, runAutoUpdateNow } fr
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
-import { isLive, LIVE, writerLive, type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive, LIVE, isWriterLive, type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { writerFailed } from "../queue-store/queue.ts";
 import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
@@ -66,7 +66,7 @@ export function forceDrain(context: PoolContext): Promise<void> | null {
   const { now, store } = context;
   const read = storeOf(context).read();
   if (read.kind !== "draining") return null;
-  const live = store.get().entries.some(isLive) || (store.get().publish !== undefined && LIVE.has(store.get().publish!.phase)) || (store.get().writers ?? []).some(writerLive);
+  const live = store.get().entries.some(isLive) || (store.get().publish !== undefined && LIVE.has(store.get().publish!.phase)) || (store.get().writers ?? []).some(isWriterLive);
   return !live || now() < Date.parse(read.record.deadline) ? null : stopForUpdate(context, read.record);
 }
 
@@ -98,7 +98,7 @@ async function stopLiveRuns(context: PoolContext, target: string, at: string): P
     endPublish(context, publish, { failure: `stopped for the update to ${target} at ${at}: publish again` });
     stopped.push("the publish run");
   }
-  const liveWriters = (store.get().writers ?? []).filter(writerLive);
+  const liveWriters = (store.get().writers ?? []).filter(isWriterLive);
   for (const run of liveWriters) stopped.push(stopWriter(context, run, `stopped for the update to ${target} at ${at}`));
   return stopped;
 }

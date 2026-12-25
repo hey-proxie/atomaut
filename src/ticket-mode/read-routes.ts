@@ -19,7 +19,8 @@ import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
-export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
+export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
+export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 import { interventionsView } from "./queue/interventions.ts";
 import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
 import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
@@ -35,8 +36,10 @@ import { suggestionView } from "./ticket-picking/suggest-model.ts";
 import { type Readiness, readinessRoute } from "./readiness/readiness.ts";
 import { type TerminalRun, terminalRunOf } from "./remote-access/terminal-pair.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
-import { type TrackerReads, trackerReads } from "./read-routes/tracker-reads.ts";
-import { readChoice, type SavedChoice } from "./read-routes/saved-choice.ts";
+import { trackerReads } from "./read-routes/tracker-reads.ts";
+import { type TrackerReads } from "./read-routes/tracker-reads.types.ts";
+import { readChoice } from "./read-routes/saved-choice.ts";
+import { type SavedChoice } from "./read-routes/saved-choice.types.ts";
 
 export { readChoice, type SavedChoice, trackerReads, type TrackerReads };
 
@@ -264,7 +267,7 @@ async function assigneePageRead(board: ReadBoard, query: URLSearchParams): Promi
  * @returns the answer
  */
 async function projectsRead(board: ReadBoard): Promise<[number, unknown]> {
-  if (!board.projectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
+  if (!board.isProjectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
   const projects: readonly ProjectView[] = await board.source.projects!();
   return [200, projects];
 }
@@ -277,7 +280,7 @@ async function projectsRead(board: ReadBoard): Promise<[number, unknown]> {
  * @returns the page, or the 404 saying a project is not read at a time
  */
 async function projectPageRead(board: ReadBoard, query: URLSearchParams): Promise<[number, unknown]> {
-  if (!board.projectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
+  if (!board.isProjectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
   return [200, await pageView(board, await board.source.projectPage!(query.get("project") ?? "", query.get("after")))];
 }
 
@@ -403,7 +406,7 @@ async function configView(board: ReadBoard) {
   const update = board.update();
   return { models: MODELS, efforts: EFFORTS, choice: readChoice(paths.choicePath), max: store.get().max, terminal: await board.terminalAddress(), plan: settings.plan, planner: plans,
     publish: settings.publish !== null, publisher: publisherStateOf(settings), reviewer: board.pool.reviewerState?.() ?? reviewerStateOf(settings, null), pick: pickLabel(settings.pick), pickDefault: settings.pick === "assigned" ? "you" : "anyone", scopes: board.scopesOnDemand(),
-    pickOpen: settings.pick === "assigned" ? "open" : pickLabel(settings.pick), viewer: await board.whoAmI(), projects: board.projectsOnDemand(), search: board.searchable(),
+    pickOpen: settings.pick === "assigned" ? "open" : pickLabel(settings.pick), viewer: await board.whoAmI(), projects: board.isProjectsOnDemand(), search: board.searchable(),
     writer: settings.writer !== null, writerDefault: settings.writer === null ? null : { model: settings.writer.model, effort: settings.writer.effort },
     writerGrill: settings.terminal !== null, repos: Object.keys(settings.clones), priorities: PRIORITIES, version: update.version, updateNote: update.note,
     readiness: settings.readiness === true };

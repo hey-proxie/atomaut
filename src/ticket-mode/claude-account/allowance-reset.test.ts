@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
-import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
+import { ALLOWANCE_GRACE_MS, isAllowanceHolding, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { RESUME_PROMPT } from "../pool-resume/pool-resume.ts";
 import { whyNothingStarts } from "../pool-start/pool-start.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
@@ -118,7 +118,7 @@ test("A11-434: a run told to carry on whose agent has not taken it is not told a
 test("A11-434: the queue's hold on starts lapses at its reset, is never shortened by an earlier one, survives a restart, and holds check runs as a pause does", () => {
   const base = { entries: [], max: 2, paused: false } as Queue;
   const held = holdStarts(base, { text: SAID, until: RESET });
-  assert.deepEqual([allowanceHolds(held, DUE - 1), allowanceHolds(held, DUE), allowanceHolds(held)], [true, false, false]);
+  assert.deepEqual([isAllowanceHolding(held, DUE - 1), isAllowanceHolding(held, DUE), isAllowanceHolding(held)], [true, false, false]);
   assert.equal(holdStarts(held, { text: "earlier", until: RESET - 30 * MIN }), held, "an earlier reset leaves the later one");
   assert.equal(holdStarts(held, { text: "later", until: RESET + 30 * MIN }).allowance?.until, RESET + 30 * MIN);
   const path = join(tmpDir("allowance-queue-"), "queue.json");

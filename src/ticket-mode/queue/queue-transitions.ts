@@ -11,7 +11,7 @@ import { respondRefusal } from "./queue-respond-refusal.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, type Entry, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, type Entry, type Queue, type WorkingNote, isWriterLive } from "./queue-entries-and-outcomes.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
@@ -373,7 +373,7 @@ export { isPathsUnread } from "./start-reads.ts";
  * @param queue the board's queue
  */
 export const slotsHeld = (queue: Queue): number =>
-  new Set(queue.entries.filter(isLive).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(writerLive).length;
+  new Set(queue.entries.filter(isLive).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
 
 /**
  * The run an entry starts in, for counting slots: its batch's, which every ticket in the batch shares, or else its own.

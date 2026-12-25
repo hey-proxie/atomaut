@@ -12,7 +12,7 @@ import { createPool } from "../pool/pool.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { holdRepo, heldRepoOf, holdWords } from "./holds.ts";
+import { holdRepo, heldRepositoryOf, holdWords } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
 import { repoHoldRoute } from "./release-route.ts";
 import { movedRepoNamed } from "./owning-board.ts";
@@ -65,7 +65,7 @@ test("HEY-392: a run waits for the first answer about its repository, and then s
   assert.equal(isAwaitingPushAnswer(run.ctx, entry), true);
   await run.check();
   assert.equal(isAwaitingPushAnswer(run.ctx, entry), false);
-  assert.equal(heldRepoOf(entry, run.store.get()), undefined);
+  assert.equal(heldRepositoryOf(entry, run.store.get()), undefined);
 });
 
 test("HEY-392: a planning run and a talk session wait for no answer", () => {
@@ -80,7 +80,7 @@ test("HEY-392: a repository it cannot push to is held, and a run of it does not 
   await run.check();
   assert.deepEqual(run.holds(), { [CLONE]: { kind: "access", reason: `no push access to ${OLD}`, since: 1_000, configured: OLD } });
   assert.equal(holdWords(CLONE, run.holds()![CLONE]), `${CLONE} is held: this board has no push access to ${OLD}`);
-  assert.equal(heldRepoOf(entry, run.store.get())?.repo, CLONE);
+  assert.equal(heldRepositoryOf(entry, run.store.get())?.repo, CLONE);
   assert.equal(isRefusalFresh(run.ctx, CLONE), true);
   run.at.now += PUSH_CHECK_EVERY_MS;
   assert.equal(isRefusalFresh(run.ctx, CLONE), false);
@@ -104,7 +104,7 @@ test("HEY-392: a plan that names an owner/name with no clone here is asked about
   assert.deepEqual(repositoriesDueForPushCheck(run.ctx), ["hey-proxie/other"]);
   assert.equal(isAwaitingPushAnswer(run.ctx, entry), true);
   await run.check();
-  assert.equal(heldRepoOf(entry, run.store.get())?.repo, "hey-proxie/other");
+  assert.equal(heldRepositoryOf(entry, run.store.get())?.repo, "hey-proxie/other");
 });
 
 test("HEY-392: a failed read holds nothing, releases nothing, lets the run start and is asked again after ten minutes", async () => {

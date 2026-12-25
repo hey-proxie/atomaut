@@ -2,7 +2,7 @@
 import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane, type SpentAllowance } from "../../accounts/account-limit-message.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { stillSpent } from "../queue-store/queue.ts";
+import { isStillSpent } from "../queue-store/queue.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
@@ -213,7 +213,7 @@ function searchTranscript({ ctx, id, paths, misses }: TranscriptSearch): string 
  * @param said what the transcript read says of the allowance
  * @param now the clock, in milliseconds
  */
-const saidStillSpent = (said: AllowanceRead, now: number): boolean => said.state === "spent" && stillSpent(said.spent.until, now);
+const saidStillSpent = (said: AllowanceRead, now: number): boolean => said.state === "spent" && isStillSpent(said.spent.until, now);
 
 /** Whether holding `entry` on `spent` would change it: a run already held on the same message and reset, with no dialog marked, is left as it is, so a pass writes nothing for it. PURE. */
 export const holdChanges = (entry: Entry, spent: SpentAllowance): boolean =>
@@ -289,7 +289,7 @@ function resumesOf(ctx: PoolContext): Map<string, number> {
  * @param slot the run's entry on the queue, the allowance it is held on, the agent's status as herdr reads it, the clock in milliseconds, and when the board last told the run, if it has
  */
 function dueForResume(slot: ResumeDue): boolean {
-  if (slot.entry.talk === true || slot.seen === "working" || stillSpent(slot.hold.until, slot.now)) return false;
+  if (slot.entry.talk === true || slot.seen === "working" || isStillSpent(slot.hold.until, slot.now)) return false;
   return slot.last === undefined || slot.now - slot.last >= ALLOWANCE_RETRY_MS;
 }
 

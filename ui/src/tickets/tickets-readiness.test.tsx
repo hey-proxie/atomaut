@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
-import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import { answers, BACKLOG, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
 const LOW: ReadinessView = { state: "scored", score: 20, reasons: ["No acceptance criteria.", "No repository is named."], low: true };

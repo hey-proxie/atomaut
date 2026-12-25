@@ -1,7 +1,7 @@
 import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import type { Order } from "../plan-claims/batch-order.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunRecord } from "../queue/queue-transitions/run-endings.ts";
+import type { RunRecord } from "../queue/queue-transitions/run-endings.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";

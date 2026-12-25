@@ -1,5 +1,5 @@
 // @ts-check
-import { type Entry, isLive, LIVE, type Queue, writerLive } from "./queue-entries-and-outcomes.ts";
+import { type Entry, isLive, LIVE, type Queue, isWriterLive } from "./queue-entries-and-outcomes.ts";
 import type { LiveRun } from "./live-runs.types.ts";
 
 /**
@@ -18,7 +18,7 @@ export const liveRunCount = (queue: Queue): number => liveRunsOf(queue).length;
 export function liveRunsOf(queue: Queue): LiveRun[] {
   const tickets = liveTicketRunsOf(queue);
   const publish = queue.publish !== undefined && LIVE.has(queue.publish.phase) ? [{ run: `publish ${queue.publish.id}`, phase: queue.publish.phase }] : [];
-  const writers = (queue.writers ?? []).filter(writerLive).map((writer) => ({ run: `writer ${writer.id}`, phase: writer.phase }));
+  const writers = (queue.writers ?? []).filter(isWriterLive).map((writer) => ({ run: `writer ${writer.id}`, phase: writer.phase }));
   return [...tickets.values(), ...publish, ...writers];
 }
 

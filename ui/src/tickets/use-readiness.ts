@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Client } from "../api/client.ts";
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 
 /** How often the page asks again while a ticket's score is still being made. */
 export const READINESS_POLL_MS = 15_000;

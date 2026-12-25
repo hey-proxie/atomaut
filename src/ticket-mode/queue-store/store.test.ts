@@ -6,6 +6,7 @@ import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
 import { update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
+import type { CallOff, Task } from "./store.types.ts";
 
 const START: Queue = { ...queueOf("NBF-1", "NBF-2"), ciSpend: { "NBF-1": { runs: {}, readAt: 1 } } };
 
@@ -30,16 +31,16 @@ function recorded() {
 /** A clock a test moves: what is due by then runs, unless it was called off. */
 function handClock() {
   let now = 0;
-  const due = new Map<() => void, number>();
-  const later = (run: () => void, ms: number): (() => void) => {
+  const due = new Map<Task, number>();
+  const later = (run: Task, ms: number): CallOff => {
     due.set(run, now + ms);
     return () => { due.delete(run); };
   };
   const pass = (ms: number): void => {
     now += ms;
     const ready = [...due].filter(([, at]) => at <= now).map(([run]) => run);
-    ready.forEach((run) => due.delete(run));
-    ready.forEach((run) => run());
+    for (const run of ready) due.delete(run);
+    for (const run of ready) run();
   };
   return { later, pass };
 }
@@ -83,7 +84,7 @@ test("HEY-274: a phase change is saved when `set` returns, with the readings tha
 const SAVED_AT_ONCE: readonly (readonly [string, Queue])[] = [
   ["a ticket queued", { ...queueOf("NBF-1", "NBF-2", "NBF-3"), ciSpend: START.ciSpend }],
   ["a ticket taken off", { ...START, entries: START.entries.slice(1) }],
-  ["the queue's order", { ...START, entries: [...START.entries].reverse() }],
+  ["the queue's order", { ...START, entries: [...START.entries].toReversed() }],
   ["a CI warning", { ...START, ciSpend: { "NBF-1": { runs: {}, readAt: 2, warned: 300 } } }],
   ["when a CI history was first read", { ...START, ciSpend: { "NBF-1": { runs: {}, readAt: 2, historyReadAt: 2 } } }],
   ["a pull request read open", withFields(START, "NBF-1", { pullStates: { u: "open" } })],
@@ -146,15 +147,15 @@ test("HEY-274: the first `set` is saved though it changes nothing, since the fil
 
 test("HEY-274: a pool update that changes nothing still throws while a change is owed to the file, and saves no reading early", () => {
   const { store, change, saves, disk } = recorded();
-  const ctx = { store } as unknown as PoolContext;
+  const context = { store } as unknown as PoolContext;
   change({ trackerState: "started" });
-  update(ctx, copyOf);
+  update(context, copyOf);
   assert.equal(saves.length, 0);
   disk.full = true;
-  assert.throws(() => update(ctx, (queue) => ({ ...queue, paused: false })), /ENOSPC/);
-  assert.throws(() => update(ctx, copyOf), /ENOSPC/);
+  assert.throws(() => update(context, (queue) => ({ ...queue, paused: false })), /ENOSPC/);
+  assert.throws(() => update(context, copyOf), /ENOSPC/);
   disk.full = false;
-  update(ctx, copyOf);
+  update(context, copyOf);
   assert.deepEqual(saves, [store.get()]);
 });
 
@@ -173,5 +174,6 @@ test("HEY-274: a write is answered once what waits is saved; it is refused when 
   disk.full = true;
   change({ trackerState: "completed" });
   await assert.rejects(onceSaved(store, Promise.resolve("answer")), /ENOSPC/);
-  await assert.rejects(onceSaved(store, Promise.reject(new Error("no such run"))), /no such run/);
+  const refused = Promise.reject(new Error("no such run"));
+  await assert.rejects(onceSaved(store, refused), /no such run/);
 });

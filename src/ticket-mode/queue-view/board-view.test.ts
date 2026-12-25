@@ -8,16 +8,19 @@ import { viewTicket, TICKETS, planned } from "../board-view/view-entries-fixture
 
 const keys = (tickets: readonly ViewTicket[]) => tickets.map((x) => x.key);
 
+/** The keys of the tickets `visibleTickets` keeps of `tickets` under `filter`. */
+const shownKeys = (tickets: Parameters<typeof visibleTickets>[0], filter?: Parameters<typeof visibleTickets>[1]) => keys(visibleTickets(tickets, filter));
+
 test("no project chosen shows every ticket; chosen projects show only theirs, several at once, and (no project) is one of them", () => {
-  assert.deepEqual(keys(visibleTickets(TICKETS)), ["NBF-1", "NBF-2", "NBF-3", "NBCA-4", "NBCA-5"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { projects: new Set(["Billing"]) })), ["NBCA-4", "NBCA-5"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { projects: new Set(["Billing", NO_PROJECT]) })), ["NBF-3", "NBCA-4", "NBCA-5"]);
+  assert.deepEqual(shownKeys(TICKETS), ["NBF-1", "NBF-2", "NBF-3", "NBCA-4", "NBCA-5"]);
+  assert.deepEqual(shownKeys(TICKETS, { projects: new Set(["Billing"]) }), ["NBCA-4", "NBCA-5"]);
+  assert.deepEqual(shownKeys(TICKETS, { projects: new Set(["Billing", NO_PROJECT]) }), ["NBF-3", "NBCA-4", "NBCA-5"]);
 });
 
 test("the search narrows within the chosen projects, matching key, title or project, in any case", () => {
-  assert.deepEqual(keys(visibleTickets(TICKETS, { projects: new Set(["Visual Explorer - GA"]), search: "  RACKS " })), ["NBF-2"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { search: "nbca" })), ["NBCA-4", "NBCA-5"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { projects: new Set(["Billing"]), search: "racks" })), [], "a search outside the chosen projects finds nothing");
+  assert.deepEqual(shownKeys(TICKETS, { projects: new Set(["Visual Explorer - GA"]), search: "  RACKS " }), ["NBF-2"]);
+  assert.deepEqual(shownKeys(TICKETS, { search: "nbca" }), ["NBCA-4", "NBCA-5"]);
+  assert.deepEqual(shownKeys(TICKETS, { projects: new Set(["Billing"]), search: "racks" }), [], "a search outside the chosen projects finds nothing");
 });
 
 /** Matches a plan file, which create-ticket names `<KEY>-0001-plan-<slug>.md`. */
@@ -34,10 +37,10 @@ test("a ticket has a plan when a file uploaded to it is named like one, and an A
 });
 
 test("the plan filter keeps the tickets with a plan, or those without, within the projects and search, and keeps all without a filter", () => {
-  assert.deepEqual(keys(visibleTickets(PLANNED, { plan: { pattern: PLAN, choice: "with" } })), ["NBF-1"]);
-  assert.deepEqual(keys(visibleTickets(PLANNED, { plan: { pattern: PLAN, choice: "without" } })), ["NBF-2", "NBF-3"]);
-  assert.deepEqual(keys(visibleTickets(PLANNED, { projects: new Set([NO_PROJECT]), plan: { pattern: PLAN, choice: "without" } })), ["NBF-3"]);
-  assert.deepEqual(keys(visibleTickets(PLANNED)), ["NBF-1", "NBF-2", "NBF-3"]);
+  assert.deepEqual(shownKeys(PLANNED, { plan: { pattern: PLAN, choice: "with" } }), ["NBF-1"]);
+  assert.deepEqual(shownKeys(PLANNED, { plan: { pattern: PLAN, choice: "without" } }), ["NBF-2", "NBF-3"]);
+  assert.deepEqual(shownKeys(PLANNED, { projects: new Set([NO_PROJECT]), plan: { pattern: PLAN, choice: "without" } }), ["NBF-3"]);
+  assert.deepEqual(shownKeys(PLANNED), ["NBF-1", "NBF-2", "NBF-3"]);
 });
 
 const EPICS = [
@@ -51,22 +54,22 @@ const EPICS = [
 test("an epic is never work for a worker: only the tickets under none count, and the filter keeps an epic only for a ticket it keeps under it", () => {
   assert.deepEqual(keys(workItems(EPICS)), ["E-2", "E-3", "E-5"]);
   assert.deepEqual(planCounts(EPICS, PLAN), { with: 1, without: 2 }, "an epic's own plan is not counted");
-  assert.deepEqual(keys(visibleTickets(EPICS, { plan: { pattern: PLAN, choice: "with" } })), ["E-1", "E-2"], "E-4 has no plan and nothing under it does");
-  assert.deepEqual(keys(visibleTickets(EPICS, { plan: { pattern: PLAN, choice: "without" } })), ["E-1", "E-3", "E-4", "E-5"],
+  assert.deepEqual(shownKeys(EPICS, { plan: { pattern: PLAN, choice: "with" } }), ["E-1", "E-2"], "E-4 has no plan and nothing under it does");
+  assert.deepEqual(shownKeys(EPICS, { plan: { pattern: PLAN, choice: "without" } }), ["E-1", "E-3", "E-4", "E-5"],
     "E-1 has a plan but shows for E-3, so E-3 is not torn from its epic");
 });
 
 test("chosen priorities show only their tickets, several at once, and No priority is one of them", () => {
-  assert.deepEqual(keys(visibleTickets(TICKETS, { priorities: new Set([1]) })), ["NBF-2"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { priorities: new Set([1, 0]) })), ["NBF-2", "NBF-3", "NBCA-5"]);
-  assert.deepEqual(keys(visibleTickets(TICKETS, { priorities: new Set([0]), projects: new Set(["Billing"]) })), ["NBCA-5"], "it narrows the other filters");
-  assert.deepEqual(keys(visibleTickets(TICKETS, { priorities: new Set() })), keys(TICKETS), "none chosen shows every ticket");
+  assert.deepEqual(shownKeys(TICKETS, { priorities: new Set([1]) }), ["NBF-2"]);
+  assert.deepEqual(shownKeys(TICKETS, { priorities: new Set([1, 0]) }), ["NBF-2", "NBF-3", "NBCA-5"]);
+  assert.deepEqual(shownKeys(TICKETS, { priorities: new Set([0]), projects: new Set(["Billing"]) }), ["NBCA-5"], "it narrows the other filters");
+  assert.deepEqual(shownKeys(TICKETS, { priorities: new Set() }), keys(TICKETS), "none chosen shows every ticket");
 });
 
 test("a priority keeps the epic above a ticket it keeps, whatever the epic's own priority", () => {
   const tree = [viewTicket("P-1", { status: "Backlog", statusOrder: 0, priority: 4, project: null }), { ...viewTicket("P-2", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "P-1" }, { ...viewTicket("P-3", { status: "Backlog", statusOrder: 0, priority: 3, project: null }), parent: "P-1" }];
-  assert.deepEqual(keys(visibleTickets(tree, { priorities: new Set([1]) })), ["P-1", "P-2"]);
-  assert.deepEqual(keys(visibleTickets(tree, { priorities: new Set([4]) })), [], "the epic's own Low is not a ticket of that priority");
+  assert.deepEqual(shownKeys(tree, { priorities: new Set([1]) }), ["P-1", "P-2"]);
+  assert.deepEqual(shownKeys(tree, { priorities: new Set([4]) }), [], "the epic's own Low is not a ticket of that priority");
 });
 
 test("the plan and priority filters are met by one ticket together, so an epic is not kept for two tickets that each meet one", () => {
@@ -75,8 +78,8 @@ test("the plan and priority filters are met by one ticket together, so an epic i
     { ...planned(viewTicket("A", { status: "Backlog", statusOrder: 0, priority: 4, project: null }), "A-0001-plan-a.md"), parent: "E" },
     { ...viewTicket("B", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "E" },
   ];
-  assert.deepEqual(keys(visibleTickets(tree, { plan: { pattern: PLAN, choice: "with" }, priorities: new Set([1]) })), []);
-  assert.deepEqual(keys(visibleTickets(tree, { plan: { pattern: PLAN, choice: "without" }, priorities: new Set([1]) })), ["E", "B"]);
+  assert.deepEqual(shownKeys(tree, { plan: { pattern: PLAN, choice: "with" }, priorities: new Set([1]) }), []);
+  assert.deepEqual(shownKeys(tree, { plan: { pattern: PLAN, choice: "without" }, priorities: new Set([1]) }), ["E", "B"]);
 });
 
 test("the priority chips count the tickets a worker can be given, most urgent first and none last, and leave out a priority no ticket has", () => {

@@ -7,7 +7,7 @@ import { slotsHeld } from "../queue/queue-transitions.ts";
 import { repoHoldReason as repositoryHoldReason } from "../repo-holds/holds.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { allowanceHolds, keptSlots } from "../queue-store/queue.ts";
+import { isAllowanceHolding, keptSlots } from "../queue-store/queue.ts";
 import { noteFillCompleted, noteFillEarly, noteFillHolding } from "./pool-figures.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -77,7 +77,7 @@ export function deliberateHold(queue: Queue, options: HostLoadAt): string | null
   if (queued.length === 0) return null;
   if (queue.paused) return `${queued.length} queued, and the queue is paused`;
   if (load > cores) return `${queued.length} queued, and the host's load is past its ${cores} cores`;
-  if (allowanceHolds(queue, now)) return `${queued.length} queued, and the Claude allowance is spent until ${new Date(queue.allowance?.until ?? now).toISOString()}`;
+  if (isAllowanceHolding(queue, now)) return `${queued.length} queued, and the Claude allowance is spent until ${new Date(queue.allowance?.until ?? now).toISOString()}`;
   if (queue.claudeLogin !== undefined) return `${queued.length} queued, and ${loginSentence(queue.claudeLogin.host)}`;
   return null;
 }

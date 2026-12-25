@@ -11,34 +11,36 @@ import { afterEach, test } from "node:test";
 import { KEEP_DAYS, ledgerPath, type RunRecord } from "../operator/ledger.ts";
 import { emptyQueue } from "./queue.ts";
 import { QueueDatabase } from "./database.ts";
-import { recordRun, runsAfter, type RunsPlace } from "./operator-runs.ts";
+import { recordRun, runsAfter } from "./operator-runs.ts";
+import { type RunsPlace } from "./operator-runs.types.ts";
+import type { RunsTestPlace } from "./operator-runs.types.ts";
 
-const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const directories: string[] = [];
+afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 6, 12);
 const run = (at: number, over: Partial<RunRecord> = {}): RunRecord => ({ at, model: "haiku", offered: [], routed: [], actions: [], refused: [], state: "ok", costUsd: 0.01, ...over });
 
 /** A state directory, with the board's database unless `database` is false, and the lines said there. */
-function place({ database = true } = {}): RunsPlace & { lines: string[]; path: string } {
-  const stateDir = mkdtempSync(join(tmpdir(), "operator-runs-"));
-  dirs.push(stateDir);
-  mkdirSync(join(stateDir, "tickets"));
-  const path = join(stateDir, "tickets", "board.db");
+function place({ database = true } = {}): RunsTestPlace {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "operator-runs-"));
+  directories.push(stateDirectory);
+  mkdirSync(join(stateDirectory, "tickets"));
+  const path = join(stateDirectory, "tickets", "board.db");
   if (database) QueueDatabase.make(path, emptyQueue(2), () => {}).close();
   const lines: string[] = [];
-  return { stateDir, path, lines, log: (line) => lines.push(line) };
+  return { stateDir: stateDirectory, path, lines, log: (line) => { lines.push(line); } };
 }
 
-const oldFile = (stateDir: string, runs: readonly RunRecord[]): void => writeFileSync(ledgerPath(stateDir), `${JSON.stringify({ runs }, null, 2)}\n`);
+const oldFile = (stateDirectory: string, runs: readonly RunRecord[]): void => writeFileSync(ledgerPath(stateDirectory), `${JSON.stringify({ runs }, null, 2)}\n`);
 const stored = (at: RunsPlace): readonly RunRecord[] | undefined => runsAfter(at, 0)?.runs;
 
 /** Whether the database at `path` has the runs' table. */
 function hasRunsTable(path: string): boolean {
-  const db = new DatabaseSync(path);
-  const found = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'operator_runs'").get();
-  db.close();
+  const database = new DatabaseSync(path);
+  const found = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'operator_runs'").get();
+  database.close();
   return found !== undefined;
 }
 
@@ -104,9 +106,9 @@ test("an old file that cannot be parsed, or is not a ledger, throws and leaves n
 test("a row that is not a run record throws rather than being left out", () => {
   const at = place();
   stored(at);
-  const db = new DatabaseSync(at.path);
-  db.prepare("INSERT INTO operator_runs (at, value) VALUES (?, ?)").run(NOW, "{}");
-  db.close();
+  const database = new DatabaseSync(at.path);
+  database.prepare("INSERT INTO operator_runs (at, value) VALUES (?, ?)").run(NOW, "{}");
+  database.close();
   assert.throws(() => runsAfter(at, 0), /is not a run record/);
 });
 
@@ -125,7 +127,7 @@ test("the queue reads back equal from a database that has the runs' table, and t
   recordRun(at, run(NOW));
   assert.deepEqual(queue.read(), before);
   queue.close();
-  const db = new DatabaseSync(at.path);
-  assert.deepEqual({ ...db.prepare("PRAGMA user_version").get() }, { user_version: 1 });
-  db.close();
+  const database = new DatabaseSync(at.path);
+  assert.deepEqual({ ...database.prepare("PRAGMA user_version").get() }, { user_version: 1 });
+  database.close();
 });

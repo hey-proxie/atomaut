@@ -1,4 +1,4 @@
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { TicketView } from "../api/types.ts";
 
 /** The button a low score offers. */

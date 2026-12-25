@@ -4,6 +4,7 @@
 import { withoutKeys } from "../../../lib/without-keys.ts";
 import { logEvent, hasLogEvent, shortReason } from "../run-log.ts";
 import { find, replace, type Entry, type Outcome, type Queue } from "../queue-entries-and-outcomes.ts";
+import type { EndedGiven, FinishGiven, LastTerminalPart, LoggedEndGiven, RunTerminal } from "./run-endings.types.ts";
 
 /**
  * The terminal a run's agent was in, once the run has ended and its workspace and pane are cleared: a link to it then says the run ended, rather than
@@ -12,11 +13,8 @@ import { find, replace, type Entry, type Outcome, type Queue } from "../queue-en
  * @param given.workspace the workspace the run's agent was in, when it was in one
  * @param given.pane the pane the run's agent was in, when it was in one
  */
-export const lastTerminalOf = ({ workspace, pane }: Readonly<{ workspace?: string; pane?: string }>): Readonly<{ lastTerminal?: { workspace: string; pane: string } }> =>
+export const lastTerminalOf = ({ workspace, pane }: RunTerminal): LastTerminalPart =>
   workspace === undefined || pane === undefined ? {} : { lastTerminal: { workspace, pane } };
-
-/** What the pool learned of a run as it ended: the tokens it spent, the Claude session it ran in, and its outcome record with this round added. */
-export type RunRecord = Readonly<{ tokens?: Entry["tokens"]; session?: string; outcomeRun?: Entry["outcomeRun"] }>;
 
 /**
  * The run has ended and its workspace is gone.
@@ -27,7 +25,7 @@ export type RunRecord = Readonly<{ tokens?: Entry["tokens"]; session?: string; o
  * @param given.now the time it ended
  * @param given.record what the pool learned of the run as it ended
  */
-export function finish(queue: Queue, key: string, given: Readonly<{ outcome: Outcome; now: number; record?: RunRecord }>): Queue {
+export function finish(queue: Queue, key: string, given: FinishGiven): Queue {
   const { outcome, now, record = {} } = given;
   const finished = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...lastTerminalOf(entry), workspace: undefined, pane: undefined }));
   return loggedEnd({ before: queue, finished, key, outcome, now });
@@ -45,16 +43,16 @@ export function finish(queue: Queue, key: string, given: Readonly<{ outcome: Out
  * @param given.record.session the Claude session the run ran in, where the pool learned it
  * @param given.record.outcomeRun the run's outcome record, with this round added
  */
-function ended(given: Readonly<{ entry: Entry; outcome: Outcome; now: number; record: RunRecord }>): Entry {
+function ended(given: EndedGiven): Entry {
   const { entry, outcome, now, record } = given;
   const { tokens, session, outcomeRun } = record;
   const ranIn = ranInOf(entry, session);
   const rest = endedRestOf(entry, outcome);
   const partial = partialOf(outcome, entry);
-  const resets = outcome.kind === "draft-pr" || outcome.kind === "ready-pr" || outcome.kind === "done";
+  const isResets = ["draft-pr", "ready-pr", "done"].includes(outcome.kind);
   const fresh = withoutKeys(rest, "declared", "partialOverruled");
-  return { ...(resets ? fresh : rest), phase: "finished", outcome, finishedAt: now, waiting: false, ...(tokens ? { tokens } : {}), ...(outcomeRun ? { outcomeRun } : {}), ...(ranIn ? { session: ranIn } : {}),
-    ...(partial !== undefined ? { partial } : {}) };
+  return { ...(isResets ? fresh : rest), phase: "finished", outcome, finishedAt: now, waiting: false, ...(tokens ? { tokens } : {}), ...(outcomeRun ? { outcomeRun } : {}), ...(ranIn ? { session: ranIn } : {}),
+    ...(partial === undefined ? {} : { partial }) };
 }
 
 /**
@@ -85,8 +83,8 @@ function endedRestOf(entry: Entry, outcome: Outcome) {
   const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance", "loginHeld");
   const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
   const unborrowed = withoutKeys(kept, "review");
-  const roundEnded = outcome.kind !== "reviewed" && (kept.standoff?.stage === "planner" || kept.standoff?.stage === "worker");
-  const settled = roundEnded && kept.standoff !== undefined ? { ...kept, standoff: { ...kept.standoff, stage: "done" as const } } : kept;
+  const isRoundEnded = outcome.kind !== "reviewed" && (kept.standoff?.stage === "planner" || kept.standoff?.stage === "worker");
+  const settled = isRoundEnded && kept.standoff !== undefined ? { ...kept, standoff: { ...kept.standoff, stage: "done" as const } } : kept;
   return borrowed ? { ...unborrowed, ...(settled.standoff === undefined ? {} : { standoff: settled.standoff }) } : settled;
 }
 
@@ -96,7 +94,7 @@ function endedRestOf(entry: Entry, outcome: Outcome) {
  * @param entry the run that ended
  */
 function partialOf(outcome: Outcome, entry: Entry) {
-  return outcome.kind === "draft-pr" || outcome.kind === "ready-pr" ? outcome.partial : outcome.kind === "done" ? undefined : entry.partial;
+  return outcome.kind === "draft-pr" || outcome.kind === "ready-pr" ? outcome.partial : (outcome.kind === "done" ? undefined : entry.partial);
 }
 
 /**
@@ -109,13 +107,14 @@ function partialOf(outcome: Outcome, entry: Entry) {
  * @param given.outcome how the run ended
  * @param given.now the time it ended
  */
-function loggedEnd(given: Readonly<{ before: Queue; finished: Queue; key: string; outcome: Outcome; now: number }>): Queue {
+function loggedEnd(given: LoggedEndGiven): Queue {
   const { before, finished, key, outcome, now } = given;
   const was = find(before, key);
-  const nothingToLog = was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome));
-  if (nothingToLog) return finished;
+  const isNothingToLog = was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome));
+  if (isNothingToLog) return finished;
   const opened = ("prs" in outcome ? outcome.prs : []).filter(({ url }) => !hasLogEvent(finished, key, (event) => event.kind === "pr-opened" && event.url === url));
-  const withPulls = opened.reduce<Queue>((next, { url }) => logEvent(next, key, { at: now, body: { kind: "pr-opened", url } }), finished);
+  let withPulls = finished;
+  for (const { url } of opened) withPulls = logEvent(withPulls, key, { at: now, body: { kind: "pr-opened", url } });
   const reason = "reason" in outcome ? shortReason(outcome.reason) : null;
   const ended = logEvent(withPulls, key, { at: now, body: { kind: "finished", outcome: outcome.kind, ...(reason === null ? {} : { reason }) } });
   return outcome.kind === "needs-human" ? logEvent(ended, key, { at: now, body: { kind: "needs-you", reason: reason ?? outcome.kind } }) : ended;
@@ -132,7 +131,7 @@ function loggedEnd(given: Readonly<{ before: Queue; finished: Queue; key: string
  * @param given.now the time it ended
  * @param given.record what the pool learned of the run as it ended
  */
-export function park(queue: Queue, key: string, given: Readonly<{ outcome: Outcome; now: number; record?: RunRecord }>): Queue {
+export function park(queue: Queue, key: string, given: FinishGiven): Queue {
   const { outcome, now, record = {} } = given;
   const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...(entry.talk === true ? { talk: true, ...(entry.talkFrom ? { talkFrom: entry.talkFrom } : {}) } : {}) }));
   return loggedEnd({ before: queue, finished: parked, key, outcome, now });

@@ -8,7 +8,8 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { PAGE_NAMES, type PageName } from "../page-reports/page-reports.ts";
 import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";
 import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
-import { hostShapedQueue, serveBoard, type Served } from "../queue-view/queue-view-fixture.ts";
+import { hostShapedQueue, serveBoard } from "../queue-view/queue-view-fixture.ts";
+import { type Served } from "../queue-view/queue-view-fixture.types.ts";
 import { countingWire } from "./wire-fixture.ts";
 import type { PluginsAnswer } from "../plugin-settings/plugins-api.ts";
 

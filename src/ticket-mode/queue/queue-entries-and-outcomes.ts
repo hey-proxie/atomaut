@@ -7,19 +7,19 @@ import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { PullRequest, ProposedEdit } from "./queue-entries-and-outcomes/run-outcome-types.ts";
-import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue-entry.ts";
-import type { Queue } from "./queue-entries-and-outcomes/queue-record.ts";
+import type { PullRequest, ProposedEdit } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
+import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";
 import type { PlanFirst, ChildOrder, EnqueueOptions, EntryChange, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
 
 /** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
 
-export type { PullRequest, ProposedEdit, Outcome, WorkingOutcome, WrittenOutcome, WorkingNote } from "./queue-entries-and-outcomes/run-outcome-types.ts";
-export type { Phase, Entry, ResumeNote, RunChoice, Continues } from "./queue-entries-and-outcomes/queue-entry.ts";
-export type { WriterTicket, WriterMode, WriterForm, WriterPhase, WriterRun, WriterStatus } from "./queue-entries-and-outcomes/writer-run.ts";
-export { MAX_WRITER_RUNS, writerLive, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
-export type { PublishRun, Queue, RepoHold } from "./queue-entries-and-outcomes/queue-record.ts";
+export type { PullRequest, ProposedEdit, Outcome, WorkingOutcome, WrittenOutcome, WorkingNote } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+export type { Phase, Entry, ResumeNote, RunChoice, Continues } from "./queue-entries-and-outcomes/queue-entry.types.ts";
+export type { WriterTicket, WriterMode, WriterForm, WriterPhase, WriterRun, WriterStatus } from "./queue-entries-and-outcomes/writer-run.types.ts";
+export { MAX_WRITER_RUNS, isWriterLive, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
+export type { PublishRun, Queue, RepoHold } from "./queue-entries-and-outcomes/queue-record.types.ts";
 
 /** The stall reason of a run idle with no background work for {@link BACKGROUND_GONE_MS}: nothing will wake it, so the board prompts it once. */
 export const BACKGROUND_GONE = "background work gone";

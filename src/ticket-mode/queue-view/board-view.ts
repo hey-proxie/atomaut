@@ -6,9 +6,11 @@
 import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState } from "./board-view.types.ts";
 import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
 import { describeObserve, windowEnd } from "../after-merge/observe.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**
  * The model and effort a run uses, as its row names them: a ticket still to be planned names its planning run's too, and one worked from a
@@ -24,8 +26,6 @@ export function runChoiceLabel(entry: ViewEntry): string {
 /** `url` when it is an http or https address, and "" otherwise, so a link a remote board sends can never run script in this page. */
 export const safeHref = (url: unknown): string => (typeof url === "string" && /^https?:\/\//i.test(url) ? url : "");
 
-/** An instance the header's switcher offers: its connection's name, and how it is reached. */
-export type ViewConnection = Readonly<{ name: string; kind: "local" | "ssh" | "https" }>;
 
 /**
  * The connection to show: the one this browser remembers while it is still listed, this machine's otherwise, then the first, and null with none.
@@ -66,8 +66,6 @@ export const GRILL = "Grill";
 export const GRILL_TITLE = "Grill this ticket in a terminal: the open decisions first, then a screen's behaviour. The answers are written into the ticket, which can then be queued";
 
 
-/** The request form's values, as the page holds them: text, the chosen mode, and the optional choices, empty when none. */
-export type WriterFormValues = Readonly<{ request: string; mode: string; placement?: string; project?: string; repo?: string; goal?: string; priority?: string; parent?: string }>;
 
 /**
  * Whether the form can be sent, and what it says when it cannot: a request is needed, and grill needs a terminal the machine names. PURE.
@@ -75,9 +73,9 @@ export type WriterFormValues = Readonly<{ request: string; mode: string; placeme
  * @param options what the machine offers
  * @param options.grill whether a terminal is named for grill
  */
-export function writerStart(form: Pick<WriterFormValues, "request" | "mode">, { grill }: { grill: boolean; }): Readonly<{ enabled: boolean; reason: string | null }> {
+export function writerStart(form: Pick<WriterFormValues, "request" | "mode">, { grill }: GrillChoice): WriterStartState {
   if (form.request.trim() === "") return { enabled: false, reason: "Write what the ticket is for, in plain words" };
-  if (form.mode === "grill" && !grill) return { enabled: false, reason: "Grill needs a terminal: name tickets.terminal in the host file" };
+  if (!grill && form.mode === "grill") return { enabled: false, reason: "Grill needs a terminal: name tickets.terminal in the host file" };
   return { enabled: true, reason: null };
 }
 
@@ -102,8 +100,8 @@ export function writerBody(form: WriterFormValues): Record<string, string> {
  * The goals the New ticket form offers: the labels of the `Goal` group the listed tickets carry, once each, by name. PURE.
  * @param tickets the listed tickets
  */
-export function goalNames(tickets: readonly (ViewTicket & Readonly<{ labels?: readonly Readonly<{ name: string; group: string | null }>[] }>)[]): string[] {
-  return [...new Set(tickets.flatMap((t) => (t.labels ?? []).filter(({ group }) => group === "Goal").map(({ name }) => name)))].sort();
+export function goalNames(tickets: readonly LabelledViewTicket[]): string[] {
+  return [...new Set(tickets.flatMap((t) => (t.labels ?? []).filter(({ group }) => group === "Goal").map(({ name }) => name)))].toSorted(compareCodeUnits);
 }
 
 /**
@@ -111,16 +109,16 @@ export function goalNames(tickets: readonly (ViewTicket & Readonly<{ labels?: re
  * @param tickets the listed tickets
  */
 export function projectNames(tickets: readonly ViewTicket[]): string[] {
-  return [...new Set(tickets.flatMap((t) => (t.project ? [t.project] : [])))].sort();
+  return [...new Set(tickets.flatMap((t) => (t.project ? [t.project] : [])))].toSorted(compareCodeUnits);
 }
 
 /**
  * The controls a new-ticket run shows: Stop while it is under way, Dismiss once it is finished, and Open terminal while its agent is working. PURE.
  * @param run the run's phase and workspace
  */
-export function writerRunActions(run: Pick<WriterRunView, "phase" | "workspace">): Readonly<{ stop: boolean; dismiss: boolean; terminal: boolean }> {
-  const finished = run.phase === "finished";
-  return { stop: !finished, dismiss: finished, terminal: run.workspace !== undefined && run.phase === "running" };
+export function writerRunActions(run: Pick<WriterRunView, "phase" | "workspace">): WriterRunActions {
+  const isFinished = run.phase === "finished";
+  return { stop: !isFinished, dismiss: isFinished, terminal: run.workspace !== undefined && run.phase === "running" };
 }
 
 /**
@@ -131,14 +129,7 @@ export function writerChoiceLabel(run: Pick<WriterRunView, "model" | "effort">):
   return run.model === undefined || run.effort === undefined ? "" : `${run.model}/${run.effort}`;
 }
 
-/** A ticket a new-ticket run made, as the board shows it: its key, its address when the tracker has it, and whether Pick lists it. */
-export type WriterTicketView = Readonly<{ key: string; url: string | null; inPick: boolean | null; title?: string; priority?: number; project?: string | null }>;
 
-/** A new-ticket run's view on the board: its request, its phase, and the tickets it made. */
-export type WriterRunView = Readonly<{
-  id: string; request: string; mode: "quick" | "grill"; placement: "auto" | "manual"; phase: string; status: string; form: Readonly<Record<string, string>>; model?: string; effort?: string;
-  workspace?: string; pane?: string; failure?: string; tickets: readonly WriterTicketView[];
-}>;
 
 /**
  * The review line of each open pull request of a run that the pool has read: `owner/repo #n: <its review state>`. A pull request the pool has not
@@ -158,25 +149,18 @@ export function reviewLinesOf(entry: ViewEntry, reviews: Readonly<Record<string,
  * @param reviews the words each pull request's review state reads as, by its URL
  * @param runLog the run events by ticket, which name the pull requests the board opened (none by default)
  */
-export function unlistedPulls(entries: readonly ViewEntry[], reviews: Readonly<Record<string, string>>, runLog: Readonly<Record<string, readonly RunEvent[]>> = {}): { url: string; label: string; text: string }[] {
+export function unlistedPulls(entries: readonly ViewEntry[], reviews: Readonly<Record<string, string>>, runLog: Readonly<Record<string, readonly RunEvent[]>> = {}): UnlistedPull[] {
   const opened = Object.values(runLog).flatMap((events) => events.flatMap((event) => (event.kind === "pr-opened" ? [event.url] : [])));
   const listed = new Set([...entries.flatMap((entry) => pullsOf(entry).map(({ url }) => url)), ...opened]);
   return Object.entries(reviews).filter(([url]) => !listed.has(url)).map(([url, text]) => ({ url, label: pullLabel(url), text }));
 }
 
-/**
- * A row of the board's "After-merge checks" list: a check that waits on the person, or a failed one the person closed whose follow-up is undecided, with its ticket (and the ticket's address when it has
- * one), the line, who the line names (who runs it, `runnerPhrase`, when it names no one), the runner (always the person's: the org's checks are on their ticket's Run detail), when it was listed, a failed check's pre-filled follow-up request,
- * the label of the escalation item the check is on, and whether it is overdue.
- */
-export type AfterMergeCheck = Pick<CheckRecord, "id" | "key" | "url" | "line" | "runner" | "listedAt" | "state" | "result">
-  & Readonly<{ owner: string; followUpText: string | null; needsYou: string | null; overdue: boolean }>;
 
 /**
  * Whether a person closed the check, or the person's session did: a failure they closed is theirs to follow up. PURE.
  * @param check the check record
  */
-const closedByPerson = (check: CheckRecord): boolean => check.closedBy === "person" || check.closedBy === "session";
+const isClosedByPerson = (check: CheckRecord): boolean => check.closedBy === "person" || check.closedBy === "session";
 
 /**
  * The After-merge checks the board lists for the person: every open check that waits on them for an item of the escalation list, and every failed one they (or, before A11-302, their session) closed whose follow-up is undecided, oldest first. A board or agent
@@ -185,19 +169,14 @@ const closedByPerson = (check: CheckRecord): boolean => check.closedBy === "pers
  * @param file the ticket board's checks file
  */
 export function afterMergeChecks(file: ChecksFile): AfterMergeCheck[] {
-  const listed = Object.values(file.checks).filter((check) => personItemOf(check) !== undefined || (check.state === "failed" && check.followUp === undefined && closedByPerson(check)));
-  return listed.sort((a, b) => a.listedAt - b.listedAt).map((check) => ({
+  const listed = Object.values(file.checks).filter((check) => personItemOf(check) !== undefined || (check.state === "failed" && check.followUp === undefined && isClosedByPerson(check)));
+  return listed.toSorted((a, b) => a.listedAt - b.listedAt).map((check) => ({
     id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
     owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
     needsYou: personItemOf(check)?.label ?? null, overdue: check.overdueAt !== undefined,
   }));
 }
 
-/**
- * One of a ticket's After-merge checks as its Run detail shows it: the line, who runs it (the board, a verifier run or a person), where it stands, the evidence or reason it closed with and who closed it, what the board
- * watches for and until when, why no run holds it, why the board handed it to an agent, and how a failure was followed up (the writer request, or null for none; absent while undecided).
- */
-export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string | null; routedTo?: string }> }>;
 
 /**
  * Every After-merge check of the ticket `key`, any runner and any state, oldest first: what its Run detail lists. PURE.
@@ -205,7 +184,7 @@ export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" |
  * @param key the ticket's key
  */
 export function ticketChecks(file: ChecksFile, key: string): TicketCheck[] {
-  return Object.values(file.checks).filter((check) => check.key === key).sort((a, b) => a.listedAt - b.listedAt).map(checkOf);
+  return Object.values(file.checks).filter((check) => check.key === key).toSorted((a, b) => a.listedAt - b.listedAt).map(checkOf);
 }
 
 /**
@@ -215,7 +194,7 @@ export function ticketChecks(file: ChecksFile, key: string): TicketCheck[] {
 function checkOf(check: CheckRecord): TicketCheck {
   const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs } = check;
   const spec = check.observe?.spec;
-  const end = check.observe === undefined ? Number.POSITIVE_INFINITY : windowEnd(check.observe);
+  const end = check.observe === undefined ? Infinity : windowEnd(check.observe);
   return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
     ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
     ...(needs === undefined ? {} : { needs: needsViewOf(needs) }),
@@ -226,7 +205,7 @@ function checkOf(check: CheckRecord): TicketCheck {
  * The check's `needs` as the Run detail holds it: its capability, and the request and the runner it was routed to when the check holds them.
  * @param needs the check's needs, already known to be held
  */
-function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): Readonly<{ capability: string; request?: string | null; routedTo?: string }> {
+function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): NeedsView {
   return { capability: needs.capability, ...(needs.request === undefined ? {} : { request: needs.request }), ...(needs.routedTo === undefined ? {} : { routedTo: needs.routedTo }) };
 }
 

@@ -11,7 +11,7 @@ import { overlapWait } from "../board-view/overlap-hold.ts";
 import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -178,7 +178,7 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
   if (entry.working?.until !== undefined && entry.working.until > reads.now) return true;
-  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepoOf(entry, reads.queue) !== undefined);
+  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepositoryOf(entry, reads.queue) !== undefined);
 }
 
 /**

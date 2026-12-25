@@ -17,7 +17,7 @@ import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import { QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, namesDatabase } from "./outside-file.ts";
+import { DATABASE_FILE, isInDatabase } from "./outside-file.ts";
 import type { ExportDependencies, ExportResult } from "./export-command.types.ts";
 
 /** Write the queue of the board `dependencies` names whole into its `queue.json`. */
@@ -32,7 +32,7 @@ export function exportQueue(dependencies: ExportDependencies): ExportResult {
 
 /** Write the database beside the `queue.json` at `path` into it, for a queue of `max` workers when it names none. A file that names no database is left: an older release may have saved newer state in it. */
 function exported(path: string, max: number): ExportResult {
-  if (!existsSync(path) || !namesDatabase(JSON.parse(readFileSync(path, "utf8")))) return { code: 0, out: `${path} names no database, so there is nothing to export` };
+  if (!existsSync(path) || !isInDatabase(JSON.parse(readFileSync(path, "utf8")))) return { code: 0, out: `${path} names no database, so there is nothing to export` };
   const databasePath = join(dirname(path), DATABASE_FILE);
   if (!existsSync(databasePath)) throw new Error(`${databasePath} is not there`);
   const database = QueueDatabase.open(databasePath);

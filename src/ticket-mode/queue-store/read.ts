@@ -3,10 +3,11 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead, type SavedQueue } from "./queue.ts";
+import { emptyQueue, queueAsRead } from "./queue.ts";
+import { type SavedQueue } from "./queue.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, namesDatabase } from "./outside-file.ts";
+import { DATABASE_FILE, isInDatabase } from "./outside-file.ts";
 
 /**
  * The whole queue of the board whose `queue.json` is at `path`, as of its last save: from the database that file names, or from the file itself when an older release wrote it. Empty, with `max` workers, when there is no file. Writes nothing, and
@@ -18,12 +19,14 @@ import { DATABASE_FILE, namesDatabase } from "./outside-file.ts";
 export function readQueueAt(path: string, max: number): Queue {
   if (!existsSync(path)) return emptyQueue(max);
   const parsed = JSON.parse(readFileSync(path, "utf8")) as SavedQueue;
-  return queueAsRead(namesDatabase(parsed) ? databaseQueue(join(dirname(path), DATABASE_FILE)) : parsed, max);
+  const databasePath = join(dirname(path), DATABASE_FILE);
+  return queueAsRead(isInDatabase(parsed) ? databaseQueue(databasePath) : parsed, max);
 }
 
 /** What the database at `path` holds. THROWS when there is none. */
 function databaseQueue(path: string): SavedQueue {
   const database = openedToRead(path);
+  // eslint-disable-next-line unicorn/prefer-dispose -- QueueDatabase has no Symbol.dispose, and adding one belongs to database.ts, which another chunk owns
   try {
     return database.read();
   } finally {

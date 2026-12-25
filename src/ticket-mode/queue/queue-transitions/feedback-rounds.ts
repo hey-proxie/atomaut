@@ -2,18 +2,16 @@
  * The rounds a finished run goes back on the queue for: feedback on a watched run's pull requests, a red check, a conflict with its base, and the hand-back to a person
  * once the board's own rounds are spent. It holds the record of the checks the board answered too, so a head is not answered twice.
  */
-import { openPulls, type CheckHead } from "../../board-view/view-types-and-filters.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import { isWatched, resumesOnConflict } from "../../board-view/pull-status-and-notes.ts";
 import { capPlannerRound } from "../queue-cap.ts";
-import type { RoundOptions } from "../queue-cap.types.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue-conflict-rounds.ts";
-import type { ConflictOn } from "../queue-conflict-rounds.types.ts";
 import { countedFindings, spentFindingNote } from "../queue-finding-rounds.ts";
 import type { Finding } from "../queue-finding-rounds.types.ts";
 import { logEvent, markStateOnly, shortReason } from "../run-log.ts";
-import type { RoundCause } from "../run-log.types.ts";
 import { find, type Entry, type Queue, replace, reviewRound } from "../queue-entries-and-outcomes.ts";
+import type { CheckHeads, CheckRoundGiven, ConflictOnGiven, ConflictRoundGiven, FeedbackRoundGiven, HandBackGiven, QueuedForGiven, RoundAt, RoundOptionsGiven } from "./feedback-rounds.types.ts";
 
 /**
  * New feedback reached a watched run's pull requests after its last round ended (`feedback` says what), a check is red at a head the board has not answered, or
@@ -29,7 +27,7 @@ import { find, type Entry, type Queue, replace, reviewRound } from "../queue-ent
  * @param given.heads what the board has answered the red checks at, by URL
  * @param given.options the round's findings, and whether it only changes the state
  */
-export function feedbackRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; heads?: CheckHeads; options?: RoundOptions }>): Queue {
+export function feedbackRound(queue: Queue, key: string, given: FeedbackRoundGiven): Queue {
   const { feedback, now, heads, options } = given;
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !isWatched(entry)) return queue;
@@ -47,9 +45,6 @@ export function feedbackRound(queue: Queue, key: string, given: Readonly<{ feedb
  * @param findings the findings the round answers
  */
 const withFindings = (entry: Entry, findings: readonly Finding[]): Entry => (findings.length === 0 ? entry : { ...entry, findingRounds: countedFindings(entry.findingRounds, findings) });
-
-/** What the board has answered the red checks of a run's pull requests at, by URL. */
-type CheckHeads = Readonly<Record<string, CheckHead>>;
 
 /**
  * `entry` with the heads its red checks were answered at, or as it is when there are none to record. PURE.
@@ -72,9 +67,9 @@ const withHeads = (entry: Entry, heads: CheckHeads | undefined): Entry => (heads
  * @param given.options.uncounted whether the round counts toward no cap
  * @param given.options.conflictOnly the conflict the round resolves, when it answers only a conflict
  */
-function roundOrHandBack(given: RoundAt & Readonly<{ options: RoundOptions | undefined }>): Queue {
-  const { queue, entry, feedback, now, options } = given;
-  const { uncounted = false, conflictOnly } = options ?? {};
+function roundOrHandBack(given: RoundAt & RoundOptionsGiven): Queue {
+  const { queue, entry, feedback, now, options = {} } = given;
+  const { uncounted = false, conflictOnly } = options;
   const rounds = entry.rounds ?? 0;
   if (conflictOnly !== undefined && isConflictRoundLeft(entry, conflictOnly)) return queueConflictRound({ ...given, on: conflictOnly });
   if (uncounted && (entry.freeRounds ?? 0) < MAX_FEEDBACK_ROUNDS) return queueUncountedRound(given);
@@ -91,8 +86,8 @@ function roundOrHandBack(given: RoundAt & Readonly<{ options: RoundOptions | und
  * @param given.handedBack the words the run is handed back with
  * @param given.now the time of the hand-back
  */
-function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
-  const handed = replace(queue, entry.ticket.key, (e) => ({ ...e, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
+function handBack(queue: Queue, entry: Entry, { handedBack, now }: HandBackGiven): Queue {
+  const handed = replace(queue, entry.ticket.key, (handedEntry) => ({ ...handedEntry, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
   return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }
 
@@ -109,7 +104,7 @@ function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ ha
  * @param given.heads the heads the red checks were answered at, by URL
  * @param given.options the round's findings, and whether it only changes the state
  */
-export function checkRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; heads: CheckHeads; options?: RoundOptions }>): Queue {
+export function checkRound(queue: Queue, key: string, given: CheckRoundGiven): Queue {
   const { feedback, now, heads, options } = given;
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !resumesOnConflict(entry)) return queue;
@@ -137,8 +132,6 @@ export function keepCheckHeads(queue: Queue, key: string, made: CheckHeads): Que
   return replace(queue, key, (entry) => (entry.phase === "finished" || entry.review !== undefined ? { ...entry, checkHeads: { ...entry.checkHeads, ...made } } : entry));
 }
 
-/** A run that goes back on the queue for a round: the queue it goes on, the run, the feedback it answers, and the time and cause of the round. */
-type RoundAt = Readonly<{ queue: Queue; entry: Entry; feedback: string; now: number; cause: RoundCause }>;
 
 /**
  * `entry` goes back on the queue, at the end, as a review round that answers `feedback`, for `cause`, and counts as one of the board's own rounds.
@@ -162,7 +155,7 @@ const queueRound = (given: RoundAt): Queue =>
  * @param given.cause why the round is started
  * @param given.on the conflict the round resolves
  */
-const queueConflictRound = (given: RoundAt & Readonly<{ on: ConflictOn }>): Queue =>
+const queueConflictRound = (given: RoundAt & ConflictOnGiven): Queue =>
   queuedFor({ ...given, fields: { feedback: conflictRoundFeedback(given.queue, given.entry, { on: given.on, feedback: given.feedback }), ...conflictFields(given.entry, given.on) } });
 
 /**
@@ -186,10 +179,10 @@ const queueUncountedRound = (given: RoundAt): Queue =>
  * @param given.now the time of the round
  * @param given.cause why the round is started
  */
-function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | "rounds" | "freeRounds" | "conflictRounds" | "conflictBase"> }>): Queue {
+function queuedFor(given: RoundAt & QueuedForGiven): Queue {
   const { queue, entry, fields, now, cause } = given;
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), ...fields };
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== entry.ticket.key), round] };
+  const queued = { ...queue, entries: [...queue.entries.filter((other) => other.ticket.key !== entry.ticket.key), round] };
   return logEvent(queued, entry.ticket.key, { at: now, body: { kind: "round", cause, reason: shortReason(fields.feedback ?? "") } });
 }
 
@@ -204,7 +197,7 @@ function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | 
  * @param given.now the time of the round
  * @param given.on the conflict the round resolves
  */
-export function conflictRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; on: ConflictOn }>): Queue {
+export function conflictRound(queue: Queue, key: string, given: ConflictRoundGiven): Queue {
   const { feedback, now, on } = given;
   const entry = find(queue, key);
   const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !resumesOnConflict(entry) || !isConflictRoundLeft(entry, on);

@@ -11,6 +11,7 @@ import { isPathsUnread } from "../start-reads.ts";
 import { noteListedStops } from "../queue-blocker-wait.ts";
 import { onStepBranches } from "../queue-step-branches.ts";
 import { withoutKeys } from "../../../lib/without-keys.ts";
+import type { VerdictNotPostedGiven } from "./recorded-reads.types.ts";
 import { replace, SETTLED, type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
 
 /**
@@ -20,7 +21,7 @@ import { replace, SETTLED, type Entry, type Queue } from "../queue-entries-and-o
  * @param queue the board's queue
  */
 export function unsettledKeys(queue: Queue): string[] {
-  return queue.entries.filter((entry) => entry.phase === "finished" && (isUnsettled(entry) || completedBeforeMerge(entry))).map((entry) => entry.ticket.key);
+  return queue.entries.filter((entry) => entry.phase === "finished" && (isUnsettled(entry) || isCompletedBeforeMerge(entry))).map((entry) => entry.ticket.key);
 }
 
 /**
@@ -36,7 +37,7 @@ const isUnsettled = (entry: Entry): boolean => !SETTLED.has(entry.trackerState ?
  * the board has found that out. PURE.
  * @param entry the finished run to check
  */
-const completedBeforeMerge = (entry: Entry): boolean => entry.partial !== undefined && entry.trackerState === "completed" && entry.completedBy === undefined && settledByPulls(entry) === null;
+const isCompletedBeforeMerge = (entry: Entry): boolean => entry.partial !== undefined && entry.trackerState === "completed" && entry.completedBy === undefined && settledByPulls(entry) === null;
 
 /**
  * Record the state of each finished run's pull requests, for each run the tracker named. A pull request the run holds that has ended keeps its state when the tracker leaves it out ({@link endedAndUnread}), and a recorded merge stays recorded when
@@ -48,10 +49,14 @@ const completedBeforeMerge = (entry: Entry): boolean => entry.partial !== undefi
 export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readonly<Record<string, PullState>>>, now?: number): Queue {
   const recorded = { ...queue, entries: queue.entries.map((entry) => {
     const states = pulls.get(entry.ticket.key);
-    return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states, ...stillMerged(entry, states) } } : entry;
+    return states !== undefined && entry.phase === "finished" ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states, ...stillMerged(entry, states) } } : entry;
   }) };
-  return queue.entries.reduce<Queue>((next, entry) => turnedMerged(next, entry, pulls.get(entry.ticket.key) ?? {})
-    .reduce<Queue>((logged, url) => logEvent(logged, entry.ticket.key, { at: now, body: { kind: "merged", url } }), next), recorded);
+  let next: Queue = recorded;
+  for (const entry of queue.entries) {
+    const urls = turnedMerged(next, entry, pulls.get(entry.ticket.key) ?? {});
+    for (const url of urls) next = logEvent(next, entry.ticket.key, { at: now, body: { kind: "merged", url } });
+  }
+  return next;
 }
 
 /**
@@ -85,8 +90,8 @@ function stillMerged(entry: Entry, read: Readonly<Record<string, PullState>>): R
  * @param read the pull request states the tracker read, by URL
  */
 function endedAndUnread(entry: Entry, read: Readonly<Record<string, PullState>>): Readonly<Record<string, PullState>> {
-  const held = pullsOf(entry).map(({ url }) => url);
-  const unread = Object.entries(entry.pullStates ?? {}).filter(([url, state]) => (state === "merged" || state === "closed") && held.includes(url) && read[url] === undefined);
+  const held = new Set(pullsOf(entry).map(({ url }) => url));
+  const unread = Object.entries(entry.pullStates ?? {}).filter(([url, state]) => (state === "merged" || state === "closed") && held.has(url) && read[url] === undefined);
   return Object.fromEntries(unread);
 }
 
@@ -100,7 +105,7 @@ function endedAndUnread(entry: Entry, read: Readonly<Record<string, PullState>>)
 export function recordPaths(queue: Queue, paths: ReadonlyMap<string, readonly string[]>, stepPaths: ReadonlyMap<string, Readonly<Record<string, readonly string[]>>> = new Map()): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = paths.get(entry.ticket.key);
-    if (entry.phase !== "queued" || found === undefined) return entry;
+    if (found === undefined || entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "pathsFailure", "pathsRetryAt", "stepPaths");
     const ofSteps = stepPaths.get(entry.ticket.key);
     return { ...rest, paths: found, ...(ofSteps === undefined || Object.keys(ofSteps).length === 0 ? {} : { stepPaths: ofSteps }) };
@@ -117,7 +122,7 @@ export function recordPaths(queue: Queue, paths: ReadonlyMap<string, readonly st
 export function recordPathsFailure(queue: Queue, failures: ReadonlyMap<string, string>, retryAt?: number): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const reason = failures.get(entry.ticket.key);
-    return entry.phase === "queued" && reason !== undefined ? { ...entry, pathsFailure: reason, ...(retryAt === undefined ? {} : { pathsRetryAt: retryAt }) } : entry;
+    return reason !== undefined && entry.phase === "queued" ? { ...entry, pathsFailure: reason, ...(retryAt === undefined ? {} : { pathsRetryAt: retryAt }) } : entry;
   }) };
 }
 
@@ -146,7 +151,7 @@ export function recordPullFiles(queue: Queue, key: string, files: Readonly<Recor
  * @param given.reason why the verdict is not on the pull request, or undefined once it is
  * @param given.retryAt the time the pool next starts a fresh reviewer for the run
  */
-export function recordVerdictNotPosted(queue: Queue, key: string, given: Readonly<{ reason: string | undefined; retryAt?: number }>): Queue {
+export function recordVerdictNotPosted(queue: Queue, key: string, given: VerdictNotPostedGiven): Queue {
   const { reason, retryAt } = given;
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
@@ -180,7 +185,7 @@ export function recordRetargets(queue: Queue, key: string, notes: Readonly<Recor
 export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, readonly Blocker[]>, readAt?: number): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = blockers.get(entry.ticket.key);
-    if (entry.phase !== "queued" || found === undefined) return entry;
+    if (found === undefined || entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "blockersFailure", "blockersReadAt");
     const stoppedForBlocker = entry.stoppedForBlocker === undefined ? {} : { stoppedForBlocker: noteListedStops(entry.stoppedForBlocker, { found: found.map(({ key }) => key), at: readAt ?? entry.stoppedForBlocker.at }) };
     return { ...rest, ...stoppedForBlocker, blockers: onStepBranches(found.map((blocker) => withKnownHead(blocker, entry.blockers)), queue.entries), ...(readAt === undefined ? {} : { blockersReadAt: readAt }) };
@@ -196,7 +201,7 @@ export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, reado
 export function recordProjectRepos(queue: Queue, repos: ReadonlyMap<string, string | null>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = repos.get(entry.ticket.key);
-    return entry.phase === "queued" && found !== undefined ? { ...entry, projectRepo: found } : entry;
+    return found !== undefined && entry.phase === "queued" ? { ...entry, projectRepo: found } : entry;
   }) };
 }
 
@@ -219,7 +224,7 @@ export function recordStackBase(queue: Queue, key: string, stackBase: StackBaseR
 export function recordHeads(queue: Queue, heads: ReadonlyMap<string, ReadonlyMap<string, string>>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = heads.get(entry.ticket.key);
-    if (entry.phase !== "queued" || found === undefined || entry.blockers === undefined) return entry;
+    if (found === undefined || entry.phase !== "queued" || entry.blockers === undefined) return entry;
     return { ...entry, blockers: entry.blockers.map((blocker) => withHead(blocker, found.get(blocker.key))) };
   }) };
 }
@@ -259,7 +264,7 @@ export const unreadBlockerKeys = (queue: Queue): string[] =>
 export function recordTrackerStates(queue: Queue, states: ReadonlyMap<string, string>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const state = states.get(entry.ticket.key);
-    return entry.phase === "finished" && state !== undefined ? { ...entry, trackerState: state } : entry;
+    return state !== undefined && entry.phase === "finished" ? { ...entry, trackerState: state } : entry;
   }) };
 }
 

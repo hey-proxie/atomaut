@@ -1,7 +1,8 @@
 // @ts-check
 /** Each route sits behind the instance's key, as every route does. */
 import type { Json } from "../board-routes/local-http.ts";
-import { afterMergeChecks, ticketChecks, type AfterMergeCheck, type TicketCheck } from "../queue-view/board-view.ts";
+import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
+import { type AfterMergeCheck, type TicketCheck } from "../queue-view/board-view.types.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts, type CheckRecord, type ChecksFile, type CheckResult, type Runner, type Transition } from "./checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 

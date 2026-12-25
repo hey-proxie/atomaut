@@ -18,7 +18,8 @@ import { readAsks, readBoardSignals, readHealth, readQueue, type QueueRead } fro
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { askHeadless, type ClaudeBounds } from "../readiness/headless-claude.ts";
+import { askHeadless } from "../readiness/headless-claude.ts";
+import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";
 import type { OperatorSettings } from "../settings/settings.ts";
 import { SweepGate } from "./sweep-gate.ts";
 import { type Carried, carryOut, toolsOver } from "./carry-out.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { find, isLive, LIVE, writerLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, isLive, LIVE, isWriterLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ToolPin, PluginCopy, RunVersion, Stop, UpdateRequeue } from "./queue-pins.types.ts";
@@ -13,7 +13,7 @@ import type { ToolPin, PluginCopy, RunVersion, Stop, UpdateRequeue } from "./que
 export function toolRootsInUse(queue: Queue): string[] {
   const held = queue.entries.filter((entry) => isLive(entry) || entry.workspace !== undefined).map((entry) => entry.toolRoot);
   const publish = queue.publish !== undefined && doesKeepToolRoot(queue.publish) ? [queue.publish.toolRoot] : [];
-  const writers = (queue.writers ?? []).filter((run) => writerLive(run) || run.workspace !== undefined).map((run) => run.toolRoot);
+  const writers = (queue.writers ?? []).filter((run) => isWriterLive(run) || run.workspace !== undefined).map((run) => run.toolRoot);
   return [...new Set([...held, ...publish, ...writers].filter((root): root is string => root !== undefined))];
 }
 

@@ -22,7 +22,7 @@ import type { CiHold } from "../../ci-spend/store.ts";
 import type { AutoAnswer } from "../auto-answer-record.types.ts";
 import type { OutcomeRun } from "../../outcomes/outcome-record.ts";
 import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.ts";
-import type { Outcome, PullRequest, WorkingNote } from "./run-outcome-types.ts";
+import type { Outcome, PullRequest, WorkingNote } from "./run-outcome.types.ts";
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 

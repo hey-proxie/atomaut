@@ -9,11 +9,11 @@ import { isCiHeld } from "../ci-spend/hold.ts";
 import { stepPaused } from "../board-view/step-stack.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, isLive, type Queue, isWriterLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { allowanceHolds, keptSlots, nextStarts } from "../queue-store/queue.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { isAllowanceHolding, keptSlots, nextStarts } from "../queue-store/queue.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 
 export const RUN_STATES = ["working", "waiting", "reviewing"] as const;
@@ -55,7 +55,7 @@ function runStates(reads: FigureReads): Readonly<Record<RunState, number>> {
 function waitingRuns(queue: Queue): number {
   const waits = (entry: Entry): boolean => entry.waiting === true || entry.working?.waiting === true;
   const entries = new Set(queue.entries.filter((entry) => isLive(entry) && waits(entry)).map(runOf)).size;
-  return entries + (queue.writers ?? []).filter((writer) => writerLive(writer) && writer.waiting !== undefined).length;
+  return entries + (queue.writers ?? []).filter((writer) => isWriterLive(writer) && writer.waiting !== undefined).length;
 }
 
 /** The queued tickets of `reads`, and how many each reason holds, made with `sample`. PURE. */
@@ -102,8 +102,8 @@ const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
   const unread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, { now }) !== null);
-  const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || loginHolds(queue));
-  return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepoOf(entry, queue) !== undefined;
+  const boardShut = entry.talk !== true && (isAllowanceHolding(queue, now) || loginHolds(queue));
+  return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepositoryOf(entry, queue) !== undefined;
 }
 
 /** What the host holds the queued `entry` back for: the load of `reads`, or what its last pass recorded that it did not fit, or null. A wait saved with no kind counts as `other`. PURE. */

@@ -7,10 +7,11 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead, type SavedQueue } from "./queue.ts";
+import { emptyQueue, queueAsRead } from "./queue.ts";
+import { type SavedQueue } from "./queue.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { newestOfEach, QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, namesDatabase, outsideText } from "./outside-file.ts";
+import { DATABASE_FILE, isInDatabase, outsideText } from "./outside-file.ts";
 import { changedFields } from "./settle.ts";
 import type { OutsideQueueFile, QueueFiles, QueueFilesLog, QueueFilesOptions } from "./files.types.ts";
 
@@ -47,7 +48,7 @@ class Files {
     if (!existsSync(this.#path)) return this.#withoutQueueFile();
     const text = readFileSync(this.#path, "utf8");
     const parsed = JSON.parse(text) as SavedQueue;
-    if (namesDatabase(parsed)) return this.#fromDatabase(text);
+    if (isInDatabase(parsed)) return this.#fromDatabase(text);
     const whole = this.#eachTicketOnce(queueAsRead(parsed, this.#max));
     return this.#isNewerThanDatabase() ? this.#moved(whole) : this.#besideWhole(whole);
   }

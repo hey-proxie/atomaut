@@ -8,6 +8,7 @@ import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../../board-view/publish
 import { logEvent } from "../run-log.ts";
 import { find, type Entry, type PublishRun, type Queue } from "../queue-entries-and-outcomes.ts";
 import { lastTerminalOf } from "./run-endings.ts";
+import type { PublishChange, PublishGiven } from "./publish-runs.types.ts";
 
 /** Why a run cannot be published, by the machine's `when`. */
 const NOT_PUBLISHABLE: Readonly<Record<PublishWhen, string>> = {
@@ -24,7 +25,7 @@ const NOT_PUBLISHABLE: Readonly<Record<PublishWhen, string>> = {
  * @param given.now the time Publish is pressed
  * @param given.when the state a run must be in to be published
  */
-export function queuePublish(queue: Queue, keys: readonly string[], given: Readonly<{ now: number; when?: PublishWhen }>): Queue {
+export function queuePublish(queue: Queue, keys: readonly string[], given: PublishGiven): Queue {
   const { now, when = DEFAULT_PUBLISH_WHEN } = given;
   if (isPublishing(queue.publish)) throw new Error("a publish run is under way: wait for it to finish");
   const ticked = [...new Set(keys)];
@@ -46,7 +47,7 @@ function publishableRun(queue: Queue, key: string, when: PublishWhen): Entry {
  * @param queue the board's queue
  * @param change the change made to the publish run
  */
-const replacePublish = (queue: Queue, change: (publish: PublishRun) => PublishRun): Queue =>
+const replacePublish = (queue: Queue, change: PublishChange): Queue =>
   (queue.publish === undefined ? queue : { ...queue, publish: change(queue.publish) });
 
 export const markPublishStarting = (queue: Queue, now: number): Queue => replacePublish(queue, (p) => ({ ...p, phase: "starting", startedAt: now }));
@@ -74,8 +75,10 @@ export function publishDone(queue: Queue, links: readonly string[], now: number)
   if (publish === undefined) return queue;
   const published = { link: links[0] ?? null, at: now };
   const ended: PublishRun = { ...withoutWorkspace(publish), ...lastTerminalOf(publish), phase: "finished", finishedAt: now };
-  const done = { ...queue, publish: ended, entries: queue.entries.map((e) => (publish.keys.includes(e.ticket.key) ? { ...e, published } : e)) };
-  return publish.keys.reduce<Queue>((next, key) => logEvent(next, key, { at: now, body: { kind: "published", link: published.link } }), done);
+  const done = { ...queue, publish: ended, entries: queue.entries.map((entry) => (publish.keys.includes(entry.ticket.key) ? { ...entry, published } : entry)) };
+  let logged: Queue = done;
+  for (const key of publish.keys) logged = logEvent(logged, key, { at: now, body: { kind: "published", link: published.link } });
+  return logged;
 }
 
 /**
