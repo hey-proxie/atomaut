@@ -14,6 +14,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import type { SpawnHelper } from "./tracker-writer-spawn-guard.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
@@ -38,9 +39,11 @@ const PRIVATE_LAN = ["192.168", "1.50"].join(".");
 const PROBE_ARGV = ["--version", "--body", `the box at ${PRIVATE_LAN} answered`];
 
 test("#1053: each of the FIVE spawn helpers refuses a leaking argv, at the helper and not the call site", async () => {
-  const helpers: [string, (args: string[]) => unknown][] = [
-    ["board-data.ts gh", (await import("../board/board-data.ts")).gh],
-    ["merge-guard/lookups.ts gh", (await import("../merge-guard/lookups.ts")).gh],
+  const boardData = await import("../board/board-data.ts");
+  const lookups = await import("../merge-guard/lookups.ts");
+  const helpers: [string, SpawnHelper][] = [
+    ["board-data.ts gh", boardData.gh],
+    ["merge-guard/lookups.ts gh", lookups.gh],
   ];
   for (const [name, spawn] of helpers) {
     assert.throws(() => spawn(PROBE_ARGV), /REFUSING/, `${name} must refuse a leaking body`);
@@ -52,7 +55,8 @@ test("#1053 (A11-160, step 8): board-data.ts's `gh` hands the code host's runner
   const host = createFakeCodeHost();
   const asked: NonNullable<Parameters<NonNullable<typeof host.rows>["runnerWith"]>[0]>[] = [];
   const ran: string[][] = [];
-  host.rows!.runnerWith = (request) => { asked.push(request ?? {}); return (args) => { ran.push([...args]); return ""; }; };
+  const runner = (arguments_: string[]) => { ran.push([...arguments_]); return ""; };
+  host.rows!.runnerWith = (request = {}) => { asked.push(request); return runner; };
   substituteCodeHost(host);
   gh(["issue", "list"]);
   assert.equal(asked.length, 1, "one runner is asked for per call");

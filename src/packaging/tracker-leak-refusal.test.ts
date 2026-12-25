@@ -41,6 +41,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { Ipv4Octets, NeuteredCheck, PatternEntry, RestorePatterns } from "./tracker-leak-refusal.types.ts";
 
 /** #1604: these subtests read a11ign's own leak pattern, the live `pct exec` bridge, declared in a11ign's `.agent-org/project.json` `leakPatterns` (docs/project-tree-dependency.md, row 1604). The fixture declares none, so the leak is not named there, and the subtests skip. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -62,7 +63,7 @@ const NEVER_RUN = () => { throw new Error("must never RUN a command for a body t
  * @param octets.c the third octet
  * @param octets.d the fourth octet
  */
-const ipv4 = ({ a, b, c, d }: { a: number; b: number; c: number; d: number }): string => [a, b, c, d].join(".");
+const ipv4 = ({ a, b, c, d }: Ipv4Octets): string => [a, b, c, d].join(".");
 
 const COMPLETE_ROW_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
@@ -91,7 +92,7 @@ function assertLeakFiresOnItsShape(name: string) {
   assert.ok(sample, `no synthetic sample defined for "${name}" -- add one so this stays proven`);
   const reason = leakRefusalReason(`some body text\n${sample}\nmore text`);
   assert.ok(reason, `leakRefusalReason did not fire on "${name}"'s own shape`);
-  assert.match(reason!, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  assert.match(reason!, new RegExp(RegExp.escape(name)),
     `the refusal for "${name}" must name the pattern that fired`);
 }
 
@@ -100,9 +101,9 @@ test("#891 leakRefusalReason: names the offending line and the matched value", (
   const body = "Intro paragraph, nothing wrong here.\n\n"
     + `The worker answered at ${address} during the run.\n\nMore prose after it.`;
   const reason = leakRefusalReason(body);
-  assert.match(reason!, new RegExp(address.replace(/\./g, "\\.")),
+  assert.match(reason!, new RegExp(address.replaceAll('.', String.raw`\.`)),
     "the matched value must appear in the refusal");
-  assert.match(reason!, new RegExp(`The worker answered at ${address.replace(/\./g, "\\.")} during the run\\.`),
+  assert.match(reason!, new RegExp(String.raw`The worker answered at ${address.replaceAll('.', String.raw`\.`)} during the run\.`),
     "the offending line itself must appear, so a filer can find it without re-deriving the match");
   assert.match(reason!, /documentation range/i, "must say the documentation ranges are allowed");
 });
@@ -113,9 +114,9 @@ test("#891 leakRefusalReason: a clean body is null -- nothing to refuse", () => 
 
 test("#891: the documentation ranges stay silent, exactly as `allLeaksIn` already guarantees -- "
   + "a TEST-NET-1 address must never fire, or the documentation ranges have been broken", () => {
-  const docExample = ipv4({ a: 192, b: 0, c: 2, d: 10 });
-  assert.equal(leakRefusalReason(`see ${docExample} here`), null);
-  assert.deepEqual(allLeaksIn(docExample), []);
+  const documentExample = ipv4({ a: 192, b: 0, c: 2, d: 10 });
+  assert.equal(leakRefusalReason(`see ${documentExample} here`), null);
+  assert.deepEqual(allLeaksIn(documentExample), []);
 });
 
 test("#891 ACCEPTANCE: ceo's ruling -- the local VM bridge (UTM's own, CLAUDE.md's documented command) "
@@ -139,7 +140,7 @@ test("#891: the exemption is the narrowest unit that buys it -- one /24, not the
   const justOutside = ipv4({ a: 192, b: 168, c: 65, d: 4 });
   const reason = leakRefusalReason(`reach it at ${justOutside}`);
   assert.ok(reason, "the neighbouring /24 is NOT the exempt bridge and must still be flagged");
-  assert.match(reason!, new RegExp(justOutside.replace(/\./g, "\\.")));
+  assert.match(reason!, new RegExp(justOutside.replaceAll('.', String.raw`\.`)));
 });
 
 test("#891: the positive control from the row's own history -- the broadcast address of 10/8, "
@@ -153,10 +154,10 @@ test("#891: the positive control from the row's own history -- the broadcast add
 
 test("#891 ACCEPTANCE: row-file's fileRefusalReason names the SAME matched value allLeaksIn produces", () => {
   const body = `${COMPLETE_ROW_BODY}\nSeen at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })} in the run output.\n`;
-  const [leak] = allLeaksIn(body.replace(/\s+/g, " "));
+  const [leak] = allLeaksIn(body.replaceAll(/\s+/g, " "));
   const reason = fileRefusalReason(body);
   assert.ok(reason);
-  assert.match(reason!, new RegExp(leak.value.replace(/\./g, "\\.")),
+  assert.match(reason!, new RegExp(leak.value.replaceAll('.', String.raw`\.`)),
     "row-file's own refusal must quote the exact value the shared predicate matched, not a re-derived one");
 });
 
@@ -164,10 +165,10 @@ test("#891 ACCEPTANCE: no issue is ever created for a leaking body, even with --
   + "every template section complete -- spawnGh is NEVER called", () => {
   const argv = ["--title", "a real row", "--body",
     `${COMPLETE_ROW_BODY}\nSeen at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })} in the run output.\n`, "--session=worker-config"];
-  let called = false;
-  const code = createIssue(argv, { spawnGh: () => { called = true; return "https://x/issues/1"; } });
+  let isCalled = false;
+  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return "https://x/issues/1"; } });
   assert.equal(code, 1);
-  assert.equal(called, false, "gh issue create must never run when the body carries a leak");
+  assert.equal(isCalled, false, "gh issue create must never run when the body carries a leak");
 });
 
 test("#891 ACCEPTANCE: pr-open's checkBody refuses a leaking body and never runs the real Acceptance "
@@ -204,12 +205,12 @@ test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, ev
  * The patterns are put back in a `finally`, so the tree-wide guards are never left narrowed.
  * @param body the check to run while every pattern is emptied
  */
-function withEveryPatternNeutered<T>(body: () => T): T {
+function withEveryPatternNeutered<T>(body: NeuteredCheck<T>): T {
   const restore = blankEveryPattern();
   return runThenRestore(body, restore);
 }
 
-function runThenRestore<T>(body: () => T, restore: () => void): T {
+function runThenRestore<T>(body: NeuteredCheck<T>, restore: RestorePatterns): T {
   try {
     return body();
   } finally {
@@ -217,14 +218,14 @@ function runThenRestore<T>(body: () => T, restore: () => void): T {
   }
 }
 
-function blankEveryPattern(): () => void {
+function blankEveryPattern(): RestorePatterns {
   const never = /(?!)/;
   const generic = GENERIC_LEAK_PATTERNS.map((entry) => ({ entry, pattern: entry.pattern }));
   const own = homeProjectDeclaration().leakPatterns;
   const savedOwn = own.splice(0);
-  for (const { entry } of generic) (entry as { pattern: RegExp }).pattern = never;
+  for (const { entry } of generic) (entry as PatternEntry).pattern = never;
   return () => {
-    for (const { entry, pattern } of generic) (entry as { pattern: RegExp }).pattern = pattern;
+    for (const { entry, pattern } of generic) (entry as PatternEntry).pattern = pattern;
     own.splice(0, own.length, ...savedOwn);
   };
 }

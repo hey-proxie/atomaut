@@ -17,6 +17,7 @@ import type { RewriteStage } from "../trace/store.ts";
 import { mainOrReportStop } from "../trace/trace.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const TRACE = new URL("../trace/trace.ts", import.meta.url);
 
@@ -37,8 +38,8 @@ test("appending a differing copy of an id leaves ONE line for that id on disk, a
   assert.deepEqual(appendToStore(open, [EVENT_A_CORRECTED]), { added: 0, superseded: 1, skipped: 0 });
   assert.deepEqual(idsOnDisk(store), ["b", "c", "a"], "each id once, `a` at the position of its last copy");
   assert.deepEqual(readStore(store), readStore(oracle));
-  assert.deepEqual(readStore(store).map((e) => (e as any).tokens), [2, 3, 10]);
-  assert.deepEqual(readdirSync(dir).sort(), ["events.ndjson", "oracle.ndjson"], "no temp file is left");
+  assert.deepEqual(readStore(store).map((storedEvent) => (storedEvent as any).tokens), [2, 3, 10]);
+  assert.deepEqual(readdirSync(dir).toSorted(compareCodeUnits), ["events.ndjson", "oracle.ndjson"], "no temp file is left");
 });
 
 test("negative control: appending only new ids leaves the earlier lines byte-for-byte as they were, and the file is not replaced", () => {
@@ -126,14 +127,14 @@ test("a line the second writer is still writing (no newline yet) is not copied h
 test("a rewrite that finds the file replaced under it by another rewrite starts again from the new file, and loses nothing of it", () => {
   const { store } = scratch();
   write(store, [EVENT_A, EVENT_B, EVENT_A_CORRECTED]);
-  let replaced = false;
+  let isReplaced = false;
   const count = rewriteStore(store, { during: (at) => {
-    if (at !== "written" || replaced) return;
-    replaced = true;
+    if (at !== "written" || isReplaced) return;
+    isReplaced = true;
     rewriteStore(store);
     appendFileSync(store, line(event("late", {}, "wake")));
   } });
-  assert.ok(replaced);
+  assert.ok(isReplaced);
   assert.equal(count.distinct, 3);
   assert.deepEqual(idsOnDisk(store), ["b", "a", "late"]);
 });
@@ -149,10 +150,10 @@ test("a store whose last line is not a line (no newline, never completed) is ref
 
 /**
  * `trace.ts compact-store ...` in this process, through the entry the program runs. The program itself is started once, in `trace-store-compact.e2e.test.ts`.
- * @param args the compact-store arguments, such as `--store` and `--dry-run`
+ * @param arguments_ the compact-store arguments, such as `--store` and `--dry-run`
  */
-async function cli(...args: string[]) {
-  const run = await inProcess(asProgram(TRACE, ["compact-store", ...args], crashingAsNode(mainOrReportStop)));
+async function cli(...arguments_: string[]) {
+  const run = await inProcess(asProgram(TRACE, ["compact-store", ...arguments_], crashingAsNode(mainOrReportStop)));
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
