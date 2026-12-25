@@ -55,7 +55,7 @@ describe("the callout of a run whose pull request is approved and not merging (A
     expect(statusWordOf(entry, queue)).toBe("Approved, not merging");
   });
 
-  it("leaves the title of a run that is merely Awaiting review as it was", () => {
+  it("leaves the title of a draft that is Awaiting review as it was", () => {
     const entry = runFor("awaiting");
     expect(calloutOf(entry, queueFor("awaiting"), "awaiting").title).toBe("Draft pull request. Waiting for you to approve.");
   });
@@ -70,6 +70,37 @@ describe("the callout of a run whose block is being re-reviewed (HEY-277)", () =
     const callout = calloutOf(entry, queue, boardOf(entry, queue));
     expect(callout.title).toBe("Awaiting review");
     expect(callout.paragraphs).toEqual(["The reviewer is looking again at a11ign/plugin #10 at `91cfe96d`", "The round ended with no reply."]);
+  });
+});
+
+describe("the callout of a run Awaiting review that is not a draft (HEY-377)", () => {
+  const PULL = "https://github.com/a11ign/plugin/pull/10";
+  const head = { head: "58848c34d0a1", approved: false, review: "none", red: [] as string[], pending: [] as string[] };
+
+  const calloutFor = (outcome: object, pull: object) => {
+    const entry = { ...runFor("awaiting"), outcome, pullHeads: { [PULL]: pull } } as unknown as RunEntry;
+    const queue = queueOf([entry as never]);
+    expect(boardOf(entry, queue)).toBe("awaiting");
+    return calloutOf(entry, queue, "awaiting");
+  };
+
+  it("titles a ready pull request with no review yet Awaiting review, with its review wait beneath", () => {
+    const callout = calloutFor({ kind: "ready-pr", prs: [{ repo: "plugin", url: PULL }] }, head);
+    expect(callout.title).toBe("Awaiting review");
+    expect(callout.paragraphs).toEqual(["review: none yet at 58848c34"]);
+  });
+
+  it("titles a reviewed pull request with a red check Awaiting review, with the check beneath", () => {
+    const callout = calloutFor({ kind: "reviewed", prs: [{ repo: "plugin", url: PULL }] }, { ...head, approved: true, review: "approved", red: ["gate"] });
+    expect(callout.title).toBe("Awaiting review");
+    expect(callout.paragraphs).toEqual(["checks red: gate"]);
+  });
+
+  it("titles a needs-human run whose pull request was answered Awaiting review", () => {
+    const entry = { ...runFor("awaiting"), outcome: { kind: "needs-human", reason: "Which one?" }, review: [{ repo: "plugin", url: PULL }], outcomeHeads: { [PULL]: "91cfe96d0a1b" }, pullHeads: { [PULL]: head } } as unknown as RunEntry;
+    const queue = queueOf([entry as never]);
+    expect(boardOf(entry, queue)).toBe("awaiting");
+    expect(calloutOf(entry, queue, "awaiting").title).toBe("Awaiting review");
   });
 });
 
