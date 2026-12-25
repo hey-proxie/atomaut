@@ -73,8 +73,8 @@ function checkedOrClosed(descriptor: number, path: string, uid: number): number 
 function openWithoutFollowing(path: string): number {
   try {
     return openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-  } catch (cause) {
-    throw openRefusal(path, cause);
+  } catch (error) {
+    throw openRefusal(path, error);
   }
 }
 
@@ -147,10 +147,10 @@ export function secretFileProblem(path: string, { uid = runningUid() }: { uid?: 
  * @param fetchImpl the fetch to wrap
  * @param secret the token whose value is removed from what it throws
  */
-export function redactingFetch<F extends (...args: any[]) => Promise<any>>(fetchImpl: F, secret: Secret): F {
-  return (async (...args: Parameters<F>) => {
+export function redactingFetch<F extends (...arguments_: any[]) => Promise<any>>(fetchImpl: F, secret: Secret): F {
+  return (async (...arguments_: Parameters<F>) => {
     try {
-      return await fetchImpl(...args);
+      return await fetchImpl(...arguments_);
     } catch (error) {
       throw redactedError(error, secret);
     }

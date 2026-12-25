@@ -13,13 +13,13 @@ import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQue
 import type { QueuePort } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
-import { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
+import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, readState, selftestPaths } from "./selftest-state.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;
 
-export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild };
+export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
 
 /**
  * Paths whose change in a release makes the chairman's path worth walking again: the messaging code, the queue's writer (`prompt-session`) and its reader (`wake`, whose tick drains
@@ -36,7 +36,7 @@ const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 /** `ok` null is "not reached". */
 type Stage = { name: string; ok: boolean | null; note: string };
 
-type CommandDeps = {
+type CommandDependencies = {
   home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>; queue?: QueuePort;
   agents?: () => { label: string; status: string; }[] | null;
 };
@@ -54,7 +54,7 @@ type CommandDeps = {
  * @param options.queue the queue port, the real one when left out
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  */
-export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err = console.error, sleep, queue, agents }: CommandDeps = {}): Promise<number> {
+export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err = console.error, sleep, queue, agents }: CommandDependencies = {}): Promise<number> {
   try {
     return await runSelftest(argv, { home, now, out, sleep, queue, agents });
   } catch (error) {
@@ -63,7 +63,7 @@ export async function main(argv: string[], { home = homedir(), now = Date.now, o
   }
 }
 
-async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDeps, "home" | "now" | "out">> & CommandDeps): Promise<number> {
+async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDependencies, "home" | "now" | "out">> & CommandDependencies): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { tick: { type: "boolean" } } });
   if (values.tick) {
     out(JSON.stringify(await tickSelftest(ports)));
@@ -175,11 +175,11 @@ export async function judgeWaiting(reading: Awaited<ReturnType<typeof sendSelfte
 export function judge(reading: Awaited<ReturnType<typeof sendSelftest>>, taken: boolean | null): { result: "pass" | "degraded" | "red" | "pending"; stage: string | null; detail: string; stages: Stage[]; degraded: boolean; } {
   const stages = [listenStage(reading), queueStage(reading), seatStage(reading.line, taken), backStage(reading)];
   const failed = stages.find((stage) => stage.ok === false);
-  const degraded = reading.line?.taker === FALLBACK_RECIPIENT;
-  if (failed) return { result: "red", stage: failed.name, detail: failed.note, stages, degraded };
-  if (stages.some((stage) => stage.ok === null)) return { result: "pending", stage: "seat", detail: stages.find((stage) => stage.ok === null)?.note ?? "", stages, degraded };
-  const result = degraded ? "degraded" : "pass";
-  return { result, stage: null, detail: degraded ? `the ${RECIPIENT} did not take it; ${FALLBACK_RECIPIENT} did (${reading.line?.refusals?.[0] ?? "no reason recorded"})` : "all four stages", stages, degraded };
+  const isDegraded = reading.line?.taker === FALLBACK_RECIPIENT;
+  if (failed) return { result: "red", stage: failed.name, detail: failed.note, stages, degraded: isDegraded };
+  if (stages.some((stage) => stage.ok === null)) return { result: "pending", stage: "seat", detail: stages.find((stage) => stage.ok === null)?.note ?? "", stages, degraded: isDegraded };
+  const result = isDegraded ? "degraded" : "pass";
+  return { result, stage: null, detail: isDegraded ? `the ${RECIPIENT} did not take it; ${FALLBACK_RECIPIENT} did (${reading.line?.refusals?.[0] ?? "no reason recorded"})` : "all four stages", stages, degraded: isDegraded };
 }
 
 function backStage({ line, recorded }: Awaited<ReturnType<typeof sendSelftest>>): Stage {
@@ -227,11 +227,11 @@ export function seatStage(line: Record<string, any> | null, taken: boolean | nul
 export function entryLeft({ queue, queuePath }: { queue: QueuePort; queuePath?: string; }, handoff: string): boolean {
   const path = queuePath ?? queue.defaultQueuePath?.();
   if (path === undefined) throw new Error("selftest: the queue port names no queue file to read back");
-  return !queue.readHandoffs(path).some((entry) => entry.id === handoff);
+  return queue.readHandoffs(path).every((entry) => entry.id !== handoff);
 }
 
 export function formatReading(verdict: Awaited<ReturnType<typeof judgeWaiting>>, reading: Awaited<ReturnType<typeof sendSelftest>>): string[] {
-  const mark = (ok: boolean | null) => (ok === null ? "not reached" : ok ? "ok" : "FAILED");
+  const mark = (ok: boolean | null) => (ok === null ? "not reached" : (ok ? "ok" : "FAILED"));
   return [
     `messaging:selftest ${verdict.result.toUpperCase()}${verdict.stage ? ` at the ${verdict.stage} stage` : ""}: ${verdict.detail}`,
     ...verdict.stages.map((stage) => `  ${stage.name.padEnd(6)} ${mark(stage.ok).padEnd(11)} ${stage.note}`),
@@ -291,7 +291,7 @@ function settleSent({ paths, state, current, at, reading, reason }: { paths: { l
  */
 function filesChangedBetween(lastPassed: string | null, current: string | null, changedFiles: ((lastPassed: string, current: string) => string[] | null) | undefined): string[] | null {
   if (lastPassed === null || current === null) return null;
-  return (changedFiles ?? repoFilesChanged)(lastPassed, current);
+  return (changedFiles ?? repositoryFilesChanged)(lastPassed, current);
 }
 
 /**
@@ -299,7 +299,7 @@ function filesChangedBetween(lastPassed: string | null, current: string | null, 
  * @param lastPassed the older version
  * @param current the newer version
  */
-function repoFilesChanged(lastPassed: string, current: string): string[] | null {
+function repositoryFilesChanged(lastPassed: string, current: string): string[] | null {
   return filesChanged(fileURLToPath(new URL("../..", import.meta.url)), lastPassed, current);
 }
 
@@ -333,12 +333,12 @@ function finish({ paths, state, current, verdict, at, updateId, lead }: { paths:
  * @param options.at when the run finished, in ms
  */
 function afterRun(state: Record<string, any>, { version, verdict, at }: { version: string; verdict: { result: string; stage: string | null; detail: string; }; at: number; }): { state: Record<string, any>; report: string | null; } {
-  const passed = verdict.result === "pass" || verdict.result === "degraded";
+  const isPassed = verdict.result === "pass" || verdict.result === "degraded";
   const key = `${version}:${verdict.result}:${verdict.stage}`;
-  const owed = verdict.result !== "pass" && state.lastReported !== key;
+  const isOwed = verdict.result !== "pass" && state.lastReported !== key;
   return {
-    state: { ...state, pending: null, lastPassed: passed ? version : state.lastPassed, lastAttemptAt: passed ? null : at, lastRed: passed ? null : verdict.stage, lastReported: verdict.result === "pass" ? null : key },
-    report: owed ? reportText(verdict, version) : null,
+    state: { ...state, pending: null, lastPassed: isPassed ? version : state.lastPassed, lastAttemptAt: isPassed ? null : at, lastRed: isPassed ? null : verdict.stage, lastReported: verdict.result === "pass" ? null : key },
+    report: isOwed ? reportText(verdict, version) : null,
   };
 }
 
@@ -363,10 +363,10 @@ export function reportText(verdict: { result: string; stage: string | null; deta
 async function settlePending({ paths, state, at, queue, queuePath }: { paths: { ledger: string; state: string; }; state: Record<string, any>; at: number; queue?: QueuePort; queuePath?: string; }): Promise<{ lines: string[]; report: string | null; }> {
   const { pending } = state;
   const port = queue ?? (await realQueue());
-  const taken = entryLeft({ queue: port, queuePath }, pending.handoff);
+  const isTaken = entryLeft({ queue: port, queuePath }, pending.handoff);
   const line = { delivery: "queued", handoff: pending.handoff, taker: pending.taker };
-  if (!taken && at - pending.queuedAt < TAKEN_WITHIN_MS) return { lines: [`messaging selftest: still waiting for ${pending.taker} to take ${pending.handoff}`], report: null };
-  const seat = seatStage(line, taken);
+  if (!isTaken && at - pending.queuedAt < TAKEN_WITHIN_MS) return { lines: [`messaging selftest: still waiting for ${pending.taker} to take ${pending.handoff}`], report: null };
+  const seat = seatStage(line, isTaken);
   const verdict = seat.ok ? { result: pending.degraded ? "degraded" : "pass", stage: null, detail: seat.note } : { result: "red", stage: "seat", detail: seat.note };
   return finish({ paths, state, current: pending.version, verdict, at, updateId: pending.updateId, lead: "settled" });
 }

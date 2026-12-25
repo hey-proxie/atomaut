@@ -62,17 +62,17 @@ type RunOptions = {
   providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[]; spoken?: boolean;
 };
 
-export async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: RunOptions = {}) {
+export async function run(argv: string[], { messaging = true, env: environment = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: RunOptions = {}) {
   const fixture = project({ messaging });
   seedRun(fixture.ledgerPath, seed, inbound);
   const [root, home] = [where.root ?? fixture.root, where.home ?? fixture.home];
-  const out: string[] = [], err: string[] = [];
+  const out: string[] = [], error: string[] = [];
   const code = await main(argv, {
-    root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
+    root, home, env: environment, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => out.push(line), err: (line) => err.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
+    out: (line) => out.push(line), err: (line) => error.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
   });
-  return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
+  return { code, out: out.join("\n"), err: error.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
 
 function seedRun(ledgerPath: string, seed: (world: FakeRowsWorld) => void, inbound: string[]): void {

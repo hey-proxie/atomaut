@@ -58,7 +58,7 @@ describe("HEY-68: a spoken reply", () => {
     assert.equal(spoken.provider.sent[0].text, words);
     const written = await said({}).reply.send(words);
     assert.ok(written.outcome === "refused");
-    assert.deepEqual(written.problems.map((problem) => problem.reason.split(" outside")[0]), ['"26" is a number', '"Fifteen" is a count in words', '"two" is a count in words', '"approved" is a state word']);
+    assert.deepEqual(written.problems.map((problem) => problem.reason.split(" outside", 1)[0]), ['"26" is a number', '"Fifteen" is a count in words', '"two" is a count in words', '"approved" is a state word']);
     const numbered = await said({ spoken: true }).reply.send("Look at #12 first.");
     assert.ok(numbered.outcome === "refused");
     assert.match(numbered.problems[0].reason, /"#12" is a row or pull request number outside a placeholder/);

@@ -227,7 +227,7 @@ function freeTextProblems(masked: string, { rows, rules }: { rows: Map<string, R
   for (const { pattern, reason } of rules) {
     rest = rest.replace(pattern, (match) => {
       const problem = { placeholder: null, reason: reason(match, rows) };
-      if (!problems.some((seen) => seen.reason === problem.reason)) problems.push(problem);
+      if (problems.every((seen) => seen.reason !== problem.reason)) problems.push(problem);
       return MASK;
     });
   }
@@ -248,8 +248,8 @@ function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, s
   const corrected = correctedFacts(stated.segments, rows);
   if (rows.size === 0 || corrected === facts) return undefined;
   const again = parsePlaceholders(corrected);
-  const stands = again.problems.length === 0 && freeTextProblems(again.masked, { rows, rules }).length === 0;
-  return stands ? `${corrected}${opinion}` : undefined;
+  const isStands = again.problems.length === 0 && freeTextProblems(again.masked, { rows, rules }).length === 0;
+  return isStands ? `${corrected}${opinion}` : undefined;
 }
 
 /**
@@ -261,11 +261,11 @@ function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, s
 function correctedFacts(segments: ReturnType<typeof parsePlaceholders>["segments"], rows: Map<string, RowReading>): string {
   const only = soleRow(rows);
   const fixWords = (words: string) => words
-    .replace(ROW_REFERENCE, (match, number) => {
+    .replaceAll(ROW_REFERENCE, (match, number) => {
       const row = rows.get(number);
       return row !== undefined && "kind" in row ? `#${placeholderFor(row, "number")}` : match;
     })
-    .replace(STATE_WORDS, (word) => (only !== undefined && only.state.toLowerCase() === word.toLowerCase() ? placeholderFor(only, "state") : word));
+    .replaceAll(STATE_WORDS, (word) => (only !== undefined && only.state.toLowerCase() === word.toLowerCase() ? placeholderFor(only, "state") : word));
   return segments.map((segment) => (typeof segment === "string" ? fixWords(segment) : segment.raw)).join("");
 }
 

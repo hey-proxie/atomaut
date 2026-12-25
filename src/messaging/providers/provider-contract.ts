@@ -415,7 +415,7 @@ async function attempt(check: string, run: () => unknown, failures: { check: str
     await run();
     return true;
   } catch (error) {
-    failures.push({ check, message: error instanceof Error ? error.message : String(error) });
+    failures.push({ check, message: Error.isError(error) ? error.message : String(error) });
     return false;
   }
 }

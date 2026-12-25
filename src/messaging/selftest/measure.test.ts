@@ -61,9 +61,9 @@ function measureOver(lines: Record<string, unknown>[], argv: string[] = []): { c
   const path = defaultLedgerPath(home);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, lines.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
-  const [out, err] = [([]), ([])];
-  const code = main(argv, { home, now: () => NOW, out: (text) => out.push(text), err: (text) => err.push(text) });
-  return { code, out: out.join("\n"), err: err.join("\n") };
+  const [out, error] = [([]), ([])];
+  const code = main(argv, { home, now: () => NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+  return { code, out: out.join("\n"), err: error.join("\n") };
 }
 
 const TWO_MESSAGES = [
@@ -209,9 +209,9 @@ describe("(4) a window with no lines prints \"no messages in the window\", never
   });
 
   test("a missing ledger file is an empty window, not an error", () => {
-    const [out, err] = [([]), ([])];
-    const code = main([], { home: join(scratch, "no-such-home"), now: () => NOW, out: (text) => out.push(text), err: (text) => err.push(text) });
-    assert.deepEqual({ code, out, err }, { code: EXIT.ok, out: ["no messages in the window"], err: [] });
+    const [out, error] = [([]), ([])];
+    const code = main([], { home: join(scratch, "no-such-home"), now: () => NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+    assert.deepEqual({ code, out, err: error }, { code: EXIT.ok, out: ["no messages in the window"], err: [] });
   });
 });
 

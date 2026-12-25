@@ -14,7 +14,7 @@ import { rows } from "../../plugins/rows.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
-import { isAccountDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "../ledger/state.ts";
 
 /**
  * Text that looks like a flag is refused wherever it arrived, because a `--` separator or stdin hands words over unparsed, so the check sits on the text and not in the parser.
@@ -49,7 +49,7 @@ export function assertReadOnlyGh(argv: readonly string[]) {
 }
 
 /** The providers this command can reach, keyed by `messaging.provider`: the messaging plugins the registry holds (A11-162), each building through its plugin. */
-const PROVIDERS: Record<string, (config: import("../config.ts").MessagingOn, deps: { fetch?: typeof fetch; }) => any> = pluginProviders({ announcements: false });
+const PROVIDERS: Record<string, (config: import("../config.ts").MessagingOn, dependencies: { fetch?: typeof fetch; }) => any> = pluginProviders({ announcements: false });
 
 /** What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. */
 const DEFAULT_DEPS = () => ({
@@ -74,8 +74,7 @@ async function hostWakeLedgerPath({ home, env }: { home: string; env: Record<str
 /** Returns what is on stdin; "" for a terminal, which would otherwise hang waiting for a person */
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
+  const chunks = await Array.fromAsync(process.stdin);
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -109,14 +108,14 @@ export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAU
   }
 }
 
-type CommandDeps = ReturnType<typeof DEFAULT_DEPS>;
+type CommandDependencies = ReturnType<typeof DEFAULT_DEPS>;
 
 /**
  * What `main` does with `argv` and `deps` once nothing throws. A dry run builds no written provider: that reads the token and the chairman's chat id, and a probe has no business holding either.
  * @param argv the arguments after the script
  * @param deps the command's dependencies
  */
-async function replyFromCommandLine(argv: string[], deps: CommandDeps): Promise<number> {
+async function replyFromCommandLine(argv: string[], deps: CommandDependencies): Promise<number> {
   const { readStdin: stdin, now, out, err } = deps;
   const { text: given, replyTo, dryRun: isDryRun } = parseCommandLine(argv);
   const text = given ?? await stdin();
@@ -134,7 +133,7 @@ async function replyFromCommandLine(argv: string[], deps: CommandDeps): Promise<
  * @param message.replyTo the ref of the chairman's message it answers
  * @param deps the command's dependencies
  */
-function checkStart(message: { text: string; replyTo: string | undefined; }, deps: CommandDeps): { config: MessagingOn; } | { refusal: string; } {
+function checkStart(message: { text: string; replyTo: string | undefined; }, deps: CommandDependencies): { config: MessagingOn; } | { refusal: string; } {
   const { env, home } = deps;
   const flag = flagShapedWord(message.text);
   if (flag !== undefined) return { refusal: flagRefusal(flag) };
@@ -152,7 +151,7 @@ function checkStart(message: { text: string; replyTo: string | undefined; }, dep
  * no project, and the liaison seat the board starts there runs from a folder of its own), else the directory `deps.root` names, as an absolute path.
  * @param deps the command's dependencies
  */
-function commandSite(deps: CommandDeps): MessagingSite {
+function commandSite(deps: CommandDependencies): MessagingSite {
   return messagingSiteOf({ cwd: deps.root, hostPath: hostFilePath(deps.env, deps.home) });
 }
 
@@ -160,7 +159,7 @@ function commandSite(deps: CommandDeps): MessagingSite {
  * Why the command refuses, for the host `deps` describe, whose messaging is off: it names the place it read.
  * @param deps the command's dependencies
  */
-function offRefusal(deps: CommandDeps): string {
+function offRefusal(deps: CommandDependencies): string {
   return `chairman:reply: messaging is OFF (${messagingOffPlace(commandSite(deps))}); nothing was sent`;
 }
 
@@ -178,11 +177,11 @@ function refuseSaying(err: (line: string) => void, line: string): number {
  * The readers over the host `deps` describe. A ticket-only host has no project, so it names no tracker repository, fleet files or tick, and the placeholders that read them refuse by name.
  * @param deps the command's dependencies
  */
-async function commandReaders(deps: CommandDeps) {
+async function commandReaders(deps: CommandDependencies) {
   const { env, home, now, wakeLedgerPath, gh, systemctl, err } = deps;
   const { root, ticketOnly: hasNoProject } = commandSite(deps);
   const files = hasNoProject ? {} : await hostFiles({ root, wakeLedger: () => wakeLedgerPath({ home, env }), err });
-  return createGhReaders({ gh, systemctl, repo: hasNoProject ? undefined : trackerRepo(root), ...files, now });
+  return createGhReaders({ gh, systemctl, repo: hasNoProject ? undefined : trackerRepository(root), ...files, now });
 }
 
 /**
@@ -195,7 +194,7 @@ async function commandReaders(deps: CommandDeps) {
  * @param checked.readers the readers that resolve placeholders
  * @param deps the command's dependencies
  */
-async function sendChecked(message: { text: string; replyTo: string | undefined; }, checked: { config: MessagingOn; readers: Parameters<typeof prepareReply>[1]["readers"]; }, deps: CommandDeps): Promise<number> {
+async function sendChecked(message: { text: string; replyTo: string | undefined; }, checked: { config: MessagingOn; readers: Parameters<typeof prepareReply>[1]["readers"]; }, deps: CommandDependencies): Promise<number> {
   const { home, now, out, err } = deps;
   const provider = await configuredProvider(checked.config, deps);
   const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
@@ -209,7 +208,7 @@ async function sendChecked(message: { text: string; replyTo: string | undefined;
  * @param deps.providers the providers keyed by name
  * @param deps.fetch the fetch function the provider uses
  */
-function configuredProvider(config: MessagingOn, { providers, fetch: fetchImpl }: CommandDeps) {
+function configuredProvider(config: MessagingOn, { providers, fetch: fetchImpl }: CommandDependencies) {
   return providers[config.provider](config, { fetch: fetchImpl });
 }
 
@@ -229,7 +228,7 @@ function replyLimits({ spoken, maxText }: { spoken?: boolean; maxText?: number; 
  * @param config the messaging configuration of the dry run
  * @param deps the command's dependencies
  */
-async function dryRunLimits(config: MessagingOn, deps: CommandDeps): Promise<ReturnType<typeof replyLimits>> {
+async function dryRunLimits(config: MessagingOn, deps: CommandDependencies): Promise<ReturnType<typeof replyLimits>> {
   return deps.isSpoken(config.provider) ? replyLimits((await configuredProvider(config, deps)).capabilities) : {};
 }
 
@@ -239,7 +238,7 @@ async function dryRunLimits(config: MessagingOn, deps: CommandDeps): Promise<Ret
  * @param err the function that writes an error line
  */
 function reportFailure(error: unknown, err: (line: string) => void): number {
-  if (!(error instanceof Error)) throw error;
+  if (!(Error.isError(error))) throw error;
   err(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }

@@ -79,8 +79,8 @@ function printReading(argv: string[], host: { home: string; now: () => number; o
 }
 
 /** Says on `err` why the `--window` given as `text` is not one. */
-function refuseWindow(text: string | undefined, err: (line: string) => void): number {
-  err(`messaging:measure: --window is a whole number of hours and an "h", such as --window=24h, not "${text}"`);
+function refuseWindow(text: string | undefined, error: (line: string) => void): number {
+  error(`messaging:measure: --window is a whole number of hours and an "h", such as --window=24h, not "${text}"`);
   return EXIT.refused;
 }
 
@@ -104,7 +104,7 @@ function parseWindowHours(text: string | undefined): number | null {
  */
 export function measure(lines: Record<string, any>[], { since, until }: { since: number; until: number; }): { empty: true; } | { empty: false; messages: ReturnType<typeof conversations>; asks: { sent: number; answered: number; withdrawn: number; refused: Record<string, number>; }; handFixes: number; } {
   const inWindow = (instant: number) => instant >= since && instant <= until;
-  if (!lines.some((line) => inWindow(at(line.ts)))) return { empty: true };
+  if (lines.every((line) => !inWindow(at(line.ts)))) return { empty: true };
   const cycles = askCycles(lines);
   const refused = refusedIn(lines, inWindow);
   return {

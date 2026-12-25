@@ -131,7 +131,7 @@ async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text
   const consume = consumer({ ledger, say: (text) => events.push(text) });
   const onForward = createForwarder({ answers, send, converse: async (accepted) => { await consume(accepted); }, log: (line) => events.push(`log ${line}`) });
   const provider = createFakeProvider();
-  stream.forEach((update) => provider.receive(update));
+  for (const update of stream) provider.receive(update);
   await provider.listen({ inbound: createInbound({ ledger, chairman: CHAIRMAN }), offsets: { read: () => undefined, write: () => {} }, chairman: CHAIRMAN, onForward, sleep: async () => {} });
   return { events, rows };
 }

@@ -100,7 +100,7 @@ function judgeChairmanFile({ provider, chairmanFile }: import("../config.ts").Me
 
 /** What `argv` asks to check: an explicit `--root=<dir>` names a project and reads its file, and the implicit current directory goes through the host's site rule. */
 function checkedPlace(argv: string[]): { root: string; hostPath?: string; } {
-  const flag = argv.find((arg) => arg.startsWith("--root="));
+  const flag = argv.find((argument) => argument.startsWith("--root="));
   return flag === undefined ? { root: resolve(process.cwd()), hostPath: hostFilePath() } : { root: resolve(flag.slice("--root=".length)) };
 }
 

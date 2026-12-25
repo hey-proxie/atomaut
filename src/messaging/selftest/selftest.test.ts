@@ -57,8 +57,8 @@ function harness({ roster = WORKING, port = fakePort(), recorder = createRecorde
   const clock = { at: START };
   const now = () => clock.at;
   const sleep = async (ms: number) =>{ clock.at += ms; };
-  const deps = { home, now, queue: port.port, queuePath, agents: () => roster, recorder };
-  return { home, queuePath, clock, now, sleep, deps, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home).ledger) };
+  const dependencies = { home, now, queue: port.port, queuePath, agents: () => roster, recorder };
+  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home).ledger) };
 }
 
 /**
@@ -373,7 +373,7 @@ describe("the command", () => {
     const pass = await run({ roster: IDLE });
     assert.equal(pass.code, 0);
     assert.match(pass.out[0], /^messaging:selftest PASS/);
-    assert.deepEqual(pass.out.slice(1, 5).map((text) => text.trim().split(/\s+/)[0]), ["listen", "queue", "seat", "back"]);
+    assert.deepEqual(pass.out.slice(1, 5).map((text) => text.trim().split(/\s+/, 1)[0]), ["listen", "queue", "seat", "back"]);
     assert.ok(pass.out.some((text) => text.startsWith("ledger: ")) && pass.out.some((text) => text.startsWith("line: {")));
     assert.equal((await run({ roster: [{ label: "ceo", status: "idle" }] })).code, 3);
     assert.equal((await run({ roster: [] })).code, 1);
@@ -389,7 +389,7 @@ describe("the command", () => {
 });
 
 /** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
-const wake = await import("../../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n")[0] }));
+const wake = await import("../../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n", 1)[0] }));
 /** The one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue. */
 const checkChairmanPathModule = await import("../../wake/release-line-and-seats.ts");
 /** Where wake.ts does not load, the cases below skip with the refusal as the reason, and the 'wake.ts loaded' test says which it was: a skip that fires always is a check that never runs. */

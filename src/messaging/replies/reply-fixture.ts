@@ -77,9 +77,9 @@ export function refusalOf(outcome: Outcome) {
  */
 export function fixtureReaders(overrides: Partial<import("../placeholders.ts").Readers> = {}) {
   const calls: Record<string, number> = {};
-  const counted = (name: string, read: Function) => async (...args: any[]) => {
+  const counted = (name: string, read: Function) => async (...arguments_: any[]) => {
     calls[name] = (calls[name] ?? 0) + 1;
-    return read(...args);
+    return read(...arguments_);
   };
   const readers = fixtureReaderTable(counted, overrides);
   return { readers, calls };
@@ -91,7 +91,7 @@ export function fixtureReaders(overrides: Partial<import("../placeholders.ts").R
  */
 const unsupplied = (name: string) => async () => { throw new Error(`the fixture supplies no ${name} reader`); };
 
-function fixtureReaderTable(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>, overrides: Partial<import("../placeholders.ts").Readers>) {
+function fixtureReaderTable(counted: (name: string, read: Function) => (...arguments_: any[]) => Promise<any>, overrides: Partial<import("../placeholders.ts").Readers>) {
   return ({
     ...suppliedReaders(counted),
     open: unsupplied("open"),
@@ -106,7 +106,7 @@ function fixtureReaderTable(counted: (name: string, read: Function) => (...args:
  * @param counted wraps a reader so that its calls are counted
  * @returns the readers the fixture supplies
  */
-function suppliedReaders(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>) {
+function suppliedReaders(counted: (name: string, read: Function) => (...arguments_: any[]) => Promise<any>) {
   return ({
     issue: counted("issue", async (number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
     pr: counted("pr", async (number: number) => ({ number, state: "merged", review: "APPROVED" })),

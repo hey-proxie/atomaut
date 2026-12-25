@@ -13,9 +13,9 @@ import { withoutKeys } from "../../lib/without-keys.ts";
  * A provider written before the two capabilities existed declares neither key at all, and is held to the same.
  * The provider that returns one `messageRef` for every message declares neither edit nor pin: the fake can find no message called "always", which is not the fault that test is about.
  */
-const CHECKS_OF_1_2 = ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "spoken-form-is-enforced"];
+const CHECKS_OF_1_2 = new Set(["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "spoken-form-is-enforced"]);
 /** What is in `skipped` besides 1.2's checks, which have their own tests below. */
-const skippedBefore12 = (skipped: { check: string; reason: string }[]) => skipped.filter(({ check }) => !CHECKS_OF_1_2.includes(check));
+const skippedBefore12 = (skipped: { check: string; reason: string }[]) => skipped.filter(({ check }) => !CHECKS_OF_1_2.has(check));
 
 /** @param provider @returns {Promise<string[]>} the names of the checks that failed */
 async function failedChecks(provider: unknown): Promise<string[]> {
@@ -74,9 +74,9 @@ test("a provider that declares neither edit nor pin passes, and their three chec
 
 test("FAILS a provider that declares edit and cannot, that says an edit changed nothing, or that names another message", async () => {
   assert.deepEqual(await failedChecks(broken(() => ({ edit: undefined }))), ["edit-changes-a-sent-message"]);
-  const neverChanged = broken((real) => ({ edit: async (args: any) => ({ ...(await real.edit(args)), unchanged: true }) }));
+  const neverChanged = broken((real) => ({ edit: async (arguments_: any) => ({ ...(await real.edit(arguments_)), unchanged: true }) }));
   assert.deepEqual(await failedChecks(neverChanged), ["edit-changes-a-sent-message"]);
-  const wrongRef = broken((real) => ({ edit: async (args: any) => ({ ...(await real.edit(args)), messageRef: "elsewhere" }) }));
+  const wrongRef = broken((real) => ({ edit: async (arguments_: any) => ({ ...(await real.edit(arguments_)), messageRef: "elsewhere" }) }));
   assert.deepEqual(await failedChecks(wrongRef), ["edit-changes-a-sent-message"]);
 });
 
@@ -209,8 +209,8 @@ test("1.2: an interrupt that rejects, that fails with nothing in flight, or that
   let calls = 0;
   assert.deepEqual(await failedChecks({ ...fake(), interrupt: async () => { if ((calls += 1) > 1) throw new Error("idle"); } }), ["interrupt-stops-a-send"]);
   const real = fake();
-  let wedged = false;
-  const stuck = { ...real, interrupt: async () => { wedged = true; }, send: (message: Parameters<typeof real.send>[0]) => (wedged ? Promise.reject(new Error("wedged")) : real.send(message)) };
+  let isWedged = false;
+  const stuck = { ...real, interrupt: async () => { isWedged = true; }, send: (message: Parameters<typeof real.send>[0]) => (isWedged ? Promise.reject(new Error("wedged")) : real.send(message)) };
   assert.ok((await failedChecks(stuck)).includes("interrupt-stops-a-send"));
   assert.deepEqual(await failedChecks({ ...fake(), interrupt: "stop" }), ["interrupt-stops-a-send"]);
 });
