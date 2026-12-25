@@ -11,6 +11,8 @@ import type { ForeignReds } from "./pool-foreign-checks.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import { captureStderr } from "../pool/run-setup-fixture.test.support.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -58,6 +60,21 @@ test("A11-300: a job that is green on rerun starts no round, and the pass is rec
   assert.match(passed.heads[URL_1]?.note ?? "", /^suite \(2\) failed on fc707690 and passed on rerun: recorded as a flake/);
   await watch(GREEN, passed.record);
   assert.deepEqual([recorded.length, host.checksAndClaims.reruns.length], [1, 1], "a later watch of the same head records it once and reruns nothing");
+});
+
+/** The level the monitoring store gives `line` of the board's service. */
+const levelIn = (line: string): string => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level;
+
+test("the board's own rerun, and its pass, are not errors in the log; a check that a person must decide on is", async () => {
+  const { watch, clock } = world();
+  let first = await watch(GREEN);
+  const reran = await captureStderr(async () => { first = await watch(RED); });
+  clock.at += 6 * MINUTE;
+  const passed = await captureStderr(async () => { await watch(GREEN, first.record); });
+  assert.match(reran.join(""), /Reran suite \(2\) .* only if it fails again/);
+  assert.match(passed.join(""), /failed on fc707690 and passed on rerun/);
+  assert.deepEqual([...reran, ...passed].map(levelIn), ["info", "info"]);
+  assert.equal(levelIn("ticket:serve: A11-1: suite (2) failed again on fc707690 after a rerun: a person decides"), "error");
 });
 
 test("A11-300: a pass whose flake cannot be written is not marked recorded: the next watch writes it, and nothing is lost", async () => {
