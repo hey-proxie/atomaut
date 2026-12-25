@@ -11,7 +11,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { IDLE_REASONS, idleLine } from "../idle-with-open-rows.ts";
 import { AGREEMENT_READ_MS, MAX_NAMED, MS_PER_MINUTE, SIGNALS, TOOL_ROOT, clear, unknown } from "./thresholds.ts";
 import type { Reading, RunCommand, ToolAgreement } from "./index.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type {
   BoardTruthOffer, BoardTruthPairStepInput, BoardTruthPairStepResult, BoardTruthPairs, BoardTruthReadingInput, BoardTruthReadingsInput, CirclePr,
   CirclesAgainstInput, ClosedRouteInput, IdleSignalInput, NodeStripReadingInput, NotOwnPrInput, RouteBackInput, ShelvedCircle, ShelvedCircleReadingInput, ShelvedCirclesInput,

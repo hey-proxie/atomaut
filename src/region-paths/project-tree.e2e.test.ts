@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rootFilesOnMain } from "./root-file-reading.ts";
 import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { standInProjectTree } from "./project-tree.test.support.ts";

@@ -9,7 +9,7 @@ import { parseHostConfig } from "../host/host-config.ts";
 import { depthLine, fullByCode, raiseDepth, reviewDepth } from "./review-depth.ts";
 import type { CountedFetch, DepthState, RecordedCall, ReviewDepthTestOptions, ScriptedAnswers } from "./review-depth.types.ts";
 import { freshState } from "../routes/triage-provider.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
