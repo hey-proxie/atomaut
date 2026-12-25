@@ -64,18 +64,18 @@ test("#3849: removeFromLeaves takes ONE entry per call of budget 1, children bef
   assert.equal(steps, 4, "five entries (leaf, b, a, top, root): four calls stop after one removal, the fifth removes the root and finishes");
 });
 
-function countEntries(dir: string): number {
-  return readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + 1 + (e.isDirectory() ? countEntries(join(dir, e.name)) : 0), 0);
+function countEntries(directory: string): number {
+  return readdirSync(directory, { withFileTypes: true }).reduce((n, entry) => n + 1 + (entry.isDirectory() ? countEntries(join(directory, entry.name)) : 0), 0);
 }
 
 test("#3849: a run killed in the middle of a tree leaves a state the next run finishes", () => {
   const root = fresh("killed");
-  const dir = fixture(root, "dora-resumes-k1", { hoursOld: 8, files: 50 });
+  const directory = fixture(root, "dora-resumes-k1", { hoursOld: 8, files: 50 });
   let calls = 0;
   const dies = () => { calls += 1; if (calls === 20) throw new Error("killed: the process was OOM-reaped here"); };
   const killed = run(root, { pause: dies });
   assert.equal(killed.failed.length, 1, "the run that died reports a failure, not a success");
-  assert.equal(existsSync(dir), false, "the rename happened BEFORE the first removal, so the half-removed tree is under the doomed name");
+  assert.equal(existsSync(directory), false, "the rename happened BEFORE the first removal, so the half-removed tree is under the doomed name");
   assert.equal(doomedPaths(root).length, 1);
   const next = run(root);
   assert.equal(next.removed.length, 1);
