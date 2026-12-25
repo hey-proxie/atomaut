@@ -13,13 +13,14 @@ import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { ghQueueTick } from "./queue-tick.ts";
+import type { LedgerLineOverrides } from "./pool-alarms.types.ts";
 
 /**
  * One ledger line `minutesAgo` before NOW. A REST call is one point each.
  * @param minutesAgo how long before NOW the line is stamped
  * @param over the fields that replace the defaults of a graphql `pr list` line by the work gate
  */
-const ledgerLine = (minutesAgo: number, over: Partial<{ account: string; resource: string; cost: number | ""; status: number; command: string; caller: string }> = {}) => {
+const ledgerLine = (minutesAgo: number, over: LedgerLineOverrides = {}) => {
   const fields = { account: "a11ign-ai-workers", resource: "graphql", cost: 1 as number | "", status: 0, command: "pr list", caller: "node /x/src/work-gate.ts", ...over };
   const time = new Date(NOW - minutesAgo * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   return [time, fields.account, fields.resource, fields.cost, fields.status, fields.command, "w1", fields.caller, "-"].join("\t");
@@ -58,20 +59,20 @@ test("#4898: the alarm is per identity and per pool, counts only the last hour, 
 });
 
 test("#4898: the incident is written once an hour per pool, to the ledger itself, and again when the hour has passed", () => {
-  const dir = tmpDirForFile("gh-alarm-");
-  const ledger = join(dir, "gh-calls.tsv");
+  const directory = tmpDirForFile("gh-alarm-");
+  const ledger = join(directory, "gh-calls.tsv");
   writeFileSync(ledger, `${spent(3600)}\n`);
   assert.equal(recordPoolAlarms(ledger, NOW).length, 1);
   assert.equal(recordPoolAlarms(ledger, NOW + 5 * 60_000).length, 0, "not again within the hour: one alarm per pool, not one per tick");
   const lines = readFileSync(ledger, "utf8").trim().split("\n");
   assert.equal(lines.length, 2);
   assert.match(lines[1], /\tincident\t/);
-  assert.equal(recordPoolAlarms(join(dir, "none.tsv"), NOW).length, 0, "no ledger is nothing to alarm on");
+  assert.equal(recordPoolAlarms(join(directory, "none.tsv"), NOW).length, 0, "no ledger is nothing to alarm on");
 
   appendLine(ledger, spent(3600, {}, 1), NOW + 61 * 60_000);
   assert.equal(recordPoolAlarms(ledger, NOW + 61 * 60_000).length, 1, "a pool still past the line an hour later alarms again");
 
-  const home = join(dir, "home");
+  const home = join(directory, "home");
   mkdirSync(join(home, "workers", "gh"), { recursive: true });
   writeFileSync(join(home, "workers", "gh", "gh-calls.tsv"), `${spent(3600)}\n`);
   const said = ghQueueTick({ home, nowMs: NOW });

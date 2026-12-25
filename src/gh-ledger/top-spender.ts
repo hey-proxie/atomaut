@@ -5,7 +5,8 @@
 
 import { PERCENT } from "./pool-alarms.ts";
 import { readFileSync } from "node:fs";
-import { type LedgerEntry, parseLedger, HOUR_MS } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
+import { parseLedger, HOUR_MS } from "./parse-ledger.ts";
 import { settle, points } from "./settle-points.ts";
 import { topCallers } from "./top-callers.ts";
 

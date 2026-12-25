@@ -26,7 +26,7 @@ import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNo
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
-import { restConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
+import { isRestConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
 import { attempt } from "../lib/attempt.ts";
 
 /**
@@ -34,7 +34,7 @@ import { attempt } from "../lib/attempt.ts";
  * `main`, which lives in `work-gate.ts`; the flag is read once here, so a change lands on the next tick and never mid-tick.
  */
 export function holdBudgetForThisTick(): void {
-  if (!restConditionalOn() || !isGateProcess()) return;
+  if (!isRestConditionalOn() || !isGateProcess()) return;
   holdTickBudget(cutBackFirst(tickBudget));
   process.on("exit", () => process.stderr.write(`${tickReadingLines(tickBudget, restReadsOfTick()).join("\n")}\n`));
 }

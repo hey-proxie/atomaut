@@ -1,6 +1,6 @@
 /** The gate's conditional (`ETag`) reads: the reader it makes for a repository, the REST pages it walks, and the count of the answers that were not modified. */
 import { type Ask, parseReply, readValidators, saveValidators } from "../../../trace/publish.ts";
-import { conditionalGate, GATE_VALIDATORS_DIR, restConditionalOn } from "../../../gh/gh-conditional.ts";
+import { conditionalGate, GATE_VALIDATORS_DIR, isRestConditionalOn } from "../../../gh/gh-conditional.ts";
 import { stateEntryPath } from "../../../host/host-config.ts";
 import { conditionalGetArgs } from "../../../ticket-port/conditional-reads.ts";
 import { GH_READ_TIMEOUT_MS, ghWithin, repoNow } from "./gh-spawn.ts";
@@ -69,7 +69,7 @@ export function useConditionalSource(source: ((repo: string | undefined) => Cond
  */
 export function conditionalFor(repo: string | undefined): ConditionalReads | null {
   if (conditionalSource !== null) return conditionalSource(repo);
-  return restConditionalOn() ? { ask: ghAskWithin(GH_READ_TIMEOUT_MS), dir: stateEntryPath(GATE_VALIDATORS_DIR), now: Date.now(), repo: repo ?? repoNow() } : null;
+  return isRestConditionalOn() ? { ask: ghAskWithin(GH_READ_TIMEOUT_MS), dir: stateEntryPath(GATE_VALIDATORS_DIR), now: Date.now(), repo: repo ?? repoNow() } : null;
 }
 
 /** How many REST reads this process asked and how many were answered `304`: the tick logs it, and the live hour's "304 share" is read from that line. */

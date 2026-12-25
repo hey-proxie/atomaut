@@ -3,7 +3,7 @@
  * WHICH CALLER SPENT THE POINTS. `gh api rate_limit` shows how much is left and is a broken gauge (#1967); it never says who spent it (#3448).
  */
 
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
 import { settle, points, readCost } from "./settle-points.ts";
 
 export const DEFAULT_TOP = 15;

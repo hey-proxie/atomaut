@@ -139,7 +139,7 @@ export function anyBlockerClearingCandidate(rows: any[], today: string = todayIs
 
 /**
  * a11ign#5169 (the wiring of #5128): THE TICK HOLDS THE GRAPHQL BUDGET AND SAYS WHAT IT SPENT. `gate.restConditional` is the marker file
- * (`restConditionalOn`); off, nothing here runs and the gate's reads are the ones it has always made.
+ * (`isRestConditionalOn`); off, nothing here runs and the gate's reads are the ones it has always made.
  *
  * A CAUSE OVER ITS SHARE IS CUT BACK FIRST. The cap is one number for the whole tick, so without more one cause's runaway (a `pr list` per repository, say)
  * would spend what the others needed and the refusals would land on whoever asked last. A cause that already holds more than `CAUSE_SHARE` of the cap is

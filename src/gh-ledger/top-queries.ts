@@ -1,5 +1,5 @@
 // @ts-check
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
 import { DEFAULT_TOP, withCall } from "./top-callers.ts";
 import { settle } from "./settle-points.ts";
 

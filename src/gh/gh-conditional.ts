@@ -3,7 +3,8 @@
  */
 import { existsSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
-import { conditionalReader, type Ask, type Validators } from "../trace/publish.ts";
+import { conditionalReader } from "../trace/publish.ts";
+import type { BatchCall, BatchOptions, BudgetOptions, BudgetSummary, ChargeInput, ConditionalGateInput, ExistsCheck, GhRun, PullHead, Seen } from "./gh-conditional.types.ts";
 
 export const REST_CONDITIONAL_MARKER = "gate-rest-conditional";
 /** Where the kept ETags live between ticks: a directory of its own, so the trace publisher's store is never read as the gate's. */
@@ -18,10 +19,10 @@ export const TICK_POINTS_CAP = 60;
  * Is the REST path on? The marker is read at the start of each tick, so a change takes effect on the next one and never mid-tick.
  * The flag is a marker file, so `touch` turns the REST path on and `rm` turns it off with no unit-file edit, and the gate makes its usual reads while the marker is absent.
  * @param path the marker file, in the state directory by default
- * @param exists the test that the file is there, `existsSync` by default
+ * @param isPresent the test that the file is there, `existsSync` by default
  */
-export function restConditionalOn(path: string = stateEntryPath(REST_CONDITIONAL_MARKER), exists: (p: string) => boolean = existsSync) {
-  return exists(path);
+export function isRestConditionalOn(path: string = stateEntryPath(REST_CONDITIONAL_MARKER), isPresent: ExistsCheck = existsSync) {
+  return isPresent(path);
 }
 
 /**
@@ -31,14 +32,11 @@ export function restConditionalOn(path: string = stateEntryPath(REST_CONDITIONAL
  * @param given.ask the function that makes one GET, given a path and the ETag it was last given
  * @param given.now the time the kept answers are read against
  */
-export function conditionalGate({ held, ask, now }: { held: Validators; ask: Ask; now: number; }) {
+export function conditionalGate({ held, ask, now }: ConditionalGateInput) {
   return conditionalReader({ held, ask, now });
 }
 
-/** What a tick has seen of each open pull request: the head it was read at and the `updatedAt` it carried. */
-export type Seen = Map<number, { headRefOid: string; updatedAt: string; }>;
-
-export const seenOf = (prs: readonly { number: number; headRefOid: string; updatedAt: string; }[]): Seen =>
+export const seenOf = (prs: readonly PullHead[]): Seen =>
   new Map(prs.map((pr) => [pr.number, { headRefOid: pr.headRefOid, updatedAt: pr.updatedAt }]));
 
 /**
@@ -47,21 +45,19 @@ export const seenOf = (prs: readonly { number: number; headRefOid: string; updat
  * @param prs the open pull requests this tick read
  * @param seen what the last tick saw of each, as `seenOf` gives it
  */
-export function partitionUnchanged<T extends { number: number; headRefOid: string; updatedAt: string; }>(prs: readonly T[], seen: Seen) {
+export function partitionUnchanged<T extends PullHead>(prs: readonly T[], seen: Seen) {
   const reread: T[] = [];
   const unchanged: T[] = [];
   for (const pr of prs) {
-    (unchangedSince(pr, seen) ? unchanged : reread).push(pr);
+    (isUnchangedSince(pr, seen) ? unchanged : reread).push(pr);
   }
   return { reread, unchanged };
 }
 
-function unchangedSince(pr: { number: number; headRefOid: string; updatedAt: string; }, seen: Seen): boolean {
+function isUnchangedSince(pr: PullHead, seen: Seen): boolean {
   const last = seen.get(pr.number);
   return last !== undefined && last.headRefOid === pr.headRefOid && last.updatedAt === pr.updatedAt;
 }
-
-export type BudgetSummary = { total: number; cap: number; byCause: Record<string, number>; };
 
 /**
  * The tick's GraphQL points. `spend` charges a read to its cause and returns true, or refuses it and charges nothing when it would pass the
@@ -69,7 +65,7 @@ export type BudgetSummary = { total: number; cap: number; byCause: Record<string
  * @param options the budget's settings
  * @param options.cap the most points the tick may spend, `TICK_POINTS_CAP` by default
  */
-export function budgetOf({ cap = TICK_POINTS_CAP }: { cap?: number; } = {}) {
+export function budgetOf({ cap = TICK_POINTS_CAP }: BudgetOptions = {}) {
   const tally = new Tally();
   return {
     spend: (cause: string, points: number): boolean => tally.charge({ cap, cause, points }),
@@ -82,7 +78,7 @@ class Tally {
   #total = 0;
   readonly #byCause = new Map<string, number>();
 
-  charge({ cap, cause, points }: { cap: number; cause: string; points: number; }): boolean {
+  charge({ cap, cause, points }: ChargeInput): boolean {
     if (this.#total + points > cap) return false;
     this.#total += points;
     this.#byCause.set(cause, (this.#byCause.get(cause) ?? 0) + points);
@@ -121,9 +117,9 @@ export const tickBudget: Budget = budgetOf();
  */
 export const POINTS_PER_GRAPHQL_READ = 1;
 
-const causeOf = (args: string[]) => args.slice(0, 2).join(" ");
+const causeOf = (arguments_: string[]) => arguments_.slice(0, 2).join(" ");
 
-const refusalOf = (args: string[], budget: Budget) => `gate-budget: refused \`gh ${causeOf(args)}\` at ${budget.summary().total}/${budget.summary().cap} points`;
+const refusalOf = (arguments_: string[], budget: Budget) => `gate-budget: refused \`gh ${causeOf(arguments_)}\` at ${budget.summary().total}/${budget.summary().cap} points`;
 
 /**
  * `run`, metered: a GraphQL read is charged to the budget first, and REFUSED when the charge would pass its cap. A refusal THROWS, as a failed
@@ -132,24 +128,24 @@ const refusalOf = (args: string[], budget: Budget) => `gate-budget: refused \`gh
  * @param run the `gh` runner it wraps
  * @param budget the tick's budget, or null when the flag is off
  */
-export function meteredRun(run: (args: string[], repo?: string) => string, budget: Budget | null): (args: string[], repo?: string) => string {
+export function meteredRun(run: GhRun, budget: Budget | null): GhRun {
   if (budget === null) return run;
-  return (args, repo) => {
-    if (graphqlReadOf(args) && !budget.spend(causeOf(args), POINTS_PER_GRAPHQL_READ)) throw new Error(refusalOf(args, budget));
-    return run(args, repo);
+  return (arguments_, repository) => {
+    if (isGraphqlRead(arguments_) && !budget.spend(causeOf(arguments_), POINTS_PER_GRAPHQL_READ)) throw new Error(refusalOf(arguments_, budget));
+    return run(arguments_, repository);
   };
 }
 
 /**
  * A read that spends GraphQL: `gh pr|issue list|view` and `gh api graphql` that is a QUERY. A mutation is not a read and is never refused
  * by the cap, because a refused write is a lost write (`pr merge`, `issue edit`, the graphql arm call). Only GraphQL is budgeted: `gh pr` and `gh issue` spend the GraphQL pool (5,000 points an hour per account), while `gh api` spends REST core, and GitHub's documentation says a 304 is not charged to the primary limit, which is not measured here.
- * @param args the `gh` arguments of the call
+ * @param arguments_ the `gh` arguments of the call
  */
-export function graphqlReadOf(args: string[]): boolean {
-  const [head, verb] = args;
+export function isGraphqlRead(arguments_: string[]): boolean {
+  const [head, verb] = arguments_;
   const isReadOnly = (head === "pr" || head === "issue") && (verb === "list" || verb === "view");
   if (isReadOnly) return true;
-  return head === "api" && verb === "graphql" && !args.some((arg) => /^query=\s*mutation\b/.test(arg));
+  return head === "api" && verb === "graphql" && arguments_.every((argument) => !/^query=\s*mutation\b/.test(argument));
 }
 
 /**
@@ -163,10 +159,10 @@ export function graphqlReadOf(args: string[]): boolean {
  * @param options.send sends the calls it is given and returns their answers, in order
  * @param options.refused makes the answer of a call that was refused, from its message
  */
-export function meteredBatch<T extends { args: string[]; }, A>(calls: T[], budget: Budget | null, options: { send: (sent: T[]) => A[]; refused: (message: string) => A; }): A[] {
+export function meteredBatch<T extends BatchCall, A>(calls: T[], budget: Budget | null, options: BatchOptions<T, A>): A[] {
   const { send, refused } = options;
   if (budget === null) return send(calls);
-  const refusals = calls.map(({ args }) => (graphqlReadOf(args) && !budget.spend(causeOf(args), POINTS_PER_GRAPHQL_READ) ? refusalOf(args, budget) : null));
+  const refusals = calls.map(({ args }) => (isGraphqlRead(args) && !budget.spend(causeOf(args), POINTS_PER_GRAPHQL_READ) ? refusalOf(args, budget) : null));
   const sent = calls.filter((_, at) => refusals[at] === null);
   const answers = sent.length === 0 ? [] : send(sent);
   let next = 0;

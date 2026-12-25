@@ -3,7 +3,7 @@
  * HOW MANY POINTS EACH CALL SPENT: the cost its response carried, the pool's own counter put back on the calls that moved it, else the floor.
  */
 
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
 
 /**
  * @param e the ledger line of one call
