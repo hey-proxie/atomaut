@@ -6,6 +6,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh, REPO } from "./board-data.ts";
+import type { CategoryNode, EditionDayInput, EditionExistsInput, EditionNode, EditionPublication, OutsideBoardReaders, PublishEditionInput, ScheduledRunInput } from "./board-discussion.types.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
@@ -37,9 +38,7 @@ export const editionDay = (now: Date = new Date()): string => new Intl.DateTimeF
  */
 export const editionTitle = (day: string) => `Board report — ${day}`;
 
-export type Run = (args: string[]) => string;
-
-const [OWNER, NAME] = REPO.split("/");
+const [OWNER, NAME] = REPO.split("/", 2);
 
 /**
  * Create the date's edition, or UPDATE it in place when it exists -- a republish replaces the document the
@@ -51,7 +50,7 @@ const [OWNER, NAME] = REPO.split("/");
  * @param args.body the edition's document
  * @param args.run the `gh` runner, or the default
  */
-export function publishEdition({ day, body, run = gh }: { day: string; body: string; run?: Run; }): { url: string; action: "created" | "updated"; } {
+export function publishEdition({ day, body, run = gh }: PublishEditionInput): EditionPublication {
   const { repositoryId, categoryId, edition } = lookUpEdition({ day, run });
   if (edition) {
     rows().updateDiscussion({ discussionId: edition.id, body, run });
@@ -69,7 +68,7 @@ export function publishEdition({ day, body, run = gh }: { day: string; body: str
  * @param args.day the date the edition is for
  * @param args.run the `gh` runner, or the default
  */
-export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
+export function lookUpEdition({ day, run = gh }: EditionDayInput) {
   const repository = rows().discussionCategoriesOf({ owner: OWNER, name: NAME, run }).repository;
   const categoryId = categoryIdFor(repository.discussionCategories.nodes);
   const nodes = rows().discussionEditionsOf({ owner: OWNER, name: NAME, categoryId, run }).repository.discussions.nodes;
@@ -82,7 +81,7 @@ export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
  * @param nodes the repository's Discussion categories
  * @param slug the slug to find, by default `board-editions`
  */
-export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: string = EDITION_CATEGORY_SLUG): string {
+export function categoryIdFor(nodes: CategoryNode[], slug: string = EDITION_CATEGORY_SLUG): string {
   const found = nodes.find((n) => n.slug === slug);
   if (found) return found.id;
   throw new Error(`REFUSING to publish the board edition: this repository has no Discussion category with `
@@ -97,7 +96,7 @@ export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: stri
  * @param nodes the Discussions in the category
  * @param title the title the edition carries
  */
-export function editionFor(nodes: { id: string; title: string; url: string; }[], title: string) {
+export function editionFor(nodes: EditionNode[], title: string) {
   const matches = nodes.filter((n) => n.title === title);
   if (matches.length > 1) {
     throw new Error(`REFUSING: ${matches.length} Discussions are titled "${title}" `
@@ -116,7 +115,7 @@ export function editionFor(nodes: { id: string; title: string; url: string; }[],
  * @param args.run the `gh` runner, or the default
  * @param args.warn the seam a warning is said through
  */
-export function todaysEditionExists({ day, run = gh, warn = (line) => console.error(line) }: { day: string; run?: Run; warn?: (line: string) => void; }) {
+export function todaysEditionExists({ day, run = gh, warn = (line) => console.error(line) }: EditionExistsInput) {
   try {
     return lookUpEdition({ day, run }).edition !== null;
   } catch (error) {
@@ -140,7 +139,7 @@ export const OUTSIDE_BOARD_FLAG = "outside.board";
  * @param args.on whether `outside.board` is on
  * @param args.env the environment the run reads its event from
  */
-export const scheduledRunFindsWorkDone = ({ on, env = process.env }: { on: boolean; env?: Record<string, string | undefined>; }): boolean => on && env.GITHUB_EVENT_NAME === "schedule";
+export const scheduledRunFindsWorkDone = ({ on, env: environment = process.env }: ScheduledRunInput): boolean => on && environment.GITHUB_EVENT_NAME === "schedule";
 
 /**
  * The URL of the date's edition Discussion, or null when there is none OR GitHub could not be asked. A failed ask is "not found" here, unlike {@link todaysEditionExists}: that one stops a
@@ -149,7 +148,7 @@ export const scheduledRunFindsWorkDone = ({ on, env = process.env }: { on: boole
  * @param args.day the date the edition is for
  * @param args.run the `gh` runner, or the default
  */
-export function editionUrlIfPublished({ day, run = gh }: { day: string; run?: Run; }): string | null {
+export function editionUrlIfPublished({ day, run = gh }: EditionDayInput): string | null {
   try {
     return lookUpEdition({ day, run }).edition?.url ?? null;
   } catch {
@@ -175,9 +174,9 @@ function main() {
 }
 
 function reportOutsideBoard() {
-  const on = outsideBoardOn();
-  console.error(`${OUTSIDE_BOARD_FLAG} is ${on ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
-  process.exit(on ? 0 : EXIT_OFF);
+  const isOn = outsideBoardOn();
+  console.error(`${OUTSIDE_BOARD_FLAG} is ${isOn ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
+  process.exit(isOn ? 0 : EXIT_OFF);
 }
 
 function reportEdition() {
@@ -200,7 +199,7 @@ function lookUpEditionOrExit(day: string) {
   }
 }
 
-export function outsideBoardOn({ path = decisionSwitchesPath(HOME_SETTINGS), diagnostic = printDiagnostic, read = readFileSync }: { path?: string; diagnostic?: (line: string) => void; read?: typeof readFileSync; } = {}): boolean {
+export function outsideBoardOn({ path = decisionSwitchesPath(HOME_SETTINGS), diagnostic = printDiagnostic, read = readFileSync }: OutsideBoardReaders = {}): boolean {
   const switches: Readonly<Record<string, boolean | undefined>> = readSwitches(path, { diagnostic, state: processState, read });
   return switches[OUTSIDE_BOARD_FLAG] === true;
 }

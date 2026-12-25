@@ -1,7 +1,7 @@
 import { dequeuePullRequestOf } from "../ticket-port/queue-entry-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "../ticket-port/auto-merge-disarm.ts";
 import { reads } from "./code-host-reads.ts";
-import type { Run } from "./code-host-reads.types.ts";
+import type { DisarmOutcome, DisarmPort, QueuedDisarm } from "./disarm.types.ts";
 
 /**
  * The dequeue, by hand, for the comment: the same mutation `dequeuePullRequestOf` sends, with the pull request's node id.
@@ -17,18 +17,16 @@ const dequeueByHand = (id: string) => reads.dequeueByHandCommand(id);
  * @param args.repo the repository
  * @param args.run the raw run seam, or undefined
  */
-export function disarmRedLeg({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
-    disarmed: boolean; outcome: string; stuck: boolean;
-} {
+export function disarmRedLeg({ number, repo, run }: DisarmPort): DisarmOutcome {
   const port = { number, repo, run };
   try {
     return disarmSeatReadback(port);
-  } catch (cause) {
-    return { disarmed: false, outcome: `the pull request could not be read back (${(cause as Error).message})`, stuck: true };
+  } catch (error) {
+    return { disarmed: false, outcome: `the pull request could not be read back (${(error as Error).message})`, stuck: true };
   }
 }
 
-function disarmSeatReadback(port: { number: string; repo: string; run?: Run; }): { disarmed: boolean; outcome: string; stuck: boolean; } {
+function disarmSeatReadback(port: DisarmPort): DisarmOutcome {
   const before = readDisarmSeat(port);
   if (before.merged) return mergedOutcome();
   disableAutoMergeQuietly(port);
@@ -38,9 +36,7 @@ function disarmSeatReadback(port: { number: string; repo: string; run?: Run; }):
   return { disarmed: true, outcome: before.queued ? "already in the queue" : "disarmed", stuck: false };
 }
 
-type DisarmOutcome = { disarmed: boolean; outcome: string; stuck: boolean; };
-
-function afterDisarm(port: { number: string; repo: string; run?: Run; }, after: ReturnType<typeof readDisarmSeat>): DisarmOutcome | ReturnType<typeof readDisarmSeat> {
+function afterDisarm(port: DisarmPort, after: ReturnType<typeof readDisarmSeat>): DisarmOutcome | ReturnType<typeof readDisarmSeat> {
   if (after.merged) return mergedOutcome();
   if (!after.queued) return after;
   const refusal = dequeueQueuedPr({ port, after });
@@ -50,7 +46,7 @@ function afterDisarm(port: { number: string; repo: string; run?: Run; }, after: 
   return reread.queued ? { disarmed: false, outcome: `queued, and still queued after the dequeue; to take it out of the queue run: ${dequeueByHand(reread.id)}`, stuck: true } : reread;
 }
 
-function disableAutoMergeQuietly(port: { number: string; repo: string; run?: Run; }): void {
+function disableAutoMergeQuietly(port: DisarmPort): void {
   try {
     disableAutoMergeOf(port);
   } catch {
@@ -59,12 +55,12 @@ function disableAutoMergeQuietly(port: { number: string; repo: string; run?: Run
   }
 }
 
-function dequeueQueuedPr({ port, after }: { port: { number: string; repo: string; run?: Run; }; after: ReturnType<typeof readDisarmSeat>; }): { disarmed: boolean; outcome: string; stuck: boolean; } | null {
+function dequeueQueuedPr({ port, after }: QueuedDisarm): DisarmOutcome | null {
   try {
     dequeuePullRequestOf({ pullId: after.id, run: port.run });
     return null;
-  } catch (cause) {
-    return { disarmed: false, outcome: `queued, and the dequeue failed (${(cause as Error).message}); to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
+  } catch (error) {
+    return { disarmed: false, outcome: `queued, and the dequeue failed (${(error as Error).message}); to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
   }
 }
 

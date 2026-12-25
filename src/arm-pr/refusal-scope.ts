@@ -1,5 +1,5 @@
 import { reads } from "./code-host-reads.ts";
-import type { Run } from "./code-host-reads.types.ts";
+import type { RefusalScopeInput, RefusalScopeReading } from "./refusal-scope.types.ts";
 
 /** `HH:MM` inside `2026-09-22T19:13:44.000Z` -- the minute a reader acts on, without the seconds. */
 const ISO_CLOCK_START = 11;
@@ -24,10 +24,10 @@ const ISO_CLOCK_END = 16;
  * @param args.failure the read's own failure message, or null
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
-export function refusalScopeFor({ number, failure, run }: { number: string; failure: string | null; run?: Run; }): string {
-  const poolRefused = looksPoolRefused(failure);
-  const pool = poolRefused ? reads.graphqlPoolOf(run) : null;
-  return refusalScope({ number, poolRefused, pool });
+export function refusalScopeFor({ number, failure, run }: RefusalScopeInput): string {
+  const isPoolRefused = looksPoolRefused(failure);
+  const pool = isPoolRefused ? reads.graphqlPoolOf(run) : null;
+  return refusalScope({ number, poolRefused: isPoolRefused, pool });
 }
 
 /**
@@ -57,7 +57,7 @@ export function refusalScopeFor({ number, failure, run }: { number: string; fail
  * @param args.poolRefused whether the read failure looks like the credential's pool
  * @param args.pool the pool's reading, or null when it was not read
  */
-export function refusalScope({ number, poolRefused, pool }: { number: string; poolRefused: boolean; pool: import("../gh/api-pool.ts").Pool | null; }): string {
+export function refusalScope({ number, poolRefused, pool }: RefusalScopeReading): string {
   if (!poolRefused) {
     return `arm-pr: SCOPE -- this is about #${number} alone. That one read failed and nothing here says `
       + "anything about the arming credential or about any other open PR; re-running this arms #"
@@ -111,5 +111,5 @@ function returnPhrase(pool: import("../gh/api-pool.ts").Pool | null) {
  * @param message the `gh` failure's own text
  */
 export function looksPoolRefused(message: string | null): boolean {
-  return /\brate limit\b/i.test(String(message ?? ""));
+  return /\brate limit\b/i.test(String(message));
 }

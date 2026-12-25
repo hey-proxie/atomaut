@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readSwitches } from "../decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
+import type { OutsideArmReaders } from "./outside-arm.types.ts";
 
 /** agent-org#1573: THE KEY IN A PROJECT'S `.agent-org/decisions.json` THAT LETS AGENT-ORG ARM THAT PROJECT'S PULL REQUESTS FROM OUTSIDE IT. Absent is off; the project's own arming job runs beside it either way. */
 export const OUTSIDE_ARM_FLAG = "outside.arm";
@@ -15,6 +16,6 @@ export const OUTSIDE_ARM_FLAG = "outside.arm";
  * @param args.diagnostic the seam a diagnostic line is said through
  * @param args.state the process state the reader consults
  */
-export function outsideArmOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: { read?: typeof readFileSync; diagnostic?: (line: string) => void; state?: typeof processState; } = {}): boolean {
+export function outsideArmOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: OutsideArmReaders = {}): boolean {
   return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_ARM_FLAG] === true;
 }

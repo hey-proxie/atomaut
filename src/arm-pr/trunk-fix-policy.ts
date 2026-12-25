@@ -1,4 +1,5 @@
 import { newestVerdictRun } from "../trunk/trunk-red.ts";
+import type { JumpDecision, RedStreakRun, StreakReading, TrunkFixDeclaration } from "./trunk-fix-policy.types.ts";
 
 /**
  * #2391: THE FIX FOR A RED `main` JUMPS THE MERGE QUEUE -- the three decisions the row handed to its builder,
@@ -58,26 +59,24 @@ export const streakNames = (streak: ReturnType<typeof redStreak>, shas: string[]
  * A second reading of red here would let the two disagree about whether the fix is owed.
  * @param payload the `actions/workflows/<f>/runs` body
  */
-export function redStreak(payload: Parameters<typeof newestVerdictRun>[0]): { id: number; head_sha: string; conclusion: string; html_url: string; }[] {
+export function redStreak(payload: Parameters<typeof newestVerdictRun>[0]): RedStreakRun[] {
   return redStreakReading(payload).streak;
 }
 
 /**
  * What became of a GRANTED jump: `front` (read back at position 1), `behind` / `unconfirmed` (queued or possibly queued, NOT confirmed at the front -- exit `JUMP_UNCONFIRMED`), or `not-jumped` (nothing was enqueued, so the ordinary arm still has to run).
  */
-export type JumpResult = { kind: "front" | "behind" | "unconfirmed" | "not-jumped", why: string };
-
 /**
  * PURE. `redStreak`, plus whether the streak is KNOWN to have ended: `ended` is true only when a GREEN verdict was
  * seen after the reds. A streak that runs out of runs is not known to be over -- the next page may hold more of it,
  * which is exactly the difference between "the marker names nothing" and "this page does not say".
  * @param payload the body of the `actions/workflows/<f>/runs` answer
  */
-export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]): { streak: ReturnType<typeof redStreak>; ended: boolean; } {
+export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]): StreakReading {
   return streakOfRuns(payload?.workflow_runs ?? []);
 }
 
-function streakOfRuns(remaining: NonNullable<NonNullable<Parameters<typeof newestVerdictRun>[0]>["workflow_runs"]>): { streak: ReturnType<typeof redStreak>; ended: boolean; } {
+function streakOfRuns(remaining: NonNullable<NonNullable<Parameters<typeof newestVerdictRun>[0]>["workflow_runs"]>): StreakReading {
   const run = newestVerdictRun({ workflow_runs: remaining });
   if (run === null) return { streak: [], ended: false };
   if (run.conclusion !== "failure") return { streak: [], ended: true };
@@ -91,7 +90,7 @@ function streakOfRuns(remaining: NonNullable<NonNullable<Parameters<typeof newes
  * @param declaration the parsed `Fixes-trunk:` declaration of the PR body
  * @param streak `redStreak`'s answer, or null when it could not be read
  */
-export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDeclaration>, streak: ReturnType<typeof redStreak> | null): { marked: boolean; grant: boolean; reason: string; } {
+export function jumpDecision(declaration: TrunkFixDeclaration, streak: RedStreakRun[] | null): JumpDecision {
   if (declaration.kind === "none") return { marked: false, grant: false, reason: "" };
   if (declaration.kind === "malformed") return { marked: true, grant: false, reason: declaration.detail };
   if (streak === null) {
@@ -101,7 +100,7 @@ export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDecla
   return namedInStreak(declaration.shas, streak);
 }
 
-function namedInStreak(shas: string[], streak: ReturnType<typeof redStreak>): { marked: boolean; grant: boolean; reason: string; } {
+function namedInStreak(shas: string[], streak: RedStreakRun[]): JumpDecision {
   const named = streak.find((run) => shas.some((sha) => run.head_sha.toLowerCase().startsWith(sha)));
   return named
     ? { marked: true, grant: true, reason: `main is red and \`${named.head_sha.slice(0, SHA_ABBREV)}\` is in its current red streak (${named.html_url})` }
@@ -115,8 +114,8 @@ function namedInStreak(shas: string[], streak: ReturnType<typeof redStreak>): { 
  * "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed.
  * @param body the PR's body, or null or undefined
  */
-export function extractTrunkFixDeclaration(body: string | null | undefined): { kind: "none"; } | { kind: "fixes-trunk"; shas: string[]; } | { kind: "malformed"; detail: string; } {
-  const values = [...String(body ?? "").matchAll(TRUNK_FIX_LINE)].map((m) => m[1]);
+export function extractTrunkFixDeclaration(body: string | null | undefined): TrunkFixDeclaration {
+  const values = String(body).matchAll(TRUNK_FIX_LINE).map((m) => m[1]).toArray();
   if (values.length === 0) return { kind: "none" };
   const bad = values.find((v) => !MERGE_SHA.test(v));
   if (bad !== undefined) {

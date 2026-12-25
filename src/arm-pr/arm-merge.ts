@@ -1,7 +1,8 @@
 import { reads } from "./code-host-reads.ts";
 import type { Run } from "./code-host-reads.types.ts";
 import { enqueueAtFront, readRedStreak } from "./trunk-fix-jump.ts";
-import { extractTrunkFixDeclaration, jumpDecision, TRUNK_FIX_POLICY, type JumpResult } from "./trunk-fix-policy.ts";
+import { extractTrunkFixDeclaration, jumpDecision, TRUNK_FIX_POLICY } from "./trunk-fix-policy.ts";
+import type { JumpResult } from "./trunk-fix-policy.types.ts";
 import type { ArmMergeDependencies, ArmOutcome, ArmVerdict, JumpDecisionInput, PullRef, PullWithBody } from "./arm-merge.types.ts";
 
 export const defaultSleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);

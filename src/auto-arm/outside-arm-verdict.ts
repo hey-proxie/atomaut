@@ -2,12 +2,7 @@
  * What the outside home decides for one open pull request, from its policy fields and its armed state: a pure rule, with no read and no write.
  */
 import { armDecision } from "../pulls/arm-pr.ts";
-
-/**
- * What a pull request is to the armer that runs beside the project's own arming job. `labels` are names or `{ name }` objects (`gh pr list --json labels` gives the second); `armed` is {@link armedFromApi}'s answer, read apart because `gh pr list` has no merge-queue field.
- */
-export type OutsideArmPr = { number: number; state?: string; isDraft?: boolean; baseRefName?: string; isCrossRepository?: boolean; reviewDecision?: string | null; labels?: Array<string | { name: string; }>; };
-export type OutsideArmVerdict = { act: "arm" | "ready-and-arm" | "leave"; why: string; };
+import type { OutsideArmPr, OutsideArmVerdict } from "./outside-arm-verdict.types.ts";
 
 /**
  * PURE. What the home does with one pull request, on the refusals of the project's `arm` and `arm-approved` jobs: not open, not against `main`, a head in a fork, held, already armed (the second actor finds the work done and does nothing), and a draft is armed only when an approving review marks it ready first (`arm-approved`). A field the read did not carry is a refusal, never a pass: absence is not proof that the head is the repository's own. The order is `arm-approved`'s, so a line in a log says the same thing from either actor.

@@ -2,9 +2,9 @@
  * The orders the gate gives: the wake of a holder, the escalation to product-manager, and the order for each cycle move (agent-org#1426, #5009). Each names its cause, subject, discriminator and prompt; none does I/O.
  */
 import { deadlockKey, type DeadlockMove } from "../readings/b4-cycle.ts";
-import { BLOCKING_ESCALATION_SESSION, DEADLOCK_ESCALATION_SESSION, deadlockEscalationText, deadlockWakeText, escalationText, type Incident, type PullRequestState, wakeText } from "./gate-messages.ts";
-
-export type BlockingOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string };
+import { BLOCKING_ESCALATION_SESSION, DEADLOCK_ESCALATION_SESSION, deadlockEscalationText, deadlockWakeText, escalationText, wakeText } from "./gate-messages.ts";
+import type { Incident, PullRequestState } from "./gate-messages.types.ts";
+import type { BlockingOrder } from "./gate-orders.types.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
 
@@ -14,7 +14,7 @@ export const minutesSince = (since: number, now: number): number => Math.max(0, 
  * Strip what a discriminator or cause key should not carry: a pull request's `#` and a repository's `/`.
  * @param text the discriminator or cause key to clean
  */
-const slug = (text: string): string => text.replace(/[^\w.-]+/g, "-");
+const slug = (text: string): string => text.replaceAll(/[^\w.-]+/g, "-");
 
 /**
  * The escalation order (agent-org#1426). It reuses `ready-row-unclaimable`, as the wake does, and no ledger line is written for it: an escalation is not a new failure.

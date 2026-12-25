@@ -1,21 +1,8 @@
 /**
  * What a B4 shelving's reason names, a row or a pull request, and who holds it: the resolver a tick is given, the reading of a reason's reference, and the row keys a tick names rows by. Pure, with no I/O.
  */
-import type { PullRequestState } from "./gate-messages.ts";
-
-/** What a held row or pull request resolves to: the session holding it, and the row it stands for (a pull request's `Closes`), or `null` when none is known. `repo` is the keyed tracker that row is in (absent for the home tracker's). */
-export type Held = { holder: string; row: number | null; repo?: string };
-/** `repo` is `#N in <repo>`, a pull request of that repository. `tracker` is the repository whose tracker a BARE row number belongs to (absent for the home tracker), which `refOfShelving` sets. */
-export type Ref = { number: number; repo?: string; tracker?: string };
-/**
- * What a deadlock needs and a holder does not: the open pull request a ref names (its display name and the rows it declares it closes), and the open rows a row waits on (`b4-cycle.ts`; the home
- * tracker's unless `tracker` names another's). `closingPrOf` is the holder's open pull request that closes `row`, with its review decision: `null` when the holder has none the gate can read (agent-org#1426).
- */
-export type Waits = { prOf: (ref: Ref) => { pr: string; closes: number[] } | null; blockersOf: (row: number, tracker?: string) => number[]; closingPrOf: (row: number, holder: string, tracker?: string) => PullRequestState | null };
-/** `waits` is absent on a resolver written without the edges (a test's table), which finds no deadlock. */
-export type Resolver = ((ref: Ref) => Held | null) & { waits?: Waits };
-/** `repo` is the repository whose tracker the row is in: absent for the home tracker's rows, and set for a keyed tracker's, whose reasons number ITS rows. */
-export type Shelved = { number: number; reason: string; repo?: string };
+import type { PullRequestState } from "./gate-messages.types.ts";
+import type { ClosingRowInput, Held, Ref, Resolver, ResolverGiven, Shelved, Waits } from "./shelving-references.types.ts";
 
 /**
  * WHO HOLDS THE THING A REASON NAMES. A bare `#N` is a claimed ROW first (its own `session:` label, and it stands for itself), then an open pull request of the home repository (its label, and the row
@@ -55,11 +42,11 @@ function resolveRef(ref: Ref, given: ResolverGiven): Held | null {
 
 function prOfRef(given: ResolverGiven, ref: Ref) {
   const pr = prNamed(given, ref);
-  const repo = ref.repo ?? ref.tracker;
-  return pr === undefined ? null : { pr: repo === undefined ? `#${ref.number}` : `${repo.split("/").pop()}#${ref.number}`, closes: given.closesOf(pr) };
+  const repository = ref.repo ?? ref.tracker;
+  return pr === undefined ? null : { pr: repository === undefined ? `#${ref.number}` : `${repository.split("/").pop()}#${ref.number}`, closes: given.closesOf(pr) };
 }
 
-function closingPrOfRow(given: ResolverGiven, { row, holder, tracker }: { row: number; holder: string; tracker?: string }): PullRequestState | null {
+function closingPrOfRow(given: ResolverGiven, { row, holder, tracker }: ClosingRowInput): PullRequestState | null {
   const pr = given.prs.find((p) => p.repo === tracker && given.closesOf(p).includes(row) && given.sessionOf(p) === holder);
   if (pr === undefined) return null;
   return { pr: pr.repo === undefined ? `#${pr.number}` : `${pr.repo.split("/").pop()}#${pr.number}`, review: pr.reviewDecision ?? null };
@@ -70,10 +57,9 @@ function prNamed({ prs }: ResolverGiven, { number, repo, tracker }: Ref) {
 }
 
 function rowsOfTracker({ rows, trackers = {} }: ResolverGiven, tracker?: string) {
-  return tracker === undefined ? rows : Object.hasOwn(trackers, tracker) ? trackers[tracker] : [];
+  return tracker === undefined ? rows : (Object.hasOwn(trackers, tracker) ? trackers[tracker] : []);
 }
 
-export type ResolverGiven = { rows: { number: number; blockedBy?: unknown }[]; prs: { number: number; repo?: string; reviewDecision?: string | null }[]; trackers?: Record<string, { number: number; blockedBy?: unknown }[]>; sessionOf: (item: any) => string | null; closesOf: (pr: any) => number[] };
 
 /**
  * The OPEN rows a row's `blockedBy` edge names. `nodes` keeps closed blockers, which are waits that have cleared; a node with no `state` is read as open (`arm-pr.ts`'s `openBlockersOf`, which drags in the arming path and is not imported here).
@@ -90,9 +76,9 @@ const REGION_REASON = /^overlaps the Region of #/;
 /**
  * A row's identity across trackers, which `holdingsOf`'s `named` is a set of: the bare number for the home tracker's, `<repo>#<number>` for a keyed tracker's.
  * @param number the row's number
- * @param repo the keyed tracker's repository, absent for the home tracker's
+ * @param repository the keyed tracker's repository, absent for the home tracker's
  */
-export const rowKey = (number: number, repo?: string): number | string => (repo === undefined ? number : `${repo}#${number}`);
+export const rowKey = (number: number, repository?: string): number | string => (repository === undefined ? number : `${repository}#${number}`);
 
 /** The overlap B4 named in a pull-request reason: `overlaps #878 in a11ign/agent-org, which already touches: .github/workflows/ci.yml, package.json. B4: ...` gives `.github/workflows/ci.yml, package.json`. */
 export const TOUCHED_FILES = /which already touches: (.+?)\. B4:/;
@@ -107,8 +93,8 @@ export const TOUCHED_FILES = /which already touches: (.+?)\. B4:/;
  */
 export function refOfShelving({ reason, repo }: Shelved): Ref | null {
   const ref = heldRefOf(reason);
-  const keepsRef = ref === null || repo === undefined || ref.repo !== undefined || !REGION_REASON.test(reason);
-  return keepsRef ? ref : { ...ref, tracker: repo };
+  const isKeepsRef = ref === null || repo === undefined || ref.repo !== undefined || !REGION_REASON.test(reason);
+  return isKeepsRef ? ref : { ...ref, tracker: repo };
 }
 
 /**

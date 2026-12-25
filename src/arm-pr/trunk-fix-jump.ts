@@ -1,7 +1,9 @@
 import { TRUNK_WORKFLOW } from "../trunk/trunk-red.ts";
 import { reads } from "./code-host-reads.ts";
 import type { Run } from "./code-host-reads.types.ts";
-import { type JumpResult, redStreakReading, redStreak, streakNames, RED_STREAK_MAX_PAGES, RED_STREAK_PAGE_SIZE } from "./trunk-fix-policy.ts";
+import type { JumpResult } from "./trunk-fix-policy.types.ts";
+import type { FrontReading, PullSeatInput, QueueEntry, QueueEntryPosition, QueueSeat, RedStreakInput, RedStreakPage, RedStreakPagesInput, RedStreakRuns, SeatReading, StreakPageReading } from "./trunk-fix-jump.types.ts";
+import { redStreakReading, redStreak, streakNames, RED_STREAK_MAX_PAGES, RED_STREAK_PAGE_SIZE } from "./trunk-fix-policy.ts";
 
 /**
  * IMPURE. Put ONE granted PR at the front of the merge queue, and say what a READ of the queue then shows.
@@ -25,20 +27,20 @@ import { type JumpResult, redStreakReading, redStreak, streakNames, RED_STREAK_M
  * @param target.repo the repository it lives in
  * @param target.run the caller's `gh` runner, or absent when the code host runs it
  */
-export function enqueueAtFront({ number, repo, run }: { number: string; repo: string; run?: Run; }): JumpResult {
+export function enqueueAtFront({ number, repo, run }: PullSeatInput): JumpResult {
   const read = readSeatReading({ number, repo, run });
   return read.kind === "failed" ? read.result : jumpFromSeat({ number, repo, run }, read.seat);
 }
 
-function readSeatReading({ number, repo, run }: { number: string; repo: string; run?: Run; }): { kind: "seat"; seat: ReturnType<typeof readSeat>; } | { kind: "failed"; result: JumpResult; } {
+function readSeatReading({ number, repo, run }: PullSeatInput): SeatReading {
   try {
     return { kind: "seat", seat: readSeat({ number, repo, run }) };
-  } catch (cause) {
-    return { kind: "failed", result: { kind: "not-jumped", why: `could not read #${number}'s queue seat: ${(cause as Error).message}` } };
+  } catch (error) {
+    return { kind: "failed", result: { kind: "not-jumped", why: `could not read #${number}'s queue seat: ${(error as Error).message}` } };
   }
 }
 
-function jumpFromSeat({ number, repo, run }: { number: string; repo: string; run?: Run; }, seat: ReturnType<typeof readSeat>): JumpResult {
+function jumpFromSeat({ number, repo, run }: PullSeatInput, seat: ReturnType<typeof readSeat>): JumpResult {
   if (seat.mergeQueueEntry !== null && seat.mergeQueueEntry !== undefined) return judgeSeat(seat.mergeQueueEntry, "it was already queued");
   if (seat.mergeStateStatus !== "CLEAN") {
     return { kind: "not-jumped", why: `mergeStateStatus is ${seat.mergeStateStatus}, not CLEAN -- not ready to enqueue yet` };
@@ -50,8 +52,8 @@ function jumpRefusal(seat: ReturnType<typeof readSeat>, run?: Run): string | nul
   try {
     reads.jumpToFront({ id: seat.id, headOid: seat.headRefOid, run });
     return null;
-  } catch (cause) {
-    return (cause as Error).message;
+  } catch (error) {
+    return (error as Error).message;
   }
 }
 
@@ -61,8 +63,8 @@ function jumpRefusal(seat: ReturnType<typeof readSeat>, run?: Run): string | nul
  * @param entry.state the entry's state
  * @param how how it came to be queued
  */
-function judgeSeat(entry: { position: number; state?: string; }, how: string): JumpResult {
-  return atFrontOfQueue(entry)
+function judgeSeat(entry: QueueEntryPosition, how: string): JumpResult {
+  return isAtFrontOfQueue(entry)
     ? { kind: "front", why: `${how}, and the queue reads back position 1 (${entry.state})` }
     : { kind: "behind", why: `${how}, and the queue reads back position ${entry.position} (${entry.state}), NOT the front` };
 }
@@ -73,7 +75,7 @@ function judgeSeat(entry: { position: number; state?: string; }, how: string): J
  * a yes, which is `armMerge`'s rule about exit codes said the other way round.
  * @param entry the queue entry read back, or null or absent when the PR is not queued
  */
-export function atFrontOfQueue(entry: { position?: unknown; } | null | undefined): boolean {
+export function isAtFrontOfQueue(entry: FrontReading | null | undefined): boolean {
   return entry?.position === 1;
 }
 
@@ -83,10 +85,7 @@ export function atFrontOfQueue(entry: { position?: unknown; } | null | undefined
  * @param target.repo the repository it lives in
  * @param target.run the caller's `gh` runner, or absent when the code host runs it
  */
-function readSeat({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
-    id: string; headRefOid: string; mergeStateStatus: string;
-    mergeQueueEntry: { position: number; state: string; } | null;
-} {
+function readSeat({ number, repo, run }: PullSeatInput): QueueSeat {
   return reads.readQueueSeat({ number, repo, run });
 }
 
@@ -99,15 +98,15 @@ function readSeat({ number, repo, run }: { number: string; repo: string; run?: R
  * @param target.run the caller's `gh` runner, or absent when the code host runs it
  * @param refusal the mutation's own error, or null when it reported success
  */
-function readBack({ number, repo, run }: { number: string; repo: string; run?: Run; }, refusal: string | null): JumpResult {
+function readBack({ number, repo, run }: PullSeatInput, refusal: string | null): JumpResult {
   try {
     return judgeReadBack(readSeat({ number, repo, run }).mergeQueueEntry, refusal);
-  } catch (cause) {
-    return { kind: "unconfirmed", why: `the jump ${refusal === null ? "reported success" : "was refused"} and the read-back FAILED, so its position is unknown: ${(cause as Error).message}` };
+  } catch (error) {
+    return { kind: "unconfirmed", why: `the jump ${refusal === null ? "reported success" : "was refused"} and the read-back FAILED, so its position is unknown: ${(error as Error).message}` };
   }
 }
 
-function judgeReadBack(mergeQueueEntry: { position: number; state: string; } | null, refusal: string | null): JumpResult {
+function judgeReadBack(mergeQueueEntry: QueueEntry | null, refusal: string | null): JumpResult {
   if (mergeQueueEntry) return judgeSeat(mergeQueueEntry, refusal === null ? "the jump reported success" : `the jump reported a failure (${refusal}) yet it is queued`);
   return refusal === null
     ? { kind: "unconfirmed", why: "the jump reported success and the PR is NOT in the merge queue on read-back" }
@@ -126,7 +125,7 @@ function judgeReadBack(mergeQueueEntry: { position: number; state: string; } | n
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  * @param args.error the seam a read failure is said through
  */
-export function readRedStreak({ repo, shas, run, error }: { repo: string; shas: string[]; run?: Run; error: (line: string) => void; }): ReturnType<typeof redStreak> | null {
+export function readRedStreak({ repo, shas, run, error }: RedStreakInput): ReturnType<typeof redStreak> | null {
   const runs: any[] = [];
   const pages = readPagesOrNull({ repo, shas, run, runs, error });
   if (pages === null) return null;
@@ -135,16 +134,16 @@ export function readRedStreak({ repo, shas, run, error }: { repo: string; shas: 
   return null;
 }
 
-function readPagesOrNull({ repo, shas, run, runs, error }: { repo: string; shas: string[]; run?: Run; runs: any[]; error: (line: string) => void; }): ReturnType<typeof readRedStreakPages> | null {
+function readPagesOrNull({ repo, shas, run, runs, error }: RedStreakPagesInput): ReturnType<typeof readRedStreakPages> | null {
   try {
     return readRedStreakPages({ repo, shas, run, runs });
-  } catch (cause) {
-    error(`arm-pr: could not read ${TRUNK_WORKFLOW}'s runs on main: ${(cause as Error).message}`);
+  } catch (error_) {
+    error(`arm-pr: could not read ${TRUNK_WORKFLOW}'s runs on main: ${(error_ as Error).message}`);
     return null;
   }
 }
 
-function readRedStreakPages({ repo, shas, run, runs }: { repo: string; shas: string[]; run?: Run; runs: any[]; }): ReturnType<typeof redStreak> | undefined {
+function readRedStreakPages({ repo, shas, run, runs }: RedStreakRuns): ReturnType<typeof redStreak> | undefined {
   for (let page = 1; page <= RED_STREAK_MAX_PAGES; page += 1) {
     const settled = readStreakPage({ repo, shas, run, runs, page });
     if (settled !== null) return settled.streak;
@@ -152,7 +151,7 @@ function readRedStreakPages({ repo, shas, run, runs }: { repo: string; shas: str
   return undefined;
 }
 
-function readStreakPage({ repo, shas, run, runs, page }: { repo: string; shas: string[]; run?: Run; runs: any[]; page: number; }): { streak: ReturnType<typeof redStreak>; } | null {
+function readStreakPage({ repo, shas, run, runs, page }: RedStreakPage): StreakPageReading | null {
   const answered = reads.trunkRunsPage({ repo, workflow: TRUNK_WORKFLOW, page, perPage: RED_STREAK_PAGE_SIZE, run });
   runs.push(...answered);
   const { streak, ended } = redStreakReading({ workflow_runs: runs });

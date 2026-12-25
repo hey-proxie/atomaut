@@ -2,6 +2,8 @@
  * The verdicts an arm and a disarm are judged by, read back from the pull request's state, and the predicate that says whether a pull request may be armed at all.
  */
 import { holdersOf, HOLD_PREFIX } from "../holds/hold-label.ts";
+import type { ArmVerdict } from "../arm-pr/arm-merge.types.ts";
+import type { Armability, ArmabilityInput, DisarmVerdict, MergedReadBack, PrReadBack } from "./arm-verdicts.types.ts";
 
 /**
  * May anything ARM this PR? One answer for the sweep and for the per-PR job: a second copy of this check would be the same shape with a longer fuse.
@@ -14,7 +16,7 @@ import { holdersOf, HOLD_PREFIX } from "../holds/hold-label.ts";
  * @param given.labels the pull request's labels
  * @param given.holdReason the reason the hold recorded, `null` when none
  */
-export function armabilityOf({ labels, holdReason = null }: { labels: string[]; holdReason?: string | null; }): { arm: boolean; reason: string; } {
+export function armabilityOf({ labels, holdReason = null }: ArmabilityInput): Armability {
   const holders = holdersOf(labels);
   if (holders.length === 0) return { arm: true, reason: "not held" };
   return {
@@ -47,7 +49,7 @@ export const REARM_LABEL = "rearm-on-release";
  *
  * @param prAfterArm the pull request as read back from the API after the arm
  */
-export function armVerdict(prAfterArm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { armed: boolean; reason: string; } {
+export function armVerdict(prAfterArm: PrReadBack | null): ArmVerdict {
   if (isMerged(prAfterArm)) {
     return { armed: true, reason: "it MERGED -- auto-merge did its job between the arm and this read, "
       + "which is why `autoMergeRequest` reads null" };
@@ -73,7 +75,7 @@ function holdOffUnarmedReason(): string {
  * alone does not distinguish a merged PR from one somebody shut.
  * @param pr the pull request as read from the API
  */
-function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined): boolean {
+function isMerged(pr: MergedReadBack | null | undefined): boolean {
   if (pr?.merged === true) return true;
   return String(pr?.state ?? "").toUpperCase() === "MERGED";
 }
@@ -89,7 +91,7 @@ function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined)
  *
  * @param prAfterDisarm the pull request as read back from the API
  */
-export function disarmVerdict(prAfterDisarm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { disarmed: boolean; reason: string; } {
+export function disarmVerdict(prAfterDisarm: PrReadBack | null): DisarmVerdict {
   if (isMerged(prAfterDisarm)) {
     return { disarmed: false, reason: alreadyMergedDisarmReason() };
   }

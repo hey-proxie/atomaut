@@ -14,22 +14,22 @@
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { decideAndWarn, refusalBeforeArming, skipIfHeld } from "../auto-arm/sweep-decision.ts";
+import { decideAndWarn, refusalBeforeArming, shouldSkipIfHeld } from "../auto-arm/sweep-decision.ts";
 import { armedFromApi, armedReason, personHoldVerdict } from "./pr-armed-state.ts";
 import { outsideArmOn, runArmPr, EXIT as ARM_EXIT } from "./arm-pr.ts";
 import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
 import { readyPullRequest } from "../ticket-port/outside-arm-calls.ts";
 import { attempt } from "../lib/attempt.ts";
 import { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-import { armedMeanwhileLine, mergedMeanwhileLine, retryRead, sleepSync } from "../auto-arm/sweep-read-retries.ts";
+import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
+import { armedMeanwhileLine, mergedMeanwhileLine, hasReadSaidTrue, sleepSync } from "../auto-arm/sweep-read-retries.ts";
 
 const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
 
 export { armedFromApi };
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
 export { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
+export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
 
 /**
  * The exit codes are the contract: 0 means the queue is drained, with every skip reported; 1 means at least one PR could not be armed, and it is named; 2 means a lookup failed, which is inconclusive and never fine.
@@ -329,7 +329,7 @@ function sweepCandidate(number: string, { repo, outside, failed }: { repo: strin
   if (facts === null || skipsForkHead({ number, repo, outside })) return;
   const { arm, reason } = decideAndWarn({ number, labels: facts.labels, checkRunCount: facts.checkRunCount });
   const refusal = arm ? refusalBeforeArming({ number, repo, author: facts.author, prBody: facts.prBody, run: trimmedRunOrOwn() }) : ({ kind: "clear" } as { kind: "clear" });
-  if (skipIfHeld({ number, repo, arm, reason, refusal, failed })) return;
+  if (shouldSkipIfHeld({ number, repo, arm, reason, refusal, failed })) return;
   armAndReport({ number, repo, reason, failed });
 }
 
@@ -390,7 +390,7 @@ export function confirmArmed(number: string, repo: string, { read = readArmed, s
     read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
     log?: (line: string) => void;
 } = {}): boolean {
-  return retryRead({ number, repo, label: "confirm-armed", reads: CONFIRM_ARMED_READS,
+  return hasReadSaidTrue({ number, repo, label: "confirm-armed", reads: CONFIRM_ARMED_READS,
     waitMs: CONFIRM_ARMED_WAIT_MS, waitFor: waitBetweenReads, read, sleep, log });
 }
 
@@ -449,7 +449,7 @@ export function mergedMeanwhile(number: string, repo: string, { read = readMerge
     read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
     log?: (line: string) => void;
 } = {}): boolean {
-  return retryRead({ number, repo, label: "merged-meanwhile", reads: MERGED_MEANWHILE_READS,
+  return hasReadSaidTrue({ number, repo, label: "merged-meanwhile", reads: MERGED_MEANWHILE_READS,
     waitMs: MERGED_MEANWHILE_WAIT_MS, waitFor: waitBetweenReads, read, sleep, log });
 }
 
