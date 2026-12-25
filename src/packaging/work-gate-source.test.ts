@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ModuleTextReader } from "./work-gate-source.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
@@ -62,14 +64,20 @@ test("NEGATIVE CONTROL: a file outside `work-gate/` is not read -- not a neighbo
 
 test("the real tree: the text is `src/work-gate.ts` and then each non-test file under `src/work-gate/`, each present in full", () => {
   const entry = readFileSync(join(SRC, "work-gate.ts"), "utf8");
-  const files = readdirSync(join(SRC, "work-gate")).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort();
+  const files = readdirSync(join(SRC, "work-gate")).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).toSorted(compareCodeUnits);
   assert.ok(files.includes("org-health.ts"), "the directory still holds the module the first pin reads: an empty listing would pass for the wrong reason");
   const text = workGateSource();
   assert.ok(text.startsWith(entry), "the entry is first");
-  for (const file of files) assert.ok(text.includes(readFileSync(join(SRC, "work-gate", file), "utf8")), `work-gate/${file} is in the text`);
+  for (const file of files) {
+    const body = readFileSync(join(SRC, "work-gate", file), "utf8");
+    assert.ok(text.includes(body), `work-gate/${file} is in the text`);
+  }
   const tests = readdirSync(join(SRC, "work-gate")).filter((f) => f.endsWith(".test.ts"));
   assert.ok(tests.length > 0, "the directory holds test files, so the exclusion below is exercised");
-  for (const file of tests) assert.ok(!text.includes(readFileSync(join(SRC, "work-gate", file), "utf8")), `work-gate/${file} is a test, not source`);
+  for (const file of tests) {
+    const body = readFileSync(join(SRC, "work-gate", file), "utf8");
+    assert.ok(!text.includes(body), `work-gate/${file} is a test, not source`);
+  }
 });
 
 /** The guard's own file, excluded in code: it reads `src/work-gate.ts` on purpose (above), to prove the helper returns it, and a guard that listed itself would be writing its own exemption. */
@@ -79,16 +87,15 @@ const SELF = fileURLToPath(import.meta.url);
 const DIRECT_READ = /readFileSync\([^)]*work-gate(?:\/[^"'`)]*)?\.ts["'`]/;
 
 /**
- * The test files under `dir` (recursive) whose text reads the gate's source directly, as paths relative to `dir`.
+ * The test files under `src/` (recursive) whose text reads the gate's source directly, as paths relative to `src/`.
  *
- * @param dir the directory to walk for test files
  * @param text the text of a file, given its full path; by default it is read from disk
  */
-function directReaders(dir: string, text: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((entry) => entry.endsWith(".test.ts") && join(dir, entry) !== SELF)
-    .filter((entry) => DIRECT_READ.test(text(join(dir, entry))))
-    .sort();
+function directReaders(text: ModuleTextReader = (path) => readFileSync(path, "utf8")): string[] {
+  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((entry) => entry.endsWith(".test.ts") && join(SRC, entry) !== SELF)
+    .filter((entry) => DIRECT_READ.test(text(join(SRC, entry))))
+    .toSorted(compareCodeUnits);
 }
 
 test("POSITIVE CONTROL: the pattern notices each shape the 32 readers had, and passes a call to the helper (mutation: loosen it to `/(?!)/`, and this goes red)", () => {
@@ -110,7 +117,7 @@ test("POSITIVE CONTROL: the pattern notices each shape the 32 readers had, and p
 test("no test reads `src/work-gate.ts` or a file under `src/work-gate/` directly: each reads the module set through `src/lib/work-gate-source.ts`", () => {
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((entry) => entry.endsWith(".test.ts"));
   assert.ok(files.includes("packaging/work-gate.test.ts") && files.length > 100, "the walk sees the suite: an empty walk would pass for the wrong reason");
-  assert.deepEqual(directReaders(SRC), []);
+  assert.deepEqual(directReaders(), []);
   const text = (path: string) => (path === join(SRC, "packaging", "work-gate.test.ts") ? `const gate = readFileSync(new URL("../work-gate.ts", import.meta.url), "utf8");` : "");
-  assert.deepEqual(directReaders(SRC, text), ["packaging/work-gate.test.ts"]);
+  assert.deepEqual(directReaders(text), ["packaging/work-gate.test.ts"]);
 });
