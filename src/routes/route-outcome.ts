@@ -137,8 +137,7 @@ function outcomeOrFault(row: number, facts: RouteOutcomeFacts, diagnostic: Diagn
   try {
     return routeOutcomeOf(facts);
   } catch (error) {
-    // eslint-disable-next-line unicorn/prefer-error-is-error -- Error.isError is not in the Node line CI runs (24.x), so instanceof stays until it is
-    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written: ${error instanceof Error ? error.message : String(error)}`);
+    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written: ${Error.isError(error) ? error.message : String(error)}`);
     return null;
   }
 }
