@@ -100,8 +100,8 @@ function trustFixOf(untrusted: readonly { root: string; level: string }[], file:
  * @param deps the process runner, as `exec`
  */
 export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const { path, answered } = lookUpCodex(deps);
-  if (!answered) return [unlocated("codex", "codex", "Codex")];
+  const path = codexPath(deps);
+  if (path === null && isCodexUnlocated(deps)) return [unlocated("codex", "codex", "Codex")];
   if (path === null) {
     return [{ ...failed("codex", "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"), repair: { item: "frozen", says: "install the Codex the pin names" } }];
   }
@@ -120,11 +120,16 @@ export const notLocated = (program: string, name: string): string => `\`which ${
 const unlocated = (row: string, program: string, name: string): PluginCheck => failed(row, notLocated(program, name), "run `atomaut doctor` again");
 
 /**
- * Where `codex` is on the path (null when it is not), and whether `which` answered at all.
+ * Where `codex` is on the path, or null when it is not, or `which` did not answer ({@link isCodexUnlocated}).
  * @param deps the process runner, as `exec`
  */
-export function lookUpCodex(deps: Pick<PluginDeps, "exec">): Readonly<{ path: string | null; answered: boolean }> {
+export function codexPath(deps: Pick<PluginDeps, "exec">): string | null {
   const found = deps.exec("which", ["codex"]);
-  const path = found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
-  return { path, answered: found.status !== null };
+  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
 }
+
+/**
+ * Whether `which codex` gave no answer, asked once {@link codexPath} has found none.
+ * @param deps the process runner, as `exec`
+ */
+export const isCodexUnlocated = (deps: Pick<PluginDeps, "exec">): boolean => deps.exec("which", ["codex"]).status === null;

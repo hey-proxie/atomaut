@@ -121,7 +121,7 @@ export type PoolDeps = Readonly<{
   paneEnv?: PaneEnv;
   /** When the Claude process in a pane started (HEY-182): `herdr pane process-info` and `/proc` by default, which only read. Background work launched before it is not live. A test gives the panes' start times, or none. */
   paneClaudeStart?: PaneClaudeStart;
-  /** Checks, and puts back, the board's and the terminal's serves on the exposure (A11-279); the instance passes the machine's. Absent: the pool checks nothing, as in every test. */
+  /** Checks, and puts back, the board's and the terminal's serves on the exposure (A11-279); the instance passes the machine's, which answers null when the board's stop cut it (HEY-410), and the last checks then stand. Absent: the pool checks nothing, as in every test. */
   serveCheck?: () => Promise<readonly ServeCheck[] | null>;
   /** Reads the host for the board's alerts (A11-279, `host-alerts.ts`): `/tmp`'s entries, this boot's kernel log, the hang settings. The instance passes the machine's. Absent: only the exposure's alerts are raised, as in every test. */
   hostAlertReads?: HostAlertReads;
