@@ -10,8 +10,8 @@ import type { EngineFile, EngineState, HoldLimit, SeatEngine } from "./engine-st
 const NOTHING: EngineState = { holds: {}, seats: {}, counted: {} };
 
 /**
- * The file's path in `stateDir`.
- * @param stateDir the plugin's state folder
+ * The file's path in `stateDirectory`.
+ * @param stateDirectory the plugin's state folder
  */
 export const enginesPath = (stateDirectory: string): string => join(stateDirectory, "reviewer-engines.json");
 

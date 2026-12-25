@@ -1,4 +1,4 @@
-/** What `helper.test.ts` and `helper.e2e.test.ts` both use. */
+/** What `voice-helper-package.test.ts` and `voice-helper-build.e2e.test.ts` both use. */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

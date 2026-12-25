@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseDocument } from "yaml";
 import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
-import { read } from "./helper.test.support.ts";
+import { read } from "./voice-helper-files.test.support.ts";
+import type { WorkflowStep } from "./index.types.ts";
 
 const workflow = new URL("../../.github/workflows/voice-helper.yml", import.meta.url).pathname;
 
@@ -20,7 +21,7 @@ test("Info.plist asks for the microphone with a reason, is an agent app with no 
 
 test("the entitlements are the microphone's and no more, which the hardened runtime needs", () => {
   const entitlements = read("VoiceHelper.entitlements");
-  assert.deepEqual([...entitlements.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key), ["com.apple.security.device.audio-input"]);
+  assert.deepEqual(entitlements.matchAll(/<key>([^<]+)<\/key>/g).map(([, key]) => key).toArray(), ["com.apple.security.device.audio-input"]);
 });
 
 test("the Swift protocol version is the plugin's, so a helper built from another checkout is refused by name", () => {
@@ -37,7 +38,7 @@ test("the helper's socket is the user's alone, a stale one is removed, and it qu
 });
 
 test("the workflow runs the helper's self-test on the app it built, after the signing check and before the second build", () => {
-  const steps: { run?: string }[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
+  const steps: WorkflowStep[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
   const at = (needle: string) => steps.findIndex((step) => step.run?.includes(needle));
   const selfTest = steps.findIndex((step) => step.run?.trim() === '"$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test');
   const signing = at("codesign --verify");
