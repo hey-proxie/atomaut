@@ -24,7 +24,6 @@
     "src/packaging/shared-stash-guard.test.ts": 98,
     "src/packaging/update-primary.test.ts": 90,
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
-    "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/ticket-mode/request-thread-load.test.ts": 172,
     "src/ticket-mode/serve-ticket-only-host.test.ts": 139,

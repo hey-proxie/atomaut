@@ -172,7 +172,6 @@
     "src/packaging/wake-keyed-stale-deps.test.ts",
     "src/packaging/wake-limited-session.test.ts",
     "src/packaging/wake-no-clear-for-instances.test.ts",
-    "src/packaging/wake-spare-teardown.test.ts",
     "src/packaging/wake-stranded-order.test.ts",
     "src/packaging/wake-triage-digest.test.ts",
     "src/packaging/wake/backlog-report.test.ts",
