@@ -51,7 +51,6 @@
     "src/packaging/trunk-revert-guard.test.ts": 55,
     "src/packaging/update-primary.test.ts": 90,
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
-    "src/packaging/wake-escalation-answered.test.ts": 62,
     "src/packaging/wake-one-row.test.ts": 62,
     "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/plugins/cli-install-commands.test.ts": 59,

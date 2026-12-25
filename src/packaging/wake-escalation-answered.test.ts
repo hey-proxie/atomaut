@@ -1,23 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `gh` here is an injected seam; nothing imported reaches the real one
 /**
  * This file stays apart from `wake.test.ts`, because that file reaches `gh` and the token-less acceptance job refuses it.
+ * A tick here is `deliver` and `finishTick` over a real ledger file, in this process; one run of the entry after another is `wake-escalation-answered.e2e.test.ts`'s.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, appendFileSync, chmodSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { escalateStuck } from "../wake/merge-queue-wait.ts";
 import { escalatedKeys } from "../wake/session-endings.ts";
 import { deliveryCounts, ledgerKeyOf, ESCALATED, RESET } from "../wake/seat-reset.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { deliver } from "../wake/fyi-queue.ts";
+import { parseOrders } from "../wake/seat-reset.ts";
+import { finishTick } from "../wake.ts";
 
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
-const STUB_MODE = 0o755;
 const MINUTE = 60_000;
 const DELIVERY_GAP = 20 * MINUTE;
 const HOUR = 60 * MINUTE;
@@ -44,25 +43,77 @@ const sixDeliveries = (key: string, from = LONG_AGO) =>
 const marker = (kind: string, key: string, at: number) => `${at}\t${kind}\t${key}\n`;
 
 /**
- * One tick of the real entry over `ledger`, and every `gh` argument line it issued.
- * The entry runs with PATH stubs over a real ledger file, because a test that handed `escalateStuck` its memory would pass with the writer deleted.
- * Removing the label leaves the state the gate saw before it escalated, so the ledger mark is the only record that it did.
- * @param dir the temporary folder holding the ledger and the `gh` and `herdr` stubs
- * @param orders the order lines piped into the entry
- * @param options the optional settings for the stubs
+ * One tick over the ledger in `dir`: the delivery decides what is stuck and the tick's end escalates it, as `main` does, with `gh` recorded.
+ * The ledger is a real file, because a test that handed `escalateStuck` its memory would pass with the writer deleted.
+ * @param dir the temporary folder holding the ledger
+ * @param orders the order lines
+ * @param options the optional settings
  * @param options.ghFails when true, every `gh` call is refused
  */
 function tick(dir: string, orders: string[], { ghFails = false } = {}) {
-  const ghLog = join(dir, "gh-calls");
-  writeFileSync(ghLog, "");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s' '{"result":{"workspaces":[]}}'\n`);
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> '${ghLog}'\n${ghFails ? "echo refused >&2\nexit 1\n" : ""}`);
-  for (const name of ["herdr", "gh"]) chmodSync(join(dir, name), STUB_MODE);
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], {
-    input: `${orders.join("\n")}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
-  const labels = readFileSync(ghLog, "utf8").split("\n").filter((line) => line.includes("--add-label"));
-  return { ran, labels, ledger: readFileSync(join(dir, "wake-ledger"), "utf8") };
+  const ledger = join(dir, "wake-ledger");
+  const asked: string[] = [];
+  const gh = (args: string[]) => {
+    asked.push(args.join(" "));
+    if (ghFails) throw new Error("refused");
+    return "";
+  };
+  const got = deliver(parseOrders(`${orders.join("\n")}\n`), { agents: [], roster: [] }, { counts: deliveryCounts(ledger), run: () => "{}", record: () => undefined });
+  const stderr = finished({ ledger, got, gh });
+  return { ran: { stderr }, labels: asked.filter((line) => line.includes("--add-label")), ledger: readFileSync(ledger, "utf8") };
+}
+
+/**
+ * The tick's end, with the process's exit held back and its stderr read.
+ * @param given what the tick ends with
+ * @param given.ledger the ledger's path
+ * @param given.got what the delivery answered
+ * @param given.gh the `gh` an escalation runs
+ */
+function finished({ ledger, got, gh }: { ledger: string; got: ReturnType<typeof deliver>; gh: (args: string[]) => string }): string {
+  const said: string[] = [];
+  endHeld(holdExit(said), { handed: { sent: [], refused: [] } as never, sent: got.sent, gateRefused: got.refused, stuck: got.stuck, outaged: got.outaged, ledgerPath: ledger, unavailable: () => null,
+    seams: { run: gh, ask: { post: () => undefined, stateOf: () => "idle", now: Date.now } } });
+  return said.join("");
+}
+
+/**
+ * Ends the tick while the exit is held, and puts it back.
+ * @param restore puts the exit and stderr back
+ * @param given what the tick ends with
+ */
+function endHeld(restore: () => void, given: Parameters<typeof finishTick>[0]): void {
+  try {
+    exitsThrough(given);
+  } finally {
+    restore();
+  }
+}
+
+/**
+ * Makes `process.exit` throw and collects stderr into `said`; returns what puts both back.
+ * @param said where each write goes
+ */
+function holdExit(said: string[]): () => void {
+  const real = { exit: process.exit, write: process.stderr.write };
+  process.exit = (() => {
+    throw EXITED;
+  }) as typeof process.exit;
+  process.stderr.write = ((text: string) => (said.push(text), true)) as typeof process.stderr.write;
+  return () => {
+    Object.assign(process, { exit: real.exit });
+    process.stderr.write = real.write;
+  };
+}
+
+const EXITED = new Error("the tick exited");
+
+function exitsThrough(given: Parameters<typeof finishTick>[0]): void {
+  try {
+    finishTick(given);
+  } catch (error) {
+    if (error !== EXITED) throw error;
+  }
 }
 
 function withLedger<T>(seed: string, body: (dir: string) => T): T {
@@ -74,20 +125,6 @@ function withLedger<T>(seed: string, body: (dir: string) => T): T {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-test("#2462 THE NEGATIVE: a key escalated on tick 1 and unchanged on tick 2 is NOT labelled again", () => {
-  withLedger(sixDeliveries(KEY), (dir) => {
-    const first = tick(dir, [order(KEY)]);
-    assert.deepEqual(first.labels, [ESCALATION_LABEL_EDIT], first.ran.stderr);
-    assert.match(first.ledger, new RegExp(`\\t${ESCALATED}\\t${KEY.replaceAll("/", "\\/")}\\n`),
-      "the escalation is written down where the next tick reads it");
-    const second = tick(dir, [order(KEY)]);
-    assert.deepEqual(second.labels, [], `the removal was an answer, and the gate re-labelled: ${second.ran.stderr}`);
-    assert.match(second.ran.stderr, /ALREADY ESCALATED #2451/, "the skip is said, not silent");
-    const third = tick(dir, [order(KEY)]);
-    assert.deepEqual(third.labels, [], "and it stays off tick after tick, not merely once");
-  });
-});
 
 test("#2462 POSITIVE: a CHANGED key at the cap escalates, on the same row as an escalated one", () => {
   const seed = sixDeliveries(KEY) + marker(ESCALATED, KEY, LONG_AGO + MARKED_AT) + sixDeliveries(CHANGED_KEY, LONG_AGO + MINUTE);

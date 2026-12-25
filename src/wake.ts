@@ -81,6 +81,7 @@ type HandoffsTick = ReturnType<typeof deliverHandoffsNow>;
 type RoutedTick = Awaited<ReturnType<typeof routeTick>>;
 type ReadyTick = Awaited<ReturnType<typeof readyOrders>>;
 type ReviewerTick = ReturnType<typeof reviewerTokensOf>;
+type EscalationSeams = { run: (args: string[]) => string; ask: NonNullable<Parameters<typeof escalateStuck>[2]>["ask"]; };
 type DeliverOptions = NonNullable<Parameters<typeof deliver>[2]>;
 type TickWiring = { paths: TickPaths; gate: GateTick; handoffs: HandoffsTick; routed: RoutedTick; ready: ReadyTick; reviewer: ReviewerTick; };
 
@@ -328,13 +329,14 @@ function readRoleBrief(session: string): string | null {
  * @param tick.ledgerPath the delivery ledger's path
  * @param tick.unavailable the reason a label cannot take an order, or null
  * @param tick.settled the orders settled as their seat ended
+ * @param tick.seams how an escalation reaches `gh` and asks the session; the real ones when not given
  */
-export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [] }: {
+export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [], seams }: {
         handed: ReturnType<typeof deliverHandoffs>; sent: string[]; gateRefused: string[]; stuck: string[];
-        outaged: string[]; ledgerPath: string; unavailable: (label: string) => string | null; settled?: string[];
+        outaged: string[]; ledgerPath: string; unavailable: (label: string) => string | null; settled?: string[]; seams?: EscalationSeams;
     }): never {
   reportWoken(handed, sent, settled);
-  escalateStuckCauses(stuck, ledgerPath, unavailable);
+  escalateStuckCauses(stuck, { ledgerPath, unavailable, seams });
   exitIfStuck(stuck);
   exitIfOutaged(outaged);
   exitWithRefusals([...handed.refused, ...gateRefused], ledgerPath);
@@ -345,9 +347,9 @@ function reportWoken(handed: ReturnType<typeof deliverHandoffs>, sent: string[],
   for (const line of [...(handed.settled ?? []), ...settled]) process.stderr.write(`${line}\n`);
 }
 
-function escalateStuckCauses(stuck: string[], ledgerPath: string, unavailable: (label: string) => string | null): void {
+function escalateStuckCauses(stuck: string[], { ledgerPath, unavailable, seams }: { ledgerPath: string; unavailable: (label: string) => string | null; seams?: EscalationSeams }): void {
   for (const line of stuck) process.stderr.write(`STUCK ${line}\n`);
-  escalateStuck(stuck, undefined, { ...escalationMemory(ledgerPath, unavailable) });
+  escalateStuck(stuck, seams?.run, { ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
 }
 
 function exitIfStuck(stuck: string[]): void {
