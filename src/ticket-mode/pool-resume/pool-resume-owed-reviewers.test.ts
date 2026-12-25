@@ -50,7 +50,8 @@ async function board() {
     ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => moved.now, ...over });
   const open = (number: number): string => host.seedPull(REPO, number, { head: HEAD, settled: true, trust: "inside" }).url;
   const restartHerdr = (): void => { moved.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000); };
-  return { moved, fixture, host, reviewer, instance, open, restartHerdr };
+  const reboot = (): void => { moved.boot = "boot-2"; };
+  return { moved, fixture, host, reviewer, instance, open, restartHerdr, reboot };
 }
 
 type Board = Awaited<ReturnType<typeof board>>;
@@ -102,7 +103,7 @@ async function firstInstance(run: Board, over: Partial<Parameters<typeof newPool
   return ctx;
 }
 
-for (const [name, restart] of [["herdr restart", (run: Board) => run.restartHerdr()], ["boot", ({ moved, restartHerdr }: Board) => { moved.boot = "boot-2"; restartHerdr(); }]] as const) {
+for (const [name, restart] of [["herdr restart", (run: Board) => run.restartHerdr()], ["boot", ({ reboot, restartHerdr }: Board) => { reboot(); restartHerdr(); }]] as const) {
   test(`HEY-382: a re-review a ${name} took is started by the instance that replaces the one still looking, once, with the lost one's brief`, async () => {
     const run = await board();
     const { url } = await replacedDuringLook(run, () => restart(run));

@@ -150,7 +150,7 @@ function isRereviewOfEarlier(ctx: PoolContext, key: string, { reviews, head }: R
 function isRereviewCutShort(pass: Pass, url: string, state: ReviewState): boolean {
   const { head } = state;
   const started = rereviewStartedAt(pass, `${url}@${head}`, state);
-  return started !== null && isJustBeforeHerdr(pass, started) && !isWrittenSince(pass.reviewer.verdictFileOf({ pr: url, head }), started);
+  return started !== null && isWithinRestartReach(pass, started) && !isWrittenSince(pass.reviewer.verdictFileOf({ pr: url, head }), started);
 }
 
 /** When the re-review of the head `key` was started, by the pool of `pass`, after the review on `state` that it answers; null when none was. */
@@ -163,7 +163,7 @@ function rereviewStartedAt(pass: Pass, key: string, state: ReviewState): number 
 }
 
 /** Whether a start at `at` was less than a review's claim lease before the herdr restart of `pass`, or, for a look made again, since that restart was read. An instance's restart takes no pane, so no start is. */
-function isJustBeforeHerdr(pass: Pass, at: number): boolean {
+function isWithinRestartReach(pass: Pass, at: number): boolean {
   const { restart, herdrStartedMs, resumedAt } = pass;
   if (restart === "instance" || herdrStartedMs === null) return false;
   if (resumedAt !== undefined && at >= resumedAt) return true;
