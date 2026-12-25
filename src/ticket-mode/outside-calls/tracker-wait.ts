@@ -11,9 +11,9 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
-/** How often the loop is looked at while a call is out, in ms: a hold shorter than this can pass unseen. */
+/** How often the loop is looked at while a call is out, in ms. */
 const SAMPLE_MS = 20;
-/** A look at the loop later than this, in ms, saw a hold. A free loop's delays stay under it. */
+/** A look at the loop later than this, in ms, saw a hold: a free loop's delays stay under it. So a hold shorter than this is never seen, and one under SAMPLE_MS more than it may not be. */
 const HOLD_LATE_MS = 20;
 
 /** How long a piece of work took, how much of it was the board's own time, and the wait on the tracker that is the rest, in ms. */
@@ -54,11 +54,13 @@ class Waits {
     };
   }
 
-  /** Ends the work, a call still out included, and answers what was waited in all. */
-  over(): number {
+  /** What was waited in the stretches that have ended. */
+  get waitedMs(): number { return this.#waitedMs; }
+
+  /** Ends the work, a call still out included. */
+  over(): void {
     this.#endSpan();
     this.#over = true;
-    return this.#waitedMs;
   }
 
   #openSpan(): void {
@@ -101,7 +103,7 @@ export async function timedApartFromTracker(work: () => Promise<unknown>, { now 
   const started = now();
   await (scope ??= new AsyncLocalStorage()).run(waits, work).finally(() => waits.over());
   const ms = now() - started;
-  const waitedMs = waits.over();
+  const { waitedMs } = waits;
   return { ms, ownMs: ms - waitedMs, waitedMs };
 }
 
