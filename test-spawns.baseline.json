@@ -170,7 +170,6 @@
     "src/packaging/standalone-candidate.test.ts",
     "src/packaging/standalone-roots.test.ts",
     "src/packaging/state-dir-spelled.test.ts",
-    "src/packaging/stranded-branches.test.ts",
     "src/packaging/suite-slot-ceiling.test.ts",
     "src/packaging/suite-slot-hold.test.ts",
     "src/packaging/suite-slot-refused.test.ts",

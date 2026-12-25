@@ -49,7 +49,6 @@
     "src/packaging/repeating-lines.test.ts": 334,
     "src/packaging/row-reachability/region-walk.test.ts": 119,
     "src/packaging/shared-stash-guard.test.ts": 98,
-    "src/packaging/stranded-branches.test.ts": 118,
     "src/packaging/suite-slot-ceiling.test.ts": 144,
     "src/packaging/suite-slot-hold.test.ts": 266,
     "src/packaging/suite-slots.test.ts": 179,
