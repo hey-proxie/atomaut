@@ -1,5 +1,4 @@
-import type { Given, Pending } from "./use-changes.ts";
-
+import type { Given, Pending } from "./use-changes.types.ts";
 /** What the person types in the confirmation's inputs: each setting's value. */
 export type Held = Record<string, string>;
 

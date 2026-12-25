@@ -1,6 +1,7 @@
 import type { PluginsAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { usePluginsRead, useProvidedPluginsRead, type PluginsReadValue } from "./PluginsRead.tsx";
+import { usePluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
+import type { PluginsReadValue } from "./PluginsRead.types.ts";
 import type { BadgeProps } from "./AttentionBadge.types.ts";
 
 /**

@@ -1,23 +1,16 @@
-import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
-import type { PluginsAnswer } from "../api/types.ts";
+import type { PluginsAnswer, ViewConnection } from "../api/types.ts";
 import { dataAfterFailure } from "../api/use-poll.ts";
-import type { PollState, PollView } from "../api/use-poll.types.ts";
-import type { ViewConnection } from "../api/types.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import { nextDelay } from "../api/poll-schedule.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-
-/** The plugins as the instance last answered them: `/api/plugins`, with `refresh` to read them again. The shape the shared lifecycle components take. */
-export type PluginsReadValue = PollView<PluginsAnswer> & Readonly<{ refresh: () => void }>;
+import type { AnswerReadArguments, Attempt, FailedAnswer, FailureState, Held, HeldAfterArguments, PluginsReadProps, PluginsReadValue, ReadAgainTimerArguments, ReadOfInstanceProps } from "./PluginsRead.types.ts";
 
 const PluginsReadContext = createContext<PluginsReadValue | null>(null);
-
-type Held = Readonly<{ client: Client; view: PollView<PluginsAnswer>; misses: number }>;
-
-type Attempt = Readonly<{ count: number; check: boolean }>;
 
 const LOADING: PollView<PluginsAnswer> = { state: "loading", data: null, refusal: null, cached: false };
 
@@ -39,12 +32,12 @@ export const NOT_READ_YET: PluginsReadValue = { ...LOADING, refresh: () => undef
  * @param props the page's props
  * @param props.children the page the read is provided to
  */
-export function PluginsRead({ children }: Readonly<{ children: ReactNode }>) {
+export function PluginsRead({ children }: PluginsReadProps) {
   const { connectionsReady } = useShell();
   return connectionsReady ? <ReadOfInstance>{children}</ReadOfInstance> : <PluginsReadContext.Provider value={NOT_READ_YET}>{children}</PluginsReadContext.Provider>;
 }
 
-function ReadOfInstance({ children }: Readonly<{ children: ReactNode }>) {
+function ReadOfInstance({ children }: ReadOfInstanceProps) {
   return <PluginsReadContext.Provider value={usePluginsRead()}>{children}</PluginsReadContext.Provider>;
 }
 
@@ -66,13 +59,13 @@ export function usePluginsRead(): PluginsReadValue {
   const [held, setHeld] = useState<Held>(() => ({ client, view: start, misses: 0 }));
   const [attempt, setAttempt] = useState<Attempt>({ count: 0, check: false });
   useAnswerRead({ client, connection, attempt, start, setHeld });
-  const waiting = held.client === client && held.view.state === "reconnecting";
-  const checking = held.client === client && !held.view.cached && isChecking(held.view);
-  useReadAgainTimer({ waiting, checking, held, setAttempt });
+  const isWaiting = held.client === client && held.view.state === "reconnecting";
+  const isRunningChecks = held.client === client && !held.view.cached && isChecking(held.view);
+  useReadAgainTimer({ waiting: isWaiting, checking: isRunningChecks, held, setAttempt });
   return { ...(held.client === client ? held.view : start), refresh: () => setAttempt(({ count }) => ({ count: count + 1, check: true })) };
 }
 
-function useAnswerRead({ client, connection, attempt, start, setHeld }: Readonly<{ client: Client; connection: ViewConnection | null; attempt: Attempt; start: PollView<PluginsAnswer>; setHeld: Dispatch<SetStateAction<Held>> }>): void {
+function useAnswerRead({ client, connection, attempt, start, setHeld }: AnswerReadArguments): void {
   useEffect(() => {
     const reading = new AbortController();
     void (attempt.check ? client.pluginsCheckedAgain : client.plugins)(reading.signal).then((answer) => {
@@ -84,7 +77,7 @@ function useAnswerRead({ client, connection, attempt, start, setHeld }: Readonly
   }, [client, connection, attempt, start, setHeld]);
 }
 
-function useReadAgainTimer({ waiting, checking, held, setAttempt }: Readonly<{ waiting: boolean; checking: boolean; held: Held; setAttempt: Dispatch<SetStateAction<Attempt>> }>): void {
+function useReadAgainTimer({ waiting, checking, held, setAttempt }: ReadAgainTimerArguments): void {
   useEffect(() => {
     if (!waiting && !checking) return undefined;
     const timer = setTimeout(() => setAttempt(({ count }) => ({ count: count + 1, check: false })), waiting ? nextDelay(held.misses) : CHECKING_MS);
@@ -102,7 +95,7 @@ function startOf(client: Client, connection: ViewConnection | null): PollView<Pl
   return kept === null ? LOADING : { state: "ready", data: kept.data, refusal: null, cached: true };
 }
 
-function heldAfter(before: Held, { answer, client, connection, start }: Readonly<{ answer: Answer<PluginsAnswer>; client: Client; connection: ViewConnection | null; start: PollView<PluginsAnswer> }>): Held {
+function heldAfter(before: Held, { answer, client, connection, start }: HeldAfterArguments): Held {
   const view = viewAfter(before.client === client ? before.view : start, answer, connection);
   return { client, view, misses: view.state === "reconnecting" ? (before.client === client ? before.misses : 0) + 1 : 0 };
 }
@@ -123,7 +116,7 @@ function viewAfter(before: PollView<PluginsAnswer>, answer: Answer<PluginsAnswer
  * @param connection the connection of the instance that failed to answer
  * @param answer the failed answer
  */
-function failureOf(connection: ViewConnection | null, answer: Extract<Answer<unknown>, { ok: false }>): PollState {
+function failureOf(connection: ViewConnection | null, answer: FailedAnswer): FailureState {
   if (answer.unreachable) return "unreachable";
   return looksLikeRestart(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
 }

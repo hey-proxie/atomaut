@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
-
+import type { FailureBannerProps } from "./FailureBanner.types.ts";
 /**
  * The banner of a failure: the server's sentence for an action it refused or a read that failed, with Retry and Dismiss, which hides that sentence until the next failure. An instance that cannot be
  * reached is the shared frame's instead, above the last good list. A `title` heads the sentence, for the one the page says is a failed publish.
@@ -10,7 +10,7 @@ import { ErrorState } from "../lifecycle/ErrorState.tsx";
  * @param props.onRetry runs the failed action again
  * @param props.onDismiss called when the sentence is dismissed
  */
-export function FailureBanner({ sentence, title, onRetry, onDismiss }: Readonly<{ sentence: string | null; title?: string; onRetry: () => void; onDismiss: () => void }>) {
+export function FailureBanner({ sentence, title, onRetry, onDismiss }: FailureBannerProps) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     if (sentence === null) setDismissed(null);

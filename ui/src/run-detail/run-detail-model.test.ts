@@ -2,14 +2,24 @@ import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { queueOf, RUNS_OF, type State } from "../../test/run-detail/run-detail-stand.ts";
 import type { RunEntry } from "../runs/runs-model.ts";
-import { boardOf, boardOfStatus, calloutOf, detailOf, drawnBoardOf, headerActionsOf, logOf, noPullsText, statusWordOf, propertiesOf, pullRowsOf, readyPullOf, stepsOf, terminalHrefOf, timesOf, type RunBoard } from "./run-detail-model.ts";
-
+import { boardOf, boardOfStatus, calloutOf, detailOf, drawnBoardOf, headerActionsOf, logOf, noPullsText, statusWordOf, propertiesOf, pullRowsOf, readyPullOf, stepsOf, terminalHrefOf, timesOf } from "./run-detail-model.ts";
+import type { RunBoard } from "./run-detail-model.types.ts";
 const queueFor = (state: State) => queueOf(RUNS_OF[state].runs);
 const runFor = (state: State): RunEntry => {
   const entry = queueFor(state).entries.find((candidate) => candidate.ticket.key === RUNS_OF[state].key);
   if (entry === undefined) throw new Error(`no run for ${state}`);
   return entry;
 };
+
+const calloutFor = (state: State) => calloutOf(runFor(state), queueFor(state), boardOf(runFor(state), queueFor(state)));
+
+function expectRunActionsAsVerbs(state: Parameters<typeof runFor>[0]): void {
+  const entry = runFor(state);
+  const queue = queueFor(state);
+  expect(headerActionsOf(entry, queue).map(({ verb }) => verb), state).toEqual(runActions(entry, queue.publish, queue.entries));
+}
+
+const parkedRun = () => ({ ...runFor("running"), working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229", until: "done" }], waitText: "Waiting on ticket A11-229 (In Progress)" } }) as unknown as RunEntry;
 
 describe("which board a run is drawn as", () => {
   it("maps every status of RUN_STATUSES to a board, so a status added later fails until it is mapped", () => {
@@ -103,10 +113,9 @@ describe("the callout of a run Awaiting review that is not a draft (HEY-377)", (
 });
 
 describe("the callout of a run parked on a wait (A11-272)", () => {
-  const parkedRun = (waitText: string) => ({ ...runFor("running"), working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229", until: "done" }], waitText } }) as unknown as RunEntry;
 
   it("is titled Waiting, not Working, and says what it waits on and until when", () => {
-    const entry = parkedRun("Waiting on ticket A11-229 (In Progress)");
+    const entry = parkedRun();
     const queue = queueOf([entry as never]);
     const callout = calloutOf(entry, queue, boardOf(entry, queue));
     expect(callout.title).toBe("Waiting");
@@ -115,7 +124,7 @@ describe("the callout of a run parked on a wait (A11-272)", () => {
   });
 
   it("draws the header with the Queued board's still ring and quiet colour, not the turning spinner, and a run at work keeps the spinner", () => {
-    const entry = parkedRun("Waiting on ticket A11-229 (In Progress)");
+    const entry = parkedRun();
     const queue = queueOf([entry as never]);
     expect(drawnBoardOf(entry, queue, "running")).toBe("queued");
     expect(drawnBoardOf(runFor("running"), queueFor("running"), "running")).toBe("running");
@@ -128,7 +137,7 @@ describe("the callout of a run parked on a wait (A11-272)", () => {
 
   it("names the wait cycle a queued ticket is in, as a paragraph of its callout", () => {
     const files = ["lab:middleware/runtime/main.py"];
-    const parked = { ...parkedRun("Waiting on ticket A11-229 (In Progress)"), ticket: { key: "A11-231" }, paths: files } as unknown as RunEntry;
+    const parked = { ...parkedRun(), ticket: { key: "A11-231" }, paths: files } as unknown as RunEntry;
     const held = { ...runFor("queued"), ticket: { key: "A11-229" }, paths: files, blockers: undefined } as unknown as RunEntry;
     const queue = queueOf([parked as never, held as never]);
     expect(calloutOf(held, queue, "queued").paragraphs).toContain("in a wait cycle: A11-229 → A11-231 → A11-229");
@@ -136,7 +145,6 @@ describe("the callout of a run parked on a wait (A11-272)", () => {
 });
 
 describe("the callout says the backend's own words", () => {
-  const calloutFor = (state: State) => calloutOf(runFor(state), queueFor(state), boardOf(runFor(state), queueFor(state)));
 
   it("says what a running worker is waiting on (workingNote), under the board's title", () => {
     expect(calloutFor("running")).toEqual({ title: "Working", paragraphs: ["Waiting for fleet:patch --apply to finish on a11y-worker-11. The remaining steps start when it does."], help: null });
@@ -198,11 +206,6 @@ describe("the header", () => {
     for (const state of ["running", "queued", "blocked", "needs", "handback", "awaiting", "ready", "done", "failed", "cancelled"] as const) expectRunActionsAsVerbs(state);
   });
 
-  function expectRunActionsAsVerbs(state: Parameters<typeof runFor>[0]): void {
-    const entry = runFor(state);
-    const queue = queueFor(state);
-    expect(headerActionsOf(entry, queue).map(({ verb }) => verb), state).toEqual(runActions(entry, queue.publish, queue.entries));
-  }
 
   it("names Stop and Dismiss as the boards do, and colours them", () => {
     const actions = headerActionsOf(runFor("running"), queueFor("running"));
@@ -229,7 +232,8 @@ describe("the header", () => {
     expect(terminalHrefOf({ ...live, workspace: undefined, pane: undefined } as RunEntry, stop, { terminal: template, connection })).toBeNull();
     expect(terminalHrefOf({ ...live, pane: undefined } as RunEntry, stop, { terminal: template, connection })).toBeNull();
     const talking = { ...live, talk: true } as RunEntry;
-    expect(terminalHrefOf(talking, headerActionsOf(talking, queueFor("running")), { terminal: template, connection })).toBeNull();
+    const talkingActions = headerActionsOf(talking, queueFor("running"));
+    expect(terminalHrefOf(talking, talkingActions, { terminal: template, connection })).toBeNull();
   });
 });
 

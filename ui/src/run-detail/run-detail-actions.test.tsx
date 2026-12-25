@@ -1,13 +1,27 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { PERSONAL, queueingConfig, standFetch, standInTab, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields, type State } from "../../test/run-detail/run-detail-stand.ts";
+import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { headerButtons, pageFor, posts, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "./use-talk.ts";
-
+import type { RunRequestLog } from "./run-detail-actions.types.ts";
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const blankTab = () => standInTab("about:blank");
-const queueReads = (fetchWith: { requests: readonly { method: string; path: string }[] }) => fetchWith.requests.filter(({ method, path }) => method === "GET" && path.endsWith("/api/queue")).length;
+const queueReads = (fetchWith: RunRequestLog) => fetchWith.requests.filter(({ method, path }) => method === "GET" && path.endsWith("/api/queue")).length;
+
+function movingInstance(first: readonly RunFields[]) {
+  const state = { runs: first };
+  const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueOf(state.runs); } };
+  return { state, stand: { connections: [PERSONAL], instances: { personal: instance } } };
+}
+
+const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
+
+async function opened(stand: Stand) {
+  history.replaceState(null, "", addressOf("running"));
+  render(<RunsApp fetchWith={standFetch(stand)} />);
+  for (let hop = 0; hop < 6; hop += 1) await advance(0);
+}
 
 describe("a press of a header button", () => {
   it("posts /api/queue/<key>/<verb> and has the shell read the queue again", async () => {
@@ -157,17 +171,6 @@ describe("Talk to it, when herdr does not open", () => {
 });
 
 describe("polling", () => {
-  function movingInstance(first: readonly RunFields[]) {
-    const state = { runs: first };
-    const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueOf(state.runs); } };
-    return { state, stand: { connections: [PERSONAL], instances: { personal: instance } } };
-  }
-  const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
-  async function opened(state: State, stand: Stand) {
-    history.replaceState(null, "", addressOf(state));
-    render(<RunsApp fetchWith={standFetch(stand)} />);
-    for (let hop = 0; hop < 6; hop += 1) await advance(0);
-  }
 
   beforeEach(() => {
     rstest.useFakeTimers();
@@ -178,7 +181,7 @@ describe("polling", () => {
 
   it("follows the run while it works: its step and its state change at the next read", async () => {
     const { state, stand } = movingInstance(RUNS_OF.running.runs);
-    await opened("running", stand);
+    await opened(stand);
     expect(screen.getByRole("img", { name: "Running now" })).toBeTruthy();
     const failed = { ...RUNS_OF.failed.runs[0], ticket: RUNS_OF.running.runs[0].ticket } as RunFields;
     state.runs = [failed];
@@ -190,7 +193,7 @@ describe("polling", () => {
 
   it("moves the marked step when the worker reports the next one", async () => {
     const { state, stand } = movingInstance(RUNS_OF.running.runs);
-    await opened("running", stand);
+    await opened(stand);
     state.runs = [{ ...RUNS_OF.running.runs[0], currentStep: 3 }];
     await advance(5_000);
     const marks = [...document.querySelectorAll(".step svg")].map((mark) => mark.getAttribute("aria-label"));
@@ -199,7 +202,7 @@ describe("polling", () => {
 
   it("shows run gone once the run leaves the queue, whether the queue holds others or none", async () => {
     const { state, stand } = movingInstance(RUNS_OF.running.runs);
-    await opened("running", stand);
+    await opened(stand);
     state.runs = [RUNS_OF.queued.runs[0]];
     await advance(5_000);
     expect(screen.getByText("This run is no longer on the board")).toBeTruthy();

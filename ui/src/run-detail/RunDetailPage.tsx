@@ -16,14 +16,15 @@ import { Callout } from "./Callout.tsx";
 import { Properties } from "./Properties.tsx";
 import { PullRequests } from "./PullRequests.tsx";
 import { RunDisclosures } from "./RunDisclosures.tsx";
-import { Breadcrumb, RunHeader, type HeaderControls } from "./RunHeader.tsx";
+import { Breadcrumb, RunHeader } from "./RunHeader.tsx";
+import type { HeaderControls } from "./RunHeader.types.ts";
 import { boardOf, calloutOf, checkRowsOf, detailOf, logOf, disclosuresOf, headerActionsOf, mergeRowOf, propertiesOf, pullRowsOf, stepsOf, terminalHrefOf } from "./run-detail-model.ts";
 import { Steps } from "./Steps.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
 import { useFollowTerminal, useQueueReadAt } from "./use-stale-terminal.ts";
 import { useTalk } from "./use-talk.ts";
-
+import type { RunKeyProps, RunEntryOfProps, RunDetailProps, HeaderControlsOptions, PublishControlOptions, Clear, Refresh, RunParts, RunPresses, Shell } from "./RunDetailPage.types.ts";
 /** The loading layout's words, which the board's skeleton is labelled with. */
 const LOADING = "Loading run";
 
@@ -32,7 +33,7 @@ const LOADING = "Loading run";
  * @param props the run to draw
  * @param props.runKey the key of the run on the queue
  */
-export function RunDetailPage({ runKey }: Readonly<{ runKey: string }>) {
+export function RunDetailPage({ runKey }: RunKeyProps) {
   return useShell().connectionsReady ? <Content runKey={runKey} /> : <DetailSkeleton label={LOADING} />;
 }
 
@@ -44,7 +45,7 @@ export function RunDetailPage({ runKey }: Readonly<{ runKey: string }>) {
  * @param props the run to draw
  * @param props.runKey the key of the run on the queue
  */
-function Content({ runKey }: Readonly<{ runKey: string }>) {
+function Content({ runKey }: RunKeyProps) {
   const { queue, connection, client } = useShell();
   const full = usePoll<QueueEntryView>(client.queueEntry(runKey), { connection, isEmpty: () => false, repeat: false });
   useReadFullOnQueue(queue, full);
@@ -65,7 +66,7 @@ function useReadFullOnQueue(queue: LifecycleView<QueueView>, full: Poll<QueueEnt
   }, [queue.data]);
 }
 
-function runEntryOf({ data, full, runKey, gone }: Readonly<{ data: QueueView; full: Poll<QueueEntryView>; runKey: string; gone: ReactNode }>): ReactNode {
+function runEntryOf({ data, full, runKey, gone }: RunEntryOfProps): ReactNode {
   const entry = data.entries.find((candidate) => candidate.ticket.key === runKey);
   if (entry === undefined) return gone;
   return <RunDetail entry={detailOf(entry, full.data)} queue={data} log={logOf(data, full.data, runKey)} checks={full.data?.afterMergeChecks} unreadable={full.data?.afterMergeUnreadable} />;
@@ -82,23 +83,6 @@ function RunGone() {
   );
 }
 
-type Shell = ReturnType<typeof useShell>;
-
-type RunPresses = ReturnType<typeof useRunPresses>;
-
-type Board = ReturnType<typeof boardOf>;
-
-type RunParts = Readonly<{
-  shell: Shell;
-  entry: RunDetailEntry;
-  queue: QueueView;
-  board: Board;
-  presses: RunPresses;
-  log: QueueEntryView["runLog"];
-  checks: QueueEntryView["afterMergeChecks"];
-  unreadable: QueueEntryView["afterMergeUnreadable"];
-}>;
-
 /**
  * One run, drawn as the board its status maps to. A press of a verb posts it and has the shell read the queue again; Talk to it is its own press, which says in the banner why herdr did not open.
  * The verbs wait while the instance cannot be reached, and while the queue drawn is the tab's kept copy.
@@ -110,7 +94,7 @@ type RunParts = Readonly<{
  * @param props.checks the run's after-merge checks, from its own read
  * @param props.unreadable the reason the after-merge checks cannot be read, when they cannot
  */
-function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: RunDetailEntry; queue: QueueView; log: QueueEntryView["runLog"]; checks: QueueEntryView["afterMergeChecks"]; unreadable: QueueEntryView["afterMergeUnreadable"] }>) {
+function RunDetail({ entry, queue, log, checks, unreadable }: RunDetailProps) {
   const shell = useShell();
   const presses = useRunPresses(shell, entry, queue);
   const board = boardOf(entry, queue);
@@ -122,7 +106,7 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
   );
 }
 
-function useRunPresses({ client, config, connection, queue: read }: Shell, entry: RunDetailEntry, queue: QueueView) {
+export function useRunPresses({ client, config, connection, queue: read }: Shell, entry: RunDetailEntry, queue: QueueView) {
   const inputs = { client, connection, config, refresh: read.refresh };
   const actions = useRunActions(inputs);
   const talk = useTalk(inputs);
@@ -167,7 +151,7 @@ function RunMain({ shell, entry, queue, board, presses, log, checks, unreadable 
   );
 }
 
-function clearPresses({ actions, talk, publisher, failedRun }: RunPresses): () => void {
+function clearPresses({ actions, talk, publisher, failedRun }: RunPresses): Clear {
   return () => {
     actions.clearRefusal();
     talk.clear();
@@ -176,7 +160,7 @@ function clearPresses({ actions, talk, publisher, failedRun }: RunPresses): () =
   };
 }
 
-function retryAfterClear(clear: () => void, refresh: () => void): () => void {
+function retryAfterClear(clear: Clear, refresh: Refresh): Clear {
   return () => {
     clear();
     refresh();
@@ -189,24 +173,24 @@ function failureOf(presses: RunPresses) {
   return { sentence: pressed ?? notPublished, title: pressed === null && notPublished !== null ? NOT_PUBLISHED : undefined };
 }
 
-function headerControlsOf({ shell, entry, queue, presses, clear }: Readonly<{ shell: Shell; entry: RunDetailEntry; queue: QueueView; presses: RunPresses; clear: () => void }>): HeaderControls {
+function headerControlsOf({ shell, entry, queue, presses, clear }: HeaderControlsOptions): HeaderControls {
   const headerActions = headerActionsOf(entry, queue);
   return {
     actions: headerActions,
     terminalHref: terminalHrefOf(entry, headerActions, { terminal: shell.config?.terminal ?? null, connection: shell.connection }),
     followTerminal: presses.followTerminal,
-    busy: busyOf(entry, presses),
+    busy: isBusy(entry, presses),
     disabled: shell.unreachable !== null || shell.queue.cached,
     publish: publishControl({ entry, queue, presses, clear }),
     onPress: pressControl(entry, presses, clear),
   };
 }
 
-function busyOf(entry: RunDetailEntry, presses: RunPresses): boolean {
+function isBusy(entry: RunDetailEntry, presses: RunPresses): boolean {
   return presses.actions.busy.has(entry.ticket.key) || presses.talk.busy || presses.publisher.busy;
 }
 
-function publishControl({ entry, queue, presses, clear }: Readonly<{ entry: RunDetailEntry; queue: QueueView; presses: RunPresses; clear: () => void }>): HeaderControls["publish"] {
+function publishControl({ entry, queue, presses, clear }: PublishControlOptions): HeaderControls["publish"] {
   const publishing = presses.publishes ? publishState(entry, queue) : null;
   if (publishing === null) return null;
   return {
@@ -218,7 +202,7 @@ function publishControl({ entry, queue, presses, clear }: Readonly<{ entry: RunD
   };
 }
 
-function pressControl(entry: RunDetailEntry, presses: RunPresses, clear: () => void): HeaderControls["onPress"] {
+function pressControl(entry: RunDetailEntry, presses: RunPresses, clear: Clear): HeaderControls["onPress"] {
   return (verb) => {
     clear();
     if (verb === "talk") presses.talk.press(entry);

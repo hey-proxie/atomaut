@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { claudePlugin, failing, answerOf, pluginsFetch, standOf as pluginsOf, type PluginsStand } from "../../test/plugins/plugins-stand.ts";
+import { claudePlugin, failing, answerOf, pluginsFetch, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { HERE, PERSONAL, type Stand } from "../../test/fixtures.ts";
 import { MIN_BACKOFF_MS } from "../api/poll-schedule.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
@@ -7,6 +7,8 @@ import { ShellProvider } from "../shell/ShellProvider.tsx";
 import type { Page } from "../shell/routes.ts";
 import { attentionWords } from "./AttentionBadge.tsx";
 import { PluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
+import type { SubNavOptions } from "./attention.types.ts";
+import type { PathRecord } from "./index.types.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -25,7 +27,7 @@ const NOTHING_WRONG: Stand = { connections: [HERE] };
  * @param options.plugins the plugins the instance answers its read with
  * @param options.shared whether the Plugins page's shared read wraps the page
  */
-async function subNav(page: Page, { stand = NOTHING_WRONG, plugins = pluginsOf(), shared = false }: Readonly<{ stand?: Stand; plugins?: PluginsStand; shared?: boolean }> = {}) {
+async function subNav(page: Page, { stand = NOTHING_WRONG, plugins = pluginsOf(), shared = false }: SubNavOptions = {}) {
   const fetchWith = pluginsFetch(stand, plugins);
   const frame = (
     <ShellFrame page={page}>
@@ -34,10 +36,17 @@ async function subNav(page: Page, { stand = NOTHING_WRONG, plugins = pluginsOf()
   );
   render(<ShellProvider fetchWith={fetchWith}>{shared ? <PluginsRead>{frame}</PluginsRead> : frame}</ShellProvider>);
   await waitFor(() => expect((screen.getByLabelText("Instance") as HTMLSelectElement).disabled).toBe(false));
-  const link = () => within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: /^Plugins/ });
-  return { fetchWith, link };
+  return { fetchWith, link: settingsPluginsLink };
 }
-const asked = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
+const settingsPluginsLink = () => within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: /^Plugins/ });
+const pluginsBadgeLink = () => screen.getByRole("link", { name: /^Plugins/ });
+
+function AskAgain() {
+  const read = useProvidedPluginsRead();
+  return <button onClick={() => read?.refresh()}>Read the plugins again</button>;
+}
+
+const asked = (fetchWith: PathRecord) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
 const FAILING = { linear: [failing("token", "no token", "run atomaut doctor")] };
 
 describe("the Plugins badge on the Settings sub-nav", () => {
@@ -90,30 +99,27 @@ describe("the Plugins badge on the Settings sub-nav", () => {
 
   it("is hidden while the plugins are still being read, and shows once they are", async () => {
     const inner = pluginsFetch(NOTHING_WRONG, pluginsOf({ answer: () => answerOf({ checks: FAILING }) }));
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((done) => { release = done; });
+    const gate = Promise.withResolvers<void>();
     const requested: string[] = [];
-    const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith("/api/plugins")) { requested.push(String(input)); await gate; } return inner(input, init); }, { paths: inner.paths, requests: inner.requests });
+    const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith("/api/plugins")) { requested.push(String(input)); await gate.promise; } return inner(input, init); }, { paths: inner.paths, requests: inner.requests });
     render(<ShellProvider fetchWith={held}><ShellFrame page="models"><h1>The page</h1></ShellFrame></ShellProvider>);
     await waitFor(() => expect(requested).toHaveLength(1));
-    const plugins = () => screen.getByRole("link", { name: /^Plugins/ });
-    expect(plugins().textContent).toBe("Plugins");
-    release();
-    await waitFor(() => expect(plugins().textContent).toBe("Plugins 1 needs attention"));
+    expect(pluginsBadgeLink().textContent).toBe("Plugins");
+    gate.resolve();
+    await waitFor(() => expect(pluginsBadgeLink().textContent).toBe("Plugins 1 needs attention"));
   });
 });
 
 describe("the read behind the badge", () => {
   it("waits for the connections: before they are known it asks nobody, since the instance it is for is not chosen yet", async () => {
     const stand = pluginsFetch(NOTHING_WRONG, pluginsOf({ answer: () => answerOf({ checks: FAILING }) }));
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((done) => { release = done; });
-    const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input) === "/api/connections") await gate; return stand(input, init); }, { paths: stand.paths, requests: stand.requests });
+    const gate = Promise.withResolvers<void>();
+    const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input) === "/api/connections") await gate.promise; return stand(input, init); }, { paths: stand.paths, requests: stand.requests });
     const root = rstest.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("the page's own fetch is not the stand-in"));
     render(<ShellProvider fetchWith={held}><ShellFrame page="models"><h1>The page</h1></ShellFrame></ShellProvider>);
     await screen.findByRole("link", { name: /^Plugins/ });
     expect([root.mock.calls.length, asked(held)]).toEqual([0, []]);
-    release();
+    gate.resolve();
     await waitFor(() => expect(screen.getByRole("link", { name: /^Plugins/ }).textContent).toBe("Plugins 1 needs attention"));
     expect([root.mock.calls.length, asked(held)]).toEqual([0, ["/c/here/api/plugins"]]);
     root.mockRestore();
@@ -132,26 +138,22 @@ describe("the read behind the badge", () => {
   });
 
   it("is not tried again on a backoff when the Plugins page's shared read fails either, and is read again only when asked", async () => {
-    let fails = true;
+    let isFails = true;
     const plugins = pluginsOf({ answer: () => answerOf({ checks: FAILING }) });
     const flaky = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (fails && String(input).endsWith("/api/plugins")) {
+      if (isFails && String(input).endsWith("/api/plugins")) {
         flaky.paths.push(String(input));
         return Response.json({ error: "the doctor checks fell over" }, { status: 500 });
       }
       return inner(input, init);
     }, { paths: [] as string[], requests: [] as unknown[] });
     const inner = pluginsFetch(NOTHING_WRONG, plugins);
-    function AskAgain() {
-      const read = useProvidedPluginsRead();
-      return <button onClick={() => read?.refresh()}>Read the plugins again</button>;
-    }
     render(<ShellProvider fetchWith={flaky as never}><PluginsRead><ShellFrame page="plugins"><AskAgain /></ShellFrame></PluginsRead></ShellProvider>);
     await waitFor(() => expect(flaky.paths).toEqual(["/c/here/api/plugins"]));
     await new Promise((later) => setTimeout(later, POLL_MS_OF_BACKOFF));
     expect(flaky.paths).toEqual(["/c/here/api/plugins"]);
     expect(screen.getByRole("link", { name: /^Plugins/ }).textContent).toBe("Plugins");
-    fails = false;
+    isFails = false;
     fireEvent.click(screen.getByRole("button", { name: "Read the plugins again" }));
     await waitFor(() => expect(screen.getByRole("link", { name: /^Plugins/ }).textContent).toBe("Plugins 1 needs attention"));
   });

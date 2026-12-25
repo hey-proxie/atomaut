@@ -1,32 +1,21 @@
-import { type Dispatch, type SetStateAction, useState } from "react";
+import type { Talk, TalkPress, TalkOpening, Finish, TerminalLookReader } from "./use-talk.types.ts";
+import { useState } from "react";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
 import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { QueueView } from "../api/types.ts";
-
 /** What the banner says when herdr could not be opened, and what to do. The first is the words `board-view.ts` already uses for Grill. */
 export const NO_TERMINAL = "Talk to it needs a terminal: name tickets.terminal in the host file";
 export const TAB_BLOCKED = "The browser blocked the new tab: allow pop-ups for this page, then press Talk to it again";
 export const RUN_ENDED = "herdr did not open this run's session: the run ended before it had one. Retry queues it again";
-
-/** What a press of Talk to it does, and what it last said. */
-export type Talk = Readonly<{
-  /** True while the request is out: the header's buttons wait for the answer. */
-  busy: boolean;
-  /** What to do about herdr not opening, or the server's sentence for a refused press; null when there is nothing to say. */
-  problem: string | null;
-  clear: () => void;
-  press: (entry: RunEntry) => void;
-}>;
 
 /**
  * `look`, which also says when it sees the run over: the run ended before it had a pane, so herdr will never open.
  * @param look reads the run's terminal state
  * @param onOver called once the run is seen over
  */
-const noticingOver = (look: () => Promise<TerminalLook>, onOver: () => void) => async (): Promise<TerminalLook> => {
+const noticingOver = (look: TerminalLookReader, onOver: Finish) => async (): Promise<TerminalLook> => {
   const seen = await look();
   if (seen.over) onOver();
   return seen;
@@ -53,8 +42,6 @@ export function useTalk({ client, connection, config, refresh }: ActionInputs): 
   };
 }
 
-type TalkPress = ActionInputs & Readonly<{ entry: RunEntry; setBusy: Dispatch<SetStateAction<boolean>>; setProblem: Dispatch<SetStateAction<string | null>> }>;
-
 async function pressTalk(press: TalkPress): Promise<void> {
   const { opens, tab } = openTalkTab(press);
   if (opens && tab === null) {
@@ -67,10 +54,10 @@ async function pressTalk(press: TalkPress): Promise<void> {
   answeredTalk(press, answer, tab);
 }
 
-function openTalkTab({ config, connection, entry }: TalkPress): Readonly<{ opens: boolean; tab: Window | null }> {
+function openTalkTab({ config, connection, entry }: TalkPress): TalkOpening {
   const template = config?.terminal ?? null;
-  const opens = template !== null && connection !== null;
-  return { opens, tab: opens ? window.open("", terminalTab(entry)) : null };
+  const isOpens = template !== null && connection !== null;
+  return { opens: isOpens, tab: isOpens ? window.open("", terminalTab(entry)) : null };
 }
 
 function answeredTalk(press: TalkPress, answer: Answer<QueueView>, tab: Window | null): void {

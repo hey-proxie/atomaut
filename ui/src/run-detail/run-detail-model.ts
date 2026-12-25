@@ -4,21 +4,20 @@
  * EVERY WORD ABOUT A RUN IS board-view's. The status, the verbs, the reason, the prompt, the wait, the working note and the completed line come from `src/ticket-mode/board-view/*.ts`, as `ui.html` and the Runs page use them; this
  * file only arranges what they return. The twelve boards are one template switched by `state`, so `boardOf` picks the state a run is drawn as, and the sections read the run.
  */
+import type { Callout, ButtonTone, Disclosures, HeaderAction, MergeMachine, MergeRow, Progress, Proposal, Properties, PullRow, PullStateRow, ReadyPull, RunBoard, RunLogHolder, RunTimes, StepMark, StepRow, TerminalTarget, TicketChange } from "./run-detail-model.types.ts";
 import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
-import { publishTerminalLink, repoLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { publishTerminalLink, repoLabel as repositoryLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { cycleNote } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
 import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update-banner.ts";
-import { diffLines, learnsFrom, ticketChangeOf, type DiffLine } from "../../../src/ticket-mode/board-view/ticket-change.ts";
-import type { PlannedStep, QueueEntryView, RunEvent, QueueView, RunAction, RunDetailEntry, ViewConnection } from "../api/types.ts";
+import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
+import type { PlannedStep, QueueEntryView, RunEvent, QueueView, RunAction, RunDetailEntry } from "../api/types.ts";
 import { PUBLISH_MERGE_NOTE, PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../runs/publish-model.ts";
 import { actionsOf, type RowAction } from "../runs/run-actions.ts";
 import { labelOf, noteLines, since, timingOf, tokensOf, type NoteContext, type RunEntry } from "../runs/runs-model.ts";
 
-/** The twelve states of the boards that draw a run; loading and run gone are the page's own. */
-export type RunBoard = "running" | "needs" | "handback" | "ready" | "publishing" | "published" | "done" | "failed" | "cancelled" | "queued" | "blocked" | "awaiting";
 
 /**
  * The board of each status. A status with no board of its own takes the closest one: Talking, Waiting, Planning and Reviewing the running board, Checked the Done board. Publishing and Published have the boards
@@ -61,10 +60,7 @@ const HELP: Readonly<Partial<Record<RunBoard, string>>> = {
 /** The sentence beside the Ready board's button on a machine with no publisher. */
 export const MERGE_NOTE = "A person merges. Nothing is published from here.";
 
-/** What the callout of a run says: the board's title, the backend's strings as paragraphs, and the board's help line where it has one. */
-export type Callout = Readonly<{ title: string; paragraphs: readonly string[]; help: string | null }>;
-
-const present = (text: string | null | undefined): text is string => text !== null && text !== undefined && text !== "";
+const isPresent = (text: string | null | undefined): text is string => typeof text === "string" && text !== "";
 
 /**
  * The review line of each open pull request the pool has read, `a11ign/lab #150: approved at 1f6009d`, as the Ready board's body says it.
@@ -126,7 +122,7 @@ const titleOf = (entry: RunEntry, queue: QueueView, board: RunBoard): string => 
  */
 export function calloutOf(entry: RunEntry, queue: QueueView, board: RunBoard): Callout {
   const declined = board === "running" ? promptNote(entry) : null;
-  const paragraphs = [...new Set([bodyOf(entry, queue, board), declined, cycleNote(entry, queue.entries), reasonOf(entry).question].filter(present))];
+  const paragraphs = [...new Set([bodyOf(entry, queue, board), declined, cycleNote(entry, queue.entries), reasonOf(entry).question].filter(isPresent))];
   return { title: titleOf(entry, queue, board), paragraphs, help: HELP[board] ?? null };
 }
 
@@ -157,12 +153,6 @@ function publishedBody(entry: RunEntry): string {
   const at = entry.published?.at;
   return `Posted ${pullNames(entry) || "this run's pull requests"}${at === undefined ? "" : ` at ${clockOf(at)}`}. Nothing was merged: a person still merges.`;
 }
-
-/** The row beneath the callout's words on the Ready, Publishing and Published boards: the publish run's terminal while it posts, the pull request a person merges, the posted message, and what the board says of merging. */
-export type MergeRow = Readonly<{ terminalHref: string | null; open: Readonly<{ href: string; label: string }> | null; messageHref: string | null; note: string }>;
-
-/** What the page knows of the machine that decides the merge row: whether it has a publisher, the terminal it names and the instance the links open on. */
-export type MergeMachine = Readonly<{ publishes: boolean; terminal: string | null; connection: ViewConnection | null }>;
 
 /**
  * The merge row of a board, or null for a board that has none. On the Ready board a machine with a publisher says what Publish does, and any other says nothing is published from here; the Publishing and Published
@@ -198,7 +188,7 @@ function publishTerminalHref(entry: RunEntry, queue: QueueView, { terminal, conn
  * The pull request the Ready board's button opens: the run's first open one, else its first, with the address safe to link. Null when it has none or its address is not http or https. PURE.
  * @param entry the run whose pull request is opened
  */
-export function readyPullOf(entry: RunEntry): Readonly<{ href: string; label: string }> | null {
+export function readyPullOf(entry: RunEntry): ReadyPull | null {
   const [first] = openPulls(entry).length > 0 ? openPulls(entry) : pullsOf(entry);
   if (first === undefined || safeHref(first.url) === "") return null;
   return { href: first.url, label: `Open #${first.url.split("/").pop() ?? ""} on GitHub` };
@@ -209,10 +199,11 @@ export function readyPullOf(entry: RunEntry): Readonly<{ href: string; label: st
  * @param entry the run whose timing is drawn
  * @param now the time the words are worked out at, in milliseconds
  */
-export function timesOf(entry: RunEntry, now: number): Readonly<{ timing: string; started: string }> {
+export function timesOf(entry: RunEntry, now: number): RunTimes {
   if (entry.phase === "queued" || entry.startedAt === undefined) return { timing: "Not started", started: `Queued ${since(entry.queuedAt ?? now, now)} ago` };
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null start must read as "", which a destructuring default would not give
   const { timing, started } = timingOf(entry, now);
-  return { timing, started: started ?? "" };
+  return { timing, started: started || "" };
 }
 
 /** The colour class of the status word in the header: the boards'. Ready to merge and Completed take the lighter green their callout titles do. */
@@ -230,13 +221,7 @@ export const statusWordOf = (entry: RunEntry, queue: Pick<QueueView, "publish" |
 /** The words of each verb on a header button: `ui.html`'s, which are the Runs page's names but for Stop and Dismiss, which the Runs board names for its icons. */
 const LABEL_OF: Readonly<Partial<Record<RunAction, string>>> = { stop: "Stop", dismiss: "Dismiss" };
 
-/** How a header button is coloured: Stop in the danger colours, Dismiss muted, every other verb the default ghost. */
-export type ButtonTone = "danger" | "muted" | "default";
-
 const TONE_OF: Readonly<Partial<Record<RunAction, ButtonTone>>> = { stop: "danger", dismiss: "muted" };
-
-/** One button of the header. */
-export type HeaderAction = Readonly<{ verb: RunAction; label: string; title: string; tone: ButtonTone }>;
 
 /**
  * The header's buttons: exactly the verbs `runActions` returns for the run, in its order, with the board's words and colours and the backend's tooltips. PURE.
@@ -258,16 +243,11 @@ export const TERMINAL_TITLE = "Opens this run's session in herdr";
  * @param opened.terminal the terminal the machine names
  * @param opened.connection the instance the link opens on
  */
-export function terminalHrefOf(entry: RunEntry, actions: readonly HeaderAction[], { terminal, connection }: { terminal: string | null; connection: ViewConnection | null }): string | null {
-  if (actions.some(({ verb }) => verb === "talk") || connection === null) return null;
+export function terminalHrefOf(entry: RunEntry, actions: readonly HeaderAction[], { terminal, connection }: TerminalTarget): string | null {
+  if (connection === null || actions.some(({ verb }) => verb === "talk")) return null;
   const link = terminalLink(terminal, entry);
   return link === null || safeHref(link) === "" ? null : terminalOpenHref(connection, link);
 }
-
-/** How a planned step is marked: the one the worker is on, the ones after it, and the ones it has passed. */
-export type StepMark = "now" | "next" | "done";
-
-export type StepRow = Readonly<{ n: number; text: string; mark: StepMark }>;
 
 /**
  * The run the page draws: the queue's entry, which the shell reads every 5 s and which is the newest word on everything it holds, with the steps the run's own read adds (A11-270). Until that read answers, or when it
@@ -286,12 +266,9 @@ export const detailOf = (entry: RunEntry, full: QueueEntryView | null): RunDetai
  * @param key the run's key in the queue's logs
  */
 export function logOf(queue: object, full: QueueEntryView | null, key: string): readonly RunEvent[] {
-  const carried = (queue as Readonly<{ runLog?: Readonly<Record<string, readonly RunEvent[]>> }>).runLog;
+  const carried = (queue as RunLogHolder).runLog;
   return full?.runLog ?? carried?.[key] ?? [];
 }
-
-/** How far a run has got: the last step it has passed, and the step it is working on now, if any. */
-type Progress = Readonly<{ passed: number; working: number | undefined }>;
 
 const markOf = (stepNumber: number, { passed, working }: Progress): StepMark => {
   if (stepNumber === working) return "now";
@@ -319,11 +296,6 @@ function progressOf(entry: Pick<RunDetailEntry, "phase" | "currentStep">): Progr
   return entry.phase === "finished" ? { passed: current, working: undefined } : { passed: current - 1, working: current };
 }
 
-/** The tone of a pull request's state word. */
-export type PullTone = "merged" | "approved" | "draft" | "open" | "closed";
-
-export type PullRow = Readonly<{ url: string; href: string; label: string; detail: string; state: string; tone: PullTone }>;
-
 /** How many characters of a commit the board names: `1f6009d`. */
 const SHORT_HEAD = 7;
 
@@ -338,7 +310,7 @@ export const pullRowsOf = (entry: RunEntry): PullRow[] => pullsOf(entry).map(({ 
  * @param entry the run that holds the pull request
  * @param url the address of the pull request
  */
-function pullState(entry: RunEntry, url: string): Readonly<{ state: string; tone: PullTone; detail: string }> {
+function pullState(entry: RunEntry, url: string): PullStateRow {
   const settled = entry.pullStates?.[url];
   if (settled === "merged") return { state: "Merged", tone: "merged", detail: "" };
   if (settled === "closed") return { state: "Closed", tone: "closed", detail: "" };
@@ -357,20 +329,17 @@ const WORKING_BOARDS: ReadonlySet<RunBoard> = new Set(["running", "queued", "blo
  */
 export const noPullsText = (board: RunBoard): string => (WORKING_BOARDS.has(board) ? "None yet. The worker opens them when its steps finish." : "This run opened no pull requests.");
 
-/** What the Properties list says of a run; a row with no value (`worker`, `tokens`, `version`) is not drawn. */
-export type Properties = Readonly<{ repos: string; model: string; plan: string; worker: string | null; tokens: string | null; version: string | null }>;
-
 /**
  * The plan a run was given: "Unattended plan" for a planned run, "Plan first" for one that plans before it works, else a dash.
  * @param entry the run whose plan is named
  */
-const planOf = (entry: RunEntry): string => (entry.planned ? "Unattended plan" : entry.plan ? "Plan first" : "—");
+const planOf = (entry: RunEntry): string => (entry.planned ? "Unattended plan" : (entry.plan ? "Plan first" : "—"));
 
 /**
  * Whether a run holds its copy of agent-org: it is live, or a parked workspace is open.
  * @param entry the run to check
  */
-const holdsItsVersion = (entry: RunEntry): boolean => entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
+const doesHoldItsVersion = (entry: RunEntry): boolean => entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
 
 /**
  * The version a run was started on when it is not the instance's, else null.
@@ -394,7 +363,7 @@ const workerOf = (entry: RunEntry): string | null => {
  * @param queue the queue the shell read, for its update and its instance version
  */
 export const propertiesOf = (entry: RunEntry, queue: QueueView): Properties => ({
-  repos: repoLabel(entry), model: `${entry.model}/${entry.effort}`, plan: planOf(entry), worker: workerOf(entry), tokens: tokensOf(entry), version: versionOf(entry, queue),
+  repos: repositoryLabel(entry), model: `${entry.model}/${entry.effort}`, plan: planOf(entry), worker: workerOf(entry), tokens: tokensOf(entry), version: versionOf(entry, queue),
 });
 
 /**
@@ -405,25 +374,10 @@ export const propertiesOf = (entry: RunEntry, queue: QueueView): Properties => (
 function versionOf(entry: RunEntry, queue: QueueView): string | null {
   const instance = queue.update?.version ?? null;
   const own = otherVersion(entry, instance);
-  if (own === null || instance === null || !holdsItsVersion(entry)) return null;
+  if (own === null || instance === null || !doesHoldItsVersion(entry)) return null;
   const line = versionLine(own, instance);
   return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
 }
-
-/** The ticket text a run's planner or live worker was told changed: the board's line and the description as a line diff. */
-export type TicketChange = Readonly<{ summary: string; heading: string; lines: readonly DiffLine[] }>;
-
-/** The worker's proposed edit to its ticket: why, then the text the ticket has now beside the title and description it would have. */
-export type Proposal = Readonly<{ summary: string; now: string; proposed: string }>;
-
-/** What a run says beside its callout, each only when it has something to say. */
-export type Disclosures = Readonly<{
-  changed: TicketChange | null;
-  learns: readonly Readonly<{ text: string; url: string }>[];
-  proposal: Proposal | null;
-  /** Every line the Runs row clamps to two, whole: the full text of the row's note. */
-  noted: readonly string[];
-}>;
 
 /**
  * The text of a title and a description as `ui.html` shows a ticket's text: the title, a blank line, the description.
@@ -456,4 +410,4 @@ function proposalOf(entry: RunEntry): Proposal | null {
   return { summary: `Proposed edit to the ticket: ${edit.why}`, now: ticketText(now.title, now.description), proposed: ticketText(edit.title ?? now.title, edit.description ?? now.description) };
 }
 
-export { checkRowsOf, type CheckRow } from "./after-merge-check-rows.ts";
+export { checkRowsOf } from "./after-merge-check-rows.ts";

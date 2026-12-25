@@ -1,14 +1,11 @@
 /**
  * The After-merge checks of a ticket as the Run detail draws them: one row per check, with its line, who runs it, where it stands and what is known of it.
  */
+import type { CheckRow, CheckStateWords } from "./after-merge-check-rows.types.ts";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
 import type { TicketCheck } from "../api/types.ts";
-
-/** A ticket's After-merge check as the Run detail draws a row (A11-302): its line, who runs it, where it stands, and what is known of it. */
-export type CheckRow = Readonly<{ id: string; line: string; runner: string; state: string; tone: "passed" | "failed" | "open" | "superseded"; detail: string }>;
-
 const CHECK_RUNNER: Readonly<Record<TicketCheck["runner"], string>> = { board: "the board", agent: "a verifier run", person: "a person", session: "the person's session (retired)" };
-const CHECK_STATE: Readonly<Record<TicketCheck["state"], { state: string; tone: CheckRow["tone"] }>> = {
+const CHECK_STATE: Readonly<Record<TicketCheck["state"], CheckStateWords>> = {
   open: { state: "Open", tone: "open" }, passed: { state: "Passed", tone: "passed" }, failed: { state: "Failed", tone: "failed" }, superseded: { state: "Superseded", tone: "superseded" },
 };
 const CLOSED_BY: Readonly<Record<NonNullable<TicketCheck["closedBy"]>, string>> = { board: "the board", agent: "a verifier run", person: "a person", session: "the person's session" };

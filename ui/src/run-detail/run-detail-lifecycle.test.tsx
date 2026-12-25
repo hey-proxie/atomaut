@@ -1,8 +1,19 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { PERSONAL, queueingConfig, standFetch, type Failure, type InstanceAnswers } from "../../test/fixtures.ts";
-import { addressOf, detailStand, queueOf, RUNS_OF, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
+import { addressOf, detailStand, queueOf, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { pageFor, screen, textOf } from "./run-detail-harness.tsx";
+import type { FailedRead, FakeQueueState, PathAnswer, ClockCheck } from "./run-detail-lifecycle.types.ts";
+/** Advances the fake clock by `ms`, and lets the page draw what that time brings. */
+const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
+
+const drawOn = (instance: InstanceAnswers) => render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
+const wrapped = (answer: PathAnswer) => {
+  const base = standFetch(detailStand("running"));
+  const asked: string[] = [];
+  return Object.assign(((input: RequestInfo | URL, init?: RequestInit) => { asked.push(String(input)); return answer(String(input)) ?? base(input, init); }) as typeof fetch, { asked });
+};
+const isRun = (path: string) => /\/api\/queue\/A11-183$/.test(path);
 
 describe("a queue read that fails", () => {
   it("is the shared error banner with Retry, and no run, when the first read fails", async () => {
@@ -15,11 +26,10 @@ describe("a queue read that fails", () => {
 
   it("keeps the last run under the banner when a read fails over a run already drawn", async () => {
     await onFakeTimers(async () => {
-      const state: { fails: Failure | undefined; runs: readonly RunFields[] } = { fails: undefined, runs: RUNS_OF.running.runs };
+      const state: FakeQueueState = { fails: undefined, runs: RUNS_OF.running.runs };
       const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueOf(state.runs); }, get queueFails() { return state.fails; } };
       history.replaceState(null, "", addressOf("running"));
       render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
-      const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
       for (let hop = 0; hop < 6; hop += 1) await advance(0);
       expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
       state.fails = { status: 500, error: "the queue file cannot be read" };
@@ -30,7 +40,7 @@ describe("a queue read that fails", () => {
   });
 });
 
-async function onFakeTimers(check: () => Promise<void>): Promise<void> {
+async function onFakeTimers(check: ClockCheck): Promise<void> {
   try {
     rstest.useFakeTimers();
     await check();
@@ -48,7 +58,6 @@ describe("the connection", () => {
 
 describe("a run's page whose SSH remote drops between two visits", () => {
   const HUNG_UP: Failure = { status: 502, error: "cannot reach personal over SSH: socket hung up" };
-  const drawOn = (instance: InstanceAnswers) => render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
 
   it("draws the run it last read under the unreachable frame, with its verbs held", async () => {
     history.replaceState(null, "", addressOf("running"));
@@ -64,25 +73,19 @@ describe("a run's page whose SSH remote drops between two visits", () => {
 
 describe("a run's own read", () => {
   const STEPS_HEADING = /What it will do/;
-  const wrapped = (answer: (path: string) => Promise<Response> | null) => {
-    const base = standFetch(detailStand("running"));
-    const asked: string[] = [];
-    return Object.assign(((input: RequestInfo | URL, init?: RequestInit) => { asked.push(String(input)); return answer(String(input)) ?? base(input, init); }) as typeof fetch, { asked });
-  };
-  const isRun = (path: string) => /\/api\/queue\/A11-183$/.test(path);
 
   it("draws the run from the list before it answers, and its steps and timeline in place when it does", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((done) => { release = done; });
+    const gate = Promise.withResolvers<void>();
     const base = standFetch(detailStand("running"));
-    const fetchWith = wrapped((path) => (isRun(path) ? held.then(() => base(path)) : null));
+    const held = async (path: string) => { await gate.promise; return base(path); };
+    const fetchWith = wrapped((path) => (isRun(path) ? held(path) : null));
     history.replaceState(null, "", addressOf("running"));
     render(<RunsApp fetchWith={fetchWith} />);
     expect(textOf(await screen.findByRole("heading", { level: 1 }))).toContain("The fleet is split on Edge again");
     expect(screen.queryByText(STEPS_HEADING)).toBeNull();
     expect(textOf(document.body)).toContain("from the run's times");
     expect(fetchWith.asked.some(isRun)).toBe(true);
-    await act(async () => { release(); });
+    await act(async () => { gate.resolve(); });
     expect(await screen.findByText(STEPS_HEADING)).toBeTruthy();
     expect(textOf(document.body)).not.toContain("from the run's times");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -92,7 +95,7 @@ describe("a run's own read", () => {
     for (const answer of [{ status: 404, error: "no run A11-183 on the queue" }, { status: 500, error: "the log cannot be read" }]) await expectDrawnFromListAlone(answer);
   });
 
-  async function expectDrawnFromListAlone({ status, error }: { status: number; error: string }): Promise<void> {
+  async function expectDrawnFromListAlone({ status, error }: FailedRead): Promise<void> {
     cleanup();
     history.replaceState(null, "", addressOf("running"));
     render(<RunsApp fetchWith={wrapped((path) => (isRun(path) ? Promise.resolve(Response.json({ error }, { status })) : null))} />);
@@ -107,7 +110,6 @@ describe("a run's own read", () => {
       const stand = standFetch(detailStand("running"));
       history.replaceState(null, "", addressOf("running"));
       render(<RunsApp fetchWith={stand} />);
-      const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
       for (let hop = 0; hop < 6; hop += 1) await advance(0);
       const reads = () => stand.paths.filter((path) => isRun(path)).length;
       const queues = () => stand.paths.filter((path) => path.endsWith("/api/queue")).length;

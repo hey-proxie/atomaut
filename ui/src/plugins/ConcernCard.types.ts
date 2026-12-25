@@ -1,5 +1,4 @@
-import type { ButtonName, CheckRow, Choice, Concern, Plugin } from "./plugins-model.ts";
-
+import type { ButtonName, CheckRow, Choice, Concern, Plugin } from "./plugins-model.types.ts";
 /** A secret a plugin takes: its setting and the command that sets it. */
 export type Secret = Plugin["secrets"][number];
 

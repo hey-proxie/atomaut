@@ -1,13 +1,14 @@
 import { PullMark } from "./icons.tsx";
-import { noPullsText, type PullRow, type RunBoard } from "./run-detail-model.ts";
-
+import { noPullsText } from "./run-detail-model.ts";
+import type { PullRow, RunBoard } from "./run-detail-model.types.ts";
+import type { PullRequestsProps } from "./PullRequests.types.ts";
 /**
  * "Pull requests": each as its label (a link to GitHub), what it says, and its state; a dashed panel says why there are none.
  * @param props what the section is drawn from
  * @param props.rows the pull requests of the run, one row each
  * @param props.board the run's board, which says why there are none
  */
-export function PullRequests({ rows, board }: Readonly<{ rows: readonly PullRow[]; board: RunBoard }>) {
+export function PullRequests({ rows, board }: PullRequestsProps) {
   return (
     <section aria-labelledby="h-prs" className="detail-section">
       <h2 id="h-prs" className="detail-heading">Pull requests</h2>

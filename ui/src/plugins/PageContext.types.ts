@@ -1,7 +1,6 @@
 import type { PluginsAnswer, SettingsView } from "../api/types.ts";
 import type { Editing } from "../settings/HostFileSection.tsx";
-import type { Changes } from "./use-changes.ts";
-
+import type { Changes } from "./use-changes.types.ts";
 /** What the cards and the Claude tab draw from, once the plugins are read: the answer, what to say of health, whether the page offers controls, and the page's changes and settings. */
 export type PageValue = Readonly<{
   answer: PluginsAnswer;

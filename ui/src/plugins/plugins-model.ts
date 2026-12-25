@@ -2,20 +2,13 @@
  * The page draws what the server returns: a plugin's state, checks, fix and control reasons come from the server's `pluginHealth`, and a Claude plugin's install and mismatches from its `pluginProblems`. This file only chooses between them.
  */
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
-import { CONCERNS, controlsOf, isProviderLine, ofAnotherPlugin, type ControlName } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+import { CONCERNS, controlsOf, isProviderLine, ofAnotherPlugin } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { isControlRow, visibleGroups, type RowGroup } from "../settings/settings-model.ts";
 import { since } from "../runs/runs-model.ts";
+import type { ButtonName, CheckRow, Choice, Concern, ConnectionKind, Plugin, Status } from "./plugins-model.types.ts";
 
 const MS_PER_MINUTE = 60_000;
-
-export type Concern = PluginsAnswer["concerns"][number];
-export type Plugin = Concern["plugins"][number];
-
-/** How a status reads: whole, in need of attention, failed, or not known. A state is always said in words as well. */
-export type Tone = "ok" | "warn" | "danger" | "unknown";
-
-export type Status = Readonly<{ tone: Tone; text: string }>;
 
 /** What each concern is for, as the boards word it under its name. */
 const PURPOSE: Readonly<Record<Concern["concern"], string>> = {
@@ -47,9 +40,6 @@ export const shownPlugin = (concern: Concern): Plugin | null => concern.plugins.
  * @param plugin the plugin the check is run by
  */
 export const checkNameOf = (concern: Concern, plugin: Plugin): string => `${concern.label} (${plugin.name})`;
-
-/** One line of a card's checks: what is checked, what it found, how it reads, and what to run to fix it (a Copy button each). */
-export type CheckRow = Readonly<{ name: string; detail: string; tone: Tone; fixes: readonly string[] }>;
 
 /**
  * What the instance's unreachable state says of a check that could not run, in the Unknown board's words.
@@ -119,16 +109,11 @@ export function statusOf(concern: Concern, unchecked: string | null): Status {
  */
 export const buttonsOf = (plugin: Plugin): readonly ButtonName[] => controlsOf(plugin.controls.offered).filter((name): name is ButtonName => name !== "configure");
 
-export type ButtonName = Exclude<ControlName, "configure">;
-
 /**
  * Why a button is off, or why there is none where the server says so, in the plan's own sentences, each once.
  * @param plugin the plugin whose controls are checked
  */
 export const lockReasons = (plugin: Plugin): string[] => [...new Set(Object.values(plugin.controls.refused))];
-
-/** What picking a plugin in the card's "Active plugin" choice does: the action it takes, or why it cannot be picked. Null for the plugin that is active already. */
-export type Choice = Readonly<{ action: "install" | "enable"; reason: string | null }> | Readonly<{ action: null; reason: string }>;
 
 export function pickOf(plugin: Plugin): Choice | null {
   if (plugin.enabled) return null;
@@ -162,7 +147,7 @@ export function concernRows(view: SettingsView | null, concern: Concern): RowGro
  * Whether the page draws no control for a connection: a remote instance's files are changed on that machine.
  * @param connection the connection the page reads from, or null
  */
-export const isLocal = (connection: Readonly<{ kind: string }> | null): boolean => connection === null || connection.kind === "local";
+export const isLocal = (connection: ConnectionKind | null): boolean => connection === null || connection.kind === "local";
 
 /**
  * The heading of the dialog that asks before an uninstall.
