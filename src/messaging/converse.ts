@@ -45,7 +45,20 @@ import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { spokenPersona } from "./answers/spoken.ts";
-import type { Delivery, QueuePort, Route, SentRoute, Timing, AttemptResult, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, SeatSession, SubmitVerdict, TellResult, TypeOrQueueFields, WriteCallback, CapturedRun } from "./converse.types.ts";
+import type { Delivery, Route, SentRoute, Timing, AttemptResult, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, SeatSession, SubmitVerdict, TellResult, TypeOrQueueFields, WriteCallback, CapturedRun } from "./converse.types.ts";
+
+/**
+ * `promptOrQueue` is `prompt:session`'s own: it types the order into a seat that is between tasks (`run` is herdr) and queues it for one that is not. `NOT_QUEUED_PREFIX` starts every refusal of the
+ * queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). `delivery` is for a test: the seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`).
+ */
+export type QueuePort = {
+  promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (arguments_: string[]) => string; delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
+  NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
+  handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
+  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../sessions/prompt-session.ts").STANCE; defaultQueuePath?: () => string;
+  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
+  drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
+};
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";

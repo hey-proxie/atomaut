@@ -43,7 +43,7 @@ import { interruptSession } from "../sessions/interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
 import type { MessagingOn } from "./config.types.ts";
 import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
-import type { QueuePort } from "./converse.types.ts";
+import type { QueuePort } from "./converse.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
