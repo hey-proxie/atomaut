@@ -1,14 +1,8 @@
 /**
  * How the triage sample shares its places out among the causes: one place each first, then the rest in proportion to the wakes of each cause.
  */
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { RemainderInput, SettledCauses, WakesOf } from "./triage-allocation.types.ts";
-
-/**
- * Plain code-unit order, because `localeCompare` follows the machine's locale and a draw must not.
- * @param a the first text
- * @param b the second text
- */
-export const byText = (a: string, b: string) => (a < b ? -1 : (a > b ? 1 : 0));
 
 /**
  * Places per stratum. One each first (so every cause appears), then the rest in proportion to the wakes, WATER-FILLED: a stratum whose proportional share exceeds what it has left is
@@ -64,7 +58,7 @@ function shareRemainder({ quota, counts, open, spare }: RemainderInput) {
   const shares = open.map((cause) => ({ cause, ideal: (spare * wakesOf(cause)) / weight }));
   for (const { cause, ideal } of shares) quota.set(cause, placed(cause) + Math.floor(ideal));
   const left = spare - shares.reduce((sum, { ideal }) => sum + Math.floor(ideal), 0);
-  const byRemainder = shares.toSorted((a, b) => (b.ideal - Math.floor(b.ideal)) - (a.ideal - Math.floor(a.ideal)) || byText(a.cause, b.cause));
+  const byRemainder = shares.toSorted((a, b) => (b.ideal - Math.floor(b.ideal)) - (a.ideal - Math.floor(a.ideal)) || compareCodeUnits(a.cause, b.cause));
   for (const { cause } of byRemainder.slice(0, left)) quota.set(cause, placed(cause) + 1);
   return quota;
 }

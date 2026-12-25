@@ -5,7 +5,8 @@ import { defaultStore } from "./otel-receiver.ts";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { Args, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
-import { allocate, byText } from "./triage-allocation.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { allocate } from "./triage-allocation.ts";
 
 export { allocate } from "./triage-allocation.ts";
 
@@ -128,7 +129,7 @@ function classesOf(readable: LabelRow[], predicted: Map<number, string>, bar: Ba
     const missedWakes = figuresOf(rows, predicted).missedWakes;
     const wakeRows = rows.filter((row) => row.label === "wake").length;
     return { cause, n: rows.length, wakeRows, missedWakes, bar: barFor({ n: rows.length, wakeRows, missed: missedWakes.length }, bar) };
-  }).toSorted((a, b) => b.n - a.n || byText(a.cause, b.cause));
+  }).toSorted((a, b) => b.n - a.n || compareCodeUnits(a.cause, b.cause));
 }
 
 /**
@@ -226,7 +227,7 @@ export function drawTriageSample(input: SampleInput): TriageSample {
   const rows = shuffled(drawn, `${seed}\torder`, (wake) => wake.id).map((wake, index) => ({
     wakeId: wake.id, n: index + 1, cause: causeOf(wake), causeKey: wake.causeKey, session: wake.session, cost: costOf(wake, turnsOf),
   }));
-  const strataReport = [...strata].map(([cause, wakes]) => ({ cause, wakes: wakes.length, drawn: quota.get(cause) ?? 0 })).toSorted((a, b) => b.wakes - a.wakes || byText(a.cause, b.cause));
+  const strataReport = [...strata].map(([cause, wakes]) => ({ cause, wakes: wakes.length, drawn: quota.get(cause) ?? 0 })).toSorted((a, b) => b.wakes - a.wakes || compareCodeUnits(a.cause, b.cause));
   return { rows, strata: strataReport, population, causes: input.causes ?? [] };
 }
 
@@ -307,7 +308,7 @@ function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): WakeCost 
  */
 function shuffled<T>(items: T[], seed: string, keyOf: KeyOf<T>): T[] {
   const next = generatorFor(seed);
-  let out = items.toSorted((a, b) => byText(keyOf(a), keyOf(b)));
+  let out = items.toSorted((a, b) => compareCodeUnits(keyOf(a), keyOf(b)));
   for (let last = out.length - 1; last > 0; last--) {
     const swap = Math.floor(next() * (last + 1));
     out = out.with(last, out[swap]).with(swap, out[last]);

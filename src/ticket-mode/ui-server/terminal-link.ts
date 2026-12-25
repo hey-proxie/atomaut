@@ -3,12 +3,12 @@
  */
 import { proxy } from "../remote-access/remote-proxy.ts";
 import type { TerminalRun } from "../remote-access/terminal-pair.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { EndedRun } from "./pages.ts";
 import type { TerminalLookup } from "./terminal-link.types.ts";
 
 /** The sorted, space-joined query names of `url`, for comparing two links' query shapes. */
-const queryNamesOf = (url: URL): string => [...new Set(url.searchParams.keys())].toSorted(byText).join(" ");
+const queryNamesOf = (url: URL): string => [...new Set(url.searchParams.keys())].toSorted(compareCodeUnits).join(" ");
 
 /**
  * `link` as the redirect may send it, normalised, or null: it must be a web address on `template`'s origin and path, with the same query names,

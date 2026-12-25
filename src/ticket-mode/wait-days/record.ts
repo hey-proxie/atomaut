@@ -8,7 +8,7 @@ import { claimOf, isLive, pathsOverlap, type Claim } from "../board-view/overlap
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { HeldPull, HoldingOptions, Known, RecordedWait, WaitDay, WaitDays, WaitIdentity } from "./record.types.ts";
 
 /** The record's types, which the doctor and the wait-days readers take from this module. */
@@ -90,7 +90,7 @@ export function heldWaits(queue: Queue, at: number, known: Known = {}): Recorded
 
 /** The pull request the `record` named for the same wait (of `key` on `on`, begun `since`), on the latest day that did. A finished run's merged pull request loses its recorded files, so it can be named only from before. PURE. */
 function namedBefore(record: WaitDays | null | undefined, { key, on, since }: WaitIdentity): string | undefined {
-  const latestFirst = Object.keys(record?.days ?? {}).toSorted(byText).toReversed();
+  const latestFirst = Object.keys(record?.days ?? {}).toSorted(compareCodeUnits).toReversed();
   const same = latestFirst.map((day) => record?.days[day].waits[`${key}>${on}`]).find((wait) => wait?.since === since && wait.pull !== undefined);
   return same?.pull;
 }

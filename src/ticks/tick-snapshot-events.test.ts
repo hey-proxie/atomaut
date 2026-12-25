@@ -10,7 +10,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileS
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_UNCHANGED_SECONDS, probePaths, refreshTickSnapshot, slugOf } from "./tick-snapshot.ts";
-import { byText } from "../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
@@ -72,7 +72,7 @@ test("POSITIVE CONTROL: with no `events` the poll path runs two probes per repos
   const same = recordingGh("t1");
   const quiet = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 10 * SEC });
   assert.equal(same.calls.length, 2 * REPOS.length, "two probes per declared repository, whatever the answer");
-  assert.deepEqual(same.calls.map((ask) => ask.path).toSorted(byText), REPOS.flatMap(probePaths).toSorted(byText));
+  assert.deepEqual(same.calls.map((ask) => ask.path).toSorted(compareCodeUnits), REPOS.flatMap(probePaths).toSorted(compareCodeUnits));
   assert.deepEqual(quiet, [`${HOME_REPO}: unchanged (200 same tag, 200 same tag) generation 1`, `${OTHER}: unchanged (200 same tag, 200 same tag) generation 1`]);
   const moved = recordingGh("t2");
   const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 20 * SEC });
@@ -261,11 +261,11 @@ test("an event that names no repository, or a queue line that does not parse, na
   const fixture = webhookHost();
   beat(fixture.alive, T0);
   append(fixture.queue, entry({ repo: null }));
-  assert.deepEqual([...eventsForTick({ host: fixture.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(byText), [...REPOS].toSorted(byText));
+  assert.deepEqual([...eventsForTick({ host: fixture.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(compareCodeUnits), [...REPOS].toSorted(compareCodeUnits));
   const other = webhookHost();
   beat(other.alive, T0);
   writeFileSync(other.queue, "this is not json\n");
-  assert.deepEqual([...eventsForTick({ host: other.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(byText), [...REPOS].toSorted(byText));
+  assert.deepEqual([...eventsForTick({ host: other.host, repos: REPOS, nowMs: T0 })!.events.changed].toSorted(compareCodeUnits), [...REPOS].toSorted(compareCodeUnits));
   const named = webhookHost();
   beat(named.alive, T0);
   append(named.queue, entry());

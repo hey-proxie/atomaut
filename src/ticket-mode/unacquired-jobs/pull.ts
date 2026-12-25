@@ -3,7 +3,7 @@
  */
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { samePull } from "../board-view/pull-url.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forget, lookAtRun, recordsOf } from "./look.ts";
 import type { LookContext } from "./look.types.ts";
 import type { IsHiddenCheck, RunNamed, SeenRun } from "./pull.types.ts";
@@ -66,7 +66,7 @@ async function hiddenByRun(context: LookContext, url: string, read: PullFeedback
  * @param run.addresses the addresses of the checks of the run that were read
  */
 async function hiddenOf(context: LookContext, url: string, { repository, runId, addresses }: SeenRun): Promise<ReadonlySet<string>> {
-  const seen = [...new Set(addresses)].toSorted(byText).join(" ");
+  const seen = [...new Set(addresses)].toSorted(compareCodeUnits).join(" ");
   const looked = await lookAtRun(context, { repository, runId, pull: url }, seen);
   return new Set(looked.hidden);
 }

@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { currentVersionName, processAlive } from "../../install/tool-copy/tool-install.ts";
 import { versionsDir } from "../../install/tool-copy/tool-versions.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { UpdateReads } from "./update-next.types.ts";
 
 const PARTIAL = ".partial";
@@ -32,7 +32,7 @@ const isBuild = (name: string): boolean => name.endsWith(PARTIAL) && !name.endsW
 export function nextVersion(running: string | null, reads: UpdateReads): string | null {
   const holder = reads.lockHolder();
   if (holder === null || !reads.alive(holder)) return null;
-  const building = reads.building().toSorted(byText).at(-1);
+  const building = reads.building().toSorted(compareCodeUnits).at(-1);
   if (building !== undefined) return building;
   const current = reads.current();
   return current === null || current === running ? null : current;

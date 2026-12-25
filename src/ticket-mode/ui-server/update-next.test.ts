@@ -14,7 +14,7 @@ import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { memoryDrain } from "../pool/pool-fixture.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { NextVersionRead, UpdateReads } from "./update-next.types.ts";
 
 /**
@@ -64,7 +64,7 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
   symlinkSync(join("versions", "v0.273.0"), join(tool, "current"), "dir");
   writeFileSync(join(tool, "update.lock"), `${process.pid}\n`);
   assert.equal(read.lockHolder(), process.pid);
-  assert.deepEqual(read.building().toSorted(byText), ["v0.279.0", "v0.280.0"], "only the folders being built, not the tar beside one nor a UI download's staging folder");
+  assert.deepEqual(read.building().toSorted(compareCodeUnits), ["v0.279.0", "v0.280.0"], "only the folders being built, not the tar beside one nor a UI download's staging folder");
   assert.equal(read.current(), "v0.273.0");
   assert.equal(nextVersion("v0.273.0", read), "v0.280.0");
   writeFileSync(join(tool, "update.lock"), "not a number\n");
