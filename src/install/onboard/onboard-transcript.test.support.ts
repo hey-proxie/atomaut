@@ -7,23 +7,24 @@ export const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "se
 export const KEYCHAIN_LINE = "atomaut keeps your Linear key in the macOS Keychain.";
 export const PRIVATE_FILE_LINE = "atomaut keeps your Linear key in a private file, ~/.atomaut/linear.key, readable only by you.";
 
-/** Every file under `dir` with its text, by relative path: what a run that changes nothing leaves as it was. */
-export function snapshot(dir: string): Record<string, string> {
+/** Every file under `directory` with its text, by relative path: what a run that changes nothing leaves as it was. */
+export function snapshot(directory: string): Record<string, string> {
   const files: Record<string, string> = {};
-  for (const name of readdirSync(dir, { recursive: true }) as string[]) if (statSync(join(dir, name)).isFile()) files[name] = readFileSync(join(dir, name), "utf8");
+  const names = readdirSync(directory, { recursive: true }) as string[];
+  for (const name of names) if (statSync(join(directory, name)).isFile()) files[name] = readFileSync(join(directory, name), "utf8");
   return files;
 }
 
-/** A machine to run the command on: a host home, a temp directory, and spies for the machine-wide programs ahead of the real ones on PATH, each logging its arguments and exiting 1. `extraEnv` is added to the environment the command runs in. */
-export function hostMachine(extraEnv: Record<string, string> = {}) {
+/** A machine to run the command on: a host home, a temp directory, and spies for the machine-wide programs ahead of the real ones on PATH, each logging its arguments and exiting 1. `extraEnvironment` is added to the environment the command runs in. */
+export function hostMachine(extraEnvironment: Record<string, string> = {}) {
   const work = temporaryDirectory("onboard-transcript-test-");
-  const [bin, home, temp] = ["bin", "home", "tmp"].map((name) => join(work, name));
+  const [bin, home, temporary] = ["bin", "home", "tmp"].map((name) => join(work, name));
   const log = join(work, "spy.log");
-  for (const dir of [bin, home, temp]) mkdirSync(dir);
+  for (const directory of [bin, home, temporary]) mkdirSync(directory);
   writeFileSync(log, "");
   for (const name of MACHINE_WIDE) writeSpy(join(bin, name), name, log);
-  const env = { HOME: home, TMPDIR: temp, PATH: `${bin}:${process.env.PATH ?? ""}`, LANG: "C", ...extraEnv };
-  return { work, home, temp, env, out: join(work, "out"), spied: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
+  const environment = { HOME: home, TMPDIR: temporary, PATH: `${bin}:${process.env.PATH ?? ""}`, LANG: "C", ...extraEnvironment };
+  return { work, home, temp: temporary, env: environment, out: join(work, "out"), spied: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
 }
 
 /** Writes the spy program `name` at `path`: it appends its name and arguments to `log` and exits 1, as a program that is not running does. */

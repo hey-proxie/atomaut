@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
 import type { BodyCheck } from "./ticket-mode/body-checks/list.types.ts";
-import { BODY_CHECKS, type Workflow, REPO, bodyEdit, bodyEditText } from "./ci-one-run-per-push.test.support.ts";
+import { BODY_CHECKS, REPO, bodyEdit, bodyEditText } from "./ci-one-run-per-push.test.support.ts";
+import type { Workflow } from "./ci-one-run-per-push.types.ts";
 
 const ciText = readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8");
 
@@ -38,7 +39,7 @@ function staleBodyGap(text: string): string | null {
  */
 function expressionsOf(text: string): string[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
-  return [...code.matchAll(/\$\{\{([^}]*)\}\}/g)].map((match) => match[1]!.trim());
+  return code.matchAll(/\$\{\{([^}]*)\}\}/g).map((match) => match[1]!.trim()).toArray();
 }
 
 /** The pins of `changeset-required.yml` that read the body from the event, which a rerun replays. */
@@ -49,7 +50,7 @@ const STALE_BODY_PINS = ["08fcafc094e6b45c993f7754f0dcfd259c96be93"];
  * @param workflow the parsed `ci.yml`
  */
 function changesetPinGap(workflow: Workflow): string | null {
-  const uses = (workflow.jobs.changeset as unknown as { uses?: string }).uses ?? "";
+  const uses = workflow.jobs.changeset!.uses ?? "";
   const pin = /^hey-proxie\/toolchain\/\.github\/workflows\/changeset-required\.yml@([0-9a-f]{40})$/.exec(uses)?.[1];
   if (pin === undefined) return `the changeset job does not use the shared workflow by a full SHA: ${uses}`;
   return STALE_BODY_PINS.includes(pin) ? `the changeset job is pinned to ${pin}, which reads the body from the event` : null;
@@ -88,7 +89,7 @@ test("the Closes check fetches the body from the API, and fails the step when th
 
 test("the changeset job is pinned to a toolchain commit that reads the body live", () => {
   assert.equal(changesetPinGap(ci), null);
-  const stale = ciText.replace(/changeset-required\.yml@[0-9a-f]{40}/, `changeset-required.yml@${STALE_BODY_PINS[0]}`);
+  const stale = ciText.replace(/changeset-required\.yml@[0-9a-f]{40}/, () => `changeset-required.yml@${STALE_BODY_PINS[0]}`);
   assert.match(changesetPinGap(parse(stale) as Workflow) ?? "", /reads the body from the event/);
 });
 
@@ -146,7 +147,7 @@ test("HEY-369: each listed body check names a job of ci.yml, and each step a ste
 
 /** That `ci.yml` has the `job` of a listed check, and its `step`. */
 function assertInCi({ job, step }: BodyCheck): void {
-  const id = job.split(" / ")[0]!.replace(/ \(\d+\)$/, "");
+  const id = job.split(" / ", 1)[0]!.replace(/ \(\d+\)$/, "");
   assert.ok(ci.jobs[id] !== undefined, `${job} is a job of ci.yml`);
   if (step !== undefined) assert.ok(ci.jobs[id]!.steps!.some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
 }

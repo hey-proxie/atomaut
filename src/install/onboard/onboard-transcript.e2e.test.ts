@@ -8,6 +8,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { main } from "./onboard-transcript.ts";
 import { hostMachine, transcripts, MACHINE_WIDE } from "./onboard-transcript.test.support.ts";
 
@@ -21,14 +22,18 @@ test("HEY-18: one command writes a transcript for each platform into the named d
   const machine = hostMachine();
   const ran = startCommand(machine);
   assert.equal(ran.status, 0, `${ran.stdout}\n${ran.stderr}`);
-  assert.deepEqual(readdirSync(machine.out).sort(), ["onboard-linux.txt", "onboard-macos.txt"]);
+  assert.deepEqual(readdirSync(machine.out).toSorted(compareCodeUnits), ["onboard-linux.txt", "onboard-macos.txt"]);
   assert.equal(ran.stdout, `${join(machine.out, "onboard-linux.txt")}\n${join(machine.out, "onboard-macos.txt")}\n`);
   assert.equal(ran.stderr, "");
 });
 
 test("HEY-18: a Linux console's TERM does not change the transcripts: the prompts draw the same glyphs on every host", async () => {
   const [usual, console] = [hostMachine({ TERM: "xterm-256color" }), hostMachine({ TERM: "linux" })];
-  assert.equal((await inProcess(() => main([usual.out]).then((result) => result.code), usual.env)).status, 0);
+  const usualRun = await inProcess(async () => {
+    const result = await main([usual.out]);
+    return result.code;
+  }, usual.env);
+  assert.equal(usualRun.status, 0);
   assert.equal(startCommand(console).status, 0);
   assert.deepEqual(transcripts(console.out), transcripts(usual.out));
   assert.ok(transcripts(console.out).linux.includes("◇  Add repositories not cloned here?"), "the Unicode glyph, not clack's ASCII fallback");

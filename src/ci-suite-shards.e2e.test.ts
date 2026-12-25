@@ -28,7 +28,7 @@ const ROOT = temporaryDirectoryForFile("ci-suite-shards-");
  * @param name the folder under the fixture root that the project is laid in
  * @param shards the files each shard lists, by shard number, in place of the default split
  */
-function fixture(name: string, shards?: Record<string, string[]>): string {
+function fixture(name: string, shards: Record<string, string[]> | null = null): string {
   const project = join(ROOT, name);
   for (const file of FILES) {
     mkdirSync(join(project, "packages/agent-org", file, ".."), { recursive: true });
@@ -39,7 +39,7 @@ function fixture(name: string, shards?: Record<string, string[]>): string {
   writeFileSync(fake, `#!/usr/bin/env node
 const args = process.argv.slice(2);
 const files = ${JSON.stringify(FILES)};
-const custom = ${JSON.stringify(shards ?? null)};
+const custom = ${JSON.stringify(shards)};
 const at = args.indexOf("--shard");
 if (at < 0) { console.log(""); console.log(files.join("\\n")); process.exit(0); }
 const [i, n] = args[at + 1].split("/").map(Number);

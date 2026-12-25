@@ -12,7 +12,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CI, type Workflow, type Step, stepNamed, stepsOf } from "./ci-suite-shards.test.support.ts";
+import { CI, stepNamed, stepsOf } from "./ci-suite-shards.test.support.ts";
+import type { Step, Workflow, WorkflowChange } from "./ci-suite-shards.types.ts";
 
 const ONLY_SHARD_ONE = "matrix.shard == 1";
 
@@ -33,7 +34,7 @@ function matrixProblems(workflow: Workflow): string[] {
   const strategy = workflow.jobs.suite?.strategy;
   const shards = strategy?.matrix?.shard;
   const problems: string[] = [];
-  if (!Array.isArray(shards) || shards.length < 2 || !shards.every((value, index) => value === index + 1)) problems.push(`the shard matrix is not 1 to n: ${JSON.stringify(shards)}`);
+  if (!Array.isArray(shards) || shards.length < 2 || shards.some((value, index) => value !== index + 1)) problems.push(`the shard matrix is not 1 to n: ${JSON.stringify(shards)}`);
   if (strategy?.["fail-fast"] !== false) problems.push("fail-fast is not off, so one red shard cancels the others before they report");
   return problems;
 }
@@ -45,7 +46,7 @@ function matrixProblems(workflow: Workflow): string[] {
 function placementProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   for (const prefix of WHOLE_TREE_STEPS) {
-    if (!stepsOf(workflow).some((s) => (s.name ?? "").startsWith(prefix))) problems.push(`no step named "${prefix}..."`);
+    if (stepsOf(workflow).every((s) => !(s.name ?? "").startsWith(prefix))) problems.push(`no step named "${prefix}..."`);
   }
   for (const step of stepsOf(workflow)) problems.push(...stepPlacementProblems(step));
   return problems;
@@ -104,7 +105,8 @@ function gateProblems(workflow: Workflow): string[] {
   const needs = Array.isArray(gate?.needs) ? gate.needs : [gate?.needs];
   const problems: string[] = [];
   if (!needs.includes("suite")) problems.push("gate does not need suite");
-  if (!(gate?.steps ?? []).some((s) => (s.run ?? "").includes("needs.suite.result"))) problems.push("gate never reads suite's result");
+  const gateSteps = gate?.steps ?? [];
+  if (gateSteps.every((s) => !(s.run ?? "").includes("needs.suite.result"))) problems.push("gate never reads suite's result");
   return problems;
 }
 
@@ -113,7 +115,7 @@ const strategyOf = (w: Workflow) => w.jobs.suite!.strategy!;
 
 const gateOf = (w: Workflow) => w.jobs.gate!;
 
-const broke = (change: (w: Workflow) => void): Workflow => {
+const broke = (change: WorkflowChange): Workflow => {
   const copy = clone(CI);
   change(copy);
   return copy;
@@ -147,5 +149,5 @@ test("each shard runs its own share of the files, and keeps its own build cache 
 test("gate needs suite and reads its result, so it waits for every shard", () => {
   assert.deepEqual(gateProblems(CI), []);
   assert.notDeepEqual(gateProblems(broke((w) => { gateOf(w).needs = ["typecheck", "changeset", "release-dry-run"]; })), [], "suite dropped from needs");
-  assert.notDeepEqual(gateProblems(broke((w) => { for (const s of gateOf(w).steps ?? []) s.run = (s.run ?? "").replace("needs.suite.result", "needs.typecheck.result"); })), [], "suite's result never read");
+  assert.notDeepEqual(gateProblems(broke((w) => { const steps = gateOf(w).steps ?? []; for (const s of steps) s.run = (s.run ?? "").replace("needs.suite.result", "needs.typecheck.result"); })), [], "suite's result never read");
 });

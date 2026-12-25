@@ -20,16 +20,16 @@ import { installTool, renderedIn } from "./launcher-render.test.support.ts";
 /**
  * Runs the launcher under `sh` with a stand-in `node` first on PATH, which prints its first argument and the two variables, `unset` when one is not set.
  * @param text the launcher's text
- * @param env the whole environment but PATH
+ * @param environment the whole environment but PATH
  * @returns the lines the stand-in printed
  */
-function runLauncher(text: string, env: Record<string, string>): string[] {
-  const dir = temporaryDirectory("launcher-run-");
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
-  chmodSync(join(dir, "bin", "node"), 0o755);
-  writeFileSync(join(dir, "launcher"), text);
-  const run = spawnSync("/bin/sh", [join(dir, "launcher")], { cwd: dir, encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, ...env } });
+function runLauncher(text: string, environment: Record<string, string>): string[] {
+  const directory = temporaryDirectory("launcher-run-");
+  mkdirSync(join(directory, "bin"));
+  writeFileSync(join(directory, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
+  chmodSync(join(directory, "bin", "node"), 0o755);
+  writeFileSync(join(directory, "launcher"), text);
+  const run = spawnSync("/bin/sh", [join(directory, "launcher")], { cwd: directory, encoding: "utf8", env: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, ...environment } });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout.trimEnd().split("\n");
 }
