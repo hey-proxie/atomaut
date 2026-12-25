@@ -30,11 +30,11 @@ import { suggestionView } from "./ticket-picking/suggest-model.ts";
 import { readinessRoute } from "./readiness/readiness.ts";
 import { type TerminalRun, terminalRunOf } from "./remote-access/terminal-pair.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
-import { trackerReads } from "./read-routes/tracker-reads.ts";
-import { readChoice, type SavedChoice } from "./read-routes/saved-choice.ts";
-import type { AnswerKeyedOptions, AnswerRouteOptions, Api, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
+import { readChoice } from "./read-routes/saved-choice.ts";
+import type { AnswerKeyedOptions, AnswerRouteOptions, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
 
-export { readChoice, type SavedChoice, trackerReads };
+export { readChoice, type SavedChoice } from "./read-routes/saved-choice.ts";
+export { trackerReads } from "./read-routes/tracker-reads.ts";
 
 
 /**
@@ -151,15 +151,6 @@ async function settingsRead(board: ReadBoard): Promise<unknown> {
     choicePath: paths.choicePath, ...(paths.pluginRecord === undefined ? {} : { pluginRecord: paths.pluginRecord }), ...(board.problems === undefined ? {} : { problems: board.problems }) });
 }
 
-/** Who the tracker says the key's person is, or null where it cannot say or the question fails. */
-async function viewerOrNull(source: Pick<TicketSource, "viewer">): Promise<Awaited<ReturnType<NonNullable<TicketSource["viewer"]>>> | null> {
-  try {
-    return await source.viewer!();
-  } catch {
-    return null;
-  }
-}
-
 /**
  * What an empty Pick list says. Asked only by a Pick view whose list came back empty, so the name of the key's person costs a request only then. A tracker that cannot say whose key it is, or cannot be asked, leaves the text saying "you": the empty list still names its setting.
  *
@@ -171,6 +162,18 @@ async function pickRead(board: ReadBoard): Promise<[number, unknown]> {
   const user = settings.pick === "assigned" && source.viewer ? await viewerOrNull(source) : null;
   const view: PickView = { empty: pickEmptyText(settings.pick, user) };
   return [200, view];
+}
+
+/**
+ * Who the tracker says the key's person is, or null where it cannot say or the question fails.
+ * @param source the tracker whose viewer is asked
+ */
+async function viewerOrNull(source: Pick<TicketSource, "viewer">): Promise<Awaited<ReturnType<NonNullable<TicketSource["viewer"]>>> | null> {
+  try {
+    return await source.viewer!();
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -85,18 +85,23 @@ function loopRecorderOf(data: RequestThreadData, latest: LatestSnapshot): LoopRe
 }
 
 function serverOf(data: RequestThreadData, routes: Routes, recorder: LoopRecorder): Server {
-  const server = createServer(async (request, response) => {
-    try {
-      await answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder });
-    } catch (error) {
-      answerFailed(request, response, error);
-    }
-  });
+  const server = createServer(answerEach({ port: data.settings.port, key: data.key, routes, recorder }));
   onListenFailure(server, (error) => {
     process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${error.message}\n`);
     process.exit(LISTEN_FAILED);
   });
   return server;
+}
+
+/** The request listener of this thread: it answers each request, and says why and answers a 500 when answering fails. */
+function answerEach(options: AnswerTimedOptions): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+  return async (request, response) => {
+    try {
+      await answerTimed(request, response, options);
+    } catch (error) {
+      answerFailed(request, response, error);
+    }
+  };
 }
 
 function answerFailed(request: IncomingMessage, response: ServerResponse, error: unknown): void {

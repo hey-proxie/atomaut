@@ -66,7 +66,6 @@ function seed(codeHost: World["codeHost"], url: string, body: string): void {
  * @param options how the run finished
  * @param options.urls the addresses of the ready pull requests
  * @param options.partial the outcome's partial, or none
- * @param options.state the state of the pull requests
  * @param options.by who completed the ticket, or none
  */
 function finishedOn({ store, tracker }: World, { urls = [PR], partial, by }: Finished = {}): void {
@@ -258,25 +257,25 @@ const closes = { kind: "closes" } as const;
 const partial = (remains: string) => ({ kind: "partial", remains }) as const;
 
 test("A11-181: a run's declaration: one pull request's Partial line counts, a sibling's free words do not, and a named step always does", () => {
-  const declared1 = declare([read(PR, closes)], 1);
-  assert.deepEqual(declared1, { kind: "closes", urls: [PR] });
-  const declared2 = declare([read(PR, partial("the docs"))], 1);
-  assert.deepEqual(declared2, { kind: "partial", remains: "the docs", urls: [PR] }, "a run of one pull request");
-  const declared3 = declare([read(PR, partial("the lab half is lab#150")), read(LAB_PR, partial("the emulator half"))], 2);
-  assert.deepEqual(declared3, { kind: "none", urls: [PR, LAB_PR] }, "siblings that finish the ticket together");
-  const declared4 = declare([read(PR, partial("step 1 of 3: x")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
-  assert.deepEqual(declared4, { kind: "partial", remains: "step 1 of 3: x", urls: [PR, LAB_PR] }, "a named step; the first body wins");
-  const declared5 = declare([read(PR, partial("the emulator half")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
-  assert.deepEqual(declared5, { kind: "partial", remains: "step 2 of 3: y", urls: [PR, LAB_PR] }, "the body that names a step wins over free words");
-  const declared6 = declare([read(PR, closes), read(LAB_PR, null)], 2);
-  assert.deepEqual(declared6, { kind: "closes", urls: [PR, LAB_PR] }, "any body that closes it");
-  const declared7 = declare([read(PR, null), read(LAB_PR, null)], 2);
-  assert.deepEqual(declared7, { kind: "none", urls: [PR, LAB_PR] });
-  const declared8 = declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2);
-  assert.deepEqual(declared8, { kind: "closes", urls: [PR, LAB_PR] }, "a merged Closes was reviewed against the whole ticket and the tracker has already completed it, so a sibling's Partial line only says what that sibling delivered (HEY-202)");
+  const loneCloses = declare([read(PR, closes)], 1);
+  assert.deepEqual(loneCloses, { kind: "closes", urls: [PR] });
+  const lonePartial = declare([read(PR, partial("the docs"))], 1);
+  assert.deepEqual(lonePartial, { kind: "partial", remains: "the docs", urls: [PR] }, "a run of one pull request");
+  const siblingsFree = declare([read(PR, partial("the lab half is lab#150")), read(LAB_PR, partial("the emulator half"))], 2);
+  assert.deepEqual(siblingsFree, { kind: "none", urls: [PR, LAB_PR] }, "siblings that finish the ticket together");
+  const namedFirst = declare([read(PR, partial("step 1 of 3: x")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
+  assert.deepEqual(namedFirst, { kind: "partial", remains: "step 1 of 3: x", urls: [PR, LAB_PR] }, "a named step; the first body wins");
+  const namedSecond = declare([read(PR, partial("the emulator half")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
+  assert.deepEqual(namedSecond, { kind: "partial", remains: "step 2 of 3: y", urls: [PR, LAB_PR] }, "the body that names a step wins over free words");
+  const closesWins = declare([read(PR, closes), read(LAB_PR, null)], 2);
+  assert.deepEqual(closesWins, { kind: "closes", urls: [PR, LAB_PR] }, "any body that closes it");
+  const nothingWritten = declare([read(PR, null), read(LAB_PR, null)], 2);
+  assert.deepEqual(nothingWritten, { kind: "none", urls: [PR, LAB_PR] });
+  const mergedCloses = declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2);
+  assert.deepEqual(mergedCloses, { kind: "closes", urls: [PR, LAB_PR] }, "a merged Closes was reviewed against the whole ticket and the tracker has already completed it, so a sibling's Partial line only says what that sibling delivered (HEY-202)");
   const both = declarationOf("Closes NBF-1\n\nPartial: step 1 of 2: x\n", "NBF-1", DEFAULT_KEYWORDS);
-  const declared9 = declare([read(PR, both)], 1);
-  assert.deepEqual(declared9, { kind: "partial", remains: "step 1 of 2: x", urls: [PR] }, "within one body a step-naming Partial line still wins over Closes");
+  const withinOneBody = declare([read(PR, both)], 1);
+  assert.deepEqual(withinOneBody, { kind: "partial", remains: "step 1 of 2: x", urls: [PR] }, "within one body a step-naming Partial line still wins over Closes");
 });
 
 test("HEY-202: A11-628's three bodies: two siblings say Partial: step 1 of 2 and the last says Closes, in any order, so the run closes the ticket", () => {

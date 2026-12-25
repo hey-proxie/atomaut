@@ -27,13 +27,18 @@ import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, T
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
 
-async function runFromCommandLine(): Promise<void> {
+/** The mode the command line names, or an exit for the flags it cannot take. */
+function commandLineMode(): PairMode {
   refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);
   }
-  const mode: PairMode = process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
+  return process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
+}
+
+async function runFromCommandLine(): Promise<void> {
+  const mode = commandLineMode();
   try {
     process.exit(await runPairFromCli(mode));
   } catch (error) {
@@ -85,7 +90,7 @@ async function printBoardCode(settings: TicketSettings, dependencies: PairDepend
 function unservedStatus({ mode, settings, exposed, dependencies, status }: UnservedStatusOptions): number {
   const why = unservedTerminal(settings, exposed);
   if (mode === "terminal") return refusedPair(dependencies, String(why));
-  if (settings.terminal !== null && exposed.ports !== null && why !== null) dependencies.out(`${why}\n`);
+  if (why !== null && settings.terminal !== null && exposed.ports !== null) dependencies.out(`${why}\n`);
   return status;
 }
 
@@ -234,5 +239,5 @@ async function askPairCode(settings: TicketSettings, key: string, request: typeo
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  runFromCommandLine();
+  await runFromCommandLine();
 }

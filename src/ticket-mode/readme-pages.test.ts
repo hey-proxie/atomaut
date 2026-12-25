@@ -80,7 +80,8 @@ test("every relative link in the README and the guide pages names a file that ex
 
 test("every page the README links to is in the package, so an installed README's links resolve", () => {
   const shipped = shippedPrefixes(read("package.json"));
-  assert.deepEqual(unshippedTargets(relativeLinkTargets(read("README.md")), shipped), []);
+  const targets = relativeLinkTargets(read("README.md"));
+  assert.deepEqual(unshippedTargets(targets, shipped), []);
 });
 
 test("a target is shipped by an entry that is it or a folder above it, and a `!` entry ships nothing", () => {

@@ -24,11 +24,14 @@ const wordsOf = (line: string): string => line.replace(/^.*?Partial:\**\s*/, "")
 
 /** Asserts that a last step whose `body` says nothing remains is refused by both reports, with the fix the last step needs. */
 function assertRefusedAsLastStep(body: string): void {
-  for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) {
-    assert.equal(report?.ok, false, JSON.stringify(body));
-    assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
-    assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
-  }
+  for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) assertRefusedReport(report, body);
+}
+
+/** Asserts that one report refuses the last step `body`, and names the fix. */
+function assertRefusedReport(report: ReturnType<typeof ticketClosesReport>, body: string): void {
+  assert.equal(report?.ok, false, JSON.stringify(body));
+  assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
+  assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
 }
 
 test("A11-239: each wording that says nothing remains is refused by `pr:open`'s report and by CI's, with the last step's own fix, beside `Refs` or `Closes`", () => {

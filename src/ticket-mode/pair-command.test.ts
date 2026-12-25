@@ -9,7 +9,7 @@ import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
-import type { AskedRequest, Exposed, PairDependencies, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
+import type { AskedRequest, Exposed, PairDependencies, PairDependencyOptions, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings/settings.ts";
 
@@ -100,7 +100,7 @@ const loopback: Exposed = { ports: null, name: null, terminal: () => null };
  * @param options.over the deps to replace, by name
  * @param options.exposed what the exposure reports as served
  */
-function pairDependencies({ over = {}, exposed = loopback }: Readonly<{ over?: Partial<PairDependencies>; exposed?: Exposed }> = {}) {
+function pairDependencies({ over = {}, exposed = loopback }: PairDependencyOptions = {}) {
   const out: string[] = [];
   const error: string[] = [];
   const ran: RanProgram[] = [];

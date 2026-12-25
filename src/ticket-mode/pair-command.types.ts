@@ -60,3 +60,6 @@ export type ServedOption = { served: boolean };
 
 /** A program the test's stand-in terminal ran: its arguments, its working directory and its environment. */
 export type RanProgram = { argv: string[]; cwd: string; env: Record<string, string> };
+
+/** What the test's `pairDependencies` is given: the dependencies to replace, by name, and what the exposure reports. */
+export type PairDependencyOptions = Readonly<{ over?: Partial<PairDependencies>; exposed?: Exposed }>;

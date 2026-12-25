@@ -66,8 +66,8 @@ function visitNextModule(waiting: string[], reached: Set<string>, cut: Set<strin
 /** The modules `file` loads at run time, as paths from the checkout's root. */
 function importsOf(file: string): string[] {
   const text = readFileSync(join(CHECKOUT, file), "utf8");
-  const specifiers = [...text.matchAll(IMPORT).filter((match) => !isTypeOnlyClause(match[1])).map((match) => match[2]).toArray(),
-    ...text.matchAll(SIDE_EFFECT).map((match) => match[1]).toArray(), ...text.matchAll(DYNAMIC).map((match) => match[1]).toArray()];
+  const specifiers = [...text.matchAll(IMPORT).filter((match) => !isTypeOnlyClause(match[1])).map((match) => match[2]),
+    ...text.matchAll(SIDE_EFFECT).map((match) => match[1]), ...text.matchAll(DYNAMIC).map((match) => match[1])];
   return [...new Set(specifiers.map((specifier) => relative(CHECKOUT, resolve(CHECKOUT, dirname(file), specifier))))];
 }
 
