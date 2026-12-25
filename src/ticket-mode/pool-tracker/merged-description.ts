@@ -32,8 +32,9 @@ function oncePerUrl<T>(ask: PassReader<T>): PassReader<T> {
 
 /** The answer of `ask`, asked once: what it returned, or what it threw, again on each call. */
 function answerOf<T>(ask: Ask<T>): Ask<T> {
+  const attempt = ask();
   const answer = (async () => {
-    try { return { found: await ask() }; } catch (error: unknown) { return { refusal: error }; }
+    try { return { found: await attempt }; } catch (error: unknown) { return { refusal: error }; }
   })();
   return async () => {
     const settled = await answer;
