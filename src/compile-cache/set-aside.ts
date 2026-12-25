@@ -1,0 +1,47 @@
+// @ts-check
+/**
+ * A used version's folder whose index has grown too large is set aside (HEY-390): renamed to its doomed name, from where it goes whole, and Node makes the folder again. Taking old entries never
+ * repairs it, because an ext4 folder's index does not shrink when entries go, and ext4 refuses new entries once the index is full.
+ * @module
+ */
+import { type Stats } from "node:fs";
+import { basename } from "node:path";
+import { statOrNull } from "./cache-root.ts";
+import { type Pass } from "./pass.ts";
+import { megabytes } from "./report.ts";
+import { doomedPathOf, isInPile, mayGo, renameToDoomed } from "./whole-folder.ts";
+
+/** A folder whose index, its own size, is greater than this many bytes is set aside. */
+export const INDEX_LIMIT_BYTES = 64 * 1e6;
+
+/** Sets aside in the `pass` the used folder at `path`, with its `info`, when its index is over the limit: its doomed path, or null when it keeps its name, which the `pass` says why. */
+export function setAside(pass: Pass, path: string, info: Stats): string | null {
+  const indexBytes = pass.options.indexBytes?.(path) ?? info.size;
+  if (indexBytes <= INDEX_LIMIT_BYTES) return null;
+  const [folder, size, renamed] = [basename(path), megabytes(indexBytes), renameIfAllowed(pass, path, info.birthtimeMs)];
+  if ("failure" in renamed) {
+    pass.tally.note(`${folder} has an index of ${size}, over the limit, and was not set aside: ${renamed.failure}`);
+    return null;
+  }
+  pass.options.recordSetAside({ folder, indexBytes });
+  pass.tally.folder(`${folder}: set aside, its index was ${size}`);
+  return renamed.target;
+}
+
+/** Renames the folder at `path`, made at `created`, to its doomed name when the `pass` may. */
+function renameIfAllowed(pass: Pass, path: string, created: number): ReturnType<typeof renameToDoomed> {
+  const kept = whyKept(pass, path, created);
+  return kept === null ? renameToDoomed(path) : { failure: kept };
+}
+
+/**
+ * Why the `pass` may not rename the folder at `path`, made at `created`, or null when it may. The doomed folder is looked for now and not in the list the pass began with: it may have been finished
+ * since, and a rename onto an empty one would succeed.
+ */
+function whyKept(pass: Pass, path: string, created: number): string | null {
+  if (pass.options.mode !== "pass") return "a listing renames nothing";
+  const doomed = doomedPathOf(path);
+  if (statOrNull(doomed)?.isDirectory()) return `${basename(doomed)} is still there and is emptied first`;
+  if (mayGo(pass, { inPile: isInPile(pass, created) })) return null;
+  return "it was there before the first run and waits for: atomaut prune-compile-cache --allow-clearing";
+}

@@ -13,7 +13,7 @@ import { cacheRootOf } from "./cache-root.ts";
 import { readMountInfo, recordsReads, resolved } from "./mounts.ts";
 import { nodesInUse, type NodesInUse } from "./nodes-in-use.ts";
 import { Pace, type PaceSeams } from "./pace.ts";
-import { type EntryStream, type SweepOptions } from "./pass.ts";
+import { type EntryStream, type SetAsideFolder, type SweepOptions } from "./pass.ts";
 import { reportLines } from "./report.ts";
 import { allowClearing, holdClearing, isClearingAllowed, readStatus, statusPath, writeStatus, type CompileCacheStatus, type TimerPass } from "./status.ts";
 import { sweep } from "./sweep.ts";
@@ -33,6 +33,7 @@ export type CommandDeps = PaceSeams & Readonly<{
   nodes?: () => NodesInUse;
   mountInfo?: () => string | null;
   openDir?: (path: string) => EntryStream;
+  indexBytes?: (path: string) => number;
 }>;
 
 type Run = Readonly<{ deps: CommandDeps; env: Env; home: string; mode: SweepOptions["mode"]; startedAt: number; firstRunAt: string; allowedAtStart: boolean }>;
@@ -82,8 +83,16 @@ function optionsOf(run: Run): SweepOptions {
   const { deps, env, home, mode } = run;
   const root = cacheRootOf(env, home);
   const pace = new Pace(deps, mode === "pass" ? TIMER_RUN_MS : Number.POSITIVE_INFINITY);
-  const asked = { root, mode, pace, openDir: deps.openDir, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
-  return { ...asked, ...hostOf(run, root), mayClearPile: () => isClearingAllowed(env, home) };
+  const asked = { root, mode, pace, openDir: deps.openDir, indexBytes: deps.indexBytes, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
+  const recordSetAside = (aside: SetAsideFolder) => keepSetAside(run, aside);
+  return { ...asked, ...hostOf(run, root), mayClearPile: () => isClearingAllowed(env, home), recordSetAside };
+}
+
+/** Writes into the status that `run` has just set `aside` a folder: at once, because the emptying that follows can outlast the run. */
+function keepSetAside(run: Run, aside: SetAsideFolder): void {
+  const path = statusPath(run.env, run.home);
+  const at = new Date((run.deps.now ?? Date.now)()).toISOString();
+  writeStatus(path, { ...(readStatus(path) ?? { firstRunAt: run.firstRunAt }), lastSetAside: { ...aside, at } });
 }
 
 /** What `run` reads of the host about the cache at `root`: whose folders, which Nodes, and whether reads are recorded. */
@@ -102,7 +111,8 @@ function keep(run: Run, tally: Tally): void {
   const complete = tally.complete();
   const lastTimerPass = timerPassOf(run, { endedAt, complete, removed: removed.entries });
   const times = { firstRunAt: run.firstRunAt, startedAt: new Date(run.startedAt).toISOString(), endedAt };
-  writeStatus(path, { ...times, complete, removed, left, waiting, bytesEstimated: tally.bytesEstimated(), lastTimerPass });
+  const lastSetAside = readStatus(path)?.lastSetAside;
+  writeStatus(path, { ...times, complete, removed, left, waiting, bytesEstimated: tally.bytesEstimated(), lastTimerPass, lastSetAside });
 }
 
 /** The pass the next start of the timer waits on, after `run` made `pass`: none when the permission arrived while it ran, so the next one goes at once. */

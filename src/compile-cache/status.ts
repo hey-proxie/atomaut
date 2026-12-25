@@ -14,6 +14,9 @@ const PERMISSION_TEXT = "The compile-cache pile may be cleared on this host. `at
 /** The last run of the timer: what the next one reads to know whether to start. */
 export type TimerPass = Readonly<{ endedAt: string; complete: boolean; removed: number }>;
 
+/** The latest used folder that was set aside: its name before the rename, when, and the size its index had. */
+export type LastSetAside = Readonly<{ folder: string; at: string; indexBytes: number }>;
+
 /**
  * `removed` is what this run took, `waiting` the part of the pile that only the permission lets go, and `left` every other entry still there. An incomplete run counted only what it reached,
  * so its figures are "at least". `bytesEstimated`: a folder counted whole is sized from 1 entry in 200.
@@ -28,6 +31,7 @@ export type CompileCacheStatus = Readonly<{
   waiting?: Figure;
   bytesEstimated?: boolean;
   lastTimerPass?: TimerPass;
+  lastSetAside?: LastSetAside;
 }>;
 
 /** The status file as the board serves it (`GET /api/host`), with whether the pile may be cleared. */
@@ -74,6 +78,7 @@ function parseServed(text: string): CompileCacheStatus {
   if (status.endedAt !== undefined && Number.isNaN(Date.parse(status.endedAt))) throw new Error("its endedAt is not a date");
   const broken = (["removed", "left", "waiting"] as const).find((name) => status[name] !== undefined && !isFigure(status[name]));
   if (broken !== undefined) throw new Error(`its ${broken} figure is not a count of entries and bytes`);
+  if (status.lastSetAside !== undefined && !isSetAside(status.lastSetAside)) throw new Error("its lastSetAside is not a folder, a date and a size");
   return status;
 }
 
@@ -81,6 +86,12 @@ function parseServed(text: string): CompileCacheStatus {
 function isFigure(value: unknown): boolean {
   const figure = value as Partial<Figure> | null;
   return Number.isFinite(figure?.entries) && Number.isFinite(figure?.bytes);
+}
+
+/** Whether `value` holds a folder's name, a date and a size. PURE. */
+function isSetAside(value: unknown): boolean {
+  const aside = value as Partial<LastSetAside> | null;
+  return typeof aside?.folder === "string" && typeof aside.at === "string" && !Number.isNaN(Date.parse(aside.at)) && Number.isFinite(aside.indexBytes);
 }
 
 /** The status `text` holds. THROWS for text that is none. PURE. */

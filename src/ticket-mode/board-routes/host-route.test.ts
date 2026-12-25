@@ -115,6 +115,13 @@ test("HEY-320: the compile cache's status file is served as read: none, unreadab
   assert.equal(await whyUnreadable({ waiting: { entries: 3 } }), "its waiting figure is not a count of entries and bytes");
   assert.equal(await whyUnreadable({ endedAt: "soon" }), "its endedAt is not a date");
   writeFileSync(path, JSON.stringify(status));
+  const lastSetAside = { folder: "v24.21.0-x64-964aae3f-1000", at: "2026-12-23T00:05:00.000Z", indexBytes: 716_550_144 };
+  writeFileSync(path, JSON.stringify({ ...status, lastSetAside }));
+  assert.deepEqual(await served(), { kind: "status", status: { ...status, lastSetAside }, clearingAllowed: false });
+  for (const broken of [null, { ...lastSetAside, folder: 1 }, { ...lastSetAside, at: "soon" }, { ...lastSetAside, indexBytes: "1" }]) {
+    assert.equal(await whyUnreadable({ lastSetAside: broken }), "its lastSetAside is not a folder, a date and a size");
+  }
+  writeFileSync(path, JSON.stringify(status));
   allowClearing({}, home);
   assert.equal((await served())?.clearingAllowed, true);
   assert.equal(join(home, ".atomaut", "compile-cache-status.json"), path, "CONTROL: the file is under the home the test made");

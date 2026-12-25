@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull, type CacheFolder } from "./cache-root.ts";
 import { eachEntry, goesOn, newPass, type Entry, type Pass, type SweepOptions } from "./pass.ts";
+import { setAside } from "./set-aside.ts";
 import { type Tally } from "./tally.ts";
 import { takeWhole } from "./whole-folder.ts";
 
@@ -63,13 +64,20 @@ function sortName(pass: Pass, entry: Entry, found: CacheFolder[]): void {
   else found.push(folder);
 }
 
-/** In the `pass`, a doomed or unused `folder` goes whole; every other has its old entries taken. */
+/** In the `pass`, a doomed or unused `folder` goes whole, and every other is taken as a used one. */
 function takeFolder(pass: Pass, folder: CacheFolder): void {
   const path = join(pass.options.root, folder.name);
   const info = statOrNull(path);
   if (info === null || !info.isDirectory()) return;
   if (folder.doomed || isUnused(pass, folder, info.mtimeMs)) takeWhole(pass, path, info.birthtimeMs);
-  else takeByAge(pass, path);
+  else takeUsed(pass, path, info);
+}
+
+/** In the `pass`, the used folder at `path`, with its `info`, goes whole when it is set aside; otherwise its old entries are taken. */
+function takeUsed(pass: Pass, path: string, info: Stats): void {
+  const aside = setAside(pass, path, info);
+  if (aside === null) takeByAge(pass, path);
+  else takeWhole(pass, aside, info.birthtimeMs);
 }
 
 /** Whether no Node the `pass` knows of has the version of `folder` and nothing has written to it, at `written`, for a day. Never so when the search for Nodes cannot be trusted. */

@@ -1,6 +1,6 @@
 // @ts-check
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
-import { gigabytes } from "../compile-cache/report.ts";
+import { gigabytes, megabytes } from "../compile-cache/report.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
 import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
@@ -39,7 +39,14 @@ function compileCacheWords(read: CompileCacheRead, now: number): string {
   const atLeast = run.complete === false ? "at least " : "";
   const taken = `removed ${grouped(removed.entries)} (${gigabytes(removed)}) ${agoWords(Date.parse(endedAt), now)} ago`;
   const pile = waiting.entries === 0 ? "" : `; ${atLeast}${grouped(waiting.entries)} entries (${gigabytes(waiting)}) ${read.clearingAllowed ? PILE_ALLOWED : PILE_WAITS}`;
-  return `${atLeast}${grouped(left.entries)} entries, ${gigabytes(left)} left; ${taken}${pile}`;
+  return `${atLeast}${grouped(left.entries)} entries, ${gigabytes(left)} left; ${taken}${pile}${setAsideWords(run, now)}`;
+}
+
+/** The folder `lastSetAside` of a status names, as at `now`; nothing when none was ever set aside. PURE. */
+function setAsideWords({ lastSetAside }: CompileCacheStatus, now: number): string {
+  if (lastSetAside === undefined) return "";
+  const { folder, at, indexBytes } = lastSetAside;
+  return `; set aside ${folder} (index ${megabytes(indexBytes)}) ${agoWords(Date.parse(at), now)} ago`;
 }
 
 const PILE_WAITS = "wait for: atomaut prune-compile-cache --allow-clearing";
