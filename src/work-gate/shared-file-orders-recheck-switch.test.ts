@@ -79,8 +79,9 @@ test("(1) ON changes nothing for a hold that is still a sequence, which is the c
   assert.equal(JSON.stringify(perPr(OVERLAPPING(), { nowMs: NOW, recheck: true })), JSON.stringify(perPr(OVERLAPPING(), NOW)), "overlap still there: the flag has nothing to say");
 });
 
+const ordersOf = ({ recheck }: { recheck: boolean }) => decide({ prs: HELD(), readyRows: [], nowMs: NOW, recheck, prOwnerRouting: false }) as Order[];
+
 test("(2) decide passes the reading through: `recheck: true` orders the release, `false` does not, and the order is the one perPullRequestOrders made", () => {
-  const ordersOf = ({ recheck }: { recheck: boolean }) => decide({ prs: HELD(), readyRows: [], nowMs: NOW, recheck, prOwnerRouting: false }) as Order[];
   assert.equal(releases(ordersOf({ recheck: true })).length, 1, "on");
   assert.equal(releases(ordersOf({ recheck: false })).length, 0, "off");
 });

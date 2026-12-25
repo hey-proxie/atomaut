@@ -22,7 +22,8 @@ export type ReadyResult = { promoted: number[], kept: { number: number, reason: 
  * @param body the row's body as text; a missing one declares nothing
  * @returns does the row declare that it is complete except for its edges
  */
-export const declaresReadyWhenUnblocked = (body: unknown): boolean => DECLARATION.test(String(body ?? ""));
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body is read as an empty one through `??`, which a default parameter would not do
+export const hasReadyWhenUnblockedDeclaration = (body: unknown): boolean => DECLARATION.test(String(body ?? ""));
 
 const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) => String(label?.name ?? label));
 
@@ -38,7 +39,7 @@ const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) =>
 export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { clearings: { row: any; }[]; notStartable: readonly string[]; now: number; }, io: ReadyIo): ReadyResult {
   const result: ReadyResult = { promoted: [], kept: [], errors: [] };
   for (const clearing of clearings) {
-    if (!declaresReadyWhenUnblocked(clearing.row.body)) continue;
+    if (!hasReadyWhenUnblockedDeclaration(clearing.row.body)) continue;
     clearing.row.labels = stepClearing({ clearing, result, io, notStartable, now }) ?? clearing.row.labels;
   }
   return result;
@@ -92,9 +93,9 @@ function notPromotable({ number, live, notStartable, now }: { number: number; li
   if (live.state !== "OPEN") return `#${number} is ${live.state}`;
   const standing = [CLAIM_LABEL, READY_LABEL, PARKED, NEEDS_CHAIRMAN_LABEL, ...notStartable].filter((label) => live.labels.includes(label));
   const answer = live.labels.find((label) => label.startsWith(ANSWER_PREFIX));
-  if (standing.length > 0 || answer) return `it now carries ${[...standing, ...(answer ? [answer] : [])].map((label) => `\`${label}\``).join(", ")}`;
+  if (answer || standing.length > 0) return `it now carries ${[...standing, ...(answer ? [answer] : [])].map((label) => `\`${label}\``).join(", ")}`;
   if (!live.labels.includes(BACKLOG_LABEL)) return `it no longer carries \`${BACKLOG_LABEL}\``;
-  if (!declaresReadyWhenUnblocked(live.body)) return "its body no longer declares `Ready-when-unblocked: yes`";
+  if (!hasReadyWhenUnblockedDeclaration(live.body)) return "its body no longer declares `Ready-when-unblocked: yes`";
   const waiting = waitingOn({ labels: live.labels.map((name) => ({ name })), body: live.body, blockedBy: live.blockedBy }, undefined, now);
   return waiting === null ? null : `it is waiting again (${waiting.kind})`;
 }
