@@ -16,23 +16,23 @@ const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{own
 const foreignRowsOf = (world: FakeRowsWorld, repository: string): FakeRow[] => world.foreignRows.entries().filter(([key]) => key.startsWith(`${repository}#`)).map(([, row]) => row).toArray();
 
 /**
- * Does the world hold `repo`: is it the world's own, or has a test seeded its pull requests or rows (`holdRepository`)? A repository it holds nothing of cannot be asked about.
+ * Does the world hold `repository`: is it the world's own, or has a test seeded its pull requests or rows (`holdRepository`)? A repository it holds nothing of cannot be asked about.
  * @param world the fake world the test seeds
- * @param repo the repository asked about
+ * @param repository the repository asked about
  */
-const doesHold = (world: FakeRowsWorld, repo: string): boolean => isHome(world, repo) || world.reports.health.foreignPulls.has(repo) || foreignRowsOf(world, repo).length > 0;
+const doesHold = (world: FakeRowsWorld, repository: string): boolean => isHome(world, repository) || world.reports.health.foreignPulls.has(repository) || foreignRowsOf(world, repository).length > 0;
 
 /**
- * Say the world holds `repo`, with these rows and pull requests (both may be empty: a repository with nothing open is not a repository that cannot be read).
+ * Say the world holds `repository`, with these rows and pull requests (both may be empty: a repository with nothing open is not a repository that cannot be read).
  * @param world the fake world the test seeds
- * @param repo the repository the world holds
+ * @param repository the repository the world holds
  * @param options the rows and pull requests of the repository
  * @param options.rows the rows of the repository, each keyed by its number
  * @param options.pulls the pull requests of the repository
  */
-export function holdRepository(world: FakeRowsWorld, repo: string, { rows = [], pulls = [] }: HeldRepositoryContents = {}): void {
-  world.reports.health.foreignPulls.set(repo, pulls);
-  for (const row of rows) world.foreignRows.set(`${repo}#${row.number}`, row);
+export function holdRepository(world: FakeRowsWorld, repository: string, { rows = [], pulls = [] }: HeldRepositoryContents = {}): void {
+  world.reports.health.foreignPulls.set(repository, pulls);
+  for (const row of rows) world.foreignRows.set(`${repository}#${row.number}`, row);
 }
 
 const seeded = <T>(held: T | undefined, what: string): T => {
@@ -85,25 +85,25 @@ function openRowsAndPullsOperations(world: FakeRowsWorld): Pick<CodeHostRows, "o
 }
 
 /**
- * The rows of `repo`: the world's own, or the foreign rows of that repository. A repository the world holds nothing for is a refused read.
+ * The rows of `repository`: the world's own, or the foreign rows of that repository. A repository the world holds nothing for is a refused read.
  * @param world the fake world the test seeds
- * @param repo the repository whose rows are read
+ * @param repository the repository whose rows are read
  */
-function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
-  if (isHome(world, repo)) return world.rows.values().toArray();
-  if (!doesHold(world, repo)) throw new Error(`the fake holds no rows of ${repo}`);
-  return foreignRowsOf(world, repo);
+function rowsOf(world: FakeRowsWorld, repository: string): FakeRow[] {
+  if (isHome(world, repository)) return world.rows.values().toArray();
+  if (!doesHold(world, repository)) throw new Error(`the fake holds no rows of ${repository}`);
+  return foreignRowsOf(world, repository);
 }
 
 /**
- * The pull requests of `repo`: the world's own, or those a test seeded for another repository. A repository the world holds nothing for is a refused read.
+ * The pull requests of `repository`: the world's own, or those a test seeded for another repository. A repository the world holds nothing for is a refused read.
  * @param world the fake world the test seeds
- * @param repo the repository whose pull requests are read
+ * @param repository the repository whose pull requests are read
  */
-function pullsOf(world: FakeRowsWorld, repo: string): FakeForeignPull[] {
-  if (isHome(world, repo)) return world.pulls.values().toArray();
-  const held = world.reports.health.foreignPulls.get(repo);
-  if (held === undefined) throw new Error(`the fake holds no pull requests of ${repo}`);
+function pullsOf(world: FakeRowsWorld, repository: string): FakeForeignPull[] {
+  if (isHome(world, repository)) return world.pulls.values().toArray();
+  const held = world.reports.health.foreignPulls.get(repository);
+  if (held === undefined) throw new Error(`the fake holds no pull requests of ${repository}`);
   return held;
 }
 
@@ -111,10 +111,10 @@ function pullsOf(world: FakeRowsWorld, repo: string): FakeForeignPull[] {
  * A read refused: the error `world.failures` names for the operation, or for the operation on this repository alone (`<operation> <owner/name>`).
  * @param world the fake world the test seeds
  * @param operation the operation that is asked
- * @param repo the repository the operation is asked of
+ * @param repository the repository the operation is asked of
  */
-function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
-  const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
+function refusal(world: FakeRowsWorld, operation: string, repository: string): void {
+  const refused = world.failures.get(`${operation} ${repository}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
 }
 

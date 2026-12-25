@@ -1,5 +1,5 @@
 // @ts-check
-import type { LastQueueRemoval } from "../plugins/contracts/code-host-unqueued.ts";
+import type { LastQueueRemoval } from "../plugins/contracts/code-host-unqueued.types.ts";
 
 /** Why the merge queue removed a pull request (`reason`), with who did (`by`) when it was not the queue. PURE. */
 export const reasonWords = ({ reason, by }: LastQueueRemoval): string => (by === null ? reason : `${reason}, by ${by}`);

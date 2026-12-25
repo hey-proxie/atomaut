@@ -1,5 +1,5 @@
 // @ts-check
-import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
+import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 import { oldEnough } from "./unchecked-head.ts";
 import type { PullRouteDependencies as PullRouteDeps } from "./index.types.ts";

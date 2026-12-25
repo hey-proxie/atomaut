@@ -13,6 +13,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 import { readLoadedRules } from "./rules-files.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { PROFILES, EFFORTS, MODELS, profileFor, agentArguments, AUTOCOMPACT_WINDOW_TOKENS,
@@ -42,10 +44,11 @@ const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job
   "ticks/work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 
-/** The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts. */
-type Profile = { kind: string; model: string; effort: string; why: string };
-type Refusal = { refusal: string };
-function refusalOf(got: Profile | Refusal | { args: string[]; profile: unknown }): Refusal {
+/**
+ * The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts.
+ * @param got what `profileFor` or `spawnInvocation` returned
+ */
+function refusalOf(got: Profile | Refusal | SpawnInvocation): Refusal {
   assert.ok("refusal" in got, `expected a refusal, got ${JSON.stringify(got)}`);
   return got as Refusal;
 }
@@ -64,7 +67,7 @@ const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares no cause module, so a11ign's project causes (lab-job-finished among them) are absent from PROFILES; and its .claude/rules has no agent-practices.md to read the policy from";
 
 test("every cause work-gate can actually emit has a profile, and nothing else does", { skip: SKIP_FIXTURE }, () => {
-  const emitted = [...GATE.matchAll(/cause: "([a-z-]+)"/g)].map((m) => m[1]).sort();
+  const emitted = GATE.matchAll(/cause: "([a-z-]+)"/g).map((m) => m[1]).toArray().toSorted(compareCodeUnits);
   assert.ok(emitted.length > 0, "read no causes out of work-gate.ts -- this guard cannot see its population");
   assert.ok(emitted.includes("trunk-red"), "and it must have read the second emitter, `trunk-red.ts`, too");
   assert.ok(emitted.includes("claim-stalled"), "and the third, `claim-stall.ts` (#2470), whose orders are built beside its reading");
@@ -72,7 +75,7 @@ test("every cause work-gate can actually emit has a profile, and nothing else do
   assert.ok(emitted.includes("lab-job-finished"), "and the fifth, `work-gate/lab-job-orders.ts` (#2729), whose cause is declared by a11ign's plugin");
   assert.ok(emitted.includes("org-retrospective"), "and the sixth, `org-retro.ts` (#2938), whose order is built beside the numbers it carries");
   assert.ok(emitted.includes("tick-overran"), "and the seventh, `work-tick-health.ts` (#3567), built by the tick and not the gate");
-  assert.deepEqual(Object.keys(PROFILES).sort(), [...new Set(emitted)].sort(),
+  assert.deepEqual(Object.keys(PROFILES).toSorted(compareCodeUnits), [...new Set(emitted)].toSorted(compareCodeUnits),
     "a cause work-gate emits with no profile refuses at run time, and a profile for a cause that no "
     + "longer exists is a routing decision nothing will ever read");
 });
@@ -122,10 +125,10 @@ test("the reviewer cause is a CODEX worker, because the reviewer sessions are co
 });
 
 test("a codex worker keeps its SANDBOX -- only the approval prompt is turned off", () => {
-  const args = agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
-  assert.match(args, /approval_policy="never"/, "a spawned worker must never stop to ask");
-  assert.match(args, /sandbox_mode="workspace-write"/, "the host chose a sandbox; spawning must not drop it");
-  assert.doesNotMatch(args, /bypass-approvals-and-sandbox/,
+  const arguments_ = agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
+  assert.match(arguments_, /approval_policy="never"/, "a spawned worker must never stop to ask");
+  assert.match(arguments_, /sandbox_mode="workspace-write"/, "the host chose a sandbox; spawning must not drop it");
+  assert.doesNotMatch(arguments_, /bypass-approvals-and-sandbox/,
     "that flag removes the sandbox as well as the prompts, which is not what non-interactive means");
 });
 
@@ -168,7 +171,7 @@ test("agentArgs spells each product's flags its own way", () => {
 });
 
 test("the per-row disallowed-tools list strips cost, not judgment, and keeps Agent", () => {
-  assert.ok(!PER_ROW_DISALLOWED_TOOLS.some((t) => t.includes("(")),
+  assert.ok(PER_ROW_DISALLOWED_TOOLS.every((t) => !t.includes("(")),
     "every entry must be a BARE tool name -- a scoped rule like `Bash(rm *)` leaves the definition loaded");
   assert.ok(!PER_ROW_DISALLOWED_TOOLS.includes("Agent"),
     "Agent stays available: agent-practices.md's own routing rule (haiku to gather, sonnet to digest) is "

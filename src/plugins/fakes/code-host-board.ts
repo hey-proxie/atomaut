@@ -25,11 +25,11 @@ const updatedOf = (row: FakeRow): string => row.updatedAt ?? row.closedAt ?? row
 /**
  * A row as the board's issues page states it (GraphQL: labels and milestone as nodes).
  * @param world the world a test seeds
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param row the row to state
  */
-const issueNode = (world: FakeRowsWorld, repo: string, row: FakeRow): Record<string, unknown> => ({
-  number: row.number, title: row.title, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, url: `https://github.com/${repo}/issues/${row.number}`,
+const issueNode = (world: FakeRowsWorld, repository: string, row: FakeRow): Record<string, unknown> => ({
+  number: row.number, title: row.title, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, url: `https://github.com/${repository}/issues/${row.number}`,
   labels: { totalCount: row.labels.length, nodes: row.labels.map((name) => ({ name })) }, milestone: row.milestone ?? null,
 });
 

@@ -1,4 +1,4 @@
-import type { NewStateType } from "../../src/plugins/contracts/tracker.ts";
+import type { NewStateType } from "../../src/plugins/contracts/tracker.types.ts";
 import type { TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
 import type { LinearCalls } from "./tracker-writes.types.ts";
 

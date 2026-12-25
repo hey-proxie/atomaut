@@ -9,11 +9,12 @@ import { fileURLToPath } from "node:url";
 import { probePaths, refreshTickSnapshot, slugOf } from "../ticks/tick-snapshot.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host/host-config.ts";
+import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.ts";
 import { readTickScopes } from "../ticks/tick-scopes.ts";
 import { writeDueIndex } from "../readings/due-index.ts";
 import type { DueEntry } from "../readings/due-index.types.ts";
+import type { StateDirectoryFixture, TickFixture, TickOptions } from "./work-tick-scopes-and-due.types.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { HandedVariables } from "../handed-env.test.support.ts";
 
@@ -50,7 +51,10 @@ const recordingGh = () => {
   return { calls: readouts.probeAsks };
 };
 
-const counter = (dir: string, repo: string) => Number(readFileSync(join(dir, "read-cache", "gen", slugOf(repo)), "utf8").trim().split(" ")[0]);
+const counter = (directory: string, repository: string) => {
+  const text = readFileSync(join(directory, "read-cache", "gen", slugOf(repository)), "utf8");
+  return Number(text.trim().split(" ", 1)[0]);
+};
 
 const entry = (over: Partial<QueueLine> = {}): QueueLine => ({ deliveryId: "d-1", event: "pull_request", action: "opened", repo: OTHER, number: 7, sha: "abc", receivedAt: new Date(T0).toISOString(), ...over });
 const append = (queue: string, ...lines: QueueLine[]) => appendFileSync(queue, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
@@ -58,10 +62,10 @@ const append = (queue: string, ...lines: QueueLine[]) => appendFileSync(queue, l
 /** A webhook host whose previous tick ran at T0 + 10 s, the arrangement the due tests start from; it records that tick's time. */
 function hostAfterTickAt10s() {
   const fixture = webhookHost();
-  const cfg = polled();
-  const env = new HandedVariables();
-  tickAt(fixture, T0 + 10 * SEC, { env: env, configDir: cfg });
-  return { fixture, cfg, env };
+  const config = polled();
+  const environment = new HandedVariables();
+  tickAt(fixture, T0 + 10 * SEC, { env: environment, configDir: config });
+  return { fixture, cfg: config, env: environment };
 }
 
 /**
@@ -77,7 +81,7 @@ function hostAfterTickAt10s() {
  * @param options.configDir the cache directory the tick reads its generations from
  * @param options.heartbeatAgeSeconds how old the receiver's heartbeat is when the tick runs
  */
-function tickAt(fixture: { host: HostConfig; alive: string }, nowMs: number, { env, configDir, heartbeatAgeSeconds = 5 }: { env: HandedVariables; configDir: string; heartbeatAgeSeconds?: number; }) {
+function tickAt(fixture: TickFixture, nowMs: number, { env, configDir, heartbeatAgeSeconds = 5 }: TickOptions) {
   writeFileSync(fixture.alive, `${new Date(nowMs - heartbeatAgeSeconds * SEC).toISOString()}\n`);
   const gh = recordingGh();
   const said = refreshSnapshotOrSay({ declaration: () => project, configDir, env, host: () => fixture.host, nowMs,
@@ -102,35 +106,35 @@ function webhookHost(source: "webhook" | "poll" = "webhook") {
 
 /** A cache directory that has had one poll refresh at `T0`, so every repository holds generation 1. */
 function polled() {
-  const dir = temporaryDirectory("work-tick-scopes-and-due-cfg-");
+  const directory = temporaryDirectory("work-tick-scopes-and-due-cfg-");
   recordingGh();
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 });
-  return dir;
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 });
+  return directory;
 }
 
-const dueIndexPath = (fixture: { stateDir: string }) => join(fixture.stateDir, DUE_INDEX_ENTRY);
-const writeDue = (fixture: { stateDir: string }, repo: string, entries: DueEntry[]) => writeDueIndex({ path: dueIndexPath(fixture), repo, entries });
+const dueIndexPath = (fixture: StateDirectoryFixture) => join(fixture.stateDir, DUE_INDEX_ENTRY);
+const writeDue = (fixture: StateDirectoryFixture, repository: string, entries: DueEntry[]) => writeDueIndex({ path: dueIndexPath(fixture), repo: repository, entries });
 const due = (at: number): DueEntry => ({ number: 1, dueAtMs: at, kind: "not-before" });
 
 test("POSITIVE CONTROL: a webhook tick whose events name pull request 12 hands the gate that scope in A11Y_TICK_SCOPES_FILE, and the file reads back as exactly that scope", () => {
   const fixture = webhookHost();
   append(fixture.queue, entry({ number: 12, repo: OTHER }));
-  const env = new HandedVariables();
-  const { calls } = tickAt(fixture, T0 + 30 * SEC, { env: env, configDir: polled() });
+  const environment = new HandedVariables();
+  const { calls } = tickAt(fixture, T0 + 30 * SEC, { env: environment, configDir: polled() });
   assert.deepEqual(calls, [], "a named repository is served from the cache: no gh call");
-  assert.equal(env.get(TICK_SCOPES_ENV), join(fixture.stateDir, TICK_SCOPES_ENTRY), "the gate is told where the scopes are");
-  assert.deepEqual(readTickScopes(env.get(TICK_SCOPES_ENV)!), [{ repo: OTHER, kind: "pr", number: 12 }]);
+  assert.equal(environment.get(TICK_SCOPES_ENV), join(fixture.stateDir, TICK_SCOPES_ENTRY), "the gate is told where the scopes are");
+  assert.deepEqual(readTickScopes(environment.get(TICK_SCOPES_ENV)!), [{ repo: OTHER, kind: "pr", number: 12 }]);
 });
 
 test("NEGATIVE CONTROL: a poll host hands no scopes: a stale variable inherited from the parent is removed, and the tick writes no scopes file and no time file", () => {
   const fixture = webhookHost("poll");
   append(fixture.queue, entry({ number: 12, repo: OTHER }));
   writeDue(fixture, OTHER, [due(T0 + 30 * SEC)]);
-  const env = new HandedVariables({ [TICK_SCOPES_ENV]: "/stale/tick-scopes.json" });
-  const cfg = polled();
-  const { said } = tickAt(fixture, T0 + 60 * SEC, { env: env, configDir: cfg });
-  assert.equal(counter(cfg, OTHER), 1, "a dated wait that came due is not in a poll tick's `changed`: the probes decide, as they always did");
-  assert.equal(env.get(TICK_SCOPES_ENV), undefined, "poll passes no scopes: the gate reads whole");
+  const environment = new HandedVariables({ [TICK_SCOPES_ENV]: "/stale/tick-scopes.json" });
+  const config = polled();
+  const { said } = tickAt(fixture, T0 + 60 * SEC, { env: environment, configDir: config });
+  assert.equal(counter(config, OTHER), 1, "a dated wait that came due is not in a poll tick's `changed`: the probes decide, as they always did");
+  assert.equal(environment.get(TICK_SCOPES_ENV), undefined, "poll passes no scopes: the gate reads whole");
   assert.equal(existsSync(join(fixture.stateDir, TICK_SCOPES_ENTRY)), false, "poll writes no scopes file the gate could read");
   assert.equal(existsSync(join(fixture.stateDir, DUE_TICK_ENTRY)), false, "poll keeps no time either");
   assert.doesNotMatch(said, /EVENTS|due /, "and says what it always said");
@@ -138,18 +142,18 @@ test("NEGATIVE CONTROL: a poll host hands no scopes: a stale variable inherited 
 
 test("a healthy webhook tick that named nothing hands over an empty scope list, which the gate reads as nothing changed, not as unknown", () => {
   const fixture = webhookHost();
-  const env = new HandedVariables();
-  tickAt(fixture, T0 + 30 * SEC, { env: env, configDir: polled() });
-  assert.deepEqual(readTickScopes(env.get(TICK_SCOPES_ENV)!), []);
+  const environment = new HandedVariables();
+  tickAt(fixture, T0 + 30 * SEC, { env: environment, configDir: polled() });
+  assert.deepEqual(readTickScopes(environment.get(TICK_SCOPES_ENV)!), []);
 });
 
 test("a dead receiver hands over no scopes: it delivers nothing, so an empty list would tell the gate that nothing changed", () => {
   const fixture = webhookHost();
   append(fixture.queue, entry({ number: 12, repo: OTHER }));
-  const env = new HandedVariables({ [TICK_SCOPES_ENV]: "/stale/tick-scopes.json" });
-  const { said, calls } = tickAt(fixture, T0 + 30 * SEC, { env: env, configDir: polled(), heartbeatAgeSeconds: 400 });
+  const environment = new HandedVariables({ [TICK_SCOPES_ENV]: "/stale/tick-scopes.json" });
+  const { said, calls } = tickAt(fixture, T0 + 30 * SEC, { env: environment, configDir: polled(), heartbeatAgeSeconds: 400 });
   assert.match(said, /EVENTS UNHEALTHY \(heartbeat 400s\), probes run/);
-  assert.equal(env.get(TICK_SCOPES_ENV), undefined);
+  assert.equal(environment.get(TICK_SCOPES_ENV), undefined);
   assert.equal(existsSync(join(fixture.stateDir, TICK_SCOPES_ENTRY)), false);
   assert.equal(calls.length, 4, "the probes ran, as they do for a dead receiver");
 });
@@ -158,9 +162,9 @@ test("a scopes file that cannot be written leaves the variable unset and says th
   const fixture = webhookHost();
   append(fixture.queue, entry({ number: 12, repo: OTHER }));
   mkdirSync(join(fixture.stateDir, TICK_SCOPES_ENTRY));
-  const env = new HandedVariables();
-  const { said } = tickAt(fixture, T0 + 30 * SEC, { env: env, configDir: polled() });
-  assert.equal(env.get(TICK_SCOPES_ENV), undefined, "the file the gate would read is the previous tick's, so it is not named");
+  const environment = new HandedVariables();
+  const { said } = tickAt(fixture, T0 + 30 * SEC, { env: environment, configDir: polled() });
+  assert.equal(environment.get(TICK_SCOPES_ENV), undefined, "the file the gate would read is the previous tick's, so it is not named");
   assert.match(said, /; EVENTS 1 event, oldest event waited 30s; SCOPES NOT HANDED \(.+\): the gate reads whole$/);
 });
 
@@ -208,15 +212,15 @@ test("NEGATIVE CONTROL (quiet): a healthy webhook tick with no event and nothing
 
 test("the first tick, with no previous-tick time, counts an instant already passed once, and the next tick does not count it again", () => {
   const fixture = webhookHost();
-  const cfg = polled();
-  const env = new HandedVariables();
+  const config = polled();
+  const environment = new HandedVariables();
   writeDue(fixture, OTHER, [due(T0 + 30 * SEC)]);
   assert.equal(existsSync(join(fixture.stateDir, DUE_TICK_ENTRY)), false, "no time file yet: this is the first tick");
-  const first = tickAt(fixture, T0 + 60 * SEC, { env: env, configDir: cfg });
-  assert.equal(counter(cfg, OTHER), 2, "a passed instant is due on the first tick");
+  const first = tickAt(fixture, T0 + 60 * SEC, { env: environment, configDir: config });
+  assert.equal(counter(config, OTHER), 2, "a passed instant is due on the first tick");
   assert.match(first.said, /; due a11ign\/agent-org$/);
-  const second = tickAt(fixture, T0 + 90 * SEC, { env: env, configDir: cfg });
-  assert.equal(counter(cfg, OTHER), 2, "the window is now (T0 + 60 s, T0 + 90 s]: the instant at T0 + 30 s is not in it");
+  const second = tickAt(fixture, T0 + 90 * SEC, { env: environment, configDir: config });
+  assert.equal(counter(config, OTHER), 2, "the window is now (T0 + 60 s, T0 + 90 s]: the instant at T0 + 30 s is not in it");
   assert.deepEqual([first.calls, second.calls], [[], []]);
   assert.doesNotMatch(second.said, /due /);
 });

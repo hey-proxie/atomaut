@@ -3,7 +3,7 @@
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
-import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.ts";
+import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import { movedWords, reasonWords, startChecksWords } from "../queue-words.ts";

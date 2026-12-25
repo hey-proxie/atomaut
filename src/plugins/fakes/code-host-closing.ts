@@ -8,20 +8,20 @@ export const emptyClosing = (): FakeClosing => ({ rateLimitDump: "HTTP/2.0 200 O
   baseRefNames: new Map(), consumerFiles: new Map(), closedRowPages: null, pagesRead: [], closeRefusals: new Map(), subIssues: [] });
 
 /**
- * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * Whether `repository` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
  * @param world the seeded world, with its own repository
- * @param repo the repository a read names, if it names one
+ * @param repository the repository a read names, if it names one
  */
-const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repository);
 
 /**
- * The row `repo#number`, in this repository's world or among the foreign rows; `null` when the world holds none.
+ * The row `repository#number`, in this repository's world or among the foreign rows; `null` when the world holds none.
  * @param world the seeded world
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param number the row's number
  */
-const findRow = (world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow | null =>
-  (isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`)) ?? null;
+const findRow = (world: FakeRowsWorld, repository: string | undefined, number: number): FakeRow | null =>
+  (isHome(world, repository) ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`)) ?? null;
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 

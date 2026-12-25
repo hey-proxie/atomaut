@@ -5,7 +5,7 @@
  * THE BOARD'S SOURCE AND DOCTOR'S ROWS SHARE THEM, so a team is read and written one way. The calls are `linear.ts`'s own, passed in, and every value is a GraphQL variable. Nothing here runs on its own: something
  * is created only when a person consented (`doctor --fix`, or onboarding).
  */
-import type { NewStateType } from "../../src/plugins/contracts/tracker.ts";
+import type { NewStateType } from "../../src/plugins/contracts/tracker.types.ts";
 import { createIssueOnce, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
 import type { Team } from "./tracker-writes.types.ts";
 import type { Creating, EpicInput, EpicKey, EpicSearch, EpicsLookup, IssueIdentifier, LabelCreated, LabelInput, LabelsLookup, LinearSetup, Query, StateCreated, StateInput, StateSummary, WorkflowStatesLookup } from "./setup.types.ts";
