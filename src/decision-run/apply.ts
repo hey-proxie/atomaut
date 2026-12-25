@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ItemEvent, ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { ItemEvent, ItemRef, StateChange, TicketPort } from "../ticket-port/port.types.ts";
 
 /** How long a lease holds an item before another run may take it, in milliseconds. */
 export const LEASE_MS = 10 * 60 * 1000;

@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
-import { type DeclaredEvents, declaredEvents, STUCK_AFTER, stillStuck, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
+import { declaredEvents, STUCK_AFTER, stillStuck, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
+import type { DeclaredEvents } from "./detect.types.ts";
+import type { PackageDependencies, WorkflowSetup } from "./detect.types.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-12-04T18:29:00.000Z");
@@ -93,7 +95,7 @@ test("A11-605: declaredEvents reads the key `on` as the string \"on\", never the
 });
 
 /** The process warnings emitted while `work` runs and the event loop turns once more. */
-async function warningsDuring(work: () => void): Promise<string[]> {
+async function warningsDuring(work: WorkflowSetup): Promise<string[]> {
   const warnings: string[] = [];
   const listener = (warning: Error): void => void warnings.push(warning.message);
   process.on("warning", listener);
@@ -136,7 +138,7 @@ test("A11-605: withoutUndeclared judges each trigger on its own event: a workflo
 });
 
 test("A11-605: yaml is a runtime dependency, because detect.ts imports it and a host update installs with --prod", () => {
-  const manifest: { dependencies: Record<string, string>; devDependencies: Record<string, string> } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
+  const manifest: PackageDependencies = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
   assert.match(manifest.dependencies.yaml ?? "", /^\^2\./);
   assert.equal(manifest.devDependencies.yaml, undefined);
 });

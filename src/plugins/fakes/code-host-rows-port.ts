@@ -1,7 +1,7 @@
 /**
  * The TicketPort of the fake code host: its reads and writes over the fake's rows, and the labels that name a row's state and flags.
  */
-import type { Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.ts";
+import type { Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.types.ts";
 import type { GithubTicketAdapter } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world.ts";
 

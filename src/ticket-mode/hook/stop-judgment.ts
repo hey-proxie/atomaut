@@ -7,7 +7,7 @@ import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-
 import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
-import type { Wait } from "../wait-on/wait-types.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, type HookResult } from "./refusal.ts";

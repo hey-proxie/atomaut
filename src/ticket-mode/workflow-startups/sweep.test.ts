@@ -7,12 +7,13 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repoPathKey as repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
 import { workflowStartupsPath } from "./state.ts";
 import { readFileSync, writeFileSync } from "node:fs";
+import type { RepositoryList } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const AGENT_ORG = "a11ign/agent-org";
@@ -50,26 +51,26 @@ async function sweptWithUnreadable(answer: (typeof UNREADABLE)[number]) {
   board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
   if (answer === "reject") board.host.readRepoPath = () => Promise.reject(new Error("gh: HTTP 502"));
   else if (answer === "throw") board.host.readRepoPath = () => { throw new Error("gh: spawn failed"); };
-  else board.host.repoPaths.answers.set(repoPathKey(AGENT_ORG, WORKFLOW), answer);
+  else board.host.repoPaths.answers.set(repositoryPathKey(AGENT_ORG, WORKFLOW), answer);
   await board.sweep();
   return board;
 }
 
 /** A board over a fake code host serving `repositories`, each holding a workflow that still declares its stuck event, with its state in a fresh directory, on a clock a test moves; every line the sweep says is kept. */
-function boardOver(repositories: readonly string[] | (() => Promise<readonly string[]>) = [AGENT_ORG]) {
+function boardOver(repositories: readonly string[] | (RepositoryList) = [AGENT_ORG]) {
   const host = createFakeCodeHost();
   for (const repository of [AGENT_ORG, TOOLCHAIN]) holdFile(host, repository, workflowText("pull_request_target", "workflow_run"));
-  const dir = tmpDir("workflow-startups-");
+  const directory = tmpDir("workflow-startups-");
   const clock = { ms: NOW };
   const said: string[] = [];
-  const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
   const reads = { repositories: typeof repositories === "function" ? repositories : async () => repositories, say: (line: string) => { said.push(line); } };
-  return { host, dir, clock, said, ctx, sweep: () => syncWorkflowStartups(ctx, reads) };
+  return { host, dir: directory, clock, said, ctx: context, sweep: () => syncWorkflowStartups(context, reads) };
 }
 
 /** Seed `host` with `text` as the default branch's `WORKFLOW` of `repository`. */
 function holdFile(host: ReturnType<typeof createFakeCodeHost>, repository: string, text: string): void {
-  host.repoPaths.answers.set(repoPathKey(repository, WORKFLOW), { repository, path: WORKFLOW, ref: null, kind: "file", sha: "a".repeat(40), size: Buffer.byteLength(text), text });
+  host.repoPaths.answers.set(repositoryPathKey(repository, WORKFLOW), { repository, path: WORKFLOW, ref: null, kind: "file", sha: "a".repeat(40), size: Buffer.byteLength(text), text });
 }
 
 test("A11-534: three startup_failure runs served for atomaut are one workflow-not-starting signal in board-signals.json, and needs_attention lists it", async () => {
@@ -117,7 +118,7 @@ test("A11-534: a repository whose runs could not be read keeps its signal and th
   board.host.workflowRuns.runs.set(TOOLCHAIN, [{ ...run(4, 5, "success"), url: "https://github.com/a11ign/toolchain/actions/runs/4" }]);
   board.clock.ms += READ_EVERY_MS;
   await board.sweep();
-  assert.deepEqual(loadSignals(board.dir).map(({ reason }) => reason.split(" ")[0]), [AGENT_ORG]);
+  assert.deepEqual(loadSignals(board.dir).map(({ reason }) => reason.split(" ", 1)[0]), [AGENT_ORG]);
   assert.deepEqual(board.said, ["workflow startups: the workflow runs of a11ign/agent-org could not be read, so what was found of it stands until the next read"]);
 });
 
@@ -218,7 +219,7 @@ test("A11-605: a workflow whose file is gone from the default branch is no longe
   board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
   await board.sweep();
   assert.equal(loadSignals(board.dir).length, 1);
-  board.host.repoPaths.answers.set(repoPathKey(AGENT_ORG, WORKFLOW), { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "missing" });
+  board.host.repoPaths.answers.set(repositoryPathKey(AGENT_ORG, WORKFLOW), { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "missing" });
   board.clock.ms += READ_EVERY_MS;
   await board.sweep();
   assert.deepEqual(loadSignals(board.dir), []);

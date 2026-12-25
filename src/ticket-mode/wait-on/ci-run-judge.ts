@@ -4,7 +4,8 @@
  */
 import type { CiJob, CiRun, RunArtifact } from "../../plugins/contracts/code-host.ts";
 import type { ArtifactFacts, CiJudged, CiSaid, JobsFacts, StuckAsk, StuckFacts } from "./ci-run-judge.types.ts";
-import { type CiFacts, type CiRunWait, oneLine } from "./wait-types.ts";
+import { oneLine } from "./wait-types.ts";
+import type { CiFacts, CiRunWait } from "./index.types.ts";
 
 /** How long every unfinished job of a run has been queued, at the least, before the run reads as stuck. */
 export const STUCK_AFTER_MS = 15 * 60_000;

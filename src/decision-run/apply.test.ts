@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEASE_MS, applyDecision, leaseItem, leasePath, releaseItem } from "./apply.ts";
 import type { ApplyInput } from "./apply.ts";
-import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 
 const made: string[] = [];
 after(() => {

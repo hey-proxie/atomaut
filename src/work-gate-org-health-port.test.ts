@@ -15,7 +15,7 @@ import { orgHealthOrders } from "./org-health/fleet-build-readings.ts";
 import { overdueReading } from "./org-health/overdue-readings.ts";
 import type { OverdueCandidate } from "./org-health/overdue-readings.types.ts";
 import { OVERDUE_LAST_WRITTEN_FILE, OVERDUE_LIST_SWITCH_ENV, settleOverdueLists } from "./work-gate/tick.ts";
-import type { Decision, ItemRef, TicketPort } from "./ticket-port/port.ts";
+import type { Decision, ItemRef, TicketPort } from "./ticket-port/port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";

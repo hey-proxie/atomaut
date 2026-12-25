@@ -4,9 +4,6 @@
  * The review brief: the brief of a run that answers the review and feedback on pull requests, or a stand-off, or a change of the ticket's Decisions, and that ends with the outcome file the board reads.
  */
 
-import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
@@ -20,13 +17,9 @@ import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { releasedWaitText, replacedText } from "./brief-sections.ts";
 import { CHECKS_NOT_STARTED, DECISIONS_REVIEWED, OWN_PROCESS_WAIT, UNMEETABLE_FINDING } from "./review-brief-rules.ts";
 import { PLAN_DEVIATION } from "./worker-brief-rules.ts";
-import { reviewRoundOf, type Round } from "./review-rounds.ts";
-
-export type ReviewBriefInputs = {
-  ticket: Ticket; folder: string; ticketDir: string; prs: readonly PullRequest[]; notes?: string; reviewNotes?: string;
-  connectors?: readonly string[]; resumed: boolean; feedback?: string; asked?: boolean; decisions?: boolean; standoff?: boolean; conflict?: string; prReview?: string | null; read?: TicketRead; previous?: TicketRead; held?: string; released?: readonly ReleasedWait[];
-  replaced?: string;
-};
+import { reviewRoundOf } from "./review-rounds.ts";
+import type { Round } from "./review-rounds.types.ts";
+import type { ReviewBriefInputs } from "./review-brief.types.ts";
 
 /**
  * A review run's brief, as markdown: the person approved `prs`, so mark each ready, answer what is on them, and fix what they

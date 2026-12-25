@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.ts";
+import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.types.ts";
 import { rowsHelpers } from "../../../src/plugins/rows-helpers.ts";
 import { type GithubAdapterOptions, githubTicketAdapter as adapterOver, labelOfFlag as flagLabel, OPEN_ITEMS_QUERY } from "./adapter.ts";
 

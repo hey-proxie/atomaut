@@ -6,7 +6,7 @@ import { listingIsComplete, readAgents } from "../agents/herdr-agents.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { TRACKER, githubTicketAdapter } from "../ticket-port/github-adapter.ts";
-import type { TicketItem } from "../ticket-port/port.ts";
+import type { TicketItem } from "../ticket-port/port.types.ts";
 import { DAY_MS, type BoardFacts, type BoardRow, type DeclaredTracker, type EpicChildren, type OtherTracker, type RoadmapNode, type RowRoadmaps } from "./board-truth-shapes.ts";
 import { epicAllClosed, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
 import { commentsToJudge, handoffsIn, readingWithoutField } from "./prose-questions.ts";

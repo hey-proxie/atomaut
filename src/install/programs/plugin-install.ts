@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pluginStates, type PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { RunResult } from "../service.ts";
 import type { ProgramRunner } from "../gh-account.ts";
-import { repoViewArgs } from "../../ticket-port/repo-args.ts";
+import { repositoryViewArguments } from "../../ticket-port/repo-args.ts";
 
 /**
  * A program run with its arguments, as a `RunResult`. `claude` and `gh` are run through it. Every program runs through it, so a test sees each command and answers it; none is run here.
@@ -50,7 +50,7 @@ const otherSource = (entry: MarketplaceEntry, repo: string) => `the marketplace 
  * @param gh runs a `gh` command with the given arguments
  */
 export function installConventions({ plugin, repo }: Readonly<{ plugin: string; repo: string }>, deps: ConventionsDeps, gh: ProgramRunner): ConventionsStep {
-  const visible = gh(repoViewArgs(repo));
+  const visible = gh(repositoryViewArguments(repo));
   if (visible.status !== 0) return unreadableRepo(repo, visible);
   const marketplaces = listed(deps.run);
   if (marketplaces === null) return { lines: ["could not list Claude Code's marketplaces: is `claude` on PATH?"], installPath: null };

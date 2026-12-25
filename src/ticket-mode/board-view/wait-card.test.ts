@@ -7,7 +7,7 @@ import { runStatus, shownStatus, statusCounts, waitNote, workingNote } from "./p
 import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import { clockOf } from "./update-banner.ts";
 import { waitText } from "../wait-on/wait-text.ts";
-import type { Reading, Wait } from "../wait-on/wait-types.ts";
+import type { Reading, Wait } from "../wait-on/index.types.ts";
 
 const AT = Date.UTC(2026, 9, 25, 13, 30);
 const NOW = AT + 5 * 60_000;

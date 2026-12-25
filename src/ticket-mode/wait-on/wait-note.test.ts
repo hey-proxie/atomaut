@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { BACKGROUND_WAIT_MS, MAX_WAKE_TRIES, declaredMark, deadlineOf, repeatOf, undeclaredMark, wakeRefused } from "./wait-note.ts";
-import { type Judged, judgeWaits } from "./wait-verdict.ts";
-import type { Reading, Wait } from "./wait-types.ts";
+import { judgeWaits } from "./wait-verdict.ts";
+import type { Judged } from "./wait-verdict.types.ts";
+import type { Reading, Wait } from "./index.types.ts";
 
 const MIN = 60_000;
 const STALL = 30 * MIN;

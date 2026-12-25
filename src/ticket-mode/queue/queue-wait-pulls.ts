@@ -1,5 +1,5 @@
 // @ts-check
-import type { FedTrouble } from "../wait-on/wait-types.ts";
+import type { FedTrouble } from "../wait-on/index.types.ts";
 import { replace, type PullRequest, type Queue } from "./queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

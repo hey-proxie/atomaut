@@ -6,8 +6,9 @@ import { type Entry, type Queue, replace, type WorkingNote } from "../queue/queu
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { type Judged } from "../wait-on/wait-verdict.ts";
-import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "../wait-on/wait-types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
+import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 

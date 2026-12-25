@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
 import { ticket, clones, review } from "./brief-fixture.ts";
+import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
 
 test("A11-272: the worker's brief says a ticket wait ends its turn, that the board records the blocker and queues it behind, and that it never keeps its files while it waits", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
@@ -97,13 +98,13 @@ test("A11-173: rule 6 and the outcome section say partial is build work a later 
 });
 
 test("A11-181: the outcome section says partial names what is still owed, never what was done, is absent when the pull request says Closes, and the board follows the pull request's declaration", () => {
-  const sentence = (keywords?: { closing: string; nonClosing: string }) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords ? { keywords } : {}) });
+  const sentence = (keywords?: ClosingSentences) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords ? { keywords } : {}) });
   assert.ok(sentence().includes("`partial` names what is still owed, never what was done: when the pull request's body says `Closes NBF-1270`, the outcome has no `partial` at all. The board follows the merged pull request's own `Closes` or `Partial:` declaration when the two disagree, and shows the disagreement on the card."));
   assert.ok(sentence({ closing: "Resolves", nonClosing: "Relates" }).includes("when the pull request's body says `Resolves NBF-1270`, the outcome has no `partial` at all. The board follows the merged pull request's own `Resolves` or `Partial:` declaration"), "a source with its own words is briefed with them");
 });
 
 test("A11-219: a plan with numbered steps has its worker write the step it is on in its outcome file, and a run without steps is not told to", () => {
-  const brief = (options: { numberedSteps?: boolean } = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
+  const brief = (options: BriefOptions = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
   const line = '{ "kind": "working", "reason": "<the step you are on>", "currentStep": <N> }';
   assert.ok(brief({ numberedSteps: true }).includes(line), "the brief shows the progress note");
   assert.match(brief({ numberedSteps: true }), /That is the one `working` that is not about background work: it is only a progress note, and your turn still ends on a real outcome/, "and says it is not the background-work `working`");

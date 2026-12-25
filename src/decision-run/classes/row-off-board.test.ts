@@ -22,7 +22,7 @@ import { serveByRun, type ServeByRunDeps } from "../../readings/serve-by-run.ts"
 import cls, {
   ALLOWED, CAUSE, DECISION_KIND, DEFAULT_ANSWER, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SCHEMA, SONNET_BELOW_CONFIDENCE, TIER_DEFAULT, TIER_ESCALATED, rowOffBoardClass,
 } from "./row-off-board.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = mkdtempSync(join(tmpdir(), "row-off-board-911-"));

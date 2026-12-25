@@ -1,6 +1,6 @@
 // @ts-check
 /** The shape of a board check's watch and of the specs a plan gives it, the windows those specs close on, and the facts the readers hand in, with the constants they share. Nothing here reads a file or the clock. */
-import type { Wait } from "../../wait-on/wait-types.ts";
+import type { Wait } from "../../wait-on/index.types.ts";
 import { weekStart, WEEK_MS, type CiLedger } from "../../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../../dependency-updates/filed.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";

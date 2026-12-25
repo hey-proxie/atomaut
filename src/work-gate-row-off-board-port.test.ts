@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./work-gate/tick.ts";
 import { rowOffBoardOrders, type BoardFacts } from "./work-gate/causes/rows-off-board.ts";
-import type { Decision, ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
+import type { Decision, ItemRef, StateChange, TicketPort } from "./ticket-port/port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";

@@ -1,5 +1,5 @@
 // @ts-check
-import type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.ts";
+import type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.types.ts";
 import type { GithubCallCounts } from "./call-counts.ts";
 import type { CodeHostRows } from "./code-host-rows.ts";
 import type { ReviewCommentMatcher } from "./review-comments.ts";

@@ -3,7 +3,7 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
+import type { CodeHostPort, TicketPort } from "../ticket-port/port.types.ts";
 import { readRowsByLabel, type LabelledRead } from "../ticket-port/rows-by-label.ts";
 import type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { CHAIRMAN_LOGINS } from "../review/review-trust.ts";

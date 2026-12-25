@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowOffBoardOrders, type BoardFacts } from "./causes/rows-off-board.ts";
 import { settleOffBoardRows } from "./tick.ts";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.types.ts";
 import { TICK_RECORD_ROW_LABELS, createTickRecordRow } from "../work-tick.ts";
 
 const HOME = "a11ign/a11ign";

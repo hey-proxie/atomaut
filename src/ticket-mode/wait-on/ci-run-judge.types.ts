@@ -1,5 +1,5 @@
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
-import type { CiFacts, Settled } from "./wait-types.ts";
+import type { CiFacts, Settled } from "./index.types.ts";
 
 /** An item as judged: where it stands, and what the sentence about it needs. */
 export type CiJudged = Readonly<{ status: Settled; facts: CiFacts }>;

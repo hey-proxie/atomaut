@@ -10,7 +10,7 @@ import { GREEN_UNARMED_SWITCH_ENV, readArmingOf, settleUnarmedPrs } from "./work
 import { greenUnarmedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { readArming, readUnarmed } from "./work-gate/reads.ts";
 import { type ArmingPort } from "./work-gate/vocabulary.ts";
-import type { ChangeRef, Decision, ItemRef } from "./ticket-port/port.ts";
+import type { ChangeRef, Decision, ItemRef } from "./ticket-port/port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";

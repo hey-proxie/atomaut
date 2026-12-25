@@ -1,6 +1,6 @@
 // @ts-check
 import type { Pool as PoolReading } from "../../../gh/api-pool.ts";
-import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort } from "../../../ticket-port/port.ts";
+import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort } from "../../../ticket-port/port.types.ts";
 
 /**
  * The record shapes the row operations of the code host take and return: the `gh` executor, the helpers a host is built with, the adapter's options, and the reads' own types. Types only: `code-host-rows.ts` re-exports every one of them.

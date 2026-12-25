@@ -35,7 +35,7 @@ import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScopeSeams } from "../run-scope/scope.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
-import type { WaitSeams } from "../wait-on/wait-read.ts";
+import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;

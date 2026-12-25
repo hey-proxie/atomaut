@@ -2,43 +2,22 @@
  * Nothing here throws. One call per unfinished item, and a second for a run's artifact: an item already read as finished or failed is not read again.
  */
 import { execFile } from "node:child_process";
-import type { CiRun, CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
-import type { TicketSource } from "../../plugins/contracts/tracker.ts";
-import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
+import type { CiRun, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";
 import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";
+import type { WaitSeams, FleetRun, Attempt } from "./wait-read.types.ts";
+import type { LeaseFacts, ListingRead, KilledError, FleetJobStatusRead, ReadOf } from "./wait-read.types.ts";
 
 const MS_PER_SECOND = 1000;
 
 /** How long one `fleet job status`, or one ask of the tracker, may run before it is cut. */
 export const READ_TIMEOUT_MS = 30 * MS_PER_SECOND;
 
-/**
- * What a read of events is given: the code host's reads, the tracker's, and the text `fleet job status <id> --json` prints (it THROWS when the program fails, cannot start or runs out of time). Every read is handed in through these seams, so a test answers them and the board supplies the real ones. The code host's reads are synchronous (its contract), so they cannot be cut here; its own `gh` timeout bounds them.
- */
-export type WaitSeams = Readonly<{
-  codeHost: Pick<CodeHost, "readPullState" | "readReviewState" | "readCiRun" | "readRunArtifacts">;
-  /** The time a stuck run is judged at, in milliseconds. `Date.now` when absent. */
-  now?: () => number;
-  /** Whether the worker has been told a run is stuck, by {@link stuckKey}. False when absent. */
-  stuckTold?: (key: string) => boolean;
-  source: Pick<TicketSource, "stateTypes">;
-  fleetJobStatus: (id: string) => Promise<string>;
-  /** The text `lease list --json` prints, for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
-  fleetLeases?: () => Promise<string>;
-  /** What the person's session answered to an ask, or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
-  sessionResult?: (ask: string) => string | null;
-  /** How long the tracker may take to answer, in milliseconds. {@link READ_TIMEOUT_MS} when absent. */
-  readTimeoutMs?: number;
-}>;
-
 /** The program that is the job service's client, as an argv prefix: `tickets.fleetCommand`. A bare `fleet` unless a host says otherwise. */
 export const DEFAULT_FLEET_COMMAND: readonly string[] = Object.freeze(["fleet"]);
-
-/** What running the program may be given besides the job: the client's argv prefix (`tickets.fleetCommand`), how long it may run, and the environment it runs in (a test puts a stub client on its `PATH`). */
-export type FleetRun = Readonly<{ command?: readonly string[]; timeoutMs?: number; env?: NodeJS.ProcessEnv }>;
 
 /**
  * Runs `command` (`fleet` unless the host sets `tickets.fleetCommand`) with `job status <id> --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs`. The ID is checked again here: it is handed to a program, and a `Wait` that was built or restored without the shape check must not be read as an option.
@@ -47,14 +26,14 @@ export type FleetRun = Readonly<{ command?: readonly string[]; timeoutMs?: numbe
  * @param run.timeoutMs how long the program may run
  * @param run.env the environment it runs in
  */
-export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): (id: string) => Promise<string> {
+export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env: environment = process.env }: FleetRun = {}): FleetJobStatusRead {
   const [program = "fleet", ...prefix] = command;
   return (id) => new Promise((resolve, reject) => {
     if (!isFleetJobId(id)) return reject(new Error(`${JSON.stringify(id)} is not a fleet job ID`));
-    execFile(program, [...prefix, "job", "status", id, "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
+    execFile(program, [...prefix, "job", "status", id, "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env: environment }, (error, stdout, stderr) => {
       if (error === null) return resolve(stdout);
-      const cut = (error as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
-      reject(new Error(cut ? `fleet job status ${id} did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet job status ${id} failed: ${firstLine(stderr) || firstLine(error.message)}`));
+      const isCut = (error as NodeJS.ErrnoException & KilledError).killed === true;
+      reject(new Error(isCut ? `fleet job status ${id} did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet job status ${id} failed: ${firstLine(stderr) || firstLine(error.message)}`));
     });
   });
 }
@@ -66,13 +45,13 @@ export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs =
  * @param run.timeoutMs how long the program may run
  * @param run.env the environment it runs in
  */
-export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): () => Promise<string> {
+export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env: environment = process.env }: FleetRun = {}): ListingRead {
   const [program = "fleet", ...prefix] = command;
   return () => new Promise((resolve, reject) => {
-    execFile(program, [...prefix, "lease", "list", "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
+    execFile(program, [...prefix, "lease", "list", "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env: environment }, (error, stdout, stderr) => {
       if (error === null) return resolve(stdout);
-      const cut = (error as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
-      reject(new Error(cut ? `fleet lease list did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet lease list failed: ${firstLine(stderr) || firstLine(error.message)}`));
+      const isCut = (error as NodeJS.ErrnoException & KilledError).killed === true;
+      reject(new Error(isCut ? `fleet lease list did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet lease list failed: ${firstLine(stderr) || firstLine(error.message)}`));
     });
   });
 }
@@ -97,7 +76,7 @@ const textOf = (value: unknown): string | null => (typeof value === "string" && 
 export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, Reading>, seams: WaitSeams): Promise<Reading[]> {
   return Promise.all(waits.map((wait) => {
     const kept = earlier.get(waitKey(wait));
-    return kept !== undefined && keepsReading(kept) ? Promise.resolve(kept) : readWait(wait, seams);
+    return kept !== undefined && shouldKeepReading(kept) ? Promise.resolve(kept) : readWait(wait, seams);
   }));
 }
 
@@ -106,7 +85,7 @@ export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, R
  * @param kept the earlier reading of the item
  * @returns whether the reading is kept
  */
-function keepsReading(kept: Reading): boolean {
+function shouldKeepReading(kept: Reading): boolean {
   return kept.status === "finished" || kept.status === "failed";
 }
 
@@ -154,10 +133,7 @@ function jobReading(wait: FleetJobWait, job: JobFacts): Reading {
   }
 }
 
-/** What a read gave, or the error it threw. */
-type Attempt<T> = Readonly<{ value: T }> | Readonly<{ error: unknown }>;
-
-async function attempt<T>(read: () => Promise<T>): Promise<Attempt<T>> {
+async function attempt<T>(read: ReadOf<T>): Promise<Attempt<T>> {
   try {
     return { value: await read() };
   } catch (error) {
@@ -172,7 +148,7 @@ async function attempt<T>(read: () => Promise<T>): Promise<Attempt<T>> {
 function jobFactsOf(text: string): JobFacts | null {
   const answer = parsedStatus(text);
   if (!isObject(answer) || textOf(answer.state) === null) return null;
-  const finish = typeof answer.estimatedFinish === "string" ? Date.parse(answer.estimatedFinish) : Number.NaN;
+  const finish = typeof answer.estimatedFinish === "string" ? Date.parse(answer.estimatedFinish) : NaN;
   return { state: textOf(answer.state)!, reason: textOf(answer.reason), results: textOf(answer.results) ?? textOf(answer.resultsPath), progress: progressOf(answer), estimatedFinish: Number.isFinite(finish) ? finish : null };
 }
 
@@ -211,7 +187,7 @@ function progressOf(answer: Record<string, unknown>): Progress | null {
  */
 function progressOfField(field: unknown): Progress | null {
   if (isCount(field)) return { done: field.done, total: field.total };
-  const parts = Array.isArray(field) ? field : isObject(field) ? Object.values(field) : [];
+  const parts = Array.isArray(field) ? field : (isObject(field) ? Object.values(field) : []);
   return parts.length > 0 && parts.every(isCount) ? { done: parts.reduce((sum, part) => sum + part.done, 0), total: parts.reduce((sum, part) => sum + part.total, 0) } : null;
 }
 
@@ -310,7 +286,7 @@ async function readTicket(wait: TicketWait, seams: WaitSeams): Promise<Reading> 
 
 function ticketReading(wait: TicketWait, stateType: string | undefined): Reading {
   if (stateType === undefined) return unreadable(wait, "the tracker did not know the ticket");
-  return { wait, status: stateType === "completed" ? "finished" : stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending", stateType };
+  return { wait, status: stateType === "completed" ? "finished" : (stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending"), stateType };
 }
 
 /**
@@ -358,10 +334,10 @@ const SHARED_KINDS: ReadonlySet<string> = new Set(["read"]);
 async function readLeases(wait: FleetLeaseWait | FleetFreeWait, seams: WaitSeams): Promise<Reading> {
   if (seams.fleetLeases === undefined) return unreadable(wait, "the board has no client to list fleet leases here");
   const text = await listingOf(seams.fleetLeases);
-  if (text instanceof Error) return unreadable(wait, whyOf(text));
+  if (Error.isError(text)) return unreadable(wait, whyOf(text));
   const leases = leasesOf(text);
   if (leases === null) return unreadable(wait, "the lease list is not JSON with a list of leases that each name a holder, a kind and a label");
-  const held = leases.filter((lease) => holdsWait(wait, lease));
+  const held = leases.filter((lease) => isHoldingWait(wait, lease));
   return { wait, status: held.length === 0 ? "finished" : "pending", held };
 }
 
@@ -370,11 +346,11 @@ async function readLeases(wait: FleetLeaseWait | FleetFreeWait, seams: WaitSeams
  * @param list the seam that runs the client
  * @returns the listing text, or the error
  */
-async function listingOf(list: () => Promise<string>): Promise<string | Error> {
+async function listingOf(list: ListingRead): Promise<string | Error> {
   try {
     return await list();
   } catch (error) {
-    return error instanceof Error ? error : new Error(String(error));
+    return Error.isError(error) ? error : new Error(String(error));
   }
 }
 
@@ -384,7 +360,7 @@ async function listingOf(list: () => Promise<string>): Promise<string | Error> {
  * @param lease one lease of the listing
  * @returns whether the lease keeps the wait pending
  */
-function holdsWait(wait: FleetLeaseWait | FleetFreeWait, lease: HeldLease): boolean {
+function isHoldingWait(wait: FleetLeaseWait | FleetFreeWait, lease: HeldLease): boolean {
   return wait.kind === "fleetLease" ? lease.holder === wait.name || lease.label === wait.name : !SHARED_KINDS.has(lease.kind);
 }
 
@@ -405,7 +381,7 @@ function leasesOf(text: string): readonly HeldLease[] | null {
  * @param lease one entry of the listing's `leases`
  * @returns whether it is a lease the board can read
  */
-function isReadableLease(lease: unknown): lease is Record<string, unknown> & { holder: string; kind: string; label: string } {
+function isReadableLease(lease: unknown): lease is Record<string, unknown> & LeaseFacts {
   return isObject(lease) && [lease.holder, lease.kind, lease.label].every((field) => typeof field === "string");
 }
 

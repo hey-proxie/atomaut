@@ -27,7 +27,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { type PullRead } from "../board-view/pull-review-state.ts";
 import { type StackMergeAsk } from "../stacked-pulls/stack-merge.ts";
 import { type RestackDone } from "../stacked-pulls/stack-restack.ts";
-import type { WaitPolls } from "../wait-on/wait-watch.ts";
+import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { WorkspaceCloses } from "./pool-close.ts";
 import { livePaneClaudeStart, type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
 import { livePaneEnv, type PaneEnv } from "../run-environment/run-env.ts";

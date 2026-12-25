@@ -6,8 +6,12 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { CiRun, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
-import { fleetJobStatusVia, readWait, readWaits, type WaitSeams } from "./wait-read.ts";
-import { type Reading, type Wait, waitKey } from "./wait-types.ts";
+import { fleetJobStatusVia, readWait, readWaits } from "./wait-read.ts";
+import type { WaitSeams } from "./wait-read.types.ts";
+import { waitKey } from "./wait-types.ts";
+import type { Reading, Wait } from "./index.types.ts";
+import type { World } from "./wait-read.types.ts";
+import type { ReadFailure, PullSeamAnswer } from "./wait-read.types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);
@@ -17,11 +21,9 @@ const RUNNING_JOB = { id: "fj-123", state: "running", label: "A11-229", progress
 const DONE_JOB = { id: "fj-123", state: "done", progress: { done: 6, total: 6 }, results: "/srv/fleet/jobs/fj-123" };
 const FAILED_JOB = { id: "fj-123", state: "failed", reason: "box a11y-worker-14 went offline", progress: { done: 2, total: 6 }, results: "/srv/fleet/jobs/fj-123" };
 
-const run = (over: Partial<CiRun> = {}): CiRun => ({ status: "in_progress", conclusion: null, url: "https://github.com/a11ign/x/actions/runs/9", name: "ci", jobs: { done: 3, total: 5 }, ...over });
+export const run = (over: Partial<CiRun> = {}): CiRun => ({ status: "in_progress", conclusion: null, url: "https://github.com/a11ign/x/actions/runs/9", name: "ci", jobs: { done: 3, total: 5 }, ...over });
 const review = (over: Partial<Review>): Review => ({ author: "someone", state: "APPROVED", commit: HEAD, at: 1, ...over });
 const reviewState = (reviews: Review[]): ReviewState => ({ head: HEAD, trust: "inside", reviews, settled: true, view: {} });
-
-type World = { job?: unknown | Error; run?: CiRun | null | Error | "absent"; pull?: string | null | Error; reviews?: ReviewState | null | Error; ticket?: string | Error | "unknown" | "absent" };
 
 /**
  * Asserts that a job whose status is `job` reads as unreadable, with a reason that matches `why`.
@@ -40,7 +42,7 @@ async function assertJobUnreadable(job: unknown, why: RegExp): Promise<void> {
  */
 function seamsOf(world: World) {
   const calls: string[] = [];
-  const answer = <T>(value: T | Error): T => { if (value instanceof Error) throw value; return value; };
+  const answer = <T>(value: T | Error): T => { if (Error.isError(value)) throw value; return value; };
   const ciRun = world.run === "absent" || world.run === undefined ? null : world.run;
   const seams: WaitSeams = {
     fleetJobStatus: async (id) => { calls.push(`fleet ${id}`); return typeof world.job === "string" ? world.job : JSON.stringify(answer(world.job)); },
@@ -63,7 +65,7 @@ const TICKET: Wait = { kind: "ticket", key: "A11-243", until: "done" };
 test("A11-245: a fleet job that is queued or running is pending with its progress, estimate and no results; done finishes it with the results location", async () => {
   const running = await readWait(JOB, seamsOf({ job: RUNNING_JOB }).seams);
   assert.deepEqual(running, { wait: JOB, status: "pending", job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: Date.parse("2026-10-25T09:00:00Z") } });
-  assert.equal((await readWait(JOB, seamsOf({ job: { ...RUNNING_JOB, state: "queued" } }).seams)).status, "pending");
+  { const result = await readWait(JOB, seamsOf({ job: { ...RUNNING_JOB, state: "queued" } }).seams); assert.equal(result.status, "pending"); }
   assert.deepEqual(await readWait(JOB, seamsOf({ job: DONE_JOB }).seams), { wait: JOB, status: "finished", job: { state: "done", reason: null, results: "/srv/fleet/jobs/fj-123", progress: { done: 6, total: 6 }, estimatedFinish: null } });
 });
 
@@ -96,9 +98,9 @@ test("A11-245: a fleet read that throws or times out is unreadable with the reas
 });
 
 test("A11-245: a CI run that completed with success, skipped or neutral is finished, any other conclusion is failed, and one still going is pending", async () => {
-  for (const conclusion of ["success", "skipped", "neutral"]) assert.equal((await readWait(CI, seamsOf({ run: run({ status: "completed", conclusion }) }).seams)).status, "finished", conclusion);
-  for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure"]) assert.equal((await readWait(CI, seamsOf({ run: run({ status: "completed", conclusion }) }).seams)).status, "failed", conclusion);
-  for (const status of ["queued", "in_progress"] as const) assert.equal((await readWait(CI, seamsOf({ run: run({ status }) }).seams)).status, "pending", status);
+  for (const conclusion of ["success", "skipped", "neutral"]) { const result = await readWait(CI, seamsOf({ run: run({ status: "completed", conclusion }) }).seams); assert.equal(result.status, "finished", conclusion); }
+  for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure"]) { const result = await readWait(CI, seamsOf({ run: run({ status: "completed", conclusion }) }).seams); assert.equal(result.status, "failed", conclusion); }
+  for (const status of ["queued", "in_progress"] as const) { const result = await readWait(CI, seamsOf({ run: run({ status }) }).seams); assert.equal(result.status, "pending", status); }
 });
 
 test("A11-245: a host that answers a run in a shape the contract does not allow is an unreadable item and rejects nothing", async () => {
@@ -115,62 +117,62 @@ test("A11-245: a tracker that never answers is cut at its timeout and the item i
   const started = Date.now();
   const readings = await readWaits([TICKET, JOB], new Map(), hung);
   assert.deepEqual(readings.map((reading) => reading.status), ["unreadable", "finished"]);
-  assert.match((readings[0] as { why: string }).why, /the tracker did not answer about A11-243 in 0.05 s/);
+  assert.match((readings[0] as ReadFailure).why, /the tracker did not answer about A11-243 in 0.05 s/);
   assert.ok(Date.now() - started < 5_000);
 });
 
 test("A11-245: a fleet job that was canceled, spelt either way, is failed", async () => {
-  assert.equal((await readWait(JOB, seamsOf({ job: { state: "canceled" } }).seams)).status, "failed");
+  { const result = await readWait(JOB, seamsOf({ job: { state: "canceled" } }).seams); assert.equal(result.status, "failed"); }
 });
 
 test("A11-245: a CI run is unreadable when the code host says nothing, throws, or has no CI-run read at all", async () => {
-  assert.match((await readWait(CI, seamsOf({ run: null }).seams) as { why: string }).why, /could not read the run/);
-  assert.match((await readWait(CI, seamsOf({ run: new Error("gh run view failed") }).seams) as { why: string }).why, /gh run view failed/);
+  assert.match((await readWait(CI, seamsOf({ run: null }).seams) as ReadFailure).why, /could not read the run/);
+  assert.match((await readWait(CI, seamsOf({ run: new Error("gh run view failed") }).seams) as ReadFailure).why, /gh run view failed/);
   const old = await readWait(CI, seamsOf({ run: "absent" }).seams);
   assert.equal(old.status, "unreadable");
-  assert.match((old as { why: string }).why, /older than contract 1\.17/);
+  assert.match((old as ReadFailure).why, /older than contract 1\.17/);
 });
 
 test("A11-245: a pull request waited on until merged is finished when merged, failed when closed without merging, pending when open", async () => {
-  assert.equal((await readWait(MERGED, seamsOf({ pull: "MERGED" }).seams)).status, "finished");
-  assert.equal((await readWait(MERGED, seamsOf({ pull: "CLOSED" }).seams)).status, "failed");
-  assert.equal((await readWait(MERGED, seamsOf({ pull: "OPEN" }).seams)).status, "pending");
-  assert.equal((await readWait(MERGED, seamsOf({ pull: null }).seams)).status, "unreadable");
-  assert.equal((await readWait(MERGED, seamsOf({ pull: new Error("boom") }).seams)).status, "unreadable");
+  { const result = await readWait(MERGED, seamsOf({ pull: "MERGED" }).seams); assert.equal(result.status, "finished"); }
+  { const result = await readWait(MERGED, seamsOf({ pull: "CLOSED" }).seams); assert.equal(result.status, "failed"); }
+  { const result = await readWait(MERGED, seamsOf({ pull: "OPEN" }).seams); assert.equal(result.status, "pending"); }
+  { const result = await readWait(MERGED, seamsOf({ pull: null }).seams); assert.equal(result.status, "unreadable"); }
+  { const result = await readWait(MERGED, seamsOf({ pull: new Error("boom") }).seams); assert.equal(result.status, "unreadable"); }
   const { seams, calls } = seamsOf({ pull: "OPEN" });
   await readWait(MERGED, seams);
   assert.deepEqual(calls, [`pull ${PULL}`], "a merge wait never asks for the reviews");
 });
 
 test("A11-245: a pull request waited on until reviewed is finished by an approval or a change request on its current head, and says which", async () => {
-  const read = async (reviews: Review[]) => readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: reviewState(reviews) }).seams) as Promise<Extract<Reading, { pull: unknown }>>;
+  const read = async (reviews: Review[]) => readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: reviewState(reviews) }).seams) as Promise<Extract<Reading, PullSeamAnswer>>;
   const approved = await read([review({ state: "APPROVED" })]);
   assert.deepEqual([approved.status, approved.pull.review], ["finished", "APPROVED"]);
   const changes = await read([review({ state: "CHANGES_REQUESTED" })]);
   assert.deepEqual([changes.status, changes.pull.review], ["finished", "CHANGES_REQUESTED"], "a change request is a finished review and not a failure");
-  assert.equal((await read([review({ state: "APPROVED", commit: "b".repeat(40) })])).status, "pending", "a review of an older head is not a review of this one");
-  assert.equal((await read([review({ state: "COMMENTED" }), review({ state: "DISMISSED" })])).status, "pending");
-  assert.equal((await read([])).status, "pending");
+  { const result = await read([review({ state: "APPROVED", commit: "b".repeat(40) })]); assert.equal(result.status, "pending", "a review of an older head is not a review of this one"); }
+  { const result = await read([review({ state: "COMMENTED" }), review({ state: "DISMISSED" })]); assert.equal(result.status, "pending"); }
+  { const result = await read([]); assert.equal(result.status, "pending"); }
   const latest = await read([review({ state: "CHANGES_REQUESTED", at: 1 }), review({ state: "APPROVED", at: 2 })]);
   assert.equal(latest.pull.review, "APPROVED", "the newest review on the head stands");
 });
 
 test("A11-245: a pull request waited on until reviewed is finished by a merge, failed by a close, and unreadable when the reviewer's gate does not load", async () => {
-  assert.equal((await readWait(REVIEWED, seamsOf({ pull: "MERGED" }).seams)).status, "finished");
-  assert.equal((await readWait(REVIEWED, seamsOf({ pull: "CLOSED" }).seams)).status, "failed");
+  { const result = await readWait(REVIEWED, seamsOf({ pull: "MERGED" }).seams); assert.equal(result.status, "finished"); }
+  { const result = await readWait(REVIEWED, seamsOf({ pull: "CLOSED" }).seams); assert.equal(result.status, "failed"); }
   const gate = await readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: new Error("the reviewer's gate does not load") }).seams);
-  assert.deepEqual([gate.status, (gate as { why: string }).why], ["unreadable", "the reviewer's gate does not load"]);
-  assert.equal((await readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: null }).seams)).status, "unreadable");
+  assert.deepEqual([gate.status, (gate as ReadFailure).why], ["unreadable", "the reviewer's gate does not load"]);
+  { const result = await readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: null }).seams); assert.equal(result.status, "unreadable"); }
 });
 
 test("A11-245: a ticket the tracker has completed is finished, canceled is failed, anything else is pending, and a tracker that cannot say is unreadable", async () => {
-  assert.equal((await readWait(TICKET, seamsOf({ ticket: "completed" }).seams)).status, "finished");
-  assert.equal((await readWait(TICKET, seamsOf({ ticket: "canceled" }).seams)).status, "failed");
-  assert.equal((await readWait(TICKET, seamsOf({ ticket: "duplicate" }).seams)).status, "failed", "a duplicate will never finish either (A11-497)");
-  for (const type of ["started", "unstarted", "backlog", "triage"]) assert.equal((await readWait(TICKET, seamsOf({ ticket: type }).seams)).status, "pending", type);
-  assert.equal((await readWait(TICKET, seamsOf({ ticket: "unknown" }).seams)).status, "unreadable");
-  assert.match((await readWait(TICKET, seamsOf({ ticket: "absent" }).seams) as { why: string }).why, /cannot say where a ticket stands/);
-  assert.match((await readWait(TICKET, seamsOf({ ticket: new Error("Linear is down") }).seams) as { why: string }).why, /Linear is down/);
+  { const result = await readWait(TICKET, seamsOf({ ticket: "completed" }).seams); assert.equal(result.status, "finished"); }
+  { const result = await readWait(TICKET, seamsOf({ ticket: "canceled" }).seams); assert.equal(result.status, "failed"); }
+  { const result = await readWait(TICKET, seamsOf({ ticket: "duplicate" }).seams); assert.equal(result.status, "failed", "a duplicate will never finish either (A11-497)"); }
+  for (const type of ["started", "unstarted", "backlog", "triage"]) { const result = await readWait(TICKET, seamsOf({ ticket: type }).seams); assert.equal(result.status, "pending", type); }
+  { const result = await readWait(TICKET, seamsOf({ ticket: "unknown" }).seams); assert.equal(result.status, "unreadable"); }
+  assert.match((await readWait(TICKET, seamsOf({ ticket: "absent" }).seams) as ReadFailure).why, /cannot say where a ticket stands/);
+  assert.match((await readWait(TICKET, seamsOf({ ticket: new Error("Linear is down") }).seams) as ReadFailure).why, /Linear is down/);
 });
 
 test("A11-245: one call is made for each item that has not finished, and none for one that has", async () => {
@@ -199,11 +201,11 @@ test("A11-245: an item that was unreadable is read again, and a failed one is ke
 
 test("A11-245: the fleet program is run with no shell, answers what it printed, and is cut when it outlives its timeout", async () => {
   const fleetThat = (body: string, timeoutMs?: number) => {
-    const dir = tmpDir("wait-read-");
-    const path = join(dir, "fleet");
+    const directory = tmpDir("wait-read-");
+    const path = join(directory, "fleet");
     writeFileSync(path, `#!/bin/sh\n${body}\n`);
     chmodSync(path, 0o755);
-    return fleetJobStatusVia({ timeoutMs, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    return fleetJobStatusVia({ timeoutMs, env: { ...process.env, PATH: `${directory}:${process.env.PATH}` } });
   };
   assert.deepEqual(JSON.parse(await fleetThat('echo "{\\"state\\":\\"running\\",\\"args\\":\\"$*\\"}"')("fj-1")), { state: "running", args: "job status fj-1 --json" });
   await assert.rejects(fleetThat('echo "no such job" >&2; exit 3')("fj-1"), /^Error: fleet job status fj-1 failed: no such job$/);
@@ -216,18 +218,18 @@ test("A11-245: the fleet program is run with no shell, answers what it printed, 
 });
 
 test("HEY-187: the client is the host's command: its own arguments come first, and a pnpm banner before the JSON is read past", async () => {
-  const dir = tmpDir("wait-read-command-");
-  const script = join(dir, "client.sh");
+  const directory = tmpDir("wait-read-command-");
+  const script = join(directory, "client.sh");
   writeFileSync(script, '#!/bin/sh\necho "> control@0.0.0 fleet"\necho\necho "{\\"state\\":\\"done\\",\\"results\\":\\"/srv/r\\",\\"args\\":\\"$*\\"}"\n');
   chmodSync(script, 0o755);
   const text = await fleetJobStatusVia({ command: [script, "--silent", "run", "fleet", "--"], env: { PATH: "" } })("fj-1");
   assert.equal(JSON.parse(text.slice(text.indexOf("{"))).args, "--silent run fleet -- job status fj-1 --json", "the prefix, then job status <id> --json");
   const via = (output: string): Promise<Reading> => readWait({ kind: "fleetJob", id: "fj-1" }, { ...seamsOf({}).seams, fleetJobStatus: async () => output });
-  assert.equal((await via(text)).status, "finished", "a banner, a blank line, then the JSON");
-  assert.equal((await via('> control@0.0.0 fleet\n> node cli.ts job status fj-1 --json\n\n{\n  "state": "running"\n}\n')).status, "pending", "a status over several lines");
-  assert.equal((await via("> control@0.0.0 fleet\nno job here")).status, "unreadable", "text with no line that starts with { is unreadable");
-  assert.equal((await via('> banner\n{"state": ')).status, "unreadable", "a cut-off status is unreadable");
-  assert.equal((await via('> banner\n{"nostate":1}')).status, "unreadable", "JSON with no state is unreadable");
+  { const result = await via(text); assert.equal(result.status, "finished", "a banner, a blank line, then the JSON"); }
+  { const result = await via('> control@0.0.0 fleet\n> node cli.ts job status fj-1 --json\n\n{\n  "state": "running"\n}\n'); assert.equal(result.status, "pending", "a status over several lines"); }
+  { const result = await via("> control@0.0.0 fleet\nno job here"); assert.equal(result.status, "unreadable", "text with no line that starts with { is unreadable"); }
+  { const result = await via('> banner\n{"state": '); assert.equal(result.status, "unreadable", "a cut-off status is unreadable"); }
+  { const result = await via('> banner\n{"nostate":1}'); assert.equal(result.status, "unreadable", "JSON with no state is unreadable"); }
   await assert.rejects(fleetJobStatusVia({ command: ["/nonexistent/client"] })("fj-1"), /failed: spawn \/nonexistent\/client ENOENT/, "a command that cannot start says why");
 });
 
@@ -278,18 +280,18 @@ test("HEY-248: a lease reading names the leases that hold the wait, and ignores 
   const seams = { ...seamsOf({}).seams, fleetLeases: async () => `banner\n${listing}` };
   const lease: Wait = { kind: "fleetLease", name: "A11-794" };
   assert.deepEqual(await readWait(lease, seams), { wait: lease, status: "pending", held: [{ holder: "fleet-jobs:fj-9", kind: "capture", label: "A11-794", boxes: 2 }] });
-  assert.equal((await readWait({ kind: "fleetLease", name: "fleet-jobs:fj-9" }, seams)).status, "pending");
-  assert.equal((await readWait({ kind: "fleetLease", name: "A11" }, seams)).status, "finished");
-  assert.equal((await readWait({ kind: "fleetFree" }, seams)).status, "pending");
-  assert.equal((await readWait({ kind: "fleetFree" }, { ...seams, fleetLeases: async () => JSON.stringify({ leases: [{ holder: "h", kind: "read", label: "x" }] }) })).status, "finished");
+  { const result = await readWait({ kind: "fleetLease", name: "fleet-jobs:fj-9" }, seams); assert.equal(result.status, "pending"); }
+  { const result = await readWait({ kind: "fleetLease", name: "A11" }, seams); assert.equal(result.status, "finished"); }
+  { const result = await readWait({ kind: "fleetFree" }, seams); assert.equal(result.status, "pending"); }
+  { const result = await readWait({ kind: "fleetFree" }, { ...seams, fleetLeases: async () => JSON.stringify({ leases: [{ holder: "h", kind: "read", label: "x" }] }) }); assert.equal(result.status, "finished"); }
 });
 
 test("HEY-248: a listing that cannot be trusted, or no client at all, is unreadable and never ended", async () => {
   const lease: Wait = { kind: "fleetLease", name: "A11-794" };
   for (const text of ["", "[]", "{}", "{\"leases\":{}}", "{\"leases\":[{\"holder\":\"h\",\"kind\":\"capture\"}]}", "{\"leases\":[null]}"]) {
-    assert.equal((await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => text })).status, "unreadable", text);
+    { const result = await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => text }); assert.equal(result.status, "unreadable", text); }
   }
-  assert.equal((await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => { throw new Error("boom"); } })).status, "unreadable");
+  { const result = await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => { throw new Error("boom"); } }); assert.equal(result.status, "unreadable"); }
   assert.deepEqual(await readWait(lease, seamsOf({}).seams), { wait: lease, status: "unreadable", why: "the board has no client to list fleet leases here" });
 });
 

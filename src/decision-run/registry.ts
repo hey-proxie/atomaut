@@ -7,7 +7,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { JsonSchema } from "../lib/json-schema-check.ts";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.types.ts";
 import type { BriefQuestion } from "./brief.ts";
 
 /** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` and `shadow-gate`'s `Order` both satisfy it. */

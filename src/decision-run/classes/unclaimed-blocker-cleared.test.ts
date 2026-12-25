@@ -10,7 +10,7 @@ import cls, {
 } from "./unclaimed-blocker-cleared.ts";
 import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
 import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "unclaimed-blocker-cleared-907-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));

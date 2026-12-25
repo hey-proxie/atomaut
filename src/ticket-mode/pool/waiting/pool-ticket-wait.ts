@@ -6,7 +6,8 @@ import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, u
 import { judgedWait } from "../../wait-on/wait-watch.ts";
 import { waitCycles, type WaitCycle } from "../../board-view/wait-cycles.ts";
 import { tellWaitCycles, waitCyclesDue } from "./pool-wait-cycles.ts";
-import { type TicketWait, type Wait, waitKey } from "../../wait-on/wait-types.ts";
+import { waitKey } from "../../wait-on/wait-types.ts";
+import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 import { type PoolContext } from "../pool-context.ts";
 import type { Blocker } from "../../ticket-source/source.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";

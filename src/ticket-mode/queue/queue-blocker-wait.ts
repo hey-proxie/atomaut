@@ -1,5 +1,5 @@
 // @ts-check
-import type { Wait } from "../wait-on/wait-types.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";

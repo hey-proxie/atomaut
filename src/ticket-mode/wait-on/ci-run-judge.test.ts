@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import { STUCK_AFTER_MS, ciDetail, ciLine, judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
-import type { CiRunWait } from "./wait-types.ts";
+import type { CiRunWait } from "./index.types.ts";
 
 const WAIT: CiRunWait = { kind: "ciRun", repository: "owner/repo", runId: 9 };
 const NOW = Date.UTC(2026, 11, 22, 14, 0, 0);

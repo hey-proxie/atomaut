@@ -6,7 +6,7 @@ import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals, type Stal
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
-import type { Decision, ItemRef } from "./ticket-port/port.ts";
+import type { Decision, ItemRef } from "./ticket-port/port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/agent-org";

@@ -8,15 +8,16 @@ import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { BRIEF_FILE } from "./run-file-names.ts";
+import type { RoundCause } from "./run-prompts.types.ts";
 
 /**
  * The first prompt of a new-ticket run: a pointer to its brief.
- * @param dir the run's folder, which holds its brief
+ * @param directory the run's folder, which holds its brief
  * @param mode the board's mode for the run, which decides whether the first message is a question
  */
-export function writerPrompt(dir: string, mode: WriterMode = "quick"): string {
+export function writerPrompt(directory: string, mode: WriterMode = "quick"): string {
   const first = mode === "grill" ? " Your first message to me is your first question." : "";
-  return `Read ${dir}/${BRIEF_FILE} and follow it.${first}`;
+  return `Read ${directory}/${BRIEF_FILE} and follow it.${first}`;
 }
 
 /**
@@ -35,9 +36,6 @@ export function talkPrompt(ticketDir: string): string {
 export function firstPrompt(ticketDir: string): string {
   return `Read ${ticketDir}/${BRIEF_FILE} and follow it.`;
 }
-
-/** Why a review round started, which its first prompt says: a person approved the drafts, the board saw new feedback, a person asked, or the ticket's Decisions changed. */
-export type RoundCause = "approved" | "feedback" | "asked" | "decisions";
 
 const ROUND_CAUSES: Readonly<Record<RoundCause, string>> = {
   approved: "A person reviewed this ticket's pull requests and approved them.",

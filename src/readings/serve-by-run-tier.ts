@@ -5,7 +5,7 @@
 import { decide as decideDefault, type Answer, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
 import type { BriefQuestion } from "../decision-run/brief.ts";
 import type { DecisionClass, DecisionOrder } from "../decision-run/registry.ts";
-import type { TicketPort } from "../ticket-port/port.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
 
 type TierInput = Readonly<{ cls: DecisionClass; order: DecisionOrder; port: TicketPort; decide?: typeof decideDefault; decisionDeps?: DecisionDeps }>;
 

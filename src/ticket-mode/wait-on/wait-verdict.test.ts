@@ -4,18 +4,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import { judgeWaits, lineOf } from "./wait-verdict.ts";
-import type { JobFacts, Reading, Settled } from "./wait-types.ts";
+import type { JobFacts, Reading, Settled } from "./index.types.ts";
+import type { PullOverrides } from "./wait-verdict.types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 const job = (status: Settled, over: Partial<JobFacts> = {}): Reading => ({
   wait: { kind: "fleetJob", id: "fj-1" }, status,
-  job: { state: status === "finished" ? "done" : status === "failed" ? "failed" : "running", reason: status === "failed" ? "box 14 went offline" : null, results: status === "finished" ? "/srv/fleet/jobs/fj-1" : null, progress: { done: 4, total: 6 }, estimatedFinish: null, ...over },
+  job: { state: status === "finished" ? "done" : (status === "failed" ? "failed" : "running"), reason: status === "failed" ? "box 14 went offline" : null, results: status === "finished" ? "/srv/fleet/jobs/fj-1" : null, progress: { done: 4, total: 6 }, estimatedFinish: null, ...over },
 });
 const ci = (status: Settled, over: Partial<CiRun> = {}): Reading => ({
   wait: { kind: "ciRun", repository: "a11ign/x", runId: 9 }, status,
-  run: { status: status === "pending" ? "in_progress" : "completed", conclusion: status === "finished" ? "success" : status === "failed" ? "failure" : null, url: "https://github.com/a11ign/x/actions/runs/9", name: "ci", jobs: { done: 3, total: 5 }, ...over },
+  run: { status: status === "pending" ? "in_progress" : "completed", conclusion: status === "finished" ? "success" : (status === "failed" ? "failure" : null), url: "https://github.com/a11ign/x/actions/runs/9", name: "ci", jobs: { done: 3, total: 5 }, ...over },
 });
-const pull = (status: Settled, state: "OPEN" | "MERGED" | "CLOSED", { review = null, until = "merged" }: { review?: "APPROVED" | "CHANGES_REQUESTED" | null; until?: "merged" | "reviewed" } = {}): Reading => ({ wait: { kind: "pullRequest", url: PULL, until }, status, pull: { state, review } });
+const pull = (status: Settled, state: "OPEN" | "MERGED" | "CLOSED", { review = null, until = "merged" }: PullOverrides = {}): Reading => ({ wait: { kind: "pullRequest", url: PULL, until }, status, pull: { state, review } });
 const ticket = (status: Settled, stateType: string): Reading => ({ wait: { kind: "ticket", key: "A11-243", until: "done" }, status, stateType });
 const unreadable: Reading = { wait: { kind: "fleetJob", id: "fj-2" }, status: "unreadable", why: "fleet job status fj-2 did not answer in 30 s" };
 

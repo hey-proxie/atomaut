@@ -6,7 +6,6 @@
 
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
 import type { Placement } from "../run-filing/writer-placement.ts";
@@ -15,6 +14,8 @@ import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { MAX_CREATED, PRIORITIES, type Priority } from "../run-filing/writer.ts";
 import { reposText } from "./brief-sections.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
+import type { WriterRunInputs } from "./writer-brief-text.types.ts";
+import type { WriterTeamInput } from "./writer-brief-text.types.ts";
 
 /**
  * The tracker tools a new-ticket run may call to file its ticket and attach its plan, which the board grants by name in the writer's mark beside the
@@ -52,21 +53,6 @@ const CHOICES_OFFERED = Object.keys(CHOICE_LANDS).length;
 
 /** What the brief says of an `auto` request: the writer makes each of the five choices (A11-199). */
 const AUTO_TEXT = "Auto placement: choose the project, repository, goal, priority and parent from the request, as the skill's Steps 7 and 8 say.";
-
-export type WriterBriefInputs = {
-  run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
-  writing: TrackerWriting;
-  renamed?: RenamedTools;
-  team?: string | null;
-  pickTeam: string | null;
-  ticket?: Ticket;
-  boardFiles?: boolean;
-};
-
-export type WriterRunInputs = {
-  run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
-  writing: TrackerWriting; renamed: RenamedTools; team: string | null; pickTeam: string | null;
-};
 
 /**
  * The form's choices as the brief's requirements (A11-199). An `auto` request names none, and the writer makes all five. A `manual` request lists each
@@ -117,7 +103,7 @@ export function writerRunText(brief: WriterRunInputs): string {
 }
 
 function writerHeadText({ request, placement, form, writing }: WriterRunInputs): string {
-  return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
+  return `# New ticket: ${request.split("\n", 1)[0].slice(0, 120)}
 
 You are a ticket writer on this machine. A person asked for a ticket on the board. Run the \`a11ign:create-ticket\` skill in full for it: its grill, its plan, its ticket in the skill's format, and the plan attached to the ticket. You file the ticket yourself, through the tracker's tools, and the board shows the ticket it made when this run ends.
 
@@ -189,7 +175,7 @@ function writerTicketText({ team, pickTeam, writing, renamed }: WriterRunInputs)
  * @param given.pickTeam the team `tickets.pick` lists, or null
  * @param given.writing what the tracker plugin files a ticket with, and its read-only label
  */
-function teamRule({ team, pickTeam, writing }: Readonly<{ team: string | null; pickTeam: string | null; writing: TrackerWriting }>): string {
+function teamRule({ team, pickTeam, writing }: Readonly<WriterTeamInput>): string {
   const requested = team === null
     ? "the request sets no team of its own, so the team of the parent ticket the form names, if it names one. A parent you choose yourself under Auto placement takes its team in the same way"
     : `\`${team}\`, the team the board set on this request. File the ticket in it`;

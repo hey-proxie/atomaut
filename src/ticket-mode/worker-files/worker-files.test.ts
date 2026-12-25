@@ -40,9 +40,9 @@ test("A11-135: the brief tells a run to run the create-ticket skill in full, in 
 function assertRunsSkillInFull(mode: TicketWriterMode, run: string): void {
   const brief = writerBriefText({ writing: FAKE_TRACKER_WRITING, run, request: "x", mode, placement: "auto", form: {}, clones: {}, dir: "/d", pickTeam: "A11" });
   assertSaysEach(brief, [/Run the `a11ign:create-ticket` skill in full/, /call the tracker's create-or-update tool with an `id`/]);
-  [/drafts only/i, /\bskip/i, /do not run the grill/i, /no plan/i, /create no ticket/i].forEach((banned) => {
+  for (const banned of [/drafts only/i, /\bskip/i, /do not run the grill/i, /no plan/i, /create no ticket/i]) {
     assert.doesNotMatch(brief, banned, `${mode}: no instruction to skip a step (${banned})`);
-  });
+  }
 }
 
 test("A11-135: the brief states that the run files its own ticket, with the tracker's tools, and that it makes no draft", () => {

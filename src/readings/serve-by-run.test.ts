@@ -16,7 +16,7 @@ import { leaseItem, leasePath } from "../decision-run/apply.ts";
 import { loadClasses } from "../decision-run/registry.ts";
 import { causeOfOrder, itemOfKey, serveByRun, serveOrdersByRun, servedByRunPathFrom, type ServeByRunDeps, type ServeOrder } from "./serve-by-run.ts";
 import { servedWakeEvents } from "../trace/trace.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-904-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));

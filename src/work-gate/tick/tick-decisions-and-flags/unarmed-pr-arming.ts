@@ -3,7 +3,7 @@
  * pull request through the code-host port and records it, leaving a manager woken only when every candidate is unarmed.
  */
 import { type CanaryState } from "../../../org-health/fleet-build-readings.ts";
-import type { ChangeRef } from "../../../ticket-port/port.ts";
+import type { ChangeRef } from "../../../ticket-port/port.types.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
 import { type UnarmedFacts, settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
 import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";

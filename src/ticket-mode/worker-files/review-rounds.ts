@@ -7,6 +7,8 @@
 import { quoted } from "../brief-text/brief-common.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { DISPUTED_REVIEW, REVIEWED_DISPUTED } from "./review-brief-rules.ts";
+import type { Round, ReviewRoundBound } from "./review-rounds.types.ts";
+import type { RoundFeedback, RoundChecks, RoundReason } from "./review-rounds.types.ts";
 
 /**
  * The feedback line for a pull request that conflicts with its base, as `pool.ts` writes it into a round's feedback. `CONFLICT_LINE` finds it there,
@@ -29,12 +31,6 @@ export function conflictsIn(text: string): string | null {
   const found = text.match(CONFLICT_SENTENCE);
   return found === null ? null : found.join("\n");
 }
-
-/** `answersReview` marks a round that answers a review: it is told what to do with a finding it cannot meet, and may end `working` to ask. */
-export type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; answersReview?: true }>;
-
-/** What the review round dispatch reads: the `who` line, the round flags `standoff`, `asked` and `decisions`, the `feedback` and `conflict` the round answers and the `prReview` skill. */
-type ReviewRoundBound = Readonly<{ who: string; standoff: boolean; feedback: string | undefined; asked: boolean; decisions: boolean; conflict: string | undefined; prReview: string | null; }>;
 
 /**
  * The review round the flags pick: a stand-off round when `standoff` and there is `feedback`, the round a person asked for when `asked`, the decisions or
@@ -112,7 +108,7 @@ function roundPushStep(prReview: string | null): string {
  * @param given.check the step that checks the Decisions first, or null for none
  * @param given.title the round's title in the brief, such as "feedback round"
  */
-function answerRound({ who, why, merge, prReview, check = null, title = "feedback round" }: { who: string; why: string; merge: string | null; prReview: string | null; check?: string | null; title?: string }): Round {
+function answerRound({ who, why, merge, prReview, check = null, title = "feedback round" }: RoundReason): Round {
   const [first, ...rest] = why.split("\n\n");
   return {
     title,
@@ -123,7 +119,7 @@ function answerRound({ who, why, merge, prReview, check = null, title = "feedbac
   };
 }
 
-function answerStepsText({ merge, check, prReview }: { merge: string | null; check: string | null; prReview: string | null }): string {
+function answerStepsText({ merge, check, prReview }: RoundChecks): string {
   const items = [
     "Read that feedback and everything else on each pull request since your last reply: its reviews, its conversation comments, its inline review comments and its failed checks. The pull requests are ready already: do not run `gh pr ready`.",
     `Fix each finding that is right in the worktree, with a test that fails without the fix where the finding is about behaviour. A finding you judge wrong is not fixed: answer it with the evidence instead. ${DISPUTED_REVIEW} Run the repository's checks on what you changed.`,
@@ -172,7 +168,7 @@ function standoffStepsText(prReview: string | null): string {
  * @param given.feedback the merge conflict of the blocker's branch the round answers, when there is one
  * @param given.prReview the pre-PR review skill the round runs before its push, or null for none
  */
-function askedRound({ who, conflict, feedback, prReview }: { who: string; conflict: string | undefined; feedback: string | undefined; prReview: string | null }): Round {
+function askedRound({ who, conflict, feedback, prReview }: RoundFeedback): Round {
   const asked = "A person asked you to answer the current feedback on your pull requests: their reviews, comments and failing checks.";
   if (conflict !== undefined) return answerRound({ who, why: `${asked}\n\nThe board handed this run back because:\n\n${quoted(conflict)}`, merge: MERGE_FIRST, prReview });
   if (feedback !== undefined) return answerRound({ who, why: `${asked}\n\nThe merge of the blocker's branch into yours conflicted:\n\n${quoted(feedback)}`, merge: MERGE_FIRST, prReview });

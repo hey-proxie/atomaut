@@ -7,11 +7,9 @@
 import { quoted } from "../brief-text/brief-common.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { commentsText, type CommentsRead } from "../ticket-source/ticket-comments.ts";
-
-/** The ticket a worker's ticket is part of, and the paths of its downloaded files. */
-export type ParentTicket = Readonly<{ ticket: Ticket; attachments: readonly string[] }>;
+import { commentsText } from "../ticket-source/ticket-comments.ts";
+import type { ParentTicket } from "./brief-sections.types.ts";
+import type { TicketCommentsInput } from "./brief-sections.types.ts";
 
 export const reposText = (clones: Readonly<Record<string, string>>): string => Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\``).join("\n");
 
@@ -62,7 +60,7 @@ export function filesText(attachments: readonly string[]): string {
  * @param given.audience who the section is written for: the plan, or the pull request
  * @param given.heading the section's own heading, when it has one
  */
-export function ticketCommentsText({ comments, ticket, audience, heading }: { comments: CommentsRead | undefined; ticket: Ticket; audience: "plan" | "pull request"; heading?: string }): string {
+export function ticketCommentsText({ comments, ticket, audience, heading }: TicketCommentsInput): string {
   return comments === undefined ? "" : commentsText(comments, { url: ticket.url, audience, heading });
 }
 

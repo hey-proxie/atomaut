@@ -7,6 +7,7 @@ import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";
+import type { PrReviewText } from "./review-round-briefs.types.ts";
 
 test("A11-306: a review round waits on its own processes in the foreground, each call under 10 minutes, and never ends its turn or a background task to wait; it waits on neither CI nor the review", () => {
   for (const brief of [review(), review("New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.")]) {
@@ -194,7 +195,7 @@ test("A11-86: every review round runs the skill on the whole diff before its pus
   }
 });
 
-function assertReviewsBeforePush(name: string, roundWith: (prReview?: string | null) => string): void {
+function assertReviewsBeforePush(name: string, roundWith: PrReviewText): void {
   const named = roundWith(PR_REVIEW);
   assert.ok(named.includes(`BEFORE you push, review the whole diff of each pull request, base to head: call the Skill tool with \`${PR_REVIEW}\``), `${name} round: the review`);
   assert.ok(named.includes("The hook refuses a push until the skill has run since your last commit, so after you commit fixes run it again."), `${name} round: the gate`);

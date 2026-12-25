@@ -6,7 +6,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Profile, ProfileRepo } from "./onboard-profile.ts";
 import { offerOrganisation, pickRepositories, type PickedRepository, type PickerDeps } from "./onboard-repos.ts";
 import { PromptCancelled } from "../prompts.ts";
-import { repoCloneArgs } from "../../ticket-port/repo-args.ts";
+import { repositoryCloneArguments } from "../../ticket-port/repo-args.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";
@@ -80,7 +80,7 @@ function repoOfProfile(repo: ProfileRepo, deps: Session): [string, string] {
 
 function cloneMissing({ name, remote }: ProfileRepo, path: string, deps: Session): void {
   if (remote === undefined) throw new OnboardRefusal(`repos ${name}: ${path} is not a directory, and the profile names no repository to clone it from`);
-  const cloned = deps.ghAs({})(repoCloneArgs(remote, path));
+  const cloned = deps.ghAs({})(repositoryCloneArguments(remote, path));
   if (cloned.status !== 0) throw new OnboardRefusal(`could not clone ${remote} to ${path}: ${firstLine(cloned)}. Run \`gh auth login\`, then onboard again.`);
   deps.say.done(`${remote}  ${inHome(path, deps.home)}`);
 }

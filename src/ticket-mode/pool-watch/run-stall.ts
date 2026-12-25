@@ -6,11 +6,13 @@ import { watchWorking } from "../queue/queue-transitions.ts";
 import { type Background, BACKGROUND_GONE, BACKGROUND_GONE_MS, type Entry, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
-import { fleetJobStatusVia, fleetLeasesVia, type WaitSeams } from "../wait-on/wait-read.ts";
+import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
+import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
-import { type Judged } from "../wait-on/wait-verdict.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
-import { readsFleetClient, subjectOf, type Wait, type Woke } from "../wait-on/wait-types.ts";
+import { isReadingFleetClient, subjectOf } from "../wait-on/wait-types.ts";
+import type { Wait, Woke } from "../wait-on/index.types.ts";
 import { paneShowsBackground } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -79,7 +81,7 @@ function isNewWake(before: WorkingNote | undefined, note: WorkingNote): note is 
  */
 function unreadableLine(said: Readonly<{ who: string; wait: Wait; why: string; until: number }>): string {
   const { who, wait, why, until } = said;
-  const hint = readsFleetClient(wait) && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
+  const hint = isReadingFleetClient(wait) && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
   return `${who} cannot read its wait on ${subjectOf(wait)}: ${why}; it will wait to ${new Date(until).toISOString()}${hint}`;
 }
 

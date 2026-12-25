@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { CITE_MIN_CHARS, REPEATING_LINE_SWITCH_ENV, isCountMilestone, settleCitedRepeatingLines } from "./work-gate/tick.ts";
 import { repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
-import type { Decision, ItemRef, TicketItem, TicketPort } from "./ticket-port/port.ts";
+import type { Decision, ItemRef, TicketItem, TicketPort } from "./ticket-port/port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";

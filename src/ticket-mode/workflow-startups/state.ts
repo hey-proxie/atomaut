@@ -5,17 +5,15 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { StuckWorkflow } from "./detect.ts";
-
-/** The workflows found stuck, by repository (`owner/name`). */
-export type StartupsRecord = Readonly<Record<string, readonly StuckWorkflow[]>>;
+import type { StuckWorkflow } from "./detect.types.ts";
+import type { StartupsRecord } from "./state.types.ts";
 
 /** The file the record is kept in, in the board's state directory `stateDir`. */
-export const workflowStartupsPath = (stateDir: string): string => join(stateDir, "workflow-startups.json");
+export const workflowStartupsPath = (stateDirectory: string): string => join(stateDirectory, "workflow-startups.json");
 
 /** The record in `stateDir`, or none when there is no file. A file that cannot be read THROWS: read as empty, a stuck workflow in it would be forgotten and its signal cleared. */
-export function loadStartups(stateDir: string): StartupsRecord {
-  const path = workflowStartupsPath(stateDir);
+export function loadStartups(stateDirectory: string): StartupsRecord {
+  const path = workflowStartupsPath(stateDirectory);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) throw new Error(`${path} is not a record of the workflows that do not start`);
@@ -23,8 +21,8 @@ export function loadStartups(stateDir: string): StartupsRecord {
 }
 
 /** Replace the record in `stateDir` with `record`: written beside the old file, then renamed over it. */
-export function saveStartups(stateDir: string, record: StartupsRecord): void {
-  const path = workflowStartupsPath(stateDir);
+export function saveStartups(stateDirectory: string, record: StartupsRecord): void {
+  const path = workflowStartupsPath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(record, null, 2)}\n`);

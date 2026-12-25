@@ -15,8 +15,9 @@ import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
 import { recordFed, recordOpened } from "../../queue/queue-wait-pulls.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
-import type { FedTrouble } from "../../wait-on/wait-types.ts";
+import { troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
+import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */

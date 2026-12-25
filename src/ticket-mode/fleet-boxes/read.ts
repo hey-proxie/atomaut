@@ -3,7 +3,8 @@
  * The read of the fleet's box record (HEY-209): `tickets.fleetCommand` followed by `status --json`, the same client and the same access the board reads a fleet job through (`job status <id> --json`, HEY-187).
  */
 import { execFile } from "node:child_process";
-import { DEFAULT_FLEET_COMMAND, type FleetRun, READ_TIMEOUT_MS } from "../wait-on/wait-read.ts";
+import { DEFAULT_FLEET_COMMAND, READ_TIMEOUT_MS } from "../wait-on/wait-read.ts";
+import type { FleetRun } from "../wait-on/wait-read.types.ts";
 
 const MS_PER_SECOND = 1000;
 

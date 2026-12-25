@@ -3,7 +3,7 @@
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
-import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
 

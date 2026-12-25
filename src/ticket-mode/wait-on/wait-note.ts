@@ -1,11 +1,13 @@
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import { type Judged } from "./wait-verdict.ts";
+import type { Judged } from "./wait-verdict.types.ts";
 import { pendingText } from "./wait-text.ts";
-import { type Wait, type Woke, subjectOf, waitKey } from "./wait-types.ts";
-import { BACKGROUND_WAIT_MS, deadlineOf } from "../board-view/wait-deadline.ts";
+import { subjectOf, waitKey } from "./wait-types.ts";
+import type { Wait, Woke } from "./index.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { StallCheck } from "./wait-note.types.ts";
 
-export { BACKGROUND_WAIT_MS, deadlineOf };
+import { deadlineOf } from "../board-view/wait-deadline.ts";
+export { BACKGROUND_WAIT_MS, deadlineOf } from "../board-view/wait-deadline.ts";
 
 /** The most times the board offers a wake prompt that herdr keeps refusing, before it marks the run stalled with the refusal. */
 export const MAX_WAKE_TRIES = 3;
@@ -17,7 +19,7 @@ const WAITED_PAST = "waited past";
  * Whether herdr has refused the wake prompt {@link MAX_WAKE_TRIES} times: the board stops offering it.
  * @param note the run's working note
  */
-const refusedTooOften = (note: WorkingNote): boolean => (note.wakeTries ?? 0) >= MAX_WAKE_TRIES;
+const isRefusedTooOften = (note: WorkingNote): boolean => (note.wakeTries ?? 0) >= MAX_WAKE_TRIES;
 
 /**
  * The note of a run whose wake prompt herdr keeps refusing: stalled, with the refusal as the reason.
@@ -34,7 +36,7 @@ const unwakeable = (note: WorkingNote): WorkingNote => ({ ...note, stalled: true
  */
 export function undeclaredMark(note: WorkingNote, now: number, stallMs: number): WorkingNote {
   const rest = unmarked(note);
-  if (refusedTooOften(rest)) return unwakeable(rest);
+  if (isRefusedTooOften(rest)) return unwakeable(rest);
   if (now < deadlineOf(rest)) return { ...rest, waiting: true };
   if (rest.woke === undefined) return { ...rest, idleSince: now, woke: { at: now, why: "late" } };
   return afterWake(rest, now, stallMs);
@@ -47,9 +49,9 @@ export function undeclaredMark(note: WorkingNote, now: number, stallMs: number):
  * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
  */
 function afterWake(note: WorkingNote, now: number, stallMs: number): WorkingNote {
-  const late = note.woke?.why === "late";
+  const isLate = note.woke?.why === "late";
   if (now - (note.idleSince ?? now) < stallMs) return note;
-  return { ...note, stalled: true, ...(late ? { stallReason: waitedPastReason(note) } : {}) };
+  return { ...note, stalled: true, ...(isLate ? { stallReason: waitedPastReason(note) } : {}) };
 }
 
 /**
@@ -87,7 +89,7 @@ function unmarked({ waiting: _waiting, stalled: _stalled, stallReason: _why, ...
  * @param waits the items the wait declared
  * @param ended the items that are over
  */
-const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => waits.filter((wait) => !ended.some((over) => waitKey(over) === waitKey(wait))).map(subjectOf).join("; ");
+const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => waits.filter((wait) => ended.every((over) => waitKey(over) !== waitKey(wait))).map(subjectOf).join("; ");
 
 /**
  * The note of an idle run that declared its wait (A11-245), at `now`, given the latest judged reading of it (null when none has been read). A wait whose items are over, or past its deadline with items pending, earns
@@ -100,10 +102,10 @@ const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => wa
  * @param options.stallMs how long an idle run may stay idle after its prompt before it is stalled
  * @param options.judged the latest reading of the declared wait, or null when none has been read
  */
-export function declaredMark(note: WorkingNote, now: number, options: { stallMs: number; judged: Judged | null }): WorkingNote {
+export function declaredMark(note: WorkingNote, now: number, options: StallCheck): WorkingNote {
   const { stallMs, judged } = options;
   const rest = unmarked(note);
-  if (refusedTooOften(rest)) return unwakeable(rest);
+  if (isRefusedTooOften(rest)) return unwakeable(rest);
   if (rest.repeat === true) return repeatMark(rest, now, options);
   if (rest.woke !== undefined) return afterWake(rest, now, stallMs);
   const wake = firstWake(rest, now, judged);
@@ -135,7 +137,7 @@ function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<
  * @param options.stallMs how long an idle run may stay idle after its prompt before it is stalled
  * @param options.judged the latest reading of the declared wait, or null when none has been read
  */
-function repeatMark(note: WorkingNote, now: number, options: { stallMs: number; judged: Judged | null }): WorkingNote {
+function repeatMark(note: WorkingNote, now: number, options: StallCheck): WorkingNote {
   const { stallMs, judged } = options;
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
@@ -154,7 +156,7 @@ const isStillGoing = (verdict: Judged["verdict"]): boolean => verdict.outcome ==
  * Whether a note's wake told the worker that items had ended (it finished or failed), and not only that the deadline passed.
  * @param note the run's working note, when it has one
  */
-const toldEnded = (note: WorkingNote | undefined): boolean => note?.woke !== undefined && note.woke.why !== "late";
+const hasToldEnded = (note: WorkingNote | undefined): boolean => note?.woke !== undefined && note.woke.why !== "late";
 
 /**
  * What a note's `woke` and `ended` become on a worker's NEW `working` outcome that declares `waits`: a repeat of the wait it was just told had ended (every item among them) is marked, so the board wakes nothing for it. PURE.
@@ -163,7 +165,7 @@ const toldEnded = (note: WorkingNote | undefined): boolean => note?.woke !== und
  */
 export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[] | undefined): Pick<WorkingNote, "repeat" | "ended" | "woke"> {
   const told = earlier?.ended;
-  if (waits === undefined || told === undefined || !toldEnded(earlier)) return {};
+  if (waits === undefined || told === undefined || !hasToldEnded(earlier)) return {};
   const keys = new Set(told.map(waitKey));
   return waits.every((wait) => keys.has(waitKey(wait))) ? { repeat: true, ended: told, woke: earlier?.woke } : {};
 }

@@ -4,18 +4,11 @@
  * The work brief: the brief of a run that builds a ticket in its worktrees, opens its pull requests and writes the outcome file the board reads.
  */
 
-import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "../ticket-source/source.ts";
-import type { StackBase } from "../board-view/pull-status-and-notes.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
-import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
-import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
-import { type Finding, lostText, type OpenedPull, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
-import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
-import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
+import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
+import { closedWorkText } from "../brief-text/closed-work-account.ts";
+import { lessonsText } from "../retro/lessons-brief.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
@@ -27,18 +20,9 @@ import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
-import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";
-
-export type WorkBriefInputs = {
-  ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];
-  stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; continues?: Continues; stepBase?: StepBase; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
-  connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null; unpushable?: Readonly<Record<string, string>>;
-  read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string; released?: readonly ReleasedWait[];
-  lost?: number;
-  replaced?: string;
-  localReviewCommand?: string;
-  lessons?: readonly RepoLessons[];
-};
+import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
+import type { WorkBriefInputs } from "./work-brief.types.ts";
+import type { PlanState } from "./work-brief.types.ts";
 
 
 /**
@@ -141,7 +125,7 @@ ${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(ke
 `;
 }
 
-function workLandsText({ ticket, folder, clones, repo = null, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
+function workLandsText({ ticket, folder, clones, repo: repository = null, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
   const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\`${unpushableText(name, unpushable)}`).join("\n");
   return `## Where the work lands: you decide
 
@@ -149,7 +133,7 @@ You are in this ticket's own folder, \`${folder}\`. These are the repositories o
 
 ${repos}
 
-1. From the ticket, decide which repository the fix belongs in. ${repo === null ? "" : `The ticket's plan, project or an earlier run names \`${repo}\`, so its work lands there unless it belongs in another of these repositories: then name that one. `}A ticket may name a repository that has since been retired or moved into another one: check where the code lives now, and use that. If the fix belongs in none of these (a backend service, a plugin, another team's code), change nothing and write a \`wrong-repo\` outcome naming where it belongs. When it belongs in another repository of the organisation, name it as \`owner/repo\`: the board clones it if this machine has not, and starts you again there, so nothing is asked of a person.
+1. From the ticket, decide which repository the fix belongs in. ${repository === null ? "" : `The ticket's plan, project or an earlier run names \`${repository}\`, so its work lands there unless it belongs in another of these repositories: then name that one. `}A ticket may name a repository that has since been retired or moved into another one: check where the code lives now, and use that. If the fix belongs in none of these (a backend service, a plugin, another team's code), change nothing and write a \`wrong-repo\` outcome naming where it belongs. When it belongs in another repository of the organisation, name it as \`owner/repo\`: the board clones it if this machine has not, and starts you again there, so nothing is asked of a person.
 2. Make your worktree there with \`${worktreeCommand} <repo>\`. It creates \`${folder}/<repo>\` on the ticket's branch \`${ticket.branch}\`, from the repository's default branch, and on a retry it gives you back the one an earlier run made: continue from its commits rather than starting again. Run it once per repository you change; most tickets need one.
 3. Work, commit and push only inside those worktrees. Read each repository's \`CLAUDE.md\` and \`AGENTS.md\` before you change anything, and use the install, test, typecheck and lint commands they give, scoped to the package you change. ${CHECK_CHANGED_RULE} ${PUSH_ONCE_RULE}
 
@@ -178,7 +162,7 @@ ${END_AT_PUSH}
  * @param given the brief's flags
  * @param given.planned whether the plan was written by an unattended planning run
  */
-function plannedText({ planned }: { planned: boolean; }): string {
+function plannedText({ planned }: PlanState): string {
   if (!planned) return "";
   return "Your plan was written by an unattended planning run, not agreed with a person. Put each decision it says it made without a person in your pull request body, under the heading \"Decisions made without a person\", so the reviewer checks each one against the code.\n\n";
 }

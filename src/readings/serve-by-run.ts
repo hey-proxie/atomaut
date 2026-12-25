@@ -19,7 +19,7 @@ import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOpt
 import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
 import type { AccountLimit } from "../accounts/account-limit.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
-import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef, TicketPort } from "../ticket-port/port.types.ts";
 import { tierFor } from "./serve-by-run-tier.ts";
 import { applicable, type RowPlan } from "../serve-by-run/row-plans.ts";
 

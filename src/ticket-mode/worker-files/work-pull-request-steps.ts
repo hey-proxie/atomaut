@@ -5,11 +5,9 @@
  */
 
 import { AFTER_MERGE_BRIEF_RULE } from "../after-merge/body-part.ts";
-import type { Keywords, Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { closingWordsOf } from "../ticket-source/ticket-references.ts";
-
-export type PullRequestStepInputs = { ticket: Ticket; prOpenCommand: string; prReview: string | null; keywords: Keywords; read: TicketRead | undefined };
+import type { PullRequestStepInputs } from "./work-pull-request-steps.types.ts";
+import type { OpeningStepInput } from "./work-pull-request-steps.types.ts";
 
 /**
  * Step 6 of the brief for a worker that opens its pull requests ready for review (`tickets.drafts: false`).
@@ -36,7 +34,7 @@ export function readyPullRequestStep({ ticket, prOpenCommand, prReview, keywords
  * @param given.keywords the two words the tracker reads a pull request's body by
  * @param given.read the ticket as it was read, when it was read
  */
-function openPullRequestStep({ opening, ticket, prReview, keywords, read }: { opening: string; ticket: Ticket; prReview: string | null; keywords: Keywords; read: TicketRead | undefined }): string {
+function openPullRequestStep({ opening, ticket, prReview, keywords, read }: OpeningStepInput): string {
   const { closing, nonClosing } = keywords;
   const updatedAt = read?.updatedAt ?? null;
   const workedAgainst = updatedAt === null ? "" : ` It carries the line \`Worked against the ticket as updated ${updatedAt}\`, so a reviewer can tell which text the work was done against.`;

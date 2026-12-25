@@ -8,7 +8,7 @@ import { isBrokenRed } from "../pulls/red-pr.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import type { TicketPort } from "../ticket-port/port.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { recordIgnoredChairmanLabels } from "../failures/failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
