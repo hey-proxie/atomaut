@@ -148,7 +148,6 @@
     "src/packaging/prune-tmp/removal-budget.test.ts",
     "src/packaging/prune-tmp/timer-and-rules.test.ts",
     "src/packaging/queue-stalled.test.ts",
-    "src/packaging/release-dry-run.test.ts",
     "src/packaging/repeating-lines.test.ts",
     "src/packaging/review-attribution.test.ts",
     "src/packaging/reviewer-app-role.test.ts",
