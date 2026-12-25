@@ -180,7 +180,6 @@
     "src/work-gate.test.ts",
     "src/work-gate/claim-stalled/clean-tree.test.ts",
     "src/work-gate/claim-stalled/pane-restart.test.ts",
-    "src/work-gate/claim-stalled/wake-entry.test.ts",
     "src/work-gate/gate-runs-wait-for-no-slot.test.ts",
     "src/work-tick-cost/spawn-census.test.ts",
     "ui/test/package.test.ts",

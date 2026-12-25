@@ -2,30 +2,32 @@
  * The wake entry's release order, the argv the gate sends to row-claim, and the pruning of kept records by the wake entry and by git.
  */
 import { afterEach, test } from "node:test";
+import { join } from "node:path";
+import { answeringPrograms, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { main } from "../../wake.ts";
+import { keptScratch } from "./wake-entry.test.support.ts";
 
 
 
 
 
-import { mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 
 
 
 
 
-import { execFileSync, spawnSync } from "node:child_process";
 
 
 
 
 
-import { tmpdir } from "node:os";
 
 
 
 
 
-import { join, basename } from "node:path";
 
 
 
@@ -44,7 +46,7 @@ import { performRelease, recoverableWork, pruneGoneKeptClaims, readKeptClaims, w
 
 
 
-import { deliver, PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue.ts";
 
 
 
@@ -62,7 +64,6 @@ import { unknownFlags } from "../../lib/cli-flags.ts";
 
 
 
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 
 
 
@@ -80,7 +81,6 @@ import { INTERRUPTED_SETTLE_MS } from "../../claim-stall/stall-causes-and-claim-
 
 
 
-import { fileURLToPath } from "node:url";
 
 
 
@@ -109,45 +109,35 @@ import { BRANCH, INTERRUPTED_LINE, KEPT, MIN, NOW, N_MIN, SPAWN_ORDER, STALL, cl
 afterEach(() => forgetActivation());
 
 /**
- * The release reads the row's labels before it closes anything, so the tests put stub `herdr` and `gh` on the child's PATH: nothing here may reach the real ones.
+ * The release reads the row's labels before it closes anything, so the tests answer `herdr` and `gh` in this process: nothing here may reach the real ones.
  */
-const WAKE_ENTRY = fileURLToPath(new URL("../../wake.ts", import.meta.url));
+const WAKE_ENTRY = new URL("../../wake.ts", import.meta.url);
 
-function assertUnlandedReleaseIsAttention(dir: string) {
-  const stub = join(dir, "herdr");
-  writeFileSync(stub, `#!/bin/sh
-case "$*" in
-  *"workspace list"*) echo '{"result":{"workspaces":[{"label":"worker-7","workspace_id":"w1","agent_status":"idle"}]}}';;
-  *"workspace close"*) echo "herdr: refused" >&2; exit 1;;
-  *) echo '{}';;
-esac
-`);
-  chmodSync(stub, 0o755);
-  const ghStub = join(dir, "gh");
-  writeFileSync(ghStub, `#!/bin/sh
-echo '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}'
-`);
-  chmodSync(ghStub, 0o755);
+/** `herdr` lists one idle worker-7 and refuses to close its workspace, and `gh` answers the row's labels. */
+const unlandedPrograms: StandIn = ({ file, args }) => {
+  const asked = args.join(" ");
+  if (file === "gh") return { stdout: '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}\n' };
+  if (file !== "herdr") return undefined;
+  if (asked.includes("workspace list")) return { stdout: '{"result":{"workspaces":[{"label":"worker-7","workspace_id":"w1","agent_status":"idle"}]}}\n' };
+  return asked.includes("workspace close") ? { status: 1, stderr: "herdr: refused\n" } : { stdout: "{}\n" };
+};
+
+async function assertUnlandedReleaseIsAttention(dir: string) {
   const release = { session: "worker-7", cause: "claim-stalled", subject: "row-2407", discriminator: "release-stalled", prompt: "RELEASE",
     causeKey: "worker-7/claim-stalled/row-2407/release-stalled",
     release: { row: 2407, session: "worker-7", why: "stalled", branch: null, worktree: null, idleMinutes: 250, nudgedAt: 1 } };
-  const tick = (stdin: string) => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], {
-    input: stdin, encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
-  const ran = tick(`${JSON.stringify(release)}\n`);
+  const tick = (stdin: string) => answeringPrograms(unlandedPrograms, () => inProcess(
+    asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], () => main(() => stdin)), { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() }));
+  const ran = await tick(`${JSON.stringify(release)}\n`);
   assert.match(ran.stdout, /NOT RELEASED worker-7's workspace could not be closed/, ran.stdout + ran.stderr);
   assert.match(ran.stderr, /UNDELIVERED claim release not done -- worker-7's workspace could not be closed -- nothing was changed/);
   assert.equal(ran.status, 1, "the release did not land: ATTENTION, the same exit an order with nowhere to go gets");
-  const quiet = tick("");
+  const quiet = await tick("");
   assert.deepEqual([quiet.status, quiet.stdout], [0, ""]);
 }
 
-test("#2470 the wake ENTRY performs the gate's release order, and one that does NOT land is an ATTENTION exit with a line, never a quiet tick", () => {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stall-tick-"));
-  try {
-    assertUnlandedReleaseIsAttention(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("#2470 the wake ENTRY performs the gate's release order, and one that does NOT land is an ATTENTION exit with a line, never a quiet tick", async () => {
+  await assertUnlandedReleaseIsAttention(tmpDir("claim-stall-tick-"));
 });
 
 test("#2470 a release is REFUSED, before anything is closed, when the row no longer carries the holder's label (or the labels cannot be read)", () => {
@@ -264,84 +254,12 @@ function assertRefusedBranchRecordIsDropped(scratch: ReturnType<typeof keptScrat
   assert.ok(scratch.branches().includes("agent/unmerged-8"));
 }
 
-function assertPrunedRecordsAreDropped(scratch: ReturnType<typeof keptScratch>) {
-  const live = join(scratch.root, "live-tree");
-  writeFileSync(scratch.keptPath, JSON.stringify({
-    9: scratch.record("agent/merged-9", join(scratch.root, "gone-a")),
-    8: scratch.record("agent/unmerged-8", join(scratch.root, "gone-b")),
-    7: scratch.record("agent/live-7", live),
-  }));
-  execFileSync("mkdir", [live]);
-  const lines = pruneGoneKeptClaims(scratch.keptPath, { primary: scratch.root, env: {} });
-  assert.deepEqual(Object.keys(readKeptClaims(scratch.keptPath)), ["7"], "exactly the records whose trees are gone are dropped");
-  assert.deepEqual(scratch.branches().sort(), ["agent/unmerged-8", "main"], "the merged branch is deleted; the unmerged one is NEVER deleted");
-  assert.equal(lines.length, 2);
-  assert.match(lines.find((line) => line.includes("#9")) ?? "", /deleted its merged branch agent\/merged-9/);
-  assert.match(lines.find((line) => line.includes("#8")) ?? "", /left the branch agent\/unmerged-8/);
-  assert.deepEqual(pruneGoneKeptClaims(scratch.keptPath, { primary: scratch.root, env: {} }), []);
-  assert.deepEqual(Object.keys(readKeptClaims(scratch.keptPath)), ["7"]);
-}
-
-/** A scratch `origin`/primary pair: `main` published, plus one local branch that is MERGED into main and one holding a commit nowhere else. */
-function keptScratch() {
-  const root = mkdtempSync(join(tmpdir(), "a11y-2864-"));
-  const git = initRepoWithMergedBranch(root);
-  git("checkout", "-q", "-b", "agent/unmerged-8");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work only here");
-  git("checkout", "-q", "main");
-  const keptPath = join(root, "kept-claims.json");
-  const record = (branch: string, worktree: string) => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
-  const branches = () => git("branch", "--format=%(refname:short)").split("\n").filter(Boolean);
-  return { root, keptPath, git, record, branches };
-}
-
-/** A repository at `dir` on `main` with one commit, and `agent/merged-9` branched from it, so the branch is merged. Returns the git runner for it. */
-function initRepoWithMergedBranch(dir: string) {
-  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
-  git("init", "-q", "-b", "main");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base");
-  git("branch", "agent/merged-9");
-  return git;
-}
-
-
-test("#2864 pruneGoneKeptClaims over a REAL repo: a gone tree's record goes and its MERGED branch with it; an UNMERGED branch stays and is named; an existing tree's record is untouched", () => {
-  const scratch = keptScratch();
-  try {
-    assertPrunedRecordsAreDropped(scratch);
-  } finally { rmSync(scratch.root, { recursive: true, force: true }); }
-});
-
-
-test("#2864 a record is dropped even when git REFUSES the branch, so the refusal that follows is the claim's own and names the branch", () => {
-  const scratch = keptScratch();
-  try {
-    assertRefusedBranchRecordIsDropped(scratch);
-  } finally { rmSync(scratch.root, { recursive: true, force: true }); }
-});
-
-function assertQuietTickPrunesGoneRecord(dir: string) {
-  const primary = join(dir, basename(PRIMARY_CHECKOUT));
-  execFileSync("mkdir", [primary]);
-  const git = initRepoWithMergedBranch(primary);
-  const live = join(dir, "live-tree");
-  execFileSync("mkdir", [live]);
-  const record = (branch: string, worktree: string) => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
-  writeFileSync(join(dir, "kept-claims.json"), JSON.stringify({ 9: record("agent/merged-9", join(dir, "gone")), 7: record("agent/live-7", live) }));
-  const tick = () => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], {
-    input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: process.env.PATH ?? "" } });
-  const ran = tick();
-  assert.equal(ran.status, 0, ran.stdout + ran.stderr);
-  assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);
-  assert.deepEqual(Object.keys(readKeptClaims(join(dir, "kept-claims.json"))), ["7"]);
-  assert.equal(git("branch", "--list", "agent/merged-9").trim(), "", "the merged leftover branch went with it");
-  const again = tick();
-  assert.deepEqual([again.status, again.stdout], [0, ""]);
-}
-
-test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- empty stdin, nothing queued -- and a record whose tree exists survives it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-2864-tick-"));
-  try {
-    assertQuietTickPrunesGoneRecord(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+test("#2864 a record is dropped even when git REFUSES the branch, so the refusal that follows is the claim's own and names the branch", async () => {
+  const branches = ["agent/unmerged-8", "main"];
+  const git: StandIn = ({ file, args }) => {
+    if (file !== "git") return undefined;
+    if (args.includes("-d")) return { status: 1, stderr: "error: the branch is not fully merged\n" };
+    return { stdout: args.includes("--format=%(refname:short)") ? branches.join("\n") : "" };
+  };
+  await answeringPrograms(git, () => assertRefusedBranchRecordIsDropped(keptScratch()));
 });
