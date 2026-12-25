@@ -69,29 +69,36 @@ function takeFolder(pass: Pass, folder: CacheFolder): void {
   const path = join(pass.options.root, folder.name);
   const info = statOrNull(path);
   if (info === null || !info.isDirectory()) return;
-  if (folder.doomed || isUnused(pass, folder, info.mtimeMs)) takeWhole(pass, path, info.birthtimeMs);
+  if (folder.doomed || isUnused(pass, folder, info.mtimeMs)) goWhole(pass, path, info);
   else takeUsed(pass, path, info);
 }
 
 /** In the `pass`, the used folder at `path`, with its `info`, goes whole when it is set aside; otherwise its old entries are taken. */
 function takeUsed(pass: Pass, path: string, info: Stats): void {
   const aside = setAside(pass, path, info);
-  if (aside === null) ageWhileThere(pass, path, info.ino);
+  if (aside === null) readWhileThere(pass, { path, ino: info.ino }, () => takeByAge(pass, path));
   else takeWhole(pass, aside, info.birthtimeMs);
 }
 
-/** Ages in the `pass` the folder at `path`, whose inode was `ino`. A listing can run beside the timer, which may set the folder aside meanwhile: what was read of it is then not the whole. */
-function ageWhileThere(pass: Pass, path: string, ino: number): void {
-  takeUnlessGone(pass, path);
-  if (statOrNull(path)?.ino === ino) return;
-  pass.tally.cutShort();
-  pass.tally.note(`${basename(path)} was renamed while it was read: the figures are at least`);
+/** In the `pass`, takes whole the folder at `path`, with its `info`. A listing renames nothing itself, so a folder that moves under it was moved by the timer. */
+function goWhole(pass: Pass, path: string, info: Stats): void {
+  const take = (): void => takeWhole(pass, path, info.birthtimeMs);
+  if (pass.options.mode === "listing") readWhileThere(pass, { path, ino: info.ino }, take);
+  else take();
 }
 
-/** {@link takeByAge}, for a folder at `path` that may no longer be there to open in the `pass`. */
-function takeUnlessGone(pass: Pass, path: string): void {
+/** Runs `read` over `folder`, its path and the inode it had, in the `pass`. A listing can run beside the timer, which may rename the folder meanwhile: what was read of it is then not the whole. */
+function readWhileThere(pass: Pass, folder: Readonly<{ path: string; ino: number }>, read: () => void): void {
+  readUnlessGone(read);
+  if (statOrNull(folder.path)?.ino === folder.ino) return;
+  pass.tally.cutShort();
+  pass.tally.note(`${basename(folder.path)} was renamed while it was read: the figures are at least`);
+}
+
+/** Runs `read`, over a folder that may no longer be there to open. */
+function readUnlessGone(read: () => void): void {
   try {
-    takeByAge(pass, path);
+    read();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }

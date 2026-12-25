@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { runCommand } from "./command.ts";
 import { statusPath } from "./status.ts";
-import { aged, DAY, folder, host, noPile, NOW, status, timer, USED } from "./compile-cache.test.support.ts";
+import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 
 const LIMIT = 64_000_000;
 /** An index of `bytes` for the folder of the used version, and an ordinary one for every other: no test can make a large one. */
@@ -139,6 +139,19 @@ test("HEY-390: a listing whose folder the timer sets aside before it is opened f
 
 test("HEY-390: a listing calls its figures at least when Node has already made the set-aside folder again", () => {
   assertCutShortByRename({ madeAgain: true });
+});
+
+test("HEY-390: a listing whose unused folder the timer renames as it is opened finishes, and calls its figures at least", () => {
+  const unused = (path: string) => {
+    if (basename(path) === UNUSED) renameSync(path, join(path, "..", DOOMED_PREFIX + UNUSED));
+    return opendirSync(path);
+  };
+  const at = host({ openDir: unused });
+  noPile(at);
+  folder(at.root, UNUSED, { entries: { a: 1 } });
+  const lines = runCommand([], at.deps);
+  assert.equal(status(at).complete, false);
+  assert.ok(lines.includes(`  ${UNUSED} was renamed while it was read: the figures are at least`), lines.join("\n"));
 });
 
 /** A listing during which the used folder is renamed as it is opened, and `madeAgain` under its old name or not. */
