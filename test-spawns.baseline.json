@@ -176,7 +176,6 @@
     "src/packaging/test-entry-refuses-in-clone.test.ts",
     "src/packaging/test-run-has-gh-guard.test.ts",
     "src/packaging/tick-budget.test.ts",
-    "src/packaging/tick-heartbeat-is-written.test.ts",
     "src/packaging/tick-survives-a-renamed-program.test.ts",
     "src/packaging/tool-version-agreement.test.ts",
     "src/packaging/trace-store-compact.test.ts",
@@ -203,7 +202,6 @@
     "src/packaging/wake/settle-clock.test.ts",
     "src/packaging/wake/work-tick.test.ts",
     "src/packaging/work-gate/host-drift-and-history-population.test.ts",
-    "src/packaging/work-tick-completion-record.test.ts",
     "src/packaging/work-tick-crash-exit.test.ts",
     "src/packaging/work-tick-gate-budget.test.ts",
     "src/packaging/worktree-owner.test.ts",
@@ -317,7 +315,6 @@
     "src/work-gate/lab-job-orders.test.ts",
     "src/work-gate/shared-file-orders-recheck-switch.test.ts",
     "src/work-tick-cost/spawn-census.test.ts",
-    "src/work-tick-process.test.ts",
     "ui/test/package.test.ts",
     "ui/test/run-limit/run-limit.test.ts"
   ]
