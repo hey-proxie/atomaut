@@ -3,6 +3,7 @@
  * A run's files, written before its agent starts: its brief, its refusals and connectors, and its settings file.
  */
 
+import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
 import { heldName } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
@@ -140,7 +141,7 @@ async function reviewRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Pr
   const { ticket, folder, dir, notes, connectors, read, replaced } = run;
   const resumed = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
   writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced }));
+    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords: boardRecordsOf(ctx.store.get(), ticket.key) }));
   await writeDecisionsMark(ctx, entry, { dir, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
@@ -158,10 +159,14 @@ async function standoffRoundBrief(ctx: PoolContext, entry: Entry, run: GatheredR
   return undefined;
 }
 
+/** A description's change, `from` one text `to` the next, as a planner is shown it: the board's own entries (`records`) are no part of what changed. */
+const withoutRecordsIn = ({ from, to }: Readonly<{ from: string; to: string }>, records: readonly string[]): Readonly<{ from: string; to: string }> =>
+  ({ from: withoutBoardRecords(from, records), to: withoutBoardRecords(to, records) });
+
 async function plannerRound({ ctx, entry, run, planner }: Readonly<{ ctx: PoolContext; entry: Entry; run: GatheredRun; planner: NonNullable<PoolContext["settings"]["planner"]> }>): Promise<void> {
   const { ticket, dir, attachments, parent, notes, connectors, read, findings, closed, replaced } = run;
   const planDir = emptyPlanDir(dir);
-  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
+  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(ctx.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
   const claims = heldClaims(ctx.store.get().entries, [entry]);
   writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: ctx.settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
     notes, connectors, read, comments: await readTicketComments(ctx.source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repoOf(entry)]) }));

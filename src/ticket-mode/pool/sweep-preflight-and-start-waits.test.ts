@@ -18,6 +18,8 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName, ticketDir } from "./pool.ts";
+import { withBoardRecord } from "../decisions/board-records.ts";
+import { shownWriter } from "../queue-view/queue-view.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
@@ -254,6 +256,15 @@ test("A11-134: a Grill whose ticket changed while it ran writes nothing, and the
   assert.deepEqual(fixture.written, []);
   assert.equal(writerStatus(fixture.run()), "failed");
   assert.match(fixture.run().failure ?? "", /NBF-1 changed while it was grilled, so nothing was written: Grill it again/);
+});
+
+test("HEY-406: a Grill writes its answers when all that changed while it ran is an entry the board wrote for the record", async () => {
+  const fixture = grilling(`${GRILLED_TEXT}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** Arm it.\n`, GRILLED_TEXT);
+  fixture.store.set(withBoardRecord(fixture.store.get(), "NBF-1", "Arm it."));
+  await grillEnds(fixture, { kind: "decided", ticket: "NBF-1" }, "## Decisions\n\n**Sort?** Yes.\n");
+  assert.deepEqual([fixture.run().failure, fixture.written.length], [undefined, 1]);
+  assert.match(fixture.written[0]!.text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
+  assert.equal("boardRecords" in shownWriter(fixture.run()), false, "the page is not sent the record");
 });
 
 test("A11-134: a Grill that answered no section the ticket still needs ends failed, naming the section", async () => {

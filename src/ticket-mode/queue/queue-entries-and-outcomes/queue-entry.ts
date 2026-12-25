@@ -52,6 +52,8 @@ export type Entry = Readonly<{
    * description is told from it. Carried through a review round, whose brief says what changed since the last one. A planner's round (round cap, stand-off) is not the worker and leaves it as it is (`plannerRead`).
    */
   briefedAgainst?: TicketRead;
+  /** The text of each Decisions entry the board wrote into its ticket for the record alone, such as an arm (HEY-406): no change told from `briefedAgainst` or a plan's stamp counts them (`board-records.ts`). Carried and dropped with those texts. */
+  boardRecords?: readonly string[];
   /**
    * The text of its ticket the agent of a planner's round (round cap, stand-off) read (HEY-253): set as that round's brief is written, and moved by a person's answer to it. The plan the round amends is checked and stamped against it
    * (`planReadOf`), and `briefedAgainst` stays the worker's. Carried into a talk session with that round, and into no other round.

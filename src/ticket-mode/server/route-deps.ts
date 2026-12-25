@@ -6,6 +6,7 @@ import { forgetMissing } from "../missing-tickets/post.ts";
 import { existsSync } from "node:fs";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import { type McpRouteDeps } from "../board-routes/mcp-routes.ts";
+import { boardRecorderOf } from "../decisions/board-records.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import { heldRuns } from "../queue/queue-pins.ts";
 import { hostTreeOf } from "../settings/unknown-settings.ts";
@@ -38,6 +39,7 @@ export function mcpDepsOf(board: Board): McpRouteDeps {
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
+    recorded: boardRecorderOf(board.store),
     unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
     commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }

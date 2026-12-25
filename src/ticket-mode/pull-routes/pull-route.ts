@@ -7,7 +7,7 @@ import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { recordsOfPull } from "../unacquired-jobs/pull.ts";
 import { waitSentences } from "../unacquired-jobs/words.ts";
 import { reviewGateWords } from "../pull-reading/check-verdict.ts";
-import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { firstLine, recordDecision, type DecisionDeps } from "../decisions/decision-route.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
 import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
@@ -20,7 +20,7 @@ import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 /**
  * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. `stateDir` is the board's state directory, where the paperwork holds are read (HEY-393). The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
  */
-export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string }>;
+export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string; recorded?: DecisionDeps["recorded"] }>;
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];

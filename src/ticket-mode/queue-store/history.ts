@@ -36,7 +36,7 @@ export function historySweep(deps: HistoryDeps): () => void {
 /** `queue` at `now` without the history that nothing reads any more, `ledger` being the CI ledger as it stands. PURE. */
 export function withoutOldHistory(queue: Queue, ledger: CiLedger, now: number): Queue {
   const { ciSpend } = queue;
-  const entries = queue.entries.map((entry) => (areTextsOver(entry, now) ? withoutKeys(entry, "briefedAgainst", "plannerRead", "plannedAgainst") : entry));
+  const entries = queue.entries.map((entry) => (areTextsOver(entry, now) ? withoutKeys(entry, "briefedAgainst", "boardRecords", "plannerRead", "plannedAgainst") : entry));
   if (ciSpend === undefined) return { ...queue, entries };
   const byKey = new Map(queue.entries.map((entry) => [entry.ticket.key, entry]));
   const cut = (key: string, record: TicketCi): TicketCi => {

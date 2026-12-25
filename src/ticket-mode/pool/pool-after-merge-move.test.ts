@@ -15,6 +15,7 @@ import { MOVED_HEADING } from "../pool-ticket-text/after-merge-move.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { dateOf } from "./pool-answer.ts";
 import { parseStamp } from "../plan-claims/plan-stamp.ts";
+import { withBoardRecord } from "../decisions/board-records.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -76,7 +77,11 @@ async function planned(plan: string, { batch = false, ...tracking }: Tracking & 
   status.set(herdrName(batch ? "b0-0" : KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
   const entry = (key = KEY) => queue.entries.find((e) => e.ticket.key === key)!;
-  return { tick, entry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1))) };
+  const recordEntry = async (text: string): Promise<void> => {
+    await tracker.updateTicketText!(KEY, { description: `${tracker.ticketOf(KEY)!.description}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** ${text}\n` });
+    queue = withBoardRecord(queue, KEY, text);
+  };
+  return { tick, entry, recordEntry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1))) };
 }
 
 /**
@@ -168,4 +173,12 @@ test("A11-275: a tracker that refuses to read the ticket still has the plan atta
   await made.tick();
   assert.deepEqual([made.attached.length, made.writes], [1, []]);
   assert.deepEqual([made.entry().phase, made.entry().planned, made.entry().outcome], ["queued", true, undefined]);
+});
+
+test("HEY-406: an entry the board recorded while the ticket was planned leaves the plan's stamp on the rewritten text, and stays on the run's record", async () => {
+  const made = await planned(planMoving(RELEASE_MOVE));
+  await made.recordEntry("Set it.");
+  await made.tick();
+  assert.equal(parseStamp(readFileSync(made.planFile, "utf8"))?.hash, descriptionHash(made.held()));
+  assert.deepEqual(made.entry().boardRecords, ["Set it."]);
 });

@@ -188,7 +188,7 @@ async function liftRefusalOf(codeHost: CodeHost, url: string): Promise<string | 
 /** The decision on `arming` recorded in its ticket's Decisions over `deps`, headed by `body`'s `who`, then the arm bot asked: what the decision route refused, else what {@link askArmBot} answers. */
 async function recordThenAsk(deps: PullRouteDeps, arming: Arming, body: Body): Promise<Answer> {
   const text = decisionText(arming.record, arming.facts, { approval: arming.approval, endsHandHold: arming.byHand !== null });
-  const [status, written] = await recordDecision(deps, arming.key, { text, ...whoOf(body) });
+  const [status, written] = await recordDecision(deps, arming.key, { text, ...whoOf(body), recordOnly: true });
   if (status !== 200) return [status, written];
   const { heading } = written as { heading: string };
   const held = arming.byHand === null ? null : await endUnchangedHold(deps.codeHost, arming.byHand, arming);

@@ -1,5 +1,6 @@
 // @ts-check
 
+import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { WHO_CHARS, withAnswer, UNNAMED } from "../decisions/answer-decision.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
@@ -13,7 +14,7 @@ import { runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
-import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 /** The most characters of an answer the route takes: a decision, not a document. */
 export const ANSWER_CHARS = 4_000;
@@ -175,7 +176,8 @@ async function writeDecisions(source: TicketSource, key: string, description: st
 function recordWrittenAnswer(ctx: PoolContext, written: Readonly<{ entry: Entry; fresh: Ticket; description: string; at: number; overruled: boolean }>): void {
   const { entry, fresh, description, at, overruled } = written;
   const key = entry.ticket.key;
-  const hadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
+  const planRead = planReadOf(entry);
+  const hadLatest = planRead !== undefined && isSameApartFromRecords(planRead.description, fresh.description, boardRecordsOf(ctx.store.get(), key));
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
   const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, { now: at, how: overruled ? "overruled" : "closed" });

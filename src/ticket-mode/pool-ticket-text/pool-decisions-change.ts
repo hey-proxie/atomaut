@@ -2,7 +2,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { asksForWork, decisionsChange, recordsLinksOnly } from "../decisions/decisions-change.ts";
+import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
+import { asksForWork, recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { update } from "../pool/pool-state.ts";
@@ -45,7 +46,7 @@ export const holdsSessionDecisions = (entry: Entry): boolean =>
  */
 export function holdSessionDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !holdsSessionDecisions(entry)) return;
-  const change = decisionsChange(entry.briefedAgainst.description, read.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key));
   const isNothingToSay = change === null || recordsLinksOnly(change);
   if (isNothingToSay && !isToldNoChange(entry)) return;
   if (asksForWork(change)) update(ctx, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
@@ -62,7 +63,7 @@ export function holdSessionDecisionsOf(ctx: PoolContext, entry: Entry, read: Tic
  */
 export function followDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !followsDecisions(entry)) return;
-  const change = decisionsChange(entry.briefedAgainst.description, read.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key));
   if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
   else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }
@@ -75,7 +76,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
   const moved = ticketTextRead(queue, written.key, written);
   const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
   if (entry?.briefedAgainst === undefined || !followsDecisions(entry)) return moved;
-  const change = decisionsChange(entry.briefedAgainst.description, written.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, written.description, entry.boardRecords);
   return asksForWork(change) ? decisionsRound(moved, written.key, { added: change.added, now }) : moved;
 }
 
@@ -92,7 +93,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
 export async function writeDecisionsMark(ctx: PoolContext, entry: Entry, given: Readonly<{ dir: string; text: Readonly<{ briefed: TicketRead | undefined; read: TicketRead }> }>): Promise<void> {
   const { dir, text } = given;
   const { briefed, read } = text;
-  const change = briefed === undefined ? null : decisionsChange(briefed.description, read.description);
+  const change = briefed === undefined ? null : changeApartFromRecords(briefed.description, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key));
   if (!asksForWork(change)) return;
   const heads = Object.fromEntries(await Promise.all(openPulls(entry).map(async ({ url }) => [url, (await ctx.codeHost.readReviewState(url, { fresh: true }))?.head ?? null] as const)));
   writeFileSync(join(dir, DECISIONS_ROUND_FILE), `${JSON.stringify({ added: change.added, heads })}\n`);

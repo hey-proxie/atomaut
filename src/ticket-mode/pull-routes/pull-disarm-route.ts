@@ -14,7 +14,7 @@ import type { PullRecord, PullRecordCheck } from "../../plugins/contracts/code-h
 import { BOARD_HOLDER, HOLD_PREFIX } from "../../holds/hold-label.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { firstLine, recordDecision, type GivenDecision } from "../decisions/decision-route.ts";
 import type { HandHold, Hold, Holds } from "../merge-holds/decide.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
@@ -192,11 +192,11 @@ async function liftFailureOf({ codeHost }: PullRouteDeps, url: string): Promise<
 /** `body`'s `why` recorded through `deps` in the Decisions of the run `key`, as the reason the pull request `record` reads left the queue: the heading, or why it was not recorded. */
 async function recordedWhy(deps: PullRouteDeps, key: string, { record, body }: Readonly<{ record: PullRecord; body: Body }>): Promise<RecordedWhy> {
   const text = `Take ${record.url} out of the merge queue at ${short(record.head)}, and leave it held until it is armed again with arm: ${(body.why as string).trim()}`;
-  return decisionWritten(deps, key, { text, ...whoOf(body) });
+  return decisionWritten(deps, key, { text, ...whoOf(body), recordOnly: true });
 }
 
 /** The `decision` appended to `key`'s Decisions through `deps`: the heading it stands under, or why it was not. Never throws. */
-async function decisionWritten(deps: PullRouteDeps, key: string, decision: Readonly<{ text: string; who?: string }>): Promise<RecordedWhy> {
+async function decisionWritten(deps: PullRouteDeps, key: string, decision: GivenDecision): Promise<RecordedWhy> {
   try {
     const [status, written] = await recordDecision(deps, key, decision);
     return status === 200 ? { key, heading: (written as { heading: string }).heading } : { key, notRecorded: (written as { error: string }).error };

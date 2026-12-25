@@ -10,6 +10,7 @@
  *   - a queued run whose blocker's pull request has merged is given what that pull request found (`learnFromBlockers`), and a plan written before the merge is written again with it. The same read records what the pull request declared of its blocker's ticket (A11-206).
  * A plan with no stamp, such as one a person attached, is never read as stale: nothing records the text it was written against.
  */
+import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -32,7 +33,7 @@ import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
-import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
+import { asksForWork, keepsPlan } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { textsFollowingPriorities, type TextsRead } from "../start-order/follow-priority.ts";
@@ -284,7 +285,7 @@ const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (
  * @param read the ticket as it reads now
  */
 function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (!waitsOnDecision(entry) || !asksForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
+  if (!waitsOnDecision(entry) || !asksForWork(changeApartFromRecords(entry.briefedAgainst?.description, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key)))) return;
   update(ctx, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: ctx.now() }));
   log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
@@ -338,7 +339,7 @@ const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === u
 function markStale(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   const stamp = entry.plannedAgainst;
   if (stamp === undefined || entry.plan !== undefined) return;
-  const stale = descriptionStale(entry, read.description);
+  const stale = descriptionStale(entry, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key));
   const shown = entry.ticketChange;
   if (stale ? shown !== undefined && descriptionHash(shown.to) === read.hash : shown === undefined) return;
   update(ctx, (queue) => markTicketChanged(queue, entry.ticket.key, stale ? changeOf(ctx, stamp.description, read.description) : undefined));
@@ -367,7 +368,7 @@ const isToldNow = (ctx: PoolContext, entry: Entry): boolean => atWork(entry) && 
 async function tellLiveRun(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
   const { telling } = ctx;
   const before = entry.briefedAgainst;
-  if (before === undefined || before.hash === read.hash || !isToldNow(ctx, entry)) return;
+  if (before === undefined || isSameApartFromRecords(before.description, read.description, boardRecordsOf(ctx.store.get(), entry.ticket.key)) || !isToldNow(ctx, entry)) return;
   telling.add(entry.ticket.key);
   const told = await attemptAsync(() => promptChange({ ctx, entry, before, read }));
   if (!told.ok) log(`${entry.ticket.key} could not be told its ticket changed: ${herdrRefusal(told.error)}`);
@@ -378,7 +379,7 @@ async function promptChange({ ctx, entry, before, read }: { ctx: PoolContext; en
   const { herdrCall, settings } = ctx;
   const place = runPlace(ctx, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
-  writeFileSync(path, changeFile(before, read));
+  writeFileSync(path, changeFile(before, read, boardRecordsOf(ctx.store.get(), entry.ticket.key)));
   await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), changeMessage(path)], HERDR_CALL_MS);
   update(ctx, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(ctx, before.description, read.description), read }));
 }
@@ -387,14 +388,15 @@ async function promptChange({ ctx, entry, before, read }: { ctx: PoolContext; en
  * The file a live run is told of a change in: the new description, when it was last updated, and the lines that differ. PURE.
  * @param from the text the worker was briefed with
  * @param to the ticket as it reads now
+ * @param records the board's own entries, which the lines that differ leave out
  */
-function changeFile(from: TicketRead, to: TicketRead): string {
+function changeFile(from: TicketRead, to: TicketRead, records: readonly string[]): string {
   const updated = to.updatedAt === null ? "" : `The ticket was last updated ${to.updatedAt}.\n\n`;
   return `# The ticket changed
 
 ${updated}These lines of the description differ from the text you were briefed with:
 
-${diffText(from.description, to.description)}
+${diffText(withoutBoardRecords(from.description, records), withoutBoardRecords(to.description, records))}
 
 ## The description now
 
@@ -422,7 +424,7 @@ function changeMessage(path: string): string {
 export async function replanStale(ctx: PoolContext, entry: Entry, fresh: Ticket): Promise<Entry> {
   const { store } = ctx;
   const stamp = entry.plannedAgainst;
-  const why = canReplan(ctx) ? staleReason(entry, fresh) : null;
+  const why = canReplan(ctx) ? staleReason(entry, fresh, boardRecordsOf(store.get(), entry.ticket.key)) : null;
   if (stamp === undefined || why === null) return entry;
   const copies = await copyAndDetachPlan(ctx, entry, stamp);
   const change = why === "description" ? changeOf(ctx, stamp.description, fresh.description) : undefined;
@@ -455,28 +457,28 @@ async function copyThenDetach(ctx: PoolContext, entry: Entry, stamp: PlannedAgai
 }
 
 /**
- * Why a queued run's stamped plan must be written again against `fresh`, or null when it holds: the description changed, or a blocker's findings reached the run after the plan was written. PURE.
+ * Why a queued run's stamped plan must be written again against `fresh`, or null when it holds: the description changed, or a blocker's findings reached the run after the plan was written. The board's own entries (`records`) make no plan stale. PURE.
  * A run the board stopped while it worked resumes its own session; its worker was told of a change as it happened (A11-169), and reads its blockers' work in its brief (A11-272).
  * @param entry the queued run
  * @param fresh the ticket as it reads now
  */
-function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | null {
+function staleReason(entry: Entry, fresh: Ticket, records: readonly string[]): "description" | "findings" | null {
   if (entry.plannedAgainst === undefined || resumesStoppedSession(entry)) return null;
-  if (descriptionStale(entry, fresh.description)) return "description";
+  if (descriptionStale(entry, fresh.description, records)) return "description";
   return unnamedFindings(entry).length > 0 ? "findings" : null;
 }
 
 /**
  * Whether the description `now` makes the plan stamped on `entry` stale: it is not the text the plan was written against, and the change is not one the run goes on through (HEY-248). A run with a merged plan step keeps its plan when only its
  * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change, but a recorded Start anyway (HEY-297).
- * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. PURE.
+ * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. The board's own entries (`records`) make no plan stale. PURE.
  */
-function descriptionStale(entry: Entry, now: string): boolean {
+function descriptionStale(entry: Entry, now: string, records: readonly string[]): boolean {
   const stamp = entry.plannedAgainst;
-  if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
+  if (stamp === undefined || stamp.hash === descriptionHash(now) || isSameApartFromRecords(stamp.description, now, records)) return false;
   const mergedSteps = entry.steps?.length ?? 0;
-  const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
-  return !(onlyDecisions && keepsPlan(decisionsChange(stamp.description, now), mergedSteps));
+  const onlyDecisions = withoutDecisions(withoutBoardRecords(stamp.description, records)) === withoutDecisions(withoutBoardRecords(now, records));
+  return !(onlyDecisions && keepsPlan(changeApartFromRecords(stamp.description, now, records), mergedSteps));
 }
 
 /**
