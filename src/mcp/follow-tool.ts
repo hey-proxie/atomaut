@@ -5,14 +5,15 @@
  * The board keeps what is followed and looks at it on its own sweeps (`ticket-mode/followed-pulls/`); this tool only starts, ends and lists. A refusal is the route's own sentence. It is the person's: the ticket hook refuses it to every run
  * under any server name (`tool-names.ts`).
  */
-import { type FollowedLine, followedWords } from "../ticket-mode/followed-pulls/words.ts";
+import { followedWords } from "../ticket-mode/followed-pulls/words.ts";
 import { actionTool } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { PULL_SCHEMA, REVIEW_CALL_MS } from "./pull-tools.ts";
+import type { FollowAnswer, FollowedPullsAnswer } from "./follow-tool.types.ts";
 
 /** A following starts reviewers on the code host's pull request, and stops nothing. */
 const WRITES_HOST = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
@@ -45,7 +46,7 @@ async function followPull(dependencies: ActionDependencies, commandArguments: Ar
   if (pull === undefined || pull === "") throw new Error("pull must name the pull request");
   const unconfirmed = confirmRefusal(commandArguments, `${isStop ? "ending the following of" : "following"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { said } = (await dependencies.board.send("/api/pulls/follow", { pull, ...(isStop ? { stop: isStop } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as { said: string };
+  const { said } = (await dependencies.board.send("/api/pulls/follow", { pull, ...(isStop ? { stop: isStop } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as FollowAnswer;
   return { text: said };
 }
 
@@ -54,7 +55,7 @@ async function followPull(dependencies: ActionDependencies, commandArguments: Ar
  * @param dependencies the board
  */
 async function listFollowed(dependencies: ActionDependencies): Promise<ToolAnswer> {
-  const { pulls } = (await dependencies.board.read("/api/pulls/followed")) as { pulls: readonly FollowedLine[] };
+  const { pulls } = (await dependencies.board.read("/api/pulls/followed")) as FollowedPullsAnswer;
   if (pulls.length === 0) return { text: "no pull request is followed" };
   return { text: fitLines(`${pulls.length} followed:`, pulls.map((pull) => oneLine(followedWords(pull))), { limit: CONCISE_BYTES }) };
 }

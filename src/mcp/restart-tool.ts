@@ -7,7 +7,7 @@ import { failureText } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { readHealth, readQueue } from "./board-reads.ts";
 import type { QueueRead } from "./board-reads.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** The board's services as this tool restarts them: `instance` and `ui`. */
 type BoardService = Extract<ServiceName, "instance" | "ui">;

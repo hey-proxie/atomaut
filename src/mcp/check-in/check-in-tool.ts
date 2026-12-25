@@ -7,8 +7,9 @@ import { DETAIL_SCHEMA, objectSchema, timeArgument, isDetailWanted } from "../to
 import type { Args } from "../tool-arguments.types.ts";
 import { detailText } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
-import type { Tool, ToolAnswer } from "../protocol.ts";
-import { type ReadDependencies, readTool } from "../read-tools.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { readTool } from "../read-tools.ts";
+import type { ReadDependencies } from "../read-tools.types.ts";
 import { type CheckInReads, PART_MS, readCheckIn } from "./check-in-reads.ts";
 import { type CheckIn, checkInOf } from "./check-in-record.ts";
 import { checkInText } from "./check-in-text.ts";

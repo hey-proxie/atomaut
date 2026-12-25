@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { testEach } from "../lib/test-each.ts";
-import { negotiatedVersion, replyTo, serveStdio, type Tool } from "./protocol.ts";
+import { negotiatedVersion, replyTo, serveStdio } from "./protocol.ts";
+import type { Tool } from "./protocol.types.ts";
 
 const INFO = { name: "agent-org", version: "test" };
 const ECHO_INPUT = { type: "object", properties: { word: { type: "string" }, fail: { type: "boolean" } } };

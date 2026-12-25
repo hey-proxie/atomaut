@@ -8,8 +8,9 @@ import { entryOf, readPane, readQueue } from "./board-reads.ts";
 import type { QueueRead } from "./board-reads.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDependencies, readTool } from "./read-tools.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import { readTool } from "./read-tools.ts";
+import type { ReadDependencies } from "./read-tools.types.ts";
 
 /** The most characters of one pane line the concise answer shows. */
 const LINE_CHARS = 240;

@@ -12,7 +12,7 @@ import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgumen
 import type { Args } from "./tool-arguments.types.ts";
 import type { DisarmToolDependencies } from "./disarm-tool.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { checksLine, PULL_SCHEMA } from "./pull-tools.ts";
 
 const DISARMS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;

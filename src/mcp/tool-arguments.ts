@@ -1,5 +1,5 @@
 // @ts-check
-import type { ToolAnswer } from "./protocol.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
 import type { Args, OptionalCheck } from "./tool-arguments.types.ts";
 
 /** A ticket's key as the board's routes take it: letters, digits, `_` and `-`, such as `A11-467`. */

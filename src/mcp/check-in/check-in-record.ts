@@ -12,7 +12,8 @@ import { liveRuns } from "../board-reads.ts";
 import type { QueueRead } from "../board-reads.types.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.ts";
 import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.ts";
-import { attentionItems, type LanedItem } from "../needs-attention.ts";
+import { attentionItems } from "../needs-attention.ts";
+import type { LanedItem } from "../needs-attention.types.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../queued-reason.ts";
 import type { CheckInReads } from "./check-in-reads.ts";
 

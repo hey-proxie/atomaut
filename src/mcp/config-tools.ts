@@ -6,7 +6,7 @@ import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, opt
 import type { Args } from "./tool-arguments.types.ts";
 import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** What a key read only when the board starts needs, as the concise answer says it. */
 export const BOARD_START = "read only when the board starts: restart_board puts a change in force";

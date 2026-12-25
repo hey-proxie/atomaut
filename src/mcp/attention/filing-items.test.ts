@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { groupHeld, type HeldEntry } from "../../ticket-mode/board-filing/held.ts";
 import { REAL_HELD } from "../../ticket-mode/board-filing/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 import { withGroupedFilings } from "./filing-items.ts";
 
 const viewOf = (entries: readonly HeldEntry[]): FilingsView => ({ at: 0, state: "held", groups: groupHeld(entries).map((group): FilingGroupView => ({ ...group, state: "held" })) });

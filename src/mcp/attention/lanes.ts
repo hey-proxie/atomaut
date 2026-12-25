@@ -8,7 +8,7 @@
  * - `health`: the board or its tracker is not working as it should.
  * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
  */
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /** The lanes, in the order an answer lists them. Findings waiting is last (HEY-265): it is the longest, and an answer cut to its size must not lose the lanes somebody acts on, nor the item that says how many findings wait. */
 export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-waiting"] as const;

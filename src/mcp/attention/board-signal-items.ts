@@ -2,7 +2,7 @@
 /** `needs_attention`'s items from the board's signals (A11-533): each signal a source on the board's side wrote (`board-signals/store.ts`) is one item, in its own words. PURE. */
 import { candidatesOf } from "../../ticket-mode/board-filing/detectors.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /** One item for each of `signals`, as the board's source wrote it, and for one the board would file, how to dismiss it (HEY-327); none when the signals are unread (null). PURE. */
 export const boardSignalItems = (signals: readonly BoardSignal[] | null): AttentionItem[] =>

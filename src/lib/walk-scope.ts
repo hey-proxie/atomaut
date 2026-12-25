@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
 import { projectRootOrRefuse } from "./settings-root.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";

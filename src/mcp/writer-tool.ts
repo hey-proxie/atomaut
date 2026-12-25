@@ -14,7 +14,7 @@ import type { Args } from "./tool-arguments.types.ts";
 import { actionTool } from "./action-tools.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** What the tool needs: the board. */
 export type WriterToolDeps = Readonly<{ board: BoardClient }>;

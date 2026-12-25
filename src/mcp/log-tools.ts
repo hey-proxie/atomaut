@@ -6,8 +6,10 @@ import type { Args } from "./tool-arguments.types.ts";
 import { readBoardLog } from "./board-reads.ts";
 import { CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDependencies, readTool } from "./read-tools.ts";
+import type { LogWindow, TimeWords } from "./log-tools.types.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import { readTool } from "./read-tools.ts";
+import type { ReadDependencies } from "./read-tools.types.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -16,9 +18,6 @@ const LINE_CHARS = 200;
 
 /** What an empty `fill` read adds: the board says a fill reason only when it changes, so a reason held for over the window has no line in it. */
 const FILL_SAID_ONCE = "the board says a fill reason only when it changes (saidWhyIdle): board_status's Holding line says the reason now";
-
-/** How a time is said: `HH:MMZ`, or `MM-DD HH:MMZ` for a window over a day, so lines of two days are told apart; `no time` for a line whose log has none. */
-type TimeWords = (at: number | null) => string;
 
 const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 const clock: TimeWords = (at) => (at === null ? "no time" : clockOf(at));
@@ -79,7 +78,7 @@ function kindArgument(commandArguments: Args): LogKind | undefined {
  * @param options.since the start of the window, in milliseconds
  * @param options.now the current time, in milliseconds
  */
-export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: { since: number; now: number }): string {
+export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: LogWindow): string {
   const { since, now } = options;
   const head = headline(read, kind, since);
   if (read.lines.length === 0) return `${head}${kind === "fill" ? `: ${FILL_SAID_ONCE}` : ""}.`;

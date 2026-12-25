@@ -14,7 +14,7 @@ import { runOrNone } from "./board-reads.ts";
 import type { EntryRead } from "./board-reads.types.ts";
 import { detailText, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
-import type { ToolAnswer } from "./protocol.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
 import { readTicketText } from "./ticket-text.ts";
 
 /** The most keys one call takes. */

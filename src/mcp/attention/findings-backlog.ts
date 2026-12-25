@@ -5,7 +5,7 @@
  */
 import type { Chain } from "../../ticket-mode/board-filing/descent/chains.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 import { agoWords, oneLine } from "../cap.ts";
 
 /** How many groups may be held, and how long the oldest may wait, before the item is raised: it takes more than either. */

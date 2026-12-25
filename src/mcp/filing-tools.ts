@@ -9,17 +9,14 @@
 import { foundByWords, moreLikeIt, whyWords } from "../ticket-mode/board-filing/held-words.ts";
 import type { FilingActionView, FilingGroupView, FilingState } from "../ticket-mode/board-filing/route.ts";
 import { actionTool, CHANGES } from "./action-tools.ts";
-import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
 import { readFilings } from "./board-reads.ts";
 import { readTool } from "./read-tools.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-
-/** What the tools need: the board, and the clock for how long ago a mark was made. */
-export type FilingDependencies = ActionDependencies & Readonly<{ now?: () => number }>;
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.types.ts";
 
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;
 const DISMISS_ID_SCHEMA = { type: "string", description: `${ID_SCHEMA.description}; or the id of a detector item as its \`needs_attention\` act shows it (<kind>:<target>), or such a prefix of it` } as const;
@@ -41,7 +38,7 @@ export function filingTools(dependencies: FilingDependencies): Tool[] {
  * @param dependencies the board
  * @param now the clock
  */
-function filingsTool(dependencies: FilingDependencies, now: () => number): Tool {
+function filingsTool(dependencies: FilingDependencies, now: Clock): Tool {
   return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed or all" }, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
       + "(a person decides), or it is about another board's repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
@@ -140,14 +137,11 @@ async function dismiss(dependencies: FilingDependencies, commandArguments: Args)
   return { text: ((await dependencies.board.send("/api/filings/dismiss", { ...named, reason })) as FilingActionView).sentence };
 }
 
-/** The held filings a call names, as the routes take them: one `id`, which a board older than HEY-265 also takes, or several `ids`. */
-type Named = Readonly<{ id: string }> | Readonly<{ ids: readonly string[] }>;
-
 /**
  * The held filings `commandArguments` names. THROWS when it gives both `id` and `ids`, neither, or a list that is not 1 to 50 ids.
  * @param commandArguments the call's arguments
  */
-function namedArgument(commandArguments: Args): Named {
+function namedArgument(commandArguments: Args): FilingReference {
   const { id, ids } = commandArguments;
   if (ids === undefined) return { id: textArgument(commandArguments, "id") };
   if (id !== undefined) throw new Error("name either id or ids, not both");
@@ -167,7 +161,7 @@ function isIdList(value: unknown): value is readonly string[] {
  * The filings of `named`, as a refusal says them. PURE.
  * @param named the held filings a call names
  */
-const namedWords = (named: Named): string => ("id" in named ? `the held filing ${named.id}` : `${named.ids.length} held filings`);
+const namedWords = (named: FilingReference): string => ("id" in named ? `the held filing ${named.id}` : `${named.ids.length} held filings`);
 
 /**
  * `filing_merge(ids, into)`: the route's sentence.

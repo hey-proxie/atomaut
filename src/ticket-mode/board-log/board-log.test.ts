@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { kindsOf, type LogKind, type LogUnit } from "./board-log-kinds.ts";
-import { defaultLogDeps, JOURNAL_LINES, journalArgs, type LogDeps, LogReadFailure, readBoardLog } from "./board-log.ts";
+import { defaultLogDeps, JOURNAL_LINES, journalArgs, type LogDependencies, LogReadFailure, readBoardLog } from "./board-log.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/board-log/${name}`, import.meta.url), "utf8");
@@ -26,7 +26,7 @@ const WINDOW = at("2026-12-04T20:55:00Z");
  */
 function recorded(platform: NodeJS.Platform, journal: string | Error = JOURNAL, files: Readonly<Record<string, string>> = {}) {
   const runs: (readonly string[])[] = [];
-  const deps: LogDeps = {
+  const deps: LogDependencies = {
     platform, home: "/home/user", env: {},
     journal: async (args) => {
       runs.push(["journalctl", ...args]);

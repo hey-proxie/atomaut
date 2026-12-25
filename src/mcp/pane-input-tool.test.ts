@@ -5,6 +5,7 @@ import { CONCISE_BYTES } from "./cap.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneInputTools } from "./pane-input-tool.ts";
+import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 
 const TYPED = { key: "HEY-2", pane: "w1:p1", sent: "text \"continue\"", screen: "● Carrying on.\n\n> \n" };
 const ROUTES: Routes = { "POST /api/queue/HEY-2/input": TYPED };
@@ -64,5 +65,5 @@ test("the board's refusal is the tool's answer, unchanged", async () => {
 test("the tool is marked destructive, and its input requires the key and confirm", async () => {
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, openWorldHint: false });
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["key", "confirm"]);
+  assert.deepEqual((tool.inputSchema as SchemaWithRequired).required, ["key", "confirm"]);
 });

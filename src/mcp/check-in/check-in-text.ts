@@ -7,7 +7,7 @@ import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
-import type { LanedItem } from "../needs-attention.ts";
+import type { LanedItem } from "../needs-attention.types.ts";
 import { unreadWords } from "../read-tools.ts";
 import type { CheckIn, RunningRow } from "./check-in-record.ts";
 import type { CheckInReads, Part } from "./check-in-reads.ts";

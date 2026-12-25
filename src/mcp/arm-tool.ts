@@ -18,7 +18,7 @@ import type { Args } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
 
 /** How often the pull request is read after the ask, and how many times at most: 90 s in all. */

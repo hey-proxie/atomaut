@@ -6,7 +6,7 @@
  * The hold is on the queue read (`/api/queue`'s `repoHolds`), so the item is worked out from the same read as every other, and shows on the first read after the hold is recorded. A queued run's own `repoHold` names the repository that holds it.
  */
 import { heldName, holdWords } from "../../ticket-mode/repo-holds/holds.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 import type { QueueRead } from "../board-reads.types.ts";
 
 /**
@@ -25,7 +25,7 @@ const actOf = (repo: string, hold: NonNullable<QueueRead["repoHolds"]>[string]):
  * One `repo-held` item for each repository `queue` holds, whatever the hold's kind: the hold's sentence and the queued runs it holds, the oldest hold first. PURE.
  * @param queue the queue read, with the board's holds and each queued run's own
  */
-export function repoHeldItems(queue: Pick<QueueRead, "entries" | "repoHolds">): AttentionItem[] {
+export function repositoryHeldItems(queue: Pick<QueueRead, "entries" | "repoHolds">): AttentionItem[] {
   return Object.entries(queue.repoHolds ?? {}).map(([repo, hold]) => {
     const held = queue.entries.filter((entry) => entry.phase === "queued" && entry.repoHold?.repo === repo).map((entry) => entry.ticket.key);
     const holding = held.length === 0 ? "it holds no queued run yet" : `it holds ${held.length} queued run${held.length === 1 ? "" : "s"}: ${held.join(", ")}`;

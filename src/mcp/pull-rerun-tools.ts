@@ -11,20 +11,17 @@
 import { actionTool } from "./action-tools.ts";
 import { objectSchema, textArgument } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
-import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { Rebase, Rerun } from "../ticket-mode/pull-routes/pull-rerun-route.ts";
-
-/** What these tools need: the board. */
-export type PullRerunToolDeps = Readonly<{ board: BoardClient }>;
+import type { PullRerunToolDependencies } from "./pull-rerun-tools.types.ts";
 
 /** The writes reach the code host, which is outside the board, and change nothing that cannot be done again. */
 const WRITES_HOST = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
 
 /** The pull request rerun and rebase tools, over `dependencies`. */
-export function pullRerunTools(dependencies: PullRerunToolDeps): Tool[] {
+export function pullRerunTools(dependencies: PullRerunToolDependencies): Tool[] {
   return [
     actionTool({ name: "rerun_checks", title: "Rerun a pull request's failed checks", annotations: WRITES_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA }, ["pull"]),
       description: "Rerun the failed required checks of an open pull request's head through the board's code host, as the workers' GitHub identity: each failed run once. Refused, rerunning nothing, for a pull request that is not open, "
@@ -36,14 +33,14 @@ export function pullRerunTools(dependencies: PullRerunToolDeps): Tool[] {
 }
 
 /** `rerun_checks(pull)`: the failed required checks of the pull request in `commandArguments` rerun through the board in `dependencies`. */
-async function rerunChecks(dependencies: PullRerunToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+async function rerunChecks(dependencies: PullRerunToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const rerun = (await dependencies.board.send("/api/pulls/rerun", { pull })) as Rerun;
   return { text: `reran ${rerun.checks.length === 1 ? "the failed check" : "the failed checks"} ${oneLine(rerun.checks.join(", "), 200)} of ${rerun.url} at ${rerun.head.slice(0, 7)}` };
 }
 
 /** `ask_rebase(pull)`: the comment that asks the bot to rebase the pull request in `commandArguments`, posted through the board in `dependencies`. */
-async function askRebase(dependencies: PullRerunToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+async function askRebase(dependencies: PullRerunToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const asked = (await dependencies.board.send("/api/pulls/rebase", { pull })) as Rebase;
   return { text: `asked ${asked.bot} to rebase ${asked.url}: commented "${asked.comment}"` };

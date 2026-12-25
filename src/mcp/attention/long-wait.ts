@@ -5,7 +5,7 @@
  */
 import { waitsOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /** How far ahead a declared `until` may be before the wait is listed: an hour. */
 export const LONG_WAIT_MINUTES = 60;

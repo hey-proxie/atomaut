@@ -9,16 +9,14 @@ import { actionTool } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { MoveAnswer } from "./move-tool.types.ts";
 
 /** A move cancels a ticket and may remove a run here, and files one on another board, which is outside this one. */
 const MOVES = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
 /** How long a move may take: the owning board files a ticket, and then this one writes its tracker. */
 const MOVE_MS = 90_000;
-
-/** What the route answers once the ticket is filed elsewhere: `failed` names the step that did not finish here, and `byHand` says another call cannot finish it. */
-type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string; board: string }>; state?: string; done: readonly string[]; failed?: string; byHand?: true }>;
 
 /**
  * The move_ticket tool.
@@ -50,7 +48,7 @@ async function moveTicket(dependencies: ActionDependencies, commandArguments: Ar
   const unconfirmed = confirmRefusal(commandArguments, `moving ${key} to another board`);
   if (unconfirmed !== null) return unconfirmed;
   const body = { ...(repository === undefined ? {} : { repo: repository }), ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
-  const moved = (await dependencies.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as Moved;
+  const moved = (await dependencies.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as MoveAnswer;
   return answerOf(key, moved);
 }
 
@@ -60,7 +58,7 @@ async function moveTicket(dependencies: ActionDependencies, commandArguments: Ar
  * @param key the ticket's key here
  * @param moved what the route answered
  */
-function answerOf(key: string, moved: Moved): ToolAnswer {
+function answerOf(key: string, moved: MoveAnswer): ToolAnswer {
   const { filed, failed } = moved;
   if (failed === undefined) return { text: `moved ${key} to ${filed.key} on ${filed.board}: ${filed.url}; ${key} is ${moved.state} and off the queue` };
   const done = moved.done.length === 0 ? "nothing else was done" : `done: ${moved.done.join(", ")}`;

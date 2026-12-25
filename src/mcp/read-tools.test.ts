@@ -13,10 +13,12 @@ import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { UpdateStatus } from "../install/update/update-safety.ts";
 import type { BoardClient } from "./board-client.types.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
+import type { LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted, HeldGroupSpec } from "./read-tools.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */
@@ -52,7 +54,21 @@ const toolOf = (name: string, board: BoardClient) => {
   assert.ok(tool, name);
   return tool;
 };
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the helper takes the call's arguments and its routes in the order every call site names them
 const call = (name: string, commandArguments: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(name, fakeBoard(routes)).call(commandArguments);
+
+/** The `board_status` lines answered for `routes`. */
+const boardStatusLines = async (routes: Routes): Promise<string[]> => {
+  const answer = await call("board_status", {}, routes);
+  return answer.text.split("\n");
+};
+
+/** The `board_status` lines that start with `prefix`, when the route `route` serves the fields of `change` instead. */
+const statusLinesWith = async (route: string, change: Readonly<Record<string, unknown>>, prefix: string): Promise<string[]> => {
+  const served = { ...(ROUTES[route] as object), ...change };
+  const { text } = await call("board_status", {}, { ...ROUTES, [route]: served });
+  return text.split("\n").filter((line) => line.startsWith(prefix));
+};
 
 test("board_status says the board is up, its version, slots, runs, why each queued run waits, the last hour and the last start", async () => {
   const { text, isError } = await call("board_status");
@@ -73,36 +89,29 @@ test("board_status says the board is up, its version, slots, runs, why each queu
 });
 
 test("A11-559: board_status says the idle fill's count of the day beside its cap, that the cap is reached, or that it is off, and nothing when the board sends none", async () => {
-  const line = async (idleFill?: { on: boolean; count: number; cap: number }) => {
-    const queue = { ...(ROUTES["GET /api/queue"] as object), ...(idleFill === undefined ? {} : { idleFill }) };
-    const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/queue": queue });
-    return text.split("\n").filter((each) => each.startsWith("Idle fill"));
-  };
-  assert.deepEqual(await line({ on: true, count: 4, cap: 10 }), ["Idle fill: 4 of 10 today"]);
-  assert.deepEqual(await line({ on: true, count: 10, cap: 10 }), ["Idle fill: cap reached"]);
-  assert.deepEqual(await line({ on: false, count: 0, cap: 10 }), ["Idle fill: off"]);
-  assert.deepEqual(await line(), []);
+  assert.deepEqual(await statusLinesWith("GET /api/queue", { idleFill: { on: true, count: 4, cap: 10 } }, "Idle fill"), ["Idle fill: 4 of 10 today"]);
+  assert.deepEqual(await statusLinesWith("GET /api/queue", { idleFill: { on: true, count: 10, cap: 10 } }, "Idle fill"), ["Idle fill: cap reached"]);
+  assert.deepEqual(await statusLinesWith("GET /api/queue", { idleFill: { on: false, count: 0, cap: 10 } }, "Idle fill"), ["Idle fill: off"]);
+  assert.deepEqual(await statusLinesWith("GET /api/queue", {}, "Idle fill"), []);
 });
 
 test("HEY-274: board_status says what the board wrote in the last minute and its longest loop block, and nothing for a board that sends no load", async () => {
-  const lines = async (load?: BoardLoadView) => {
-    const health = { ...(ROUTES["GET /api/health"] as object), ...(load === undefined ? {} : { load }) };
-    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("Board writes"));
-  };
-  assert.deepEqual(await lines({ minutes: [{ endedAt: 1, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] }), ["Board writes 1.2 MB/min; longest loop block 140 ms"]);
-  assert.deepEqual(await lines(), []);
+  assert.deepEqual(await statusLinesWith("GET /api/health", { load: { minutes: [{ endedAt: 1, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] } }, "Board writes"), ["Board writes 1.2 MB/min; longest loop block 140 ms"]);
+  assert.deepEqual(await statusLinesWith("GET /api/health", {}, "Board writes"), []);
 });
 
 test("HEY-287: board_status says how many repositories have each source of GitHub changes, and nothing for a board that sends none", async () => {
-  const lines = async (eventSources?: unknown): Promise<string[]> => {
-    const health = { ...(ROUTES["GET /api/health"] as object), ...(eventSources === undefined ? {} : { eventSources }) };
-    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("GitHub changes"));
-  };
   const rows = [{ repository: "atomaut", source: "webhook", reason: "" }, { repository: "plugin", source: "poll", reason: "", failing: true }];
-  assert.deepEqual(await lines(rows), ["GitHub changes: 1 by webhook, 1 by polling; forced source not working, polled meanwhile: plugin"]);
-  assert.deepEqual(await lines(null), []);
-  assert.deepEqual(await lines(), []);
+  assert.deepEqual(await statusLinesWith("GET /api/health", { eventSources: rows }, "GitHub changes"), ["GitHub changes: 1 by webhook, 1 by polling; forced source not working, polled meanwhile: plugin"]);
+  assert.deepEqual(await statusLinesWith("GET /api/health", { eventSources: null }, "GitHub changes"), []);
+  assert.deepEqual(await statusLinesWith("GET /api/health", {}, "GitHub changes"), []);
 });
+
+/** The host with the voice listener registered in `state`. */
+const withListener = (state: "not-registered" | "stopped") => ({ ...HOST, services: [...HOST.services, { name: "listener" as const, state }] });
+
+const update = (status: Partial<UpdateStatus> | "absent" | "unreadable"): HostRead["update"] =>
+  status === "absent" ? { kind: "absent" } : (status === "unreadable" ? { kind: "unreadable", why: "it is not valid JSON" } : { kind: "status", status: { ...STATUS, ...status } });
 
 /** board_status's four host lines (A11-478) for `host`. */
 async function hostLinesOf(host: HostRead): Promise<string[]> {
@@ -129,18 +138,21 @@ test("A11-478: a host within its cores says only its load, and a service that is
 });
 
 test("HEY-71: the voice listener is not listed on a host that never started it, and is listed first when it is registered and stopped", async () => {
-  const withListener = (state: "not-registered" | "stopped") => ({ ...HOST, services: [...HOST.services, { name: "listener" as const, state }] });
-  assert.equal((await hostLinesOf(withListener("not-registered")))[1], "Services: herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
-  assert.equal((await hostLinesOf(withListener("stopped")))[1], "Services: LISTENER stopped, herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
+  const notRegistered = await hostLinesOf(withListener("not-registered"));
+  assert.equal(notRegistered[1], "Services: herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
+  const stopped = await hostLinesOf(withListener("stopped"));
+  assert.equal(stopped[1], "Services: LISTENER stopped, herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
 });
 
 test("A11-478: the version and auto-update lines say the newest release, the main channel, and a status that is missing or unreadable", async () => {
-  const update = (status: Partial<UpdateStatus> | "absent" | "unreadable"): HostRead["update"] =>
-    status === "absent" ? { kind: "absent" } : (status === "unreadable" ? { kind: "unreadable", why: "it is not valid JSON" } : { kind: "status", status: { ...STATUS, ...status } });
-  assert.deepEqual((await hostLinesOf({ ...HOST, update: update({ installed: "v0.365.0" }) })).slice(2), ["Version: v0.365.0 deployed, which is the newest release", "Auto-update: last checked 7 min ago (2026-12-04T17:53Z)"]);
-  assert.deepEqual((await hostLinesOf({ ...HOST, update: update({ channel: "main", installed: "main-2f3f57e", latest: "main" }) }))[2], "Version: follows main at main-2f3f57e");
-  assert.deepEqual((await hostLinesOf({ ...HOST, update: update("absent") })).slice(2), ["Version: unknown until auto-update has run", "Auto-update: has not run yet"]);
-  assert.deepEqual((await hostLinesOf({ ...HOST, update: update("unreadable") })).slice(2), ["Version: unknown (the update status is unreadable)", "Auto-update: status unreadable: it is not valid JSON"]);
+  const installedLines = await hostLinesOf({ ...HOST, update: update({ installed: "v0.365.0" }) });
+  assert.deepEqual(installedLines.slice(2), ["Version: v0.365.0 deployed, which is the newest release", "Auto-update: last checked 7 min ago (2026-12-04T17:53Z)"]);
+  const mainLines = await hostLinesOf({ ...HOST, update: update({ channel: "main", installed: "main-2f3f57e", latest: "main" }) });
+  assert.deepEqual(mainLines[2], "Version: follows main at main-2f3f57e");
+  const absentLines = await hostLinesOf({ ...HOST, update: update("absent") });
+  assert.deepEqual(absentLines.slice(2), ["Version: unknown until auto-update has run", "Auto-update: has not run yet"]);
+  const unreadableLines = await hostLinesOf({ ...HOST, update: update("unreadable") });
+  assert.deepEqual(unreadableLines.slice(2), ["Version: unknown (the update status is unreadable)", "Auto-update: status unreadable: it is not valid JSON"]);
 });
 
 test("A11-478: a host route that fails is one line that says why, and the rest of board_status stands; detail: true carries the host", async () => {
@@ -148,7 +160,8 @@ test("A11-478: a host route that fails is one line that says why, and the rest o
   assert.deepEqual(text.split("\n").slice(4, 7), ["Last hour: 6 of 120 outside calls failed, 3 loop holds, 1 watchdog restarts", "Host: unknown (/api/host: spawnSync systemctl ENOENT)", "Queued, and why each is not starting:"]);
   const older = await call("board_status", {}, { ...ROUTES, "GET /api/host": undefined });
   assert.match(older.text, /\nHost: unknown \(\/api\/host: no route GET \/api\/host\)\n/, "an instance older than A11-478 says so in one line");
-  assert.deepEqual(JSON.parse((await call("board_status", { detail: true })).text).host, HOST);
+  const detailed = await call("board_status", { detail: true });
+  assert.deepEqual(JSON.parse(detailed.text).host, HOST);
 });
 
 test("A11-478: a host route the busy board thread does not answer in time is one line, and board_status does not wait for it", async () => {
@@ -223,12 +236,14 @@ test("search_tickets answers the board's search, narrowed by its filters, with w
   ].join("\n"));
   const narrowed = await call("search_tickets", { query: "board", state: "todo", project: "agent" });
   assert.equal(narrowed.text, "1 ticket match \"board\" (3 more filtered out):\n- A11-600 [Todo] A board page (not on the board)", "a named state reads closed tickets too, and keeps that state's");
-  assert.equal((await call("search_tickets", { query: "board", assignee: "some" })).text.split("\n").length, 2);
+  const assigned = await call("search_tickets", { query: "board", assignee: "some" });
+  assert.equal(assigned.text.split("\n").length, 2);
 });
 
 test("search_tickets reads open tickets only with no state, and with state: \"any\" reads closed ones too and keeps every state", async () => {
   const board = fakeBoard(ROUTES);
-  assert.equal((await toolOf("search_tickets", board).call({ query: "board" })).text.split("\n", 1)[0], "3 tickets match \"board\":");
+  const plain = await toolOf("search_tickets", board).call({ query: "board" });
+  assert.equal(plain.text.split("\n", 1)[0], "3 tickets match \"board\":");
   const any = await toolOf("search_tickets", board).call({ query: "board", state: "any" });
   assert.equal(any.text.split("\n", 1)[0], "4 tickets match \"board\":", "no state filter is applied");
   assert.match(any.text, /^- A11-300 \[Done\] The first board \(not on the board\)$/m);
@@ -242,7 +257,8 @@ test("search_tickets with a state keeps the open matches even when closed ticket
 });
 
 test("search_tickets with a named state reads closed tickets too, so a closed state can be found", async () => {
-  assert.equal((await call("search_tickets", { query: "board", state: "Done" })).text, "1 ticket match \"board\" (3 more filtered out):\n- A11-300 [Done] The first board (not on the board)");
+  const done = await call("search_tickets", { query: "board", state: "Done" });
+  assert.equal(done.text, "1 ticket match \"board\" (3 more filtered out):\n- A11-300 [Done] The first board (not on the board)");
 });
 
 test("run_log answers the events after since, newest last, for an ISO time and for a duration", async () => {
@@ -301,13 +317,11 @@ test("the pull request line says a conflict, red checks and running checks", asy
   assert.ok(text.includes("  a11ign/agent-org #2017: open, review changes-requested, checks red: suite, conflicts with main"), text);
 });
 
-type Omitted = Readonly<Record<string, Readonly<{ dropped: number; get: string; keys?: readonly string[] }>>>;
-
 /**
  * A `detail: true` answer parsed, after checking it was not refused and fits the cap.
  * @param answer the tool's answer, with its text and whether it is a refusal
  */
-function parsedDetail(answer: Readonly<{ text: string; isError?: boolean }>): Record<string, unknown> {
+function parsedDetail(answer: ToolAnswer): Record<string, unknown> {
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(Buffer.byteLength(answer.text) <= DETAIL_BYTES, `${Buffer.byteLength(answer.text)} bytes is over ${DETAIL_BYTES}`);
   return JSON.parse(answer.text) as Record<string, unknown>;
@@ -318,27 +332,27 @@ const queuedMany: ViewEntry[] = Array.from({ length: 400 }, (_, n) => ({ ...A11_
 const finishedMany = (count: number): ViewEntry[] => Array.from({ length: count }, (_, n) => ({ ...A11_231, ticket: { ...A11_231.ticket, key: `A11-${n + 5000}` }, finishedAt: NOW - n * MINUTE }));
 
 test("board_status detail over the cap parses, fits, and drops the oldest queued runs with how many and how to read them", async () => {
-  const routes = { ...ROUTES, "GET /api/queue": queueOf([...queuedMany].reverse()) };
+  const routes = { ...ROUTES, "GET /api/queue": queueOf(queuedMany.toReversed()) };
   const answer = parsedDetail(await call("board_status", { detail: true }, routes));
-  const { queue, omitted } = answer as { queue: { entries: ViewEntry[] }; omitted: Omitted };
-  const { dropped, get, keys } = omitted["queue.entries"];
+  const { queue, omitted } = answer as QueueWithOmitted;
+  const { dropped, get, keys = [] } = omitted["queue.entries"];
   assert.ok(dropped > 0 && dropped < 400, `dropped ${dropped}`);
   assert.equal(queue.entries.length + dropped, 400);
-  assert.deepEqual([...(keys ?? [])].sort(), queuedMany.slice(0, dropped).map(({ ticket }) => ticket.key).sort(), "the oldest queued go first");
+  assert.deepEqual([...keys].toSorted(compareCodeUnits), queuedMany.slice(0, dropped).map(({ ticket }) => ticket.key).toSorted(compareCodeUnits), "the oldest queued go first");
   assert.match(get, /^ticket with each key under keys/);
 });
 
 test("board_status detail over the cap drops queued runs before a running run, even one that joined the queue earlier", async () => {
   const routes = { ...ROUTES, "GET /api/queue": queueOf([A11_256, ...queuedMany]) };
   const answer = parsedDetail(await call("board_status", { detail: true }, routes));
-  const { queue, omitted } = answer as { queue: { entries: ViewEntry[] }; omitted: Omitted };
+  const { queue, omitted } = answer as QueueWithOmitted;
   assert.ok(omitted["queue.entries"].dropped > 0);
   assert.equal(queue.entries[0].ticket.key, "A11-256", `${A11_256.ticket.key} started ${(NOW - (A11_256.startedAt ?? 0)) / HOUR} h ago, before any queued run, and is kept`);
 });
 
 test("board_status detail leaves the finished runs out by default, and counts them under finishedRuns", async () => {
   const answer = parsedDetail(await call("board_status", { detail: true }));
-  const { queue, finishedRuns } = answer as { queue: { entries: ViewEntry[] }; finishedRuns: unknown };
+  const { queue, finishedRuns } = answer as QueueWithFinishedRuns;
   assert.deepEqual(queue.entries.map(({ ticket }) => ticket.key), ["A11-256", "A11-232"]);
   assert.deepEqual(finishedRuns, { total: 2, shown: 0, get: "board_status with detail: true, finished: true and page: 1; needs_attention lists the finished runs that need acting on" });
   assert.equal("omitted" in answer, false, "nothing was dropped");
@@ -346,17 +360,18 @@ test("board_status detail leaves the finished runs out by default, and counts th
 
 test("board_status detail with finished: true pages the finished runs 50 at a time, newest finished first, a run with no finish time last", async () => {
   const noFinish: ViewEntry = { ...A11_231, ticket: { ...A11_231.ticket, key: "A11-4999" }, finishedAt: undefined };
-  const finished = [...finishedMany(119), noFinish].reverse();
+  const finished = [...finishedMany(119), noFinish].toReversed();
   const routes = { ...ROUTES, "GET /api/queue": queueOf([...finished, A11_232]) };
-  const pageOf = async (page: number) => parsedDetail(await call("board_status", { detail: true, finished: true, page }, routes)) as { queue: { entries: ViewEntry[] }; finishedRuns: unknown };
+  const pageOf = async (page: number) => parsedDetail(await call("board_status", { detail: true, finished: true, page }, routes)) as QueueWithFinishedRuns;
   const second = await pageOf(2);
   assert.deepEqual(second.queue.entries.map(({ ticket }) => ticket.key), ["A11-232", ...Array.from({ length: 50 }, (_, n) => `A11-${n + 5050}`)]);
   assert.deepEqual(second.finishedRuns, { total: 120, page: 2, pages: 3, perPage: 50 });
-  assert.equal((await pageOf(3)).queue.entries.at(-1)?.ticket.key, "A11-4999");
+  const third = await pageOf(3);
+  assert.equal(third.queue.entries.at(-1)?.ticket.key, "A11-4999");
   const past = await pageOf(4);
   assert.deepEqual(past.queue.entries.map(({ ticket }) => ticket.key), ["A11-232"]);
   assert.deepEqual(past.finishedRuns, { total: 120, page: 4, pages: 3, perPage: 50 });
-  const first = parsedDetail(await call("board_status", { detail: true, finished: true }, routes)) as { queue: { entries: ViewEntry[] } };
+  const first = parsedDetail(await call("board_status", { detail: true, finished: true }, routes)) as QueueOnly;
   assert.equal(first.queue.entries[1].ticket.key, "A11-5000", "page 1 when no page is given");
 });
 
@@ -364,10 +379,10 @@ test("board_status detail over the cap with finished runs shown drops the finish
   const bigFinished = finishedMany(50).map((entry) => ({ ...entry, ticket: { ...entry.ticket, title: PADDING.repeat(4) } as ViewEntry["ticket"] }));
   const routes = { ...ROUTES, "GET /api/queue": queueOf([...queuedMany.slice(0, 100), ...bigFinished]) };
   const answer = parsedDetail(await call("board_status", { detail: true, finished: true }, routes));
-  const { queue, omitted } = answer as { queue: { entries: ViewEntry[] }; omitted: Omitted };
+  const { queue, omitted } = answer as QueueWithOmitted;
   const { dropped, keys } = omitted["queue.entries"];
   assert.ok(dropped > 0 && dropped < 50, `dropped ${dropped}`);
-  assert.deepEqual(keys, bigFinished.slice(50 - dropped).reverse().map(({ ticket }) => ticket.key), "the oldest finished go first");
+  assert.deepEqual(keys, bigFinished.slice(50 - dropped).toReversed().map(({ ticket }) => ticket.key), "the oldest finished go first");
   assert.equal(queue.entries.filter(({ phase }) => phase !== "finished").length, 100);
 });
 
@@ -404,9 +419,9 @@ testEach("every read tool's detail over the cap parses, fits, and says how many 
 });
 
 test("run_log's note leads to the events it dropped: until reads back to the newest of them", async () => {
-  const first = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true }, HUGE)) as { items: RunEvent[]; omitted: Omitted };
+  const first = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true }, HUGE)) as RunLogWithOmitted;
   const until = /until: "(.*)"$/.exec(first.omitted.items.get)?.[1] ?? "";
-  const back = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true, until }, HUGE)) as { items: RunEvent[] };
+  const back = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true, until }, HUGE)) as RunLogItems;
   const dropped = first.omitted.items.dropped;
   assert.equal(back.items.at(-1)?.at, hugeLog[dropped - 1].at, "the second read ends at the newest event the first one dropped");
   assert.equal(first.items[0].at, hugeLog[dropped].at);
@@ -422,13 +437,13 @@ test("run_log's until keeps the events at or before it, and says so in its head"
 
 test("HEY-159: board_status says the run that causes a hold in one Pressure cause line after the host lines, and none without a signal or when the signal read fails", async () => {
   const signal = { kind: "pressure-cause", key: "A11-390", since: NOW - 7 * MINUTE, act: "the board stops the command at 10 min", reason: "A11-390's command `ugrep -rli foresay .` (pid 4242) moved 41.0 GB in 7 min while io full held 3 starts; the board stops it at 10 min" };
-  const lineOf = async (routes: Routes) => (await call("board_status", {}, routes)).text.split("\n");
-  const lines = await lineOf({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals: [signal] } });
+  const lines = await boardStatusLines({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals: [signal] } });
   const at = lines.findIndex((line) => line.startsWith("Pressure cause: "));
   assert.equal(lines[at], `Pressure cause: ${signal.reason} (since 7 min)`);
   assert.ok(lines.findIndex((line) => line.startsWith("Auto-update: ")) < at, "after the host lines");
-  assert.deepEqual((await lineOf(ROUTES)).filter((line) => line.startsWith("Pressure cause")), []);
-  const failed = await lineOf({ ...ROUTES, "GET /api/board-signals": () => [500, { error: "the signals file is unreadable" }] });
+  const plain = await boardStatusLines(ROUTES);
+  assert.deepEqual(plain.filter((line) => line.startsWith("Pressure cause")), []);
+  const failed = await boardStatusLines({ ...ROUTES, "GET /api/board-signals": () => [500, { error: "the signals file is unreadable" }] });
   assert.deepEqual(failed.filter((line) => line.startsWith("Pressure cause")), []);
   assert.deepEqual(failed.filter((line) => line.startsWith("Board: ") || line.startsWith("Slots: ") || line.startsWith("Runs: ")).length, 3, "the rest of the status stands");
 });
@@ -437,7 +452,7 @@ test("HEY-159: board_status says the run that causes a hold in one Pressure caus
 const HELD_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-28:aa", reason: "held by the daily cap of 10 agent-filed tickets: would file pnpm 12 breaks install (found by HEY-28's worker)", since: NOW - 2 * HOUR, act: "no board action" };
 const ESCALATED_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-77:bb", reason: "HEY-77's worker found \"no jq\" in the escalation list's frozen area: a person decides", since: null, act: "no board action" };
 const QUIET_BOARD = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
-const group = (id: string, title: string, held: Readonly<{ why: string; runs: readonly string[] }>) => ({ id, title, why: held.why, escalation: held.why === "escalation" ? "frozen" : null, since: null, state: "held", members: held.runs.map((runKey, index) => ({ id: index === 0 ? id : `${id}-${index}`, runKey, title })) });
+const group = (id: string, title: string, held: HeldGroupSpec) => ({ id, title, why: held.why, escalation: held.why === "escalation" ? "frozen" : null, since: null, state: "held", members: held.runs.map((runKey, index) => ({ id: index === 0 ? id : `${id}-${index}`, runKey, title })) });
 
 test("HEY-160: needs_attention starts with the four counts, and lists one item for a group of held filings under the lane it is in", async () => {
   const filings = { at: NOW, state: "held", groups: [group("found:HEY-28:aa", "pnpm 12 breaks install", { why: "cap", runs: ["HEY-28", "HEY-110", "HEY-128"] }), group("found:HEY-77:bb", "no jq", { why: "escalation", runs: ["HEY-77"] })] };
@@ -473,9 +488,10 @@ test("HEY-265: with 85 groups held, the concise answer still shows the backlog i
 
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
   const { text } = await call("needs_attention", { detail: true }, QUIET_BOARD);
-  const { counts, items } = JSON.parse(text) as { counts: Record<string, number>; items: { lane: string }[] };
+  const { counts, items } = JSON.parse(text) as NeedsAttentionDetail;
   assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0 });
   assert.deepEqual(items, []);
-  const withAsk = JSON.parse((await call("needs_attention", { detail: true }, { ...ROUTES })).text) as { items: { lane: string; kind: string }[] };
+  const withAskAnswer = await call("needs_attention", { detail: true }, { ...ROUTES });
+  const withAsk = JSON.parse(withAskAnswer.text) as LanedKindItems;
   assert.deepEqual(withAsk.items.map(({ kind, lane }) => `${lane}:${kind}`), ["needs-you:session-ask", "watching:crashed", "watching:not-merging"]);
 });

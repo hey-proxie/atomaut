@@ -9,6 +9,8 @@ import { testEach } from "../lib/test-each.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { filingTools } from "./filing-tools.ts";
+import type { FilingsDetail } from "./filing-tools.types.ts";
+import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
 const ID = `found:HEY-28:${"a".repeat(64)}`;
@@ -29,7 +31,7 @@ test("HEY-160: the four tools are offered in the order the names list them, the 
   assert.deepEqual(tools.map(({ name }) => name), ["filings", "filing_release", "filing_dismiss", "filing_merge"]);
   assert.deepEqual(tools.map(({ annotations }) => annotations?.readOnlyHint), [true, false, false, false]);
   assert.deepEqual(tools.slice(1).map(({ annotations }) => annotations?.destructiveHint), [false, false, false]);
-  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as { required?: string[] }).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
+  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as SchemaWithRequired).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
 });
 
 test("HEY-160: filings lists each held group with its id, why, title, who found it and the runs of the others like it", async () => {
@@ -61,7 +63,7 @@ test("HEY-160: filings with state all lists the held, the released and the dismi
 
 test("HEY-160: filings with detail: true answers the board's record as JSON", async () => {
   const { text } = await call("filings", { detail: true }, { "GET /api/filings?state=held": view("held", [group()]) });
-  assert.equal((JSON.parse(text) as { groups: { id: string }[] }).groups[0].id, ID);
+  assert.equal((JSON.parse(text) as FilingsDetail).groups[0].id, ID);
 });
 
 test("HEY-160: filings refuses a state that is not one of the four, and asks the board nothing", async () => {
@@ -136,9 +138,12 @@ const SECOND = `found:HEY-110:${"b".repeat(64)}`;
 
 test("HEY-265: a release and a dismissal of several ids post them as one call, and a list of one is sent as an id, which an older board takes", async () => {
   const routes = { "POST /api/filings/release": { sentence: "released both", group: group() }, "POST /api/filings/dismiss": { sentence: "dismissed both", group: group() } };
-  assert.deepEqual((await call("filing_release", { ids: [ID, SECOND], confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND] }]);
-  assert.deepEqual((await call("filing_dismiss", { ids: [ID, SECOND], reason: "no", confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND], reason: "no" }]);
-  assert.deepEqual((await call("filing_release", { ids: [ID], confirm: true }, routes)).calls.map(({ body }) => body), [{ id: ID }]);
+  const released = await call("filing_release", { ids: [ID, SECOND], confirm: true }, routes);
+  assert.deepEqual(released.calls.map(({ body }) => body), [{ ids: [ID, SECOND] }]);
+  const dismissed = await call("filing_dismiss", { ids: [ID, SECOND], reason: "no", confirm: true }, routes);
+  assert.deepEqual(dismissed.calls.map(({ body }) => body), [{ ids: [ID, SECOND], reason: "no" }]);
+  const single = await call("filing_release", { ids: [ID], confirm: true }, routes);
+  assert.deepEqual(single.calls.map(({ body }) => body), [{ id: ID }]);
 });
 
 testEach("ids that are not 1 to 50 ids, or are given beside an id, send the board nothing", [

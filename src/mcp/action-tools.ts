@@ -13,7 +13,8 @@ import type { BoardClient } from "./board-client.types.ts";
 import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
 import type { QueueRead } from "./board-reads.types.ts";
 import { oneLine } from "./cap.ts";
-import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
+import { answerOrRefusal } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 

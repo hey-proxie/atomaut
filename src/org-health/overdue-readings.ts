@@ -5,7 +5,7 @@ import { attempt } from "../lib/attempt.ts";
 import { MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, isPastGrace } from "../holds/wait-condition.ts";
 import { AUTO_OFF_MIRROR_PATH, AUTO_OFF_MIRROR_STALE_MINUTES, AUTO_OFF_RECORD_STALE_MINUTES, AUTO_OFF_REFUSAL_MINUTES, DEFAULT_ROOT, FLEET_IDLE_HOURS, HOURS_FROM_MINUTES, MAX_NAMED, MAX_QUOTED_CHARS, MAX_REASON_CHARS, MINUTES_PER_TICK, MS_PER_HOUR, MS_PER_MINUTE, ORDER_STALL_MINUTES, OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, PANE_PROMPT_MINUTES, PRIMARY_STALE_MINUTES, RED_PR_MINUTES, REFUSED_TICKS, SIGNALS, ageText, clear, hourOf, hoursOf, isoOf, unknown } from "./thresholds.ts";
 import type { Reading, ReadText, RedPr, ReviewGatedPr } from "./index.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type {
   AutoOffFact, AutoOffInput, AutoOffRecordInput, AutoOffSource, BareWaitTime, FleetIdleInput, FleetIdleTripInput, OrderStallInput, OverdueCandidate,
   OverdueInput, PanePromptInput, PrimaryInput, QuietWait, RedPrReadingInput, RedSinceInput, RedSinceOptions, RefusedRowInput, ReviewGatedInput, StaleWaitEntry, StaleWaitInput,

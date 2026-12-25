@@ -9,6 +9,7 @@ import { testEach } from "../lib/test-each.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { moveTools } from "./move-tool.ts";
+import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 import { OWN_TOOL_NAMES } from "./tool-names.ts";
 
 const FILED = { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut" };
@@ -59,6 +60,6 @@ test("HEY-138: the board's refusal is the tool's answer unchanged", async () => 
 test("HEY-138: the tool cancels and removes, needs the key and confirm, and is refused to a run under any server name", async () => {
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["key", "confirm"]);
+  assert.deepEqual((tool.inputSchema as SchemaWithRequired).required, ["key", "confirm"]);
   assert.ok(OWN_TOOL_NAMES.includes("move_ticket"));
 });

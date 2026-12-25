@@ -5,7 +5,7 @@ import { actionTool, CHANGES, phaseAfter } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** The tool, over `deps`. */
 export function startAnywayTools(deps: Readonly<{ board: BoardClient }>): Tool[] {

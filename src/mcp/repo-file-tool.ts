@@ -17,7 +17,7 @@ import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted
 import type { Args } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** What the tool needs: the board. */
 export type RepoFileToolDeps = Readonly<{ board: BoardClient }>;

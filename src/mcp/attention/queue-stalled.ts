@@ -8,7 +8,7 @@ import { overlapWait } from "../../ticket-mode/board-view/overlap-hold.ts";
 import { waitsOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
 import { waitsOn } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /**
  * One item for each run of `entries` that has waited on a person for longer than `stuckMs` at `now` (counted from when it declared the wait) and holds queued tickets that nothing else holds: no blocker (`waitsOn` is empty),

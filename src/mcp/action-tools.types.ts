@@ -1,6 +1,6 @@
 import type { BoardClient } from "./board-client.types.ts";
 import type { Args } from "./tool-arguments.types.ts";
-import type { ToolAnswer } from "./protocol.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
 
 /** What the action tools need: the board. */
 export type ActionDependencies = Readonly<{ board: BoardClient }>;

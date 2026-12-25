@@ -6,7 +6,7 @@ import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, 
 import type { Args } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** What the tracker tools need: the board. */
 export type TrackerToolDeps = Readonly<{ board: BoardClient }>;

@@ -8,7 +8,7 @@ import { blankComments } from "./blank-comments.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 import type { CheckRollupEntry, EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn, ShadowGuards, ShadowGuardsOptions } from "./tree-wide-guard-org-side.types.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a

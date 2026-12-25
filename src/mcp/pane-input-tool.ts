@@ -12,7 +12,7 @@ import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { newestLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** The three things that can be typed: a call names exactly one. */
 const INPUTS = ["text", "keys", "choice"] as const;

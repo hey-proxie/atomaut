@@ -5,3 +5,6 @@ export type Args = Readonly<Record<string, unknown>>;
 
 /** A type check for one argument, with the words that name the type in the refusal when it fails. */
 export type OptionalCheck<T> = { check: (value: unknown) => value is T; what: string };
+
+/** The part of a tool's input schema that the tests read: the names a call must give. */
+export type SchemaWithRequired = Readonly<{ required?: string[] }>;

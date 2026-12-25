@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./tree-wide-guard-org-side.ts";
 import type { SeenCommand } from "./tree-wide-guard.types.ts";
 import { sandboxGitEnv } from "./git-env.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 import { tmpDir } from "./tmp-fixture.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "../specs/acceptance-commands.ts";

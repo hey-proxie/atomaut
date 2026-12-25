@@ -10,8 +10,9 @@ import type { Args } from "./tool-arguments.types.ts";
 import type { ErrorsQuery } from "./errors-tool.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDependencies, readTool } from "./read-tools.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import { readTool } from "./read-tools.ts";
+import type { ReadDependencies } from "./read-tools.types.ts";
 
 const HOUR_MS = 3_600_000;
 

@@ -5,14 +5,15 @@ import { test } from "node:test";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../ticket-mode/fixtures/pane/pane-fixtures.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
-import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
 import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.ts";
 import { queueOf } from "./board-cases.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { boardClientOf } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneTools } from "./pane-tool.ts";
+import type { PaneReadAnswer, PaneTailSource } from "./pane-tool.types.ts";
 import { boardTools } from "./server.ts";
 
 const KEY = "k".repeat(48);
@@ -54,7 +55,7 @@ async function call(commandArguments: Record<string, unknown>, fixture: PaneFixt
  * The board's own `/api/pane` answer over `tail`, as `mcpRoutes` serves it.
  * @param path the request path, with its query string
  */
-async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
+async function paneAnswer(path: string, tail: PaneTailSource): Promise<readonly [number, unknown]> {
   const [bare, query = ""] = path.split("?", 2);
   return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
     ?? [404, { error: "no route" }];
@@ -62,12 +63,8 @@ async function paneAnswer(path: string, tail: (key: string, lines: number) => Pr
 
 test("pane {key} goes MCP to HTTP to the board's route to the pool's read, and answers the run's status, its pane, the trust prompt and the newest lines", async () => {
   const path = "/api/pane?key=A11-467&lines=40";
-  const served = await serveFakeBoard({ [`GET ${path}`]: () => paneAnswer(path, async () => tailOf("trust")), "GET /api/queue": QUEUE }, KEY);
-  try {
-    await assertTrustPromptAnswered(served);
-  } finally {
-    await served.close();
-  }
+  await using served = await serveFakeBoard({ [`GET ${path}`]: () => paneAnswer(path, async () => tailOf("trust")), "GET /api/queue": QUEUE }, KEY);
+  await assertTrustPromptAnswered(served);
 });
 
 test("the leak pane says what was redacted, and the address is not in the answer", async () => {
@@ -97,7 +94,7 @@ test("the concise answer keeps within 2 KB by dropping the oldest lines first, a
 test("detail: true answers the read as JSON within 200 KB, its lines under textLines, with the status", async () => {
   const { text } = await call({ key: "A11-467", detail: true }, "trust");
   assert.ok(Buffer.byteLength(text, "utf8") <= DETAIL_BYTES);
-  const read = JSON.parse(text) as Omit<PaneRead, "text"> & { status: string; textLines: string[] };
+  const read = JSON.parse(text) as PaneReadAnswer;
   assert.equal(read.status, "needs-you");
   assert.equal(read.prompt?.kind, "trust");
   assert.equal(read.textLines.at(-1), " Enter to confirm · Esc to exit");
@@ -128,5 +125,5 @@ async function assertTrustPromptAnswered(served: Awaited<ReturnType<typeof serve
   assert.equal(lines[1], "Prompt (trust): Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-467: answer it in the terminal. A person answers it, with pane_input or in the run's terminal.");
   assert.equal(lines.at(-1), " Enter to confirm · Esc to exit");
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES);
-  assert.deepEqual(served.calls.map(({ path: sent }) => sent).sort(), ["/api/pane?key=A11-467&lines=40", "/api/queue"]);
+  assert.deepEqual(served.calls.map(({ path: sent }) => sent).toSorted(compareCodeUnits), ["/api/pane?key=A11-467&lines=40", "/api/queue"]);
 }

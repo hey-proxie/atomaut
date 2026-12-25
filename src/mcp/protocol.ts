@@ -1,29 +1,10 @@
 // @ts-check
 import { createInterface } from "node:readline";
-import type { Readable, Writable } from "node:stream";
 import { BoardPending, noted } from "./board-pending.ts";
+import type { LineServer, NoCallRequest, ParsedJsonLine, Reply, RequestMessage, ServeOptions, ServerInfo, Tool, ToolAnswer, ToolRun } from "./protocol.types.ts";
 
 /** The protocol versions this server speaks, newest first: a client that asks for one of them is answered in it, any other in the newest. */
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-
-/** What a tool answers: its text, and whether it is a refusal. */
-export type ToolAnswer = Readonly<{ text: string; isError?: boolean }>;
-
-/** A tool as the server lists and calls it. `inputSchema` is plain JSON Schema. */
-export type Tool = Readonly<{
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: Readonly<Record<string, unknown>>;
-  /** MCP's hints: a read tool is `readOnlyHint`, a tool that stops or removes work is `destructiveHint`. */
-  annotations?: Readonly<Record<string, boolean>>;
-  call(commandArguments: Readonly<Record<string, unknown>>): Promise<ToolAnswer>;
-}>;
-
-/** The server's name and version, as `initialize` answers them. */
-export type ServerInfo = Readonly<{ name: string; version: string }>;
-
-type Reply = Readonly<Record<string, unknown>>;
 
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
@@ -50,15 +31,31 @@ const listed = (tools: readonly Tool[]) => ({ tools: tools.map(({ name, title, d
  * @param server.tools the tools to serve
  * @param server.info the name and version `initialize` reports
  */
-export async function serveStdio({ input, output, tools, info }: Readonly<{ input: Readable; output: Writable; tools: readonly Tool[]; info: ServerInfo }>): Promise<void> {
-  const pending = new Set<Promise<void>>();
-  for await (const line of createInterface({ input, crlfDelay: Infinity })) {
-    const replied: Promise<void> = replyToLine(line, tools, info).then((reply) => {
-      if (reply !== null) output.write(`${JSON.stringify(reply)}\n`);
-    }).finally(() => pending.delete(replied));
-    pending.add(replied);
+export async function serveStdio({ input, output, tools, info }: ServeOptions): Promise<void> {
+  const pending = new Map<number, Promise<void>>();
+  const served: LineServer = { tools, info, output, pending };
+  let nextId = 0;
+  const lines = createInterface({ input, crlfDelay: Infinity });
+  for await (const line of lines) {
+    pending.set(nextId, answerLine(nextId, line, served));
+    nextId += 1;
   }
-  await Promise.all(pending);
+  await Promise.all(pending.values());
+}
+
+/**
+ * Answers one line, writes its reply, and leaves `served.pending` once the reply is written.
+ * @param id the key of the line's answer in `served.pending`
+ * @param line the raw text of one line from stdin
+ * @param served the tools, the output and the answers under way
+ */
+async function answerLine(id: number, line: string, served: LineServer): Promise<void> {
+  try {
+    const reply = await replyToLine(line, served.tools, served.info);
+    if (reply !== null) served.output.write(`${JSON.stringify(reply)}\n`);
+  } finally {
+    served.pending.delete(id);
+  }
 }
 
 /**
@@ -74,7 +71,7 @@ async function replyToLine(line: string, tools: readonly Tool[], info: ServerInf
 }
 
 /** The JSON value `line` holds, wrapped so that a line reading `null` is told from one that is not JSON, which answers null. PURE. */
-function parsedJson(line: string): Readonly<{ message: unknown }> | null {
+function parsedJson(line: string): ParsedJsonLine | null {
   try {
     return { message: JSON.parse(line) };
   } catch {
@@ -89,18 +86,17 @@ function parsedJson(line: string): Readonly<{ message: unknown }> | null {
  * @param info the name and version `initialize` reports
  */
 export async function replyTo(message: unknown, tools: readonly Tool[], info: ServerInfo): Promise<Reply | null> {
-  type Message = Readonly<{ jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }>;
-  if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") return errorReply((message as Message)?.id, INVALID_REQUEST, "not a JSON-RPC 2.0 request");
+  if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") return errorReply((message as RequestMessage)?.id, INVALID_REQUEST, "not a JSON-RPC 2.0 request");
   const { id, method } = message;
-  const parameters = isObject(message.params) ? message.params : {};
   if (id === undefined) return null;
+  const parameters = isObject(message.params) ? message.params : {};
   if (method !== "tools/call") return replyWithoutToolCall({ id, method, params: parameters }, tools, info);
   const tool = tools.find(({ name }) => name === parameters.name);
   if (tool === undefined) return errorReply(id, INVALID_PARAMS, `no tool ${String(parameters.name)}: tools/list names them`);
   return resultReply(id, await callTool(tool, isObject(parameters.arguments) ? parameters.arguments : {}));
 }
 
-function replyWithoutToolCall({ id, method, params }: Readonly<{ id: unknown; method: string; params: Readonly<Record<string, unknown>> }>, tools: readonly Tool[], info: ServerInfo): Reply {
+function replyWithoutToolCall({ id, method, params }: NoCallRequest, tools: readonly Tool[], info: ServerInfo): Reply {
   if (method === "initialize") return resultReply(id, { protocolVersion: negotiatedVersion(params.protocolVersion), capabilities: { tools: { listChanged: false } }, serverInfo: info });
   if (method === "ping") return resultReply(id, {});
   if (method === "tools/list") return resultReply(id, listed(tools));
@@ -127,13 +123,13 @@ function unknownArgumentsRefusal(tool: Tool, commandArguments: Readonly<Record<s
 }
 
 /** `run`, with anything it throws answered as a refusal in the thrown sentence: a board's refusal, an argument's, or why the board was not reached. A write the board has not finished is no refusal. Every tool is called through it. */
-export async function answerOrRefusal(run: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
+export async function answerOrRefusal(run: ToolRun): Promise<ToolAnswer> {
   const { answer, note } = await noted(() => answerOrThrown(run));
   return note === "" ? answer : { ...answer, text: `${answer.text}${note}` };
 }
 
 /** What `run` answers, or the sentence it threw. */
-async function answerOrThrown(run: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
+async function answerOrThrown(run: ToolRun): Promise<ToolAnswer> {
   try {
     return await run();
   } catch (error) {

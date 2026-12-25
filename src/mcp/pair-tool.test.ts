@@ -28,13 +28,9 @@ const addressRoute = (address: PageAddress): Routes[string] => async () =>
  */
 async function call(commandArguments: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
   const board = fakeBoard({ "GET /api/page-address": addressRoute(address) });
-  const page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);
-  try {
-    const [tool] = pairTools({ board, page: boardClientOf(page.port, KEY, { service: PAGE_SERVICE }), now: () => NOW });
-    return { ...(await tool.call(commandArguments)), boardCalls: board.calls, pageCalls: page.calls };
-  } finally {
-    await page.close();
-  }
+  await using page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);
+  const [tool] = pairTools({ board, page: boardClientOf(page.port, KEY, { service: PAGE_SERVICE }), now: () => NOW });
+  return { ...(await tool.call(commandArguments)), boardCalls: board.calls, pageCalls: page.calls };
 }
 
 test("pair_code answers the code, its minutes and the tailnet page it is for, from the board's address route and the page's own pair-code route with the key", async () => {
@@ -87,7 +83,8 @@ test("boardTools hands pair_code the page client it is given, and a caller that 
   const board = fakeBoard({ "GET /api/page-address": addressRoute({ page: PAGE, reach: "tailnet" }) });
   const page = fakeBoard({ "POST /api/pair-code": MINTED });
   const tool = (given?: typeof page) => boardTools(board, { now: () => NOW, page: given }).find(({ name }) => name === "pair_code")!;
-  assert.match((await tool(page).call({})).text, /^483920\n/);
+  const minted = await tool(page).call({});
+  assert.match(minted.text, /^483920\n/);
   assert.deepEqual(page.calls, [{ method: "POST", path: "/api/pair-code", body: {} }]);
   const unpaged = await tool().call({});
   assert.equal(unpaged.isError, true);

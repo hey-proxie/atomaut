@@ -5,7 +5,7 @@
  */
 import { whyWords } from "../../ticket-mode/board-filing/held-words.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /**
  * `items` with the held filings of `filings` in place of the board's `filing-held` signals: one item for each group. The signals stay when the held filings could not be read (null), a board older than them or a failed read. PURE.

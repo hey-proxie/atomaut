@@ -28,8 +28,10 @@ testEach("a confirmed call posts the pull request and answers the board's words"
 
 test("with no pull it lists each followed pull request in one line, with no confirm", async () => {
   const pulls = [{ url: PULL, since: 1, head: "abcdef1234", state: "is red: gate" }, { url: "https://github.com/acme/lab/pull/8", since: 2, head: null, state: "not read yet" }];
-  assert.equal((await call({}, { "GET /api/pulls/followed": { pulls } })).text, "2 followed:\nacme/lab #7 at abcdef1: is red: gate\nacme/lab #8: not read yet");
-  assert.equal((await call({}, { "GET /api/pulls/followed": { pulls: [] } })).text, "no pull request is followed");
+  const listed = await call({}, { "GET /api/pulls/followed": { pulls } });
+  assert.equal(listed.text, "2 followed:\nacme/lab #7 at abcdef1: is red: gate\nacme/lab #8: not read yet");
+  const empty = await call({}, { "GET /api/pulls/followed": { pulls: [] } });
+  assert.equal(empty.text, "no pull request is followed");
 });
 
 testEach("a call that is not confirmed, or a stop of nothing, sends the board nothing", [

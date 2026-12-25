@@ -1,8 +1,6 @@
 // @ts-check
-import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
-import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { missList } from "../ticket-mode/paperwork/list.ts";
-import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
@@ -10,13 +8,8 @@ import type { BoardClient } from "./board-client.types.ts";
 import { isPending, isRed } from "./check-state.ts";
 import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-
-/** What the pull request tools need: the board. */
-export type PullToolDeps = Readonly<{ board: BoardClient }>;
-
-/** What the close route answers that the tool reads. */
-type Closed = Readonly<{ url: string; key: string; heading: string; branch: string; commits: number; files: number; filesComplete: boolean; successor?: string }>;
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { BoardPullRecord, ClosedPull, PullToolDependencies, ReviewAnswer } from "./pull-tools.types.ts";
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
 const DESTROYS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
@@ -48,7 +41,7 @@ const RECORD_LISTS: readonly TrimmableList[] = [
  * Every call goes to the board's `/api/pulls/` route, which reads and closes through the code host as the workers' GitHub App: the server runs no program and holds no token, and a refusal is the route's own sentence.
  * A run never reaches them: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses these tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
-export function pullTools(dependencies: PullToolDeps): Tool[] {
+export function pullTools(dependencies: PullToolDependencies): Tool[] {
   return [
     pullReadTool(dependencies),
     reviewTool(dependencies),
@@ -56,13 +49,13 @@ export function pullTools(dependencies: PullToolDeps): Tool[] {
   ];
 }
 
-function pullReadTool(dependencies: PullToolDeps): Tool {
+function pullReadTool(dependencies: PullToolDependencies): Tool {
   return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, failures: FAILURES_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
     description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
       + "and the newest open pull requests of its repository that change the same files. failures: true says why the red checks failed. Concise by default; detail: true answers the whole record as JSON." }, (commandArguments) => readPull(dependencies, commandArguments));
 }
 
-function reviewTool(dependencies: PullToolDeps): Tool {
+function reviewTool(dependencies: PullToolDependencies): Tool {
   return actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
     inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review, or for a head whose verdict is needs a decision, or changes requested with Decisions added or the body edited since, which is then reviewed again" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
     description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
@@ -71,7 +64,7 @@ function reviewTool(dependencies: PullToolDeps): Tool {
   (commandArguments) => startReview(dependencies, commandArguments));
 }
 
-function closePullTool(dependencies: PullToolDeps): Tool {
+function closePullTool(dependencies: PullToolDependencies): Tool {
   return actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
     inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },
       successor: { ...PULL_SCHEMA, description: "the pull request the work continues in, named in the closing comment; " + PULL_SCHEMA.description },
@@ -87,14 +80,14 @@ function closePullTool(dependencies: PullToolDeps): Tool {
  * @param dependencies the board the tools call
  * @param commandArguments the call's arguments
  */
-async function closePull(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+async function closePull(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const key = keyArgument(commandArguments);
   const successor = optionalText(commandArguments, "successor");
   const who = optionalText(commandArguments, "who");
   const unconfirmed = confirmRefusal(commandArguments, `closing ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const closed = (await dependencies.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Closed;
+  const closed = (await dependencies.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as ClosedPull;
   const part = closed.filesComplete ? "" : ", the host listed part of the files";
   return { text: `closed ${closed.url}; carry-over (${closed.commits} commits, ${closed.files} files${part}) recorded in ${closed.key}'s Decisions under "${closed.heading}"; branch ${closed.branch} left in place` };
 }
@@ -105,12 +98,12 @@ async function closePull(dependencies: PullToolDeps, commandArguments: Args): Pr
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function startReview(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+async function startReview(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const isRestart = optionalFlag(commandArguments, "restart") === true;
   const unconfirmed = confirmRefusal(commandArguments, `${isRestart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { said } = (await dependencies.board.send("/api/pulls/review", { pull, ...(isRestart ? { restart: isRestart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as { said: string };
+  const { said } = (await dependencies.board.send("/api/pulls/review", { pull, ...(isRestart ? { restart: isRestart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as ReviewAnswer;
   return { text: said };
 }
 
@@ -119,7 +112,7 @@ async function startReview(dependencies: PullToolDeps, commandArguments: Args): 
  * @param dependencies the board the tools call
  * @param commandArguments the call's arguments
  */
-async function readPull(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+async function readPull(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const isFailures = optionalFlag(commandArguments, "failures") === true;
   const record = await readRecord(dependencies.board, pull, isFailures ? (isDetailWanted(commandArguments) ? "all" : "1") : null);
@@ -150,9 +143,6 @@ function failureLines({ failures, head }: BoardPullRecord): string[] {
   if (failures.length === 0) return ["why the checks are red: no check is red"];
   return [`why the red checks failed, at ${short(head)}:`, ...failures.map(({ name, conclusion, excerpt, note }) => `== ${name} (${conclusion})\n${excerpt ?? note}`)];
 }
-
-/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
-type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; waitsForRunner?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[] }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
