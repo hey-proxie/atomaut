@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { MINE } from "../tickets/tickets-model.ts";
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
-import { runHref, ticketsHref, type Page } from "../shell/routes.ts";
-import { useShell, type ShellValue } from "../shell/ShellProvider.tsx";
+import { runHref, ticketsHref } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
+import { useShell } from "../shell/ShellProvider.tsx";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import { browserStorage } from "../shell/storage.ts";
 import { SEARCH_MIN_CHARS, useWorkspaceSearch } from "../tickets/use-workspace-search.ts";
 import { SearchIcon } from "./SearchIcon.tsx";

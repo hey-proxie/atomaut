@@ -6,7 +6,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
 import type { Client } from "../api/client.ts";
 import { forgetMisses, readCached } from "../api/session-cache.ts";
-import type { DrawWatch } from "./draw-report.ts";
+import type { DrawWatch } from "./draw-report.types.ts";
 import { useDrawReport } from "./use-draw-report.ts";
 
 beforeEach(() => {

@@ -1,6 +1,6 @@
 import type { QueueView } from "../api/types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
-import type { Pool } from "../settings/use-pool.ts";
+import type { Pool } from "../settings/use-pool.types.ts";
 import type { Publisher } from "./use-publish.types.ts";
 import type { RunActions } from "./use-run-actions.types.ts";
 

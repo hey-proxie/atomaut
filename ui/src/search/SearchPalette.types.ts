@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 import type { QueueView } from "../api/types.ts";
 import type { useModalFocus } from "../lifecycle/use-modal-focus.ts";
-import type { Page } from "../shell/routes.ts";
-import type { ShellValue } from "../shell/ShellProvider.tsx";
+import type { Page } from "../shell/routes.types.ts";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import type { browserStorage } from "../shell/storage.ts";
 import type { Match } from "./search-model.types.ts";
 import type { useOpeners, useResults, viewOf } from "./SearchPalette.tsx";

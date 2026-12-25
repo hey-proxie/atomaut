@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import { HANDOFF_MEMORY, NOT_RECENT, RECENT_MEMORY } from "./search-memory.ts";
 import type { PlatformCheck, PlatformOverride } from "./search-palette.types.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import {
   A11_298, A11_301, A11_312, actionsOf, input, keysListed, optionOf, options, palette, press, pressCommandK, pressCtrlK, pressShifted, readyRun, running, searchFor, searching, shellOn, type,
 } from "./search-harness.tsx";

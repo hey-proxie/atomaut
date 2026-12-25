@@ -1,4 +1,5 @@
 import type { SettingsView } from "../api/types.ts";
+import type { ConventionsNotesProps } from "./ConventionsNotes.types.ts";
 
 /** What the Conventions plugin's section says of the plugins workers run with. */
 const PLUGINS_WORDS = "Plugins each worker runs with, and whether a worker's session loads each one";
@@ -12,7 +13,7 @@ const CONTRACT_WORDS = "Contract mismatches: what a plugin declares that this ho
  * @param props the section's props
  * @param props.view the settings view the notes are read from
  */
-export function ConventionsNotes({ view }: Readonly<{ view: SettingsView }>) {
+export function ConventionsNotes({ view }: ConventionsNotesProps) {
   const { plugins, contract, words } = view;
   if (plugins.length === 0 && contract.length === 0 && words.length === 0) return null;
   return (

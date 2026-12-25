@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ShellValue } from "../shell/ShellProvider.tsx";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import type { BatchState, Selection } from "../tickets/use-queue-state.ts";
 import type { Handoff } from "./search-memory.types.ts";
 

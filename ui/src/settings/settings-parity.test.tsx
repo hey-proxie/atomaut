@@ -5,6 +5,13 @@ import { fireEvent, inputOf, instanceOf, keysShown, pageOn, PERSONAL, posts, rea
 const RESTORED = { file: "host.json", changes: [{ key: "tickets.stallMinutes", old: "60", new: "45", changed: true, applies: "board", inForce: "in force after the board restarts: ticket:serve and ticket:ui.", dangerous: null }] };
 const declaresProject = (): SettingsView => ({ ...viewOf(), refusals: [{ file: "project.json", message: "project.json is not valid JSON" }] });
 
+const withNotes = (): SettingsView => ({
+  ...viewOf(),
+  plugins: [{ plugin: "conventions@a11ign", installed: "installed for every folder", loads: "a worker's session loads it" }],
+  contract: [{ plugin: "conventions@a11ign", kind: "connector-need", why: "it needs the connector `linear`, which tickets.connectors does not allow" }],
+  words: ["A command matching `rm -rf` is refused, because it deletes."],
+} as never);
+
 describe("restoring a host file's backup at any time", () => {
   it("is one button for the host file at the foot of Machine, with no save before it", async () => {
     await pageOn("machine");
@@ -36,7 +43,8 @@ describe("restoring a host file's backup at any time", () => {
   it("says the instance's sentence for a restore it refuses", async () => {
     await pageOn("machine", { state: settingsOf({ answers: { restore: () => ({ status: 400, error: "there is no backup of host.json to restore" }) } }) });
     fireEvent.click(screen.getByRole("button", { name: "Restore the backup of host.json" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("there is no backup of host.json to restore");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("there is no backup of host.json to restore");
   });
 
   it("is not offered on a remote instance, whose files are changed on that machine", async () => {
@@ -121,12 +129,6 @@ describe("returning a key to its default", () => {
 });
 
 describe("what the Conventions plugin says besides its keys", () => {
-  const withNotes = (): SettingsView => ({
-    ...viewOf(),
-    plugins: [{ plugin: "conventions@a11ign", installed: "installed for every folder", loads: "a worker's session loads it" }],
-    contract: [{ plugin: "conventions@a11ign", kind: "connector-need", why: "it needs the connector `linear`, which tickets.connectors does not allow" }],
-    words: ["A command matching `rm -rf` is refused, because it deletes."],
-  } as never);
 
   it("is a closed disclosure on Machine with the plugins, the mismatches and the connector and deny words", async () => {
     await pageOn("machine", { state: settingsOf({ view: withNotes }) });

@@ -3,6 +3,8 @@ import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { MenuChevron } from "../tickets/icons.tsx";
 import { useShell } from "./ShellProvider.tsx";
 import { projectLabel } from "./shell-model.ts";
+import type { ChoiceButtonProps } from "./index.types.ts";
+import type { ChipProps, ScopeChipRowProps, ScopeCloseProps } from "./ScopeChips.types.ts";
 
 /**
  * The Project and Goal chips under the Tickets header at 1024px and below, where the sidebar's projects and goals are not drawn. Both open one dialog. Above 1024px they are not drawn
@@ -20,7 +22,7 @@ export function ScopeChips() {
   );
 }
 
-function ScopeChipRow({ open, onOpen }: Readonly<{ open: boolean; onOpen: () => void }>) {
+function ScopeChipRow({ open, onOpen }: ScopeChipRowProps) {
   const { project, goals, goal } = useShell();
   const goalLabel = goals.find(({ id }) => id === goal)?.label ?? "";
   return (
@@ -39,7 +41,7 @@ function ScopeChipRow({ open, onOpen }: Readonly<{ open: boolean; onOpen: () => 
  * @param props.open whether the dialog is open
  * @param props.onOpen opens the dialog
  */
-function Chip({ kind, value, open, onOpen }: Readonly<{ kind: string; value: string; open: boolean; onOpen: () => void }>) {
+function Chip({ kind, value, open, onOpen }: ChipProps) {
   return (
     <button type="button" className="scope-chip" aria-haspopup="dialog" aria-expanded={open} onClick={onOpen}>
       <span className="scope-chip-kind">{kind}</span>{" "}
@@ -55,7 +57,7 @@ function Chip({ kind, value, open, onOpen }: Readonly<{ kind: string; value: str
  * @param props the dialog's content
  * @param props.onClose closes the dialog
  */
-function ScopeDialog({ onClose }: Readonly<{ onClose: () => void }>) {
+function ScopeDialog({ onClose }: ScopeCloseProps) {
   return (
     <div className="sheet-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <ScopeSheet onClose={onClose} />
@@ -63,7 +65,7 @@ function ScopeDialog({ onClose }: Readonly<{ onClose: () => void }>) {
   );
 }
 
-function ScopeSheet({ onClose }: Readonly<{ onClose: () => void }>) {
+function ScopeSheet({ onClose }: ScopeCloseProps) {
   const { dialog, onKeyDown } = useModalFocus(onClose);
   return (
     <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="scope-title" className="sheet scope-sheet" onKeyDown={onKeyDown}>
@@ -74,7 +76,7 @@ function ScopeSheet({ onClose }: Readonly<{ onClose: () => void }>) {
   );
 }
 
-function ScopeHead({ onClose }: Readonly<{ onClose: () => void }>) {
+function ScopeHead({ onClose }: ScopeCloseProps) {
   return (
     <div className="sheet-head">
       <strong id="scope-title">Project and goal</strong>
@@ -124,7 +126,7 @@ function GoalChoices() {
  * @param props.pressed whether it is the one shown
  * @param props.onPress chooses it
  */
-function Choice({ label, count, pressed, onPress }: Readonly<{ label: string; count: number | null; pressed: boolean; onPress: () => void }>) {
+function Choice({ label, count, pressed, onPress }: ChoiceButtonProps) {
   return (
     <button type="button" className="scope-choice" aria-pressed={pressed} onClick={onPress}>
       <span className="scope-choice-label">{label}</span>

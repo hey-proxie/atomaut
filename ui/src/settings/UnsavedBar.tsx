@@ -1,7 +1,5 @@
-import type { EditFile } from "../api/types.ts";
 import { unsavedWords } from "./settings-model.ts";
-
-type Props = Readonly<{ files: readonly Readonly<{ file: EditFile; count: number }>[]; busy: boolean; onDiscard: (file: EditFile) => void; onReview: (file: EditFile) => void }>;
+import type { UnsavedBarProps, UnsavedBarsProps } from "./UnsavedBar.types.ts";
 
 /**
  * The bar that stays at the foot of the page while changes are staged: how many, in which file, Discard to take them back and Review changes to see what the instance's readers say.
@@ -12,7 +10,7 @@ type Props = Readonly<{ files: readonly Readonly<{ file: EditFile; count: number
  * @param props.onDiscard takes back the changes to a file
  * @param props.onReview opens the review of a file's changes
  */
-export function UnsavedBars({ files, busy, onDiscard, onReview }: Props) {
+export function UnsavedBars({ files, busy, onDiscard, onReview }: UnsavedBarsProps) {
   if (files.length === 0) return null;
   return (
     <div className="unsaved-stack">
@@ -21,7 +19,7 @@ export function UnsavedBars({ files, busy, onDiscard, onReview }: Props) {
   );
 }
 
-function unsavedBar({ file, count, label, busy, onDiscard, onReview }: Readonly<{ file: EditFile; count: number; label: string; busy: boolean; onDiscard: (file: EditFile) => void; onReview: (file: EditFile) => void }>) {
+function unsavedBar({ file, count, label, busy, onDiscard, onReview }: UnsavedBarProps) {
   return (
     <div key={file} role="region" aria-label={label} className="unsaved-bar">
       <span className="unsaved-count">{unsavedWords(count)}</span>

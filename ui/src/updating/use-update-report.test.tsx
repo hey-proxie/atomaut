@@ -7,7 +7,7 @@ import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { KEPT_REPORT } from "./kept-report.ts";
 import { BACK_AFTER_MS, SLOW_AFTER_MS, type UpdateInfo } from "./update-model.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 
 /**
  * The page left open across an update reports what it showed (HEY-22): the shell's queue poll of a stand-in instance fails, the shell shows Updating, then Back, and the page sends one report to its own service,

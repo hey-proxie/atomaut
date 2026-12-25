@@ -6,7 +6,7 @@ import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watc
 import { send } from "../api/request.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { ViewConnection } from "../api/types.ts";
-import type { LoopHealth } from "./loop-line.ts";
+import type { LoopHealth } from "./loop-line.types.ts";
 
 /** How often the loop line is read again, in ms. */
 export const LOOP_POLL_MS = 10_000;

@@ -3,7 +3,7 @@ import type { Fetch } from "../api/request.types.ts";
 import type { ConfigView } from "../api/types.ts";
 import type { WriterMore } from "../new-ticket/new-ticket-fixtures.types.ts";
 import type { Run } from "../new-ticket/use-writer-runs.types.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 
 /** Stands between the page and its `fetch`, to hold or watch a call. */
 export type Wrap = (base: ReturnType<typeof standFetch>) => Fetch;

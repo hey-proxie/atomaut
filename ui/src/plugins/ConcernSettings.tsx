@@ -1,6 +1,6 @@
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { SettingRow } from "../settings/SettingRow.tsx";
-import type { Editing } from "../settings/HostFileSection.tsx";
+import type { Editing } from "../settings/HostFileSection.types.ts";
 import { idOf } from "../settings/settings-model.ts";
 import { usePage } from "./PageContext.ts";
 import type { ConcernSettingsProps } from "./ConcernSettings.types.ts";

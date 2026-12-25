@@ -3,6 +3,11 @@ import { settingsFetch, standOf as settingsOf, viewOf, BOARD_FILES } from "../..
 import { render, waitFor } from "@testing-library/react";
 import { SettingsApp } from "./SettingsApp.tsx";
 
+  const older = () => {
+    const view = viewOf();
+    return { ...view, groups: view.groups.map((group) => ({ ...group, rows: group.rows.map(({ page: _page, default: _default, inForce: _inForce, ...rest }) => rest) })) } as unknown as ReturnType<typeof viewOf>;
+  };
+
 describe("the three pages of the split", () => {
   it("Models: the defaults for new work, then the host file's model and effort keys alone", async () => {
     await pageOn("models");
@@ -81,10 +86,6 @@ describe("the rows of a page", () => {
   });
 
   it("draws a row of an instance on an older build, which says no page, on the page the same rule gives it", async () => {
-    const older = () => {
-      const view = viewOf();
-      return { ...view, groups: view.groups.map((group) => ({ ...group, rows: group.rows.map(({ page: _page, default: _default, inForce: _inForce, ...rest }) => rest) })) } as unknown as ReturnType<typeof viewOf>;
-    };
     await pageOn("workers", { state: settingsOf({ view: older }) });
     expect(keysShown()).toEqual(["tickets.stallMinutes", "tickets.preflight", "tickets.drafts", "tickets.capture"]);
     expect(rowOf("tickets.drafts").textContent).toContain("Not set by default");

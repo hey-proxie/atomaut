@@ -1,13 +1,12 @@
 import { useMemo } from "react";
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-import type { EditFile, SettingsView, ViewConnection } from "../api/types.ts";
+import type { EditFile, SettingsView } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { Notes, OutcomeBanner, ReadRefusals } from "./Banners.tsx";
 import { ConventionsNotes } from "./ConventionsNotes.tsx";
 import { EventSources } from "./EventSources.tsx";
-import { HostFileSection, type Editing } from "./HostFileSection.tsx";
+import { HostFileSection } from "./HostFileSection.tsx";
 import { Models, Workers } from "./PageControls.tsx";
 import { ReadFailure } from "./ReadFailure.tsx";
 import { RestoreBackups } from "./RestoreBackups.tsx";
@@ -16,18 +15,17 @@ import { editableRows, filesStaged, idOf, PAGE_WORDS, remoteNote, stagedIn } fro
 import { SettingsSkeleton } from "./SettingsSkeleton.tsx";
 import { UnsavedBars } from "./UnsavedBar.tsx";
 import { useDrafts } from "./use-drafts.ts";
-import { useHostFile, type HostFile } from "./use-host-file.ts";
-
-type ReadResult = ReturnType<typeof usePoll<SettingsView>>;
-type DraftState = ReturnType<typeof useDrafts>;
-type EditableRows = ReturnType<typeof editableRows>;
+import { useHostFile } from "./use-host-file.ts";
+import type { Editing } from "./HostFileSection.types.ts";
+import type { DraftState } from "./use-drafts.types.ts";
+import type { SettingsBannersProps, SettingsBodyProps, SettingsContentOfProps, SettingsPageProps, SettingsSectionsProps, EditableRows, EditingOfInputs } from "./SettingsPage.types.ts";
 
 /**
  * The Settings page of one section of the split.
  * @param props the page's inputs
  * @param props.section the section of the split this page shows
  */
-export function SettingsPage({ section }: Readonly<{ section: Section }>) {
+export function SettingsPage({ section }: SettingsPageProps) {
   return useShell().connectionsReady ? <Content section={section} /> : <div className="settings"><Header section={section} /><SettingsSkeleton /></div>;
 }
 
@@ -36,7 +34,7 @@ export function SettingsPage({ section }: Readonly<{ section: Section }>) {
  * @param props the header's inputs
  * @param props.section the section of the split this page shows
  */
-function Header({ section }: Readonly<{ section: Section }>) {
+function Header({ section }: SettingsPageProps) {
   return (
     <div className="settings-head">
       <h1 className="page-heading">Settings</h1>
@@ -52,19 +50,19 @@ function Header({ section }: Readonly<{ section: Section }>) {
  * @param props the page's inputs
  * @param props.section the section of the split this page shows
  */
-function Content({ section }: Readonly<{ section: Section }>) {
+function Content({ section }: SettingsPageProps) {
   const { client, connection } = useShell();
   const read = usePoll<SettingsView>(client.settings, { connection, isEmpty: () => false });
   const view = read.data;
-  const local = connection === null || connection.kind === "local";
+  const isLocal = connection === null || connection.kind === "local";
   const state = useDrafts(connection?.name ?? "");
   const rows = useMemo(() => (view === null ? [] : editableRows(view)), [view]);
   const flow = useHostFile({ client, read: read.refresh, rows, drafts: state.drafts, discard: state.discard });
   const busy = flow.busy || read.cached;
-  return contentOf({ section, connection, local, read, view, state, rows, flow, busy });
+  return contentOf({ section, connection, local: isLocal, read, view, state, rows, flow, busy });
 }
 
-function contentOf({ section, connection, local, read, view, state, rows, flow, busy }: Readonly<{ section: Section; connection: ViewConnection | null; local: boolean; read: ReadResult; view: SettingsView | null; state: DraftState; rows: EditableRows; flow: HostFile; busy: boolean }>) {
+function contentOf({ section, connection, local, read, view, state, rows, flow, busy }: SettingsContentOfProps) {
   const editing = editingOf({ connection, local, staging: flow.staging, state });
   const bars = local ? barsOf(flow.staging.staged) : [];
   const discard = discardOf(state, rows);
@@ -77,7 +75,7 @@ function contentOf({ section, connection, local, read, view, state, rows, flow, 
   );
 }
 
-function editingOf({ connection, local, staging, state }: Readonly<{ connection: ViewConnection | null; local: boolean; staging: HostFile["staging"]; state: DraftState }>): Editing {
+function editingOf({ connection, local, staging, state }: EditingOfInputs): Editing {
   return {
     drafts: state.drafts, staged: staging.staged, problems: staging.problems, type: state.type,
     remote: local || connection === null ? null : remoteNote(connectionLabel(connection)),
@@ -92,7 +90,7 @@ function discardOf(state: DraftState, rows: EditableRows) {
   return (file: EditFile) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
 }
 
-function settingsPage({ section, connection, read, view, flow, busy, editing, local }: Readonly<{ section: Section; connection: ViewConnection | null; read: ReadResult; view: SettingsView | null; flow: HostFile; busy: boolean; editing: Editing; local: boolean }>) {
+function settingsPage({ section, connection, read, view, flow, busy, editing, local }: SettingsBodyProps) {
   const { outcome } = flow;
   return (
     <div className="settings">
@@ -114,7 +112,7 @@ function settingsPage({ section, connection, read, view, flow, busy, editing, lo
  * @param props.local true when the page reads this machine's own instance
  * @param props.onRestore called to restore the backup of the last saved file
  */
-function Sections({ section, view, flow, busy, editing, local, onRestore }: Readonly<{ section: Section; view: SettingsView; flow: HostFile; busy: boolean; editing: Editing; local: boolean; onRestore: () => void }>) {
+function Sections({ section, view, flow, busy, editing, local, onRestore }: SettingsSectionsProps) {
   return (
     <>
       {bannersOf({ view, flow, busy, onRestore })}
@@ -127,7 +125,7 @@ function Sections({ section, view, flow, busy, editing, local, onRestore }: Read
   );
 }
 
-function bannersOf({ view, flow, busy, onRestore }: Readonly<{ view: SettingsView; flow: HostFile; busy: boolean; onRestore: () => void }>) {
+function bannersOf({ view, flow, busy, onRestore }: SettingsBannersProps) {
   return (
     <>
       <ReadRefusals refusals={view.refusals} />

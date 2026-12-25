@@ -1,5 +1,7 @@
 /** Every link is a plain address, as on the boards, so moving between pages is a page load. */
 
+import type { Page, SettingsSection } from "./routes.types.ts";
+
 /**
  * Where the build is served, as a prefix of every address: empty, the site's root. Astro's `base` is `BASE || "/"`. `ui/test/package.test.ts` holds it to the Astro config's `base`, so the two cannot drift.
  */
@@ -12,11 +14,6 @@ export const SETTINGS_SECTIONS = [
   { id: "machine", label: "Machine" },
   { id: "plugins", label: "Plugins" },
 ] as const;
-
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["id"];
-
-/** The page a route shows: Tickets, Runs, one run, Outcomes, Lessons, or a section of Settings. */
-export type Page = "tickets" | "runs" | "run" | "outcomes" | "lessons" | SettingsSection;
 
 export const ticketsHref = `${BASE}/tickets`;
 export const runsHref = `${BASE}/runs`;

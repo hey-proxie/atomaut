@@ -1,5 +1,6 @@
 import { pageReportOf, PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
-import { TITLES, type Page } from "../shell/routes.ts";
+import { TITLES } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { IDLE_WATCH, pageNameOf, reportAfter, type Watch, type Watched } from "./update-report.ts";
 import { NO_UPDATE, type UpdateView } from "./update-model.ts";
 

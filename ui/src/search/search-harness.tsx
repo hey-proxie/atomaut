@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { HERE, OTHER, queueingConfig, standFetch, ticket, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
 import { ready, type RunFields } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import type { SearchAnswer, SearchingOptions, SearchingResult } from "./search-harness.types.ts";

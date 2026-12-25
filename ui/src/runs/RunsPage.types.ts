@@ -1,6 +1,6 @@
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
-import type { Pool } from "../settings/use-pool.ts";
+import type { Pool } from "../settings/use-pool.types.ts";
 import type { PageState } from "./RunsPage.tsx";
 
 /** The props of the Runs page and its content: the status the rail chose, or null for all runs. */

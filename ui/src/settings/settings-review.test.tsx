@@ -7,7 +7,7 @@ const bar = () => screen.getByRole("region", { name: /^Unsaved changes/ });
 const dialog = () => screen.getByRole("dialog", { name: "Review changes" });
 const review = () => fireEvent.click(within(bar()).getByRole("button", { name: "Review changes" }));
 const type = (key: string, value: string) => fireEvent.change(inputOf(key), { target: { value } });
-const toggle = (key: string) => fireEvent.click(inputOf(key));
+const toggle = () => fireEvent.click(inputOf("tickets.drafts"));
 /** Stages a new stall time, reviews it and saves it. */
 async function saveStall(): Promise<void> {
   type("tickets.stallMinutes", "60");
@@ -42,10 +42,10 @@ describe("staging a change on a row", () => {
     expect(bar().textContent).toContain("host.json");
     expect(within(bar()).getByRole("button", { name: "Discard" })).toBeTruthy();
     expect(rowOf("tickets.drafts").className).not.toContain("setting-row-staged");
-    toggle("tickets.drafts");
+    toggle();
     expect(rowOf("tickets.drafts").className).toContain("setting-row-staged");
     expect(bar().textContent).toContain("2 unsaved changes");
-    toggle("tickets.drafts");
+    toggle();
     expect(bar().textContent).toContain("1 unsaved change");
     type("tickets.stallMinutes", "45");
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
@@ -68,7 +68,7 @@ describe("staging a change on a row", () => {
   it("Discard takes the staged changes of the file back", async () => {
     await pageOn("workers");
     type("tickets.stallMinutes", "60");
-    toggle("tickets.drafts");
+    toggle();
     fireEvent.click(within(bar()).getByRole("button", { name: "Discard" }));
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
     expect(inputOf("tickets.stallMinutes").value).toBe("45");
@@ -156,7 +156,8 @@ describe("restoring the previous file", () => {
     await pageOn("workers", { state: settingsOf({ answers: { restore: () => ({ status: 400, error: "there is no backup of host.json to restore" }) } }) });
     await saveStall();
     fireEvent.click(await screen.findByRole("button", { name: "Restore previous" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("there is no backup of host.json to restore");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("there is no backup of host.json to restore");
   });
 
 });
@@ -209,7 +210,7 @@ describe("the review of one file and its dialog", () => {
 describe("a dangerous key", () => {
   it("says why it is dangerous, offers Save only once the key is ticked by name, and confirms exactly that key", async () => {
     const { fetchWith } = await pageOn("workers");
-    toggle("tickets.drafts");
+    toggle();
     type("tickets.stallMinutes", "60");
     review();
     await screen.findByRole("dialog", { name: "Review changes" });
@@ -233,7 +234,7 @@ describe("a dangerous key", () => {
 
   it("does not save with the dialog's Back, and sends nothing for a dangerous key left unticked", async () => {
     const { fetchWith } = await pageOn("workers");
-    toggle("tickets.drafts");
+    toggle();
     review();
     await screen.findByRole("dialog", { name: "Review changes" });
     expect((within(dialog()).getByRole("button", { name: "Save to host.json" }) as HTMLButtonElement).disabled).toBe(true);
@@ -275,7 +276,7 @@ describe("a save that is not made", () => {
     const state = settingsOf();
     const { fetchWith } = await pageOn("workers", { state });
     type("tickets.stallMinutes", "60");
-    toggle("tickets.drafts");
+    toggle();
     review();
     fireEvent.click(await screen.findByLabelText("I am changing tickets.drafts"));
     const save = await screen.findByRole("button", { name: "Save to host.json" });

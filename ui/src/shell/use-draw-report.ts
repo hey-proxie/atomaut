@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { wasMissedAtStart } from "../api/session-cache.ts";
 import type { Client } from "../api/client.ts";
 import { pageNameOf } from "../updating/update-report.ts";
-import { drawReportOf, isDrawOver, type DrawWatch } from "./draw-report.ts";
-import type { Page } from "./routes.ts";
+import { drawReportOf, isDrawOver } from "./draw-report.ts";
+import type { DrawWatch } from "./draw-report.types.ts";
+import type { Page } from "./routes.types.ts";
 
 /**
  * Sends, once for each page load, how long the page took to draw (HEY-30; see `draw-report.ts`): from the navigation's start to the first frame after hydration with nothing visibly loading, or at the longest

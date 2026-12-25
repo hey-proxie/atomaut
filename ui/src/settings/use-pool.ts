@@ -3,20 +3,8 @@ import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
 import type { QueueView } from "../api/types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
-import type { SaveState } from "./use-choices.ts";
-
-export type Pool = Readonly<{
-  /** How many runs work at once, as the instance last said; null until the queue has been read. */
-  max: number | null;
-  /** Whether workers are paused: the queue's word, where only an explicit `false` is started, as today's page reads it. Null until the queue has been read. */
-  paused: boolean | null;
-  maxState: SaveState;
-  pauseState: SaveState;
-  /** True while the queue shown is the tab's kept copy: the controls wait for the instance's own answer, so Pause never acts on a state that has changed since. */
-  waiting: boolean;
-  setMax: (text: string) => void;
-  togglePause: () => void;
-}>;
+import type { SaveState } from "./use-choices.types.ts";
+import type { Pool, PoolAnswerInputs, SettleSave } from "./use-pool.types.ts";
 
 /**
  * The worker pool's two controls, which save as they change (`/api/max` and `/api/paused`). The queue the shell already polls is what they show; an answer is shown at once and the shell's
@@ -43,18 +31,14 @@ function useKeptAnswer(queue: LifecycleView<QueueView>) {
   return { answered, setAnswered };
 }
 
-async function applyAnswer(
-  { queue, setAnswered }: Readonly<{ queue: LifecycleView<QueueView>; setAnswered: Dispatch<SetStateAction<QueueView | null>> }>,
-  change: Promise<Answer<QueueView>>,
-  settle: (state: SaveState) => void,
-) {
+async function applyAnswer({ queue, setAnswered }: PoolAnswerInputs, change: Promise<Answer<QueueView>>, settle: SettleSave) {
   settle({ kind: "saving" });
   const result = await change;
   showAnswer(setAnswered, result, settle);
   queue.refresh();
 }
 
-function showAnswer(setAnswered: Dispatch<SetStateAction<QueueView | null>>, result: Answer<QueueView>, settle: (state: SaveState) => void) {
+function showAnswer(setAnswered: Dispatch<SetStateAction<QueueView | null>>, result: Answer<QueueView>, settle: SettleSave) {
   if (result.ok) {
     setAnswered(result.data);
     settle({ kind: "saved" });

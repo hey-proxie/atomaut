@@ -1,5 +1,5 @@
 import type { CiWeeksView, FlakesView, InterventionsView, QueueView } from "../api/types.ts";
-import type { Pool } from "../settings/use-pool.ts";
+import type { Pool } from "../settings/use-pool.types.ts";
 import type { poolOf, poolWords } from "./runs-model.ts";
 import type { useCiWeeks } from "./use-ci-weeks.ts";
 import type { useFlakes } from "./use-flakes.ts";

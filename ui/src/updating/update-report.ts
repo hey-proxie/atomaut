@@ -7,7 +7,8 @@
  * record, which says Updating was not shown.
  */
 import type { PageName, PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
-import { TITLES, type Page } from "../shell/routes.ts";
+import { TITLES } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import type { UpdateView } from "./update-model.ts";
 
 /** An Updating the page is watching: its id, the move it shows, when it began, and when it became Slow (null while it has not). */

@@ -1,4 +1,4 @@
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 
 /** The props of the sidebar's search: the page shown, over which the palette opens. */
 export type TicketSearchProps = Readonly<{ page: Page }>;

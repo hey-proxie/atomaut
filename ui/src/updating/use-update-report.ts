@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection } from "../api/types.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { forget, keep, keptReport } from "./kept-report.ts";
 import type { UpdateView } from "./update-model.ts";
 import { IDLE_WATCH, reportAfter, type Watch } from "./update-report.ts";

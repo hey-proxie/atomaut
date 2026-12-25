@@ -3,27 +3,17 @@ import type { EditFile, SettingsView } from "../api/types.ts";
 import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { SearchIcon } from "./icons.tsx";
 import { SettingRow } from "./SettingRow.tsx";
-import { EDIT_FILES, idOf, matchCount, pageGroups, searchWords, visibleGroups, type Drafts, type RowGroup, type Staged } from "./settings-model.ts";
+import { EDIT_FILES, idOf, matchCount, pageGroups, searchWords, visibleGroups } from "./settings-model.ts";
+import type { RowFilter, RowGroup } from "./settings-model.types.ts";
+import type { DefaultsToggleProps, FileHeadingProps, GroupSectionProps, HostFileHeadingProps, HostFileSectionProps, RowGroupsProps, SearchBoxProps, SearchRowProps } from "./HostFileSection.types.ts";
 
 const HOST_WORDS = "What this instance has enabled, as its file says now. The instance read it when it started, except the brief and review notes, which are read for each run. Changes are reviewed, then saved.";
-
-/** What the rows of the page need to draw and to stage a change on. */
-export type Editing = Readonly<{
-  drafts: Drafts;
-  staged: readonly Staged[];
-  problems: Readonly<Record<string, string>>;
-  type: (id: string, text: string) => void;
-  /** Null for a local instance. For a remote one, the sentence that its files are changed on that machine: every input is then read-only. */
-  remote: string | null;
-}>;
-
-type Search = Readonly<{ query: string; setQuery: (query: string) => void; showDefaults: boolean; setShowDefaults: (show: boolean) => void }>;
 
 /**
  * The id of a group's heading, which names its section.
  * @param group the group's name, as its heading reads
  */
-const headingId = (group: string): string => `h-g-${group.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+const headingId = (group: string): string => `h-g-${group.toLowerCase().replaceAll(/[^a-z]+/g, "-")}`;
 
 const ofFile = (groups: readonly RowGroup[], file: EditFile): RowGroup[] =>
   groups.map(({ group, rows }) => ({ group, rows: rows.filter((row) => row.file === file) })).filter(({ rows }) => rows.length > 0);
@@ -37,7 +27,7 @@ const ofFile = (groups: readonly RowGroup[], file: EditFile): RowGroup[] =>
  * @param props.page the page of the split whose rows are drawn
  * @param props.editing what the rows need to draw and to stage a change on
  */
-export function HostFileSection({ view, page, editing }: Readonly<{ view: SettingsView; page: SettingsPage; editing: Editing }>) {
+export function HostFileSection({ view, page, editing }: HostFileSectionProps) {
   const [query, setQuery] = useState("");
   const [showDefaults, setShowDefaults] = useState(true);
   const [hostGroups, projectGroups] = groupsByFile(view, page, { query, showDefaults });
@@ -50,12 +40,12 @@ export function HostFileSection({ view, page, editing }: Readonly<{ view: Settin
   );
 }
 
-function groupsByFile(view: SettingsView, page: SettingsPage, filter: Readonly<{ query: string; showDefaults: boolean }>): RowGroup[][] {
+function groupsByFile(view: SettingsView, page: SettingsPage, filter: RowFilter): RowGroup[][] {
   const groups = visibleGroups(pageGroups(view, page), filter);
   return EDIT_FILES.map((file) => ofFile(groups, file));
 }
 
-function HostFileHeading({ view, page, editing, search }: Readonly<{ view: SettingsView; page: SettingsPage; editing: Editing; search: Search }>) {
+function HostFileHeading({ view, page, editing, search }: HostFileHeadingProps) {
   const words = searchWords(search.query, matchCount(view, page, search.query));
   return (
     <>
@@ -67,7 +57,7 @@ function HostFileHeading({ view, page, editing, search }: Readonly<{ view: Setti
   );
 }
 
-function ProjectFileGroups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; editing: Editing }>) {
+function ProjectFileGroups({ groups, editing }: RowGroupsProps) {
   return groups.length === 0 ? null : (
     <>
       <FileHeading title="Project file" file="project.json" words={null} />
@@ -83,7 +73,7 @@ function ProjectFileGroups({ groups, editing }: Readonly<{ groups: readonly RowG
  * @param props.file the file whose rows follow
  * @param props.words the sentence under the heading, or null for none
  */
-function FileHeading({ title, file, words }: Readonly<{ title: string; file: EditFile; words: string | null }>) {
+function FileHeading({ title, file, words }: FileHeadingProps) {
   return (
     <div className="settings-divider settings-divider-file">
       <h2 className="settings-heading">{title} <code className="settings-file">{file}</code></h2>
@@ -98,7 +88,7 @@ function FileHeading({ title, file, words }: Readonly<{ title: string; file: Edi
  * @param props.groups the groups to draw, each with its rows
  * @param props.editing what the rows need to draw and to stage a change on
  */
-function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; editing: Editing }>) {
+function Groups({ groups, editing }: RowGroupsProps) {
   const stagedIds = new Set(editing.staged.map(({ id }) => id));
   return (
     <>
@@ -109,7 +99,7 @@ function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; edi
   );
 }
 
-function GroupSection({ section, editing, stagedIds }: Readonly<{ section: RowGroup; editing: Editing; stagedIds: Set<string> }>) {
+function GroupSection({ section, editing, stagedIds }: GroupSectionProps) {
   return (
     <section aria-labelledby={headingId(section.group)} className="settings-section">
       <h3 id={headingId(section.group)} className="settings-section-title">{section.group}</h3>
@@ -118,7 +108,7 @@ function GroupSection({ section, editing, stagedIds }: Readonly<{ section: RowGr
   );
 }
 
-function RowCard({ section, editing, stagedIds }: Readonly<{ section: RowGroup; editing: Editing; stagedIds: Set<string> }>) {
+function RowCard({ section, editing, stagedIds }: GroupSectionProps) {
   return (
     <div className="settings-card">
       {section.rows.map((row) => {
@@ -138,7 +128,7 @@ function RowCard({ section, editing, stagedIds }: Readonly<{ section: RowGroup; 
  * @param props.showDefaults whether settings at their defaults are shown
  * @param props.setShowDefaults sets whether settings at their defaults are shown
  */
-function SearchRow({ query, setQuery, showDefaults, setShowDefaults }: Readonly<{ query: string; setQuery: (query: string) => void; showDefaults: boolean; setShowDefaults: (show: boolean) => void }>) {
+function SearchRow({ query, setQuery, showDefaults, setShowDefaults }: SearchRowProps) {
   return (
     <div className="settings-search-row">
       <SearchBox query={query} setQuery={setQuery} />
@@ -147,7 +137,7 @@ function SearchRow({ query, setQuery, showDefaults, setShowDefaults }: Readonly<
   );
 }
 
-function SearchBox({ query, setQuery }: Readonly<{ query: string; setQuery: (query: string) => void }>) {
+function SearchBox({ query, setQuery }: SearchBoxProps) {
   return (
     <label className="settings-search">
       <span className="visually-hidden">Search settings by key or description</span>
@@ -157,7 +147,7 @@ function SearchBox({ query, setQuery }: Readonly<{ query: string; setQuery: (que
   );
 }
 
-function DefaultsToggle({ showDefaults, setShowDefaults }: Readonly<{ showDefaults: boolean; setShowDefaults: (show: boolean) => void }>) {
+function DefaultsToggle({ showDefaults, setShowDefaults }: DefaultsToggleProps) {
   return (
     <label className="settings-check">
       <input type="checkbox" checked={showDefaults} onChange={(event) => setShowDefaults(event.target.checked)} />

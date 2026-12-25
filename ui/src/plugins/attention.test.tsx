@@ -4,7 +4,7 @@ import { HERE, PERSONAL, type Stand } from "../../test/fixtures.ts";
 import { MIN_BACKOFF_MS } from "../api/poll-schedule.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { attentionWords } from "./AttentionBadge.tsx";
 import { PluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
 import type { SubNavOptions } from "./attention.types.ts";

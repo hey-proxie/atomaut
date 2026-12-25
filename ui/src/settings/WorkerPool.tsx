@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { SaveStateText } from "./SaveStateText.tsx";
-import type { Pool } from "./use-pool.ts";
+import type { SetMaxText } from "./use-pool.types.ts";
+import type { PauseControlProps, PoolControlProps } from "./WorkerPool.types.ts";
 
 /**
  * "Worker pool": how many runs work at once, and whether workers are started. Both save as they change.
  * @param props the pool's state and its controls
  * @param props.pool the pool the page reads and changes
  */
-export function WorkerPool({ pool }: Readonly<{ pool: Pool }>) {
+export function WorkerPool({ pool }: PoolControlProps) {
   return (
     <section aria-labelledby="h-workers" className="settings-section">
       <h3 id="h-workers" className="settings-section-title">Worker pool</h3>
@@ -20,7 +21,7 @@ export function WorkerPool({ pool }: Readonly<{ pool: Pool }>) {
   );
 }
 
-function WorkersAtOnceRow({ pool }: Readonly<{ pool: Pool }>) {
+function WorkersAtOnceRow({ pool }: PoolControlProps) {
   return (
     <div className="settings-card-row">
       <div>
@@ -32,7 +33,7 @@ function WorkersAtOnceRow({ pool }: Readonly<{ pool: Pool }>) {
   );
 }
 
-function MaxControl({ pool }: Readonly<{ pool: Pool }>) {
+function MaxControl({ pool }: PoolControlProps) {
   return (
     <span className="settings-control">
       <SaveStateText state={pool.maxState} />
@@ -41,20 +42,20 @@ function MaxControl({ pool }: Readonly<{ pool: Pool }>) {
   );
 }
 
-function WorkersStartedRow({ pool }: Readonly<{ pool: Pool }>) {
-  const paused = pool.paused === true;
+function WorkersStartedRow({ pool }: PoolControlProps) {
+  const isPaused = pool.paused === true;
   return (
     <div className="settings-card-row">
       <div>
-        <span className="settings-label settings-label-block">{paused ? "Workers are paused" : "Workers are started"}</span>
+        <span className="settings-label settings-label-block">{isPaused ? "Workers are paused" : "Workers are started"}</span>
         <span className="settings-section-words">While paused, tickets you queue wait until workers are started.</span>
       </div>
-      <PauseControl pool={pool} paused={paused} />
+      <PauseControl pool={pool} paused={isPaused} />
     </div>
   );
 }
 
-function PauseControl({ pool, paused }: Readonly<{ pool: Pool; paused: boolean }>) {
+function PauseControl({ pool, paused }: PauseControlProps) {
   return (
     <span className="settings-control">
       <SaveStateText state={pool.pauseState} />
@@ -68,7 +69,7 @@ function PauseControl({ pool, paused }: Readonly<{ pool: Pool; paused: boolean }
  * @param props the pool whose number the field shows
  * @param props.pool the pool the page reads and changes
  */
-function MaxInput({ pool }: Readonly<{ pool: Pool }>) {
+function MaxInput({ pool }: PoolControlProps) {
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(pool.max === null ? "" : String(pool.max));
   useEffect(() => {
@@ -79,7 +80,7 @@ function MaxInput({ pool }: Readonly<{ pool: Pool }>) {
   return <input ref={field} id="workers-at-once" className="settings-input settings-input-number" type="number" min={1} step={1} value={text} disabled={pool.max === null || pool.waiting} onChange={(event) => setText(event.target.value)} />;
 }
 
-function useCommitOnChange(field: RefObject<HTMLInputElement | null>, setMax: (text: string) => void) {
+function useCommitOnChange(field: RefObject<HTMLInputElement | null>, setMax: SetMaxText) {
   useEffect(() => {
     const input = field.current;
     const commit = () => setMax(input?.value ?? "");

@@ -4,7 +4,8 @@
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
 import { CONCERNS, controlsOf, isProviderLine, ofAnotherPlugin } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-import { isControlRow, visibleGroups, type RowGroup } from "../settings/settings-model.ts";
+import { isControlRow, visibleGroups } from "../settings/settings-model.ts";
+import type { RowGroup } from "../settings/settings-model.types.ts";
 import { since } from "../runs/runs-model.ts";
 import type { ButtonName, CheckRow, Choice, Concern, ConnectionKind, Plugin, Status } from "./plugins-model.types.ts";
 

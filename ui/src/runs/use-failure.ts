@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { Pool } from "../settings/use-pool.ts";
-import type { SaveState } from "../settings/use-choices.ts";
+import type { Pool } from "../settings/use-pool.types.ts";
+import type { SaveState } from "../settings/use-choices.types.ts";
 import { NOT_PUBLISHED } from "./publish-model.ts";
 import { useDismissable } from "./use-publish.ts";
 import type { Failure, FailureOfProps, UseFailureProps } from "./use-failure.types.ts";

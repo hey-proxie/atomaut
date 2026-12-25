@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
 import { Mark, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";
-import { isSettingsPage, runsHref, settingsHref, ticketsHref, type Page } from "./routes.ts";
+import { isSettingsPage, runsHref, settingsHref, ticketsHref } from "./routes.ts";
+import type { Page } from "./routes.types.ts";
 import { useShell } from "./ShellProvider.tsx";
+import type { PageProps } from "./index.types.ts";
+import type { TopBarTabProps } from "./TopBar.types.ts";
 
 /**
  * The start of the top bar at 1024px and below (A11-427): the mark, which goes to Tickets, and the tabs Tickets, Runs and Settings. At 640px and below the wordmark is left out and the tabs are the
@@ -10,7 +12,7 @@ import { useShell } from "./ShellProvider.tsx";
  * @param props the top bar's inputs.
  * @param props.page the page shown, which marks its tab as current.
  */
-export function TopBarStart({ page }: Readonly<{ page: Page }>) {
+export function TopBarStart({ page }: PageProps) {
   return (
     <>
       <TopBarBrand />
@@ -28,7 +30,7 @@ function TopBarBrand() {
   );
 }
 
-function TopBarTabs({ page }: Readonly<{ page: Page }>) {
+function TopBarTabs({ page }: PageProps) {
   return (
     <nav aria-label="Main" className="tabs">
       {tabsOf(page).map(({ href, label, icon, current, badge }) => <TopBarTab key={label} href={href} label={label} icon={icon} current={current} badge={badge} />)}
@@ -44,7 +46,7 @@ function tabsOf(page: Page) {
   ];
 }
 
-function TopBarTab({ href, label, icon, current, badge }: Readonly<{ href: string; label: string; icon: ReactNode; current: boolean; badge: ReactNode }>) {
+function TopBarTab({ href, label, icon, current, badge }: TopBarTabProps) {
   return (
     <a className="tab" href={href} {...(current ? { "aria-current": "page" as const } : {})}>
       {icon}

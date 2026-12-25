@@ -5,7 +5,7 @@ import { FILED, writerBoard, writerRun } from "../new-ticket/new-ticket-fixtures
 import type { WriterBoard } from "../new-ticket/new-ticket-fixtures.types.ts";
 import { standOn } from "../new-ticket/new-ticket-harness.tsx";
 import type { Run } from "../new-ticket/use-writer-runs.types.ts";
-import type { Page } from "../shell/routes.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import type { DismissFinishedBody, FinishedFields, PageInOptions, PanelOverOptions } from "./notifications-harness.types.ts";
