@@ -20,6 +20,7 @@ import type { FedTrouble } from "../../wait-on/wait-types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
+import { tellPaperworkHold } from "../../paperwork/waiting-note.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -82,7 +83,7 @@ const idleOnWorkingNote = (entry: Entry, seen: string): boolean => entry.phase =
 
 /**
  * Watch the pull requests an idle run waits on or opened. Called for a running run on each pass that finds its agent idle or done with a `working` note; at most one read a minute. The worker is told, with one prompt for all of them, of every
- * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes gets the run one fresh agent, and after that ends the run `needs-human`, naming
+ * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A read that sends no such prompt tells the worker what paperwork holds back its own pull requests (HEY-415, `paperwork/waiting-note.ts`). A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes gets the run one fresh agent, and after that ends the run `needs-human`, naming
  * the pull request and what was done, so it reads Needs you. A pull request that is clear of its trouble drops its record.
  * The feedback watch reads the pull requests of finished runs only, so a run that has not finished gets this watch.
  * The host's reads answer a promise, so the pass does not hold for them, and a read still under way is not started again.
@@ -95,11 +96,17 @@ export function watchWaitedPulls(ctx: PoolContext, entry: Entry, seen: string): 
   if (!idleOnWorkingNote(entry, seen)) return;
   const place = runPlace(ctx, entry);
   const last = pullReadAt.get(place.name);
-  if (waitReading.has(place.name) || watchedPulls(entry).size === 0 || readRecently(last, now())) return;
+  if (waitReading.has(place.name) || !hasPullsToRead(entry) || readRecently(last, now())) return;
   pullReadAt.set(place.name, now());
   waitReading.add(place.name);
   readAndTell(ctx, entry).catch((err) => log(`${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(err).split("\n")[0]}); the next watch asks again`)).finally(() => waitReading.delete(place.name));
 }
+
+/**
+ * Whether an idle run has a pull request to look at: one the watch reads, or one of its own that may be held for paperwork (HEY-415).
+ * @param entry the running run
+ */
+const hasPullsToRead = (entry: Entry): boolean => watchedPulls(entry).size > 0 || openPulls(entry).length > 0;
 
 /**
  * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
@@ -129,8 +136,10 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   const entry = ctx.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(ctx, entry)) return;
   startOwedReviews(ctx, entry, troubles.reads);
-  const fed = await tellWorkerAndRecord(ctx, entry, troubles);
-  endOnStandingBlock({ ctx, entry, troubles, fed });
+  const { fed, prompted } = await tellWorkerAndRecord(ctx, entry, troubles);
+  const acted = endOnStandingBlock({ ctx, entry, troubles, fed });
+  if (prompted || acted) return;
+  await tellPaperworkHold({ ctx, entry, reads: troubles.reads, isStillWaiting: () => sameRun(ctx, entry) && isStillWaiting(ctx, entry) });
 }
 
 /**
@@ -139,14 +148,14 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
  * @param entry the running run
  * @param troubles the read of the run's pull requests
  */
-async function tellWorkerAndRecord(ctx: PoolContext, entry: Entry, troubles: Troubles): Promise<Record<string, FedTrouble>> {
+async function tellWorkerAndRecord(ctx: PoolContext, entry: Entry, troubles: Troubles): Promise<{ fed: Record<string, FedTrouble>; prompted: boolean }> {
   const { now } = ctx;
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
   const refusal = await tellWorker(ctx, entry, fresh);
   const fed = fedAfter(troubles, { before, now: now(), delivery: { told: fresh.length > 0 && refusal === null, refusal } });
   if (JSON.stringify(fed) !== JSON.stringify(before)) updateEach(ctx, runMembers(ctx, entry), (queue, key) => recordFed(queue, key, fed));
-  return fed;
+  return { fed, prompted: fresh.length > 0 && refusal === null };
 }
 
 /**
@@ -156,13 +165,15 @@ async function tellWorkerAndRecord(ctx: PoolContext, entry: Entry, troubles: Tro
  * @param options.entry the running run
  * @param options.troubles the read of the run's pull requests
  * @param options.fed what the board records for each pull request after this pass
+ * @returns whether the run was given a fresh agent or ended
  */
-function endOnStandingBlock({ ctx, entry, troubles, fed }: { ctx: PoolContext; entry: Entry; troubles: Troubles; fed: Record<string, FedTrouble> }): void {
+function endOnStandingBlock({ ctx, entry, troubles, fed }: { ctx: PoolContext; entry: Entry; troubles: Troubles; fed: Record<string, FedTrouble> }): boolean {
   const { now } = ctx;
   const block = standingBlock(troubles, fed, now());
   const current = ctx.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
-  if (block === null || current === undefined || !sameRun(ctx, entry)) return;
+  if (block === null || current === undefined || !sameRun(ctx, entry)) return false;
   if (!freshAgentOnce(ctx, current, { site: "standing-block", why: block })) end(ctx, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
+  return true;
 }
 
 /**
