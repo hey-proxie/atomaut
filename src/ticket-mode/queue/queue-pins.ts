@@ -37,6 +37,20 @@ function keepsToolRoot(publish: NonNullable<Queue["publish"]>): boolean {
   return LIVE.has(publish.phase) || publish.workspace !== undefined;
 }
 
+/** A run that holds a version folder, by the name a person knows it by. */
+export type HeldRun = Readonly<{ run: string; toolVersion: string | null; toolRoot: string }>;
+
+/**
+ * Every run that reads the host file on the version it holds: the live and parked ticket runs ({@link runVersions}), and the publish run and new-ticket runs that hold a folder. PURE.
+ * @param queue the queue whose runs are listed
+ */
+export function heldRuns(queue: Queue): HeldRun[] {
+  const publish = queue.publish !== undefined && keepsToolRoot(queue.publish) ? [{ run: `publish ${queue.publish.id}`, ...queue.publish }] : [];
+  const writers = (queue.writers ?? []).filter((run) => writerLive(run) || run.workspace !== undefined).map((writer) => ({ run: `new ticket ${writer.id}`, ...writer }));
+  const tickets = runVersions(queue).map((entry) => ({ run: entry.key, ...entry }));
+  return [...tickets, ...publish, ...writers].flatMap(({ run, toolVersion, toolRoot }) => (toolRoot === null || toolRoot === undefined ? [] : [{ run, toolVersion: toolVersion ?? null, toolRoot }]));
+}
+
 /** A run `doctor` lists with the copy of atomaut it was started on. */
 export type RunVersion = Readonly<{ key: string; toolVersion: string | null; toolRoot: string | null; pluginCopy: readonly PluginCopy[] }>;
 

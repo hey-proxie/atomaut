@@ -3,6 +3,7 @@
  * WHAT THE DOCTOR ASKS OF THE MACHINE: the readings and programs every row is made from. Types only.
  */
 
+import type { InstalledSettings } from "../tool-copy/version-settings.ts";
 import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
 import type { GitRead } from "../settings-uncommitted.ts";
 import type { Env } from "../paths.ts";
@@ -108,6 +109,8 @@ export type DoctorDeps = Readonly<{
   drain: () => Drain;
   /** Each live or parked run with the version of atomaut it started on, or null when the queue cannot be read (A11-169). */
   runs: () => readonly RunVersion[] | null;
+  /** The installed versions newer than this one and what each knows of the host file (HEY-399). Absent, none is read. */
+  newerVersions?: () => Promise<readonly InstalledSettings[]>;
   /** The queued runs that have waited more than two hours on the same ticket, read from the queue now, or null when the queue cannot be read (A11-298). */
   longWaits: () => readonly LongWait[] | null;
   /** The board's day record of queued waits (HEY-33), read from the state folder now. Absent: doctor says nothing of it. A test injects one, so no file is read. */

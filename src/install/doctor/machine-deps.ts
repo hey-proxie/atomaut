@@ -19,6 +19,7 @@ import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
+import { newerVersionSettings } from "../tool-copy/version-settings.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
 import { join, delimiter } from "node:path";
 import { herdrConfigDir } from "../terminal.ts";
@@ -105,9 +106,9 @@ function installReadings(): Pick<DoctorDeps, "updateStatus" | "drain" | "uiBuild
   };
 }
 
-function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog"> {
+function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog" | "newerVersions"> {
   return {
-    runs: runsReading, longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
+    runs: runsReading, newerVersions: () => newerVersionSettings(toolDir(process.env, homedir()), runningToolVersion()), longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
     flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
     reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     eventTunnel: readEventTunnel, chromium: () => chromiumReport(), reliabilityWatches: reliabilityWatchesOf,

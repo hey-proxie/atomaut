@@ -6,7 +6,7 @@ import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import type { PluginDeps } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
@@ -123,7 +123,7 @@ function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
   const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
   const exec: PluginDeps["exec"] = (file, args) => deps.run(file, [...args]);
   const env = { ...deps.env, USER: deps.user };
-  return loadActive(resolveProviders(host), defaultCatalog(), { deps: { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, blocks: ["exposure"] });
+  return loadActive(resolveKnownProviders(host), defaultCatalog(), { deps: { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, blocks: ["exposure"] });
 }
 
 /**

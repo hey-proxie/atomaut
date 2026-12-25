@@ -19,7 +19,8 @@ export type MonitoringSettings = Readonly<{
 }>;
 
 const FIELD = "tickets.monitoring";
-const KEYS: readonly string[] = ["grafana", "tokenFile", "logs", "metrics"];
+/** The parts of the block. It has one row in the schema, so what a version knows of it is read from here. */
+export const KEYS: readonly string[] = ["grafana", "tokenFile", "logs", "metrics"];
 const SHAPE = "{ \"grafana\": \"<url>\", \"tokenFile\": \"<absolute path>\", \"logs\": \"<url>\", \"metrics\": \"<url>\" }";
 
 /**
