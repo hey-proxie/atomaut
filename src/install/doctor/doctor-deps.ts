@@ -128,6 +128,8 @@ export type DoctorDeps = Readonly<{
   pluginCopies: (wanted: readonly string[]) => readonly PluginCopy[];
   /** The release tags this install holds, with no network (A11-90). */
   releaseTags: () => string[];
+  /** atomaut's own release as the plugins' account says it (`toolVersionOf`); read off this install when absent. */
+  toolVersion?: () => string;
   /**
    * What a reviewer plugin's checks ask of core (A11-161): the gate's loader, and its refusal when its modules do not load (A11-144). Asked only of an enabled reviewer, so a machine with none
    * loads no gate. A test injects one, so no module is loaded.

@@ -83,6 +83,9 @@ export const SPAWNS_GIT_THROUGH_EXPRESSION = /\b(?:execFileSync|execFile|execSyn
  * on its own terms rather than passing quietly.
  */
 export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
+  "src/packaging/git-reads-name-their-checkout.test.ts":
+    'holds `execFileSync("git", ...)` only as fixture TEXT that its own call-site parser reads (the pre-#3363 `defaultGit`, and a wrapped call); '
+    + "the file imports no node:child_process, and its repositories are in `git-reads-name-their-checkout.e2e.test.ts`",
   "src/packaging/acceptance-prose.test.ts":
     'passes the string "git" to `onlyResolves()`, a local predicate standing in for the injected '
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "

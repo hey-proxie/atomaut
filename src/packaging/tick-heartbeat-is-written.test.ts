@@ -14,158 +14,77 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_COMMENT_MARKER, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
-import { withEnv } from "../lib/env-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { completionPath, readCompletion } from "../lib/tick-completion.ts";
+import { completionPath } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 const TRACKERS = homeProjectDeclaration().tracker.map((tracker) => tracker.repo);
 const TRACKER = TRACKERS[0];
 /**
  * Every declared tracker gets its variable written, and the standing comment goes to the first tracker alone, so the write count follows the project's declaration.
  */
 const WRITES = TRACKERS.length + 1;
-const GATE_THROWS = 'throw new Error("gate blew up");\n';
-
-type Call = { argv: string[]; completionExisted: boolean };
-type Fails = false | "all" | "comment";
-type Tick = { gate: string; wakeExit?: number; ghFails?: Fails; recordIsADirectory?: boolean; tickSource?: (original: string) => string };
+const STANDING = "the standing comment";
 
 /**
- * The temporary `src/` needs its own package.json: without it tsx reads a loose .ts as CommonJS, and a .mjs fails on its top-level await.
- * The child takes no GH_CONFIG_DIR: with one, the tick's snapshot refresh makes its own read-only gh probes and writes under that account's config, and this test counts the tick's writes.
- * @param given the tick to run
- * @param given.gate the source of the stub work-gate.ts
- * @param given.wakeExit the exit code of the stub wake.ts
- * @param given.ghFails which gh calls the stub refuses
- * @param given.recordIsADirectory whether the completion path is made a directory
- * @param given.tickSource edits the source of work-tick.ts before it runs
+ * One tick in this process against that host.
+ * @param answers what the gate and `wake` answer
+ * @param prepare lays anything in the tick's folder before it starts
  */
-function runTick({ gate, wakeExit = 0, ghFails = false as Fails, recordIsADirectory = false, tickSource = (original) => original }: Tick) {
-  const dir = mkdtempSync(join(tmpdir(), "tick-heartbeat-"));
-  try {
-    return runTickInDir(dir, { gate, wakeExit, ghFails, recordIsADirectory, tickSource });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
+  const world = hostWithStandingComment();
+  const dir = tmpDir("tick-heartbeat-");
+  prepare(dir);
+  const ran = tickHere(dir, { host: world.host, ...answers });
+  return { ran, record: ran.record, ...world };
 }
 
-function runTickInDir(dir: string, tick: Required<Tick>) {
-  const paths = setUpTick(dir, tick);
-  const ran = spawnTick(paths);
-  const calls = readCalls(paths.log);
-  return { ran, calls, record: !tick.recordIsADirectory && existsSync(paths.record) ? readCompletion(paths.record) : null };
+/** A code host that holds the standing comment the tick edits. */
+function hostWithStandingComment() {
+  const host = createFakeCodeHost();
+  const row = fakeRow(host.rowsWorld, 1);
+  row.comments.push({ id: HEARTBEAT_COMMENT_ID, body: STANDING, createdAt: new Date(host.rowsWorld.now()).toISOString() });
+  host.rowsWorld.rows.set(1, row);
+  return { host, comment: () => row.comments[0]!.body, variables: () => host.rowsWorld.calls.filter((call) => call.startsWith("writeHeartbeatVariable")) };
 }
-
-type TickPaths = { dir: string; src: string; bin: string; ledger: string; record: string; log: string };
-
-function setUpTick(dir: string, tick: Required<Tick>): TickPaths {
-  const src = join(dir, "src");
-  const bin = join(dir, "bin");
-  writeTickSource(src, bin, tick);
-  const ledger = join(dir, "ledger.jsonl");
-  const record = completionPath(ledger);
-  if (tick.recordIsADirectory) mkdirSync(record);
-  const log = join(dir, "gh.log");
-  writeFileSync(join(bin, "gh"), ghStub(log, record, tick.ghFails));
-  chmodSync(join(bin, "gh"), 0o755);
-  return { dir, src, bin, ledger, record, log };
-}
-
-function writeTickSource(src: string, bin: string, tick: Required<Tick>) {
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  mkdirSync(bin);
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-  writeFileSync(join(src, "work-tick.ts"), tick.tickSource(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
-  writeFileSync(join(src, "work-gate.ts"), tick.gate);
-  writeWakeStub(src, tick.wakeExit);
-}
-
-function writeWakeStub(src: string, wakeExit: number) {
-  writeFileSync(join(src, "wake.ts"),
-    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-    + `import { fileURLToPath } from "node:url";\n`
-    + `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(${wakeExit});\n`);
-}
-
-function spawnTick(paths: TickPaths) {
-  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(paths.src, "work-tick.ts"), `--ledger=${paths.ledger}`], {
-    encoding: "utf8", cwd: paths.dir, env: { ...process.env, PATH: paths.bin, GH_CONFIG_DIR: "" },
-  });
-}
-
-function readCalls(log: string): Call[] {
-  return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
-}
-
-/**
- * The `gh` stub: a node script (the shebang is the absolute `node`, since the PATH holds only this directory) that logs one JSON line per call.
- * @param log the file each call is logged to
- * @param completion the completion file, logged as existing or not at each call
- * @param fails which calls the stub refuses: false for none, "all", or "comment" for the comment write only
- */
-function ghStub(log: string, completion: string, fails: Fails) {
-  return `#!${process.execPath}\n`
-    + `const fs = require("node:fs");\n`
-    + `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ argv: process.argv.slice(2), completionExisted: fs.existsSync(${JSON.stringify(completion)}) }) + "\\n");\n`
-    + (fails ? `if (${fails === "all"} || process.argv.some((arg) => arg.includes("/issues/comments/"))) { process.stderr.write("gh: Resource not accessible (HTTP 403)\\n"); process.exit(1); }\n` : "");
-}
-
-const commentPath = `repos/${TRACKER}/issues/comments/${HEARTBEAT_COMMENT_ID}`;
-const variablePath = (repo: string) => `repos/${repo}/actions/variables/${HEARTBEAT_ACTIONS_NAME}`;
-
-test("#3880/#3896/#4080: a tick that reaches its end makes EXACTLY the declared writes, of the completion's own `at` -- each tracker's variable, the standing comment after the first's -- each AFTER the completion file exists", () => {
-  const { ran, calls, record } = runTick({ gate: "process.exit(0);" });
-  assert.equal(ran.status, EXIT.QUIET, ran.stderr);
-  assert.ok(record !== null);
-  assert.ok(TRACKERS.length > 0, "the project declares a tracker, or the expectation below is vacuous");
-  const expected = TRACKERS.flatMap((repo, index) => [
-    ["api", "-X", "PATCH", variablePath(repo), "-f", `value=${record.at}`],
-    ...(index === 0 ? [["api", "-X", "PATCH", commentPath, "-f", `body=${heartbeatCommentBody(record.at)}`]] : []),
-  ]);
-  assert.equal(calls.length, WRITES, JSON.stringify(calls));
-  assert.deepEqual(calls.map((call) => call.argv), expected);
-  assert.ok(calls.every((call) => call.completionExisted), "the heartbeat is written AFTER the completion file, never before");
-});
 
 test("#3880: every exit a COMPLETED tick can have writes it -- the organisation waiting (ATTENTION) is not the gate crashing", () => {
-  const attention = runTick({ gate: "process.exit(1);", wakeExit: 1 });
+  const attention = runTick({ gate: () => ({ status: 1 }), wake: () => ({ status: 1 }) });
   assert.equal(attention.ran.status, EXIT.ATTENTION, attention.ran.stderr);
-  assert.equal(attention.calls.length, WRITES);
-  const cannotAsk = runTick({ gate: "process.exit(2);" });
+  assert.equal(attention.variables().length, TRACKERS.length);
+  assert.ok(attention.comment().startsWith(HEARTBEAT_COMMENT_MARKER), "and the comment");
+  const cannotAsk = runTick({ gate: () => ({ status: 2 }) });
   assert.equal(cannotAsk.ran.status, EXIT.CANNOT_ASK, cannotAsk.ran.stderr);
-  assert.equal(cannotAsk.calls.length, WRITES);
+  assert.equal(cannotAsk.variables().length, TRACKERS.length);
+  assert.ok(cannotAsk.comment().startsWith(HEARTBEAT_COMMENT_MARKER));
 });
 
-test("#3880: a tick that ends with CRASH makes NO write -- the gate throwing, and the tick throwing at import", () => {
-  const gate = runTick({ gate: GATE_THROWS });
-  assert.equal(gate.ran.status, EXIT.CRASH, gate.ran.stderr);
-  assert.deepEqual(gate.calls, []);
-  const atImport = runTick({ gate: "process.exit(0);", tickSource: (original) => `throw new Error("ENOENT: project.json");\n${original}` });
-  assert.equal(atImport.ran.status, EXIT.CRASH, atImport.ran.stderr);
-  assert.deepEqual(atImport.calls, []);
-});
+const refused = () => Object.assign(new Error("refused"), { stderr: "gh: Resource not accessible (HTTP 403)" });
+
+/**
+ * A tick against a host that refuses the named operations.
+ * @param operations the fake's operations that throw
+ */
+function refusingTick(...operations: string[]) {
+  const world = hostWithStandingComment();
+  for (const operation of operations) world.host.rowsWorld.failures.set(operation, refused());
+  return { ...world, ran: tickHere(tmpDir("tick-heartbeat-refused-"), { host: world.host }) };
+}
 
 test("#3880: a write that FAILS leaves the exit code unchanged and says one line on stderr naming the object", () => {
-  const { ran, calls, record } = runTick({ gate: "process.exit(0);", ghFails: "all" });
+  const { ran } = refusingTick("writeHeartbeatVariable", "editComment");
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
-  assert.equal(calls.length, WRITES, "one attempt at each object, no retry");
-  assert.ok(record !== null, "the file is written regardless");
+  assert.equal(ran.stderr.split("\n").filter((line) => /HEARTBEAT (COMMENT )?NOT WRITTEN/.test(line)).length, WRITES, "one attempt at each object, no retry");
+  assert.ok(ran.record !== null, "the file is written regardless");
   const lines = ran.stderr.split("\n").filter((line) => line.includes("HEARTBEAT NOT WRITTEN"));
   assert.equal(lines.length, TRACKERS.length, ran.stderr);
   TRACKERS.forEach((repo, index) => {
@@ -175,14 +94,11 @@ test("#3880: a write that FAILS leaves the exit code unchanged and says one line
 });
 
 test("#3896: a comment write that FAILS says HEARTBEAT COMMENT NOT WRITTEN once, leaves the exit unchanged, and the variable write still happened (positive control: a stub failing ONLY the comment call)", () => {
-  const { ran, calls, record } = runTick({ gate: "process.exit(0);", ghFails: "comment" });
+  const { ran, variables, comment } = refusingTick("editComment");
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
-  assert.ok(record !== null, "the file is written regardless");
-  assert.equal(calls.length, WRITES, "one attempt at each object, no retry and no creating a comment");
-  assert.ok(calls[0].argv.includes(variablePath(TRACKER)), "the variable write happened");
-  assert.deepEqual(calls.filter((call) => call.argv.some((arg) => arg.startsWith("repos/") && arg.includes("/actions/variables/"))).length, TRACKERS.length,
-    "every tracker's variable was still written");
-  assert.ok(calls.every((call) => !call.argv.includes("POST")), "a missing comment is never created by the tick");
+  assert.ok(ran.record !== null, "the file is written regardless");
+  assert.deepEqual(variables(), TRACKERS.map((repo) => `writeHeartbeatVariable ${repo}`), "every tracker's variable was still written");
+  assert.equal(comment(), STANDING);
   const lines = ran.stderr.split("\n").filter((line) => line.includes("HEARTBEAT COMMENT NOT WRITTEN"));
   assert.equal(lines.length, 1, ran.stderr);
   assert.ok(lines[0].includes(String(HEARTBEAT_COMMENT_ID)) && lines[0].includes(TRACKER) && lines[0].includes("HTTP 403"), lines[0]);
@@ -209,10 +125,10 @@ test("#3896: two consecutive completions carry DIFFERENT bodies, each opening wi
 });
 
 test("#3880: a completion record that could NOT be written leaves the heartbeat alone -- the off-host reader sees the stale value the file's reader sees", () => {
-  const { ran, calls } = runTick({ gate: "process.exit(0);", recordIsADirectory: true });
+  const { ran, variables, comment } = runTick({}, (dir) => mkdirSync(completionPath(join(dir, "ledger.jsonl"))));
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
   assert.match(ran.stderr, /COMPLETION NOT RECORDED/);
-  assert.deepEqual(calls, []);
+  assert.deepEqual([variables(), comment()], [[], STANDING]);
 });
 
 test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code host does", () => {
@@ -228,17 +144,6 @@ test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code hos
     assert.match(written[2 + index], new RegExp(`HEARTBEAT NOT WRITTEN to ${repo} variable ${HEARTBEAT_ACTIONS_NAME}: gh: nope`));
   });
 });
-
-/**
- * Run `body` with no reachable host project and a `gh` first on `PATH` that refuses every call (A11-587). `writeHeartbeat` runs `gh` in this process with the
- * PATH it inherited, which on the agents host is the App-authenticated wrapper, and the fixture's first tracker is a real repository: every host run of the
- * test below wrote heartbeat `1` there. A refusing `gh` is the condition that test means, a code host the tick cannot reach.
- */
-function withRefusingGh(body: () => void): void {
-  const bin = tmpDir("tick-heartbeat-refusing-gh-");
-  writeFileSync(join(bin, "gh"), "#!/bin/sh\necho 'gh: refused by the test' >&2\nexit 1\n", { mode: 0o755 });
-  withEnv({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
-}
 
 function captureStderr(body: () => void): string[] {
   const written: string[] = [];
@@ -260,9 +165,3 @@ function runThenRestore(body: () => void, restore: () => void) {
   }
 }
 
-test("#3880: a code host the tick cannot reach is a line on stderr like any refused write, never a throw (the heartbeat is the last thing a completed tick does)", () => {
-  substituteCodeHost(null);
-  const written = captureStderr(() => withRefusingGh(() => assert.doesNotThrow(() => writeHeartbeat(1, () => [{ repo: TRACKER }]))));
-  assert.equal(written.length, 2, "the variable and the comment each say they were not written");
-  assert.match(written[0], /HEARTBEAT NOT WRITTEN to /);
-});

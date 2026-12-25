@@ -80,7 +80,7 @@ type RetroClassesWhere = {
   readDoraReport?: (now: number) => ReturnType<typeof readDora> | null; readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>; readUntiered?: () => ReturnType<typeof untieredReadyRows>; readMergedRepositories?: (now: number) => ReturnType<typeof readMerged>;
   readAgentListing?: () => Agent[] | null; readIdleHours?: (now: number) => IdleClaimedHours | null; readOpenRowIncidents?: (now: number) => MergedRowOpenIncident[] | null;
   readInertOptionReading?: (now: number, recorded: string[]) => InertOptionReading | null; readDenials?: (now: number) => SafetyCheckDenialReading | null;
-  readUnderspecifiedStops?: (now: number) => UnderspecifiedReading | null; readSharedRows?: () => any[] | null; readOpenPrs?: () => any[] | null;
+  readUnderspecifiedStops?: (now: number) => UnderspecifiedReading | null; readSharedRows?: () => any[] | null; readOpenPrs?: () => any[] | null; readUnitJournal?: typeof readJournal;
 };
 
 /**
@@ -110,6 +110,7 @@ type RetroClassesWhere = {
  * @param where.readUnderspecifiedStops reads the underspecified stops at a time
  * @param where.readSharedRows reads the closed shared-failure rows
  * @param where.readOpenPrs reads the open pull requests
+ * @param where.readUnitJournal reads that unit's journal
  */
 export function retroClasses(where: RetroClassesWhere) {
   const memory = where.memory === undefined ? freshRetroReads() : where.memory;
@@ -193,10 +194,10 @@ function underspecifiedClass({ now, readUnderspecifiedStops = (at) => attemptDor
   };
 }
 
-function journalClass({ unit = "a11ign-work-tick.service" }: RetroClassesWhere) {
+function journalClass({ unit = "a11ign-work-tick.service", readUnitJournal = readJournal }: RetroClassesWhere) {
   return {
     name: "journal",
-    read: () => ({ journal: readJournal(unit) }),
+    read: () => ({ journal: readUnitJournal(unit) }),
   };
 }
 
