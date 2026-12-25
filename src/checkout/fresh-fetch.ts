@@ -9,6 +9,13 @@ import { callClock, type CallClock } from "../ticks/call-phases.ts";
 
 /** How long one call may take, from the start to the last byte read, when the caller names none: under the outside client's 10 s, so this call's error, which names the phase, is the one logged. */
 export const FRESH_FETCH_TIMEOUT_MS = 9_500;
+/**
+ * How long each of a host's addresses but the last has to accept the connection before the next is tried (A11-345). Node's own is 250 ms, which failed about 1 call in 40 to Linear from the board's host with
+ * `ETIMEDOUT` at 500 ms (two IPv4 addresses): a lost SYN is sent again only after 1 s, so no connection that lost one could ever be made.
+ */
+const CONNECT_ATTEMPT_MS = 2_500;
+/** {@link CONNECT_ATTEMPT_MS} as a request's options. Spread into them: Node hands it to the socket, and its types do not name it on a request. */
+const CONNECT_OPTIONS = { autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_MS };
 /** The redirects a call follows before it is refused, as `fetch` does at 20: a download is redirected once. */
 const MAX_REDIRECTS = 5;
 const REDIRECTED = new Set([301, 302, 303, 307, 308]);
@@ -121,7 +128,7 @@ function armCall(call: ClientRequest, { signal, timeoutMs, clock, resolve, rejec
 function requestOf(url: URL, init: RequestInit | undefined, { bytes, lookup }: Readonly<{ bytes: Buffer | undefined; lookup: LookupFunction | undefined }>): ClientRequest {
   const send = url.protocol === "http:" ? httpRequest : httpsRequest;
   const length = bytes === undefined ? {} : { "content-length": String(bytes.length) };
-  return send(url, { method: init?.method ?? "GET", headers: { ...headersOf(init), ...length }, agent: false, ...(lookup === undefined ? {} : { lookup }) });
+  return send(url, { method: init?.method ?? "GET", headers: { ...headersOf(init), ...length }, agent: false, ...CONNECT_OPTIONS, ...(lookup === undefined ? {} : { lookup }) });
 }
 
 /** Tells `clock` each phase `call` reaches. */

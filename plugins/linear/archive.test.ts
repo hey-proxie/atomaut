@@ -5,17 +5,6 @@ import assert from "node:assert/strict";
 import { FREE_PLAN_ISSUE_LIMIT, MOST_PAGES } from "./archive.ts";
 import { LINEAR_API, linearSource } from "./linear.ts";
 
-/** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
-function linear(pages: unknown[]) {
-  const sent: { query: string; variables: Record<string, unknown> }[] = [];
-  const fetch = (async (url: string, init: RequestInit = {}) => {
-    assert.equal(url, LINEAR_API);
-    sent.push(JSON.parse(String(init.body)));
-    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
-  }) as typeof globalThis.fetch;
-  return { fetch, sent };
-}
-
 const ids = (count: number, from = 0) => Array.from({ length: count }, (_, i) => ({ id: `uuid-${from + i}` }));
 const page = (nodes: unknown[], endCursor: string | null) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } } });
 
@@ -115,4 +104,54 @@ test("A11-535: the reads of a ticket's blockers and relations ask for archived t
   const linking = linear([{ data: { issues: { nodes: [{ id: "uuid-1", relations: { nodes: [{ type: "related", relatedIssue: { identifier: "A11-2" } }] }, inverseRelations: { nodes: [] } }] } } }, { data: { issues: { nodes: [{ id: "uuid-2" }] } } }]);
   assert.deepEqual(await linearSource({ key: "k", fetch: linking.fetch }).link!("A11-1", "A11-2", "related"), { added: false });
   assert.match(linking.sent[0].query, /relations\(includeArchived: true\).*inverseRelations\(includeArchived: true\)/);
+});
+
+const ARCHIVED_AT = "2026-12-05T10:00:00.000Z";
+type Kept = Readonly<{ archivedAt: string | null; type: string; trashed: boolean }>;
+const ARCHIVED_AT_WORK: Kept = { archivedAt: ARCHIVED_AT, type: "started", trashed: false };
+const LEFT_AS_THEY_ARE: readonly Kept[] = [{ ...ARCHIVED_AT_WORK, type: "completed" }, { ...ARCHIVED_AT_WORK, archivedAt: null }, { ...ARCHIVED_AT_WORK, trashed: true }];
+
+const commentable = ({ archivedAt, type, trashed }: Kept) => ({ data: { issues: { nodes: [{ id: "uuid-7", archivedAt, trashed, state: { type }, comments: { nodes: [] } }] } } });
+const UNARCHIVED = { data: { issueUnarchive: { success: true } } };
+const NOT_UNARCHIVED = { data: { issueUnarchive: { success: false } } };
+const commented = { data: { commentCreate: { success: true } } };
+const operationsOf = (sent: { query: string }[]) => sent.map(({ query }) => /issueUnarchive|commentCreate/.exec(query)?.[0] ?? "read");
+
+const assertUnarchivesBefore = async (write: "comment" | "claim") => {
+  const { fetch, sent } = linear([commentable(ARCHIVED_AT_WORK), UNARCHIVED, commented]);
+  await linearSource({ key: "k", fetch })[write]!("A11-7", "text");
+  assert.deepEqual(operationsOf(sent), ["read", "issueUnarchive", "commentCreate"], write);
+  assert.deepEqual(sent[1].variables, { id: "uuid-7" }, write);
+};
+
+/** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
+function linear(pages: unknown[]) {
+  const sent: { query: string; variables: Record<string, unknown> }[] = [];
+  const fetch = (async (url: string, init: RequestInit = {}) => {
+    assert.equal(url, LINEAR_API);
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
+  }) as typeof globalThis.fetch;
+  return { fetch, sent };
+}
+
+const assertCommentsWithoutUnarchiving = async (kept: Kept) => {
+  const { fetch, sent } = linear([commentable(kept), commented]);
+  await linearSource({ key: "k", fetch }).comment!("A11-7", "text");
+  assert.deepEqual(operationsOf(sent), ["read", "commentCreate"], JSON.stringify(kept));
+};
+
+test("A11-345: a comment or a claim on an open ticket that is archived takes it out of the archive first, since Linear refuses a comment on an archived ticket", async () => {
+  await assertUnarchivesBefore("comment");
+  await assertUnarchivesBefore("claim");
+});
+
+test("A11-345: a comment leaves a closed or a deleted ticket in the archive, and writes nothing to the archive of a ticket that is not archived", async () => {
+  for (const kept of LEFT_AS_THEY_ARE) await assertCommentsWithoutUnarchiving(kept);
+});
+
+test("A11-345: a comment throws, and posts nothing, when Linear does not unarchive the ticket", async () => {
+  const { fetch, sent } = linear([commentable(ARCHIVED_AT_WORK), NOT_UNARCHIVED]);
+  await assert.rejects(linearSource({ key: "k", fetch }).comment!("A11-7", "text"), /^Error: Linear did not unarchive A11-7$/);
+  assert.equal(sent.length, 2);
 });

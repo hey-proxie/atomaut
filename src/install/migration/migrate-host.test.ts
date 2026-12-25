@@ -166,11 +166,13 @@ function assertFixLeavesNoAlias(doctor: string, name: string, file: object): voi
 
 /**
  * The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it. Its PATH is the system's alone and its HOME and
- * browsers folder are the host file's, so doctor finds no `claude`, `herdr` or Chromium of this machine's and starts as many programs on every one.
+ * browsers folder are the host file's, so doctor finds no `claude`, `herdr` or Chromium of this machine's and starts as many programs on every one. A `gh` of its own, which refuses every call, comes first:
+ * that PATH leaves the test run's `gh` guard behind, and a machine with a `gh` in `/usr/bin` would run it, leaving its cache in this file's TMPDIR.
  * @param host the path of the host file the child reads
  */
 function plainDoctorEnv(host: string): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, PATH: "/usr/bin:/bin", HOME: dirname(host), PLAYWRIGHT_BROWSERS_PATH: dirname(host), ATOMAUT_HOST: host };
+  writeFileSync(join(dirname(host), "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const env: Record<string, string | undefined> = { ...process.env, PATH: `${dirname(host)}:/usr/bin:/bin`, HOME: dirname(host), PLAYWRIGHT_BROWSERS_PATH: dirname(host), ATOMAUT_HOST: host };
   delete env.ATOMAUT_TICKET;
   return env;
 }
