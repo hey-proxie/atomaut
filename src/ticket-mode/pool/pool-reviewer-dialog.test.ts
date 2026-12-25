@@ -12,6 +12,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { oneLine } from "../../lib/level-line.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -73,7 +74,7 @@ test("A11-496: a reviewer stuck on a dialog the port cannot answer is replaced b
   const lines = await boardLogOf(() => pool.reviewNewHeads());
   assert.deepEqual(reviewer.started, [ref, ref], "a fresh reviewer is started for the same head, though the port reads the stuck one as working");
   assert.equal(pool.pullReviews()[url], "reviewing", "nothing is kept on the pull request");
-  assert.ok(lines.some((line) => line.includes(`${url}: the reviewer stopped on a dialog it cannot answer: "${STUCK}"; its text: ${STUCK_TEXT}`)), "the dialog's text is logged");
+  assert.ok(lines.some((line) => line.includes(`${url}: the reviewer stopped on a dialog it cannot answer: "${STUCK}"; its text: ${oneLine(STUCK_TEXT)}`)), "the dialog's text is logged");
   assert.ok(lines.some((line) => line.includes(`${url}: a fresh reviewer was started at ${HEAD}, once, because its reviewer stopped on a dialog the board cannot classify`)));
   reviewer.showing(ref, null);
   await pool.watchFeedback();

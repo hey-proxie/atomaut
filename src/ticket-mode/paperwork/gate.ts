@@ -4,6 +4,7 @@
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -93,7 +94,7 @@ function hold(look: Look, key: string, misses: string[]): string {
   remember();
   keep(ctx, { at: ctx.now(), url, head: state.head, kind: "held" });
   const list = missList(url, misses);
-  log(`no reviewer started at ${state.head.slice(0, 8)}: ${list}`);
+  log(levelLine(`no reviewer started at ${state.head.slice(0, 8)}: ${list}`, "info"));
   return list;
 }
 
