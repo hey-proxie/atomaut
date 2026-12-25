@@ -9,7 +9,7 @@ import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
-import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;
 
@@ -53,7 +53,7 @@ function releaseForPush(queue: Queue, repo: string, now: number): Queue {
   const released = releaseRepo(queue, repo);
   if (hold?.kind !== "access" || hold.movedTo === undefined) return released;
   const { configured, movedTo } = hold;
-  return holdRepo(released, repo, { kind: "transfer", reason: `${configured} now redirects to ${movedTo}`, since: now, configured, movedTo });
+  return holdRepo(released, repo, transferHold(configured ?? repo, movedTo, now));
 }
 
 /**

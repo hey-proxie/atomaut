@@ -158,3 +158,12 @@ export function holdWords(repo: string, hold: RepoHold): string {
  * @param hold why it is held
  */
 export const heldName = (repo: string, hold: RepoHold): string => hold.movedTo ?? hold.configured ?? repo;
+
+/**
+ * The hold of a clone whose origin names `configured`, which the code host now calls `movedTo`. PURE.
+ *
+ * @param configured the `owner/name` the origin carries
+ * @param movedTo the name the host gave
+ * @param since when the hold began
+ */
+export const transferHold = (configured: string, movedTo: string, since: number): RepoHold => ({ kind: "transfer", reason: `${configured} now redirects to ${movedTo}`, since, configured, movedTo });

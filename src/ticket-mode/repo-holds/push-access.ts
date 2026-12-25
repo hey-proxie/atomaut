@@ -15,7 +15,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { holdRepo, holdWords, isExemptFromHolds, releaseRepo, reposOfEntry } from "./holds.ts";
+import { holdRepo, holdWords, isExemptFromHolds, releaseRepo, reposOfEntry, transferHold } from "./holds.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
 export const PUSH_CHECK_EVERY_MS = 60 * 60_000;
@@ -237,7 +237,7 @@ function release(ctx: PoolContext, repo: string, heard: Heard): void {
 function redirectHold(ctx: PoolContext, repo: string, heard: Heard): RepoHold | undefined {
   const movedTo = movedOf(heard);
   if (movedTo === undefined || !Object.hasOwn(ctx.settings.clones, repo)) return undefined;
-  return { kind: "transfer", reason: `${heard.configured} now redirects to ${movedTo}`, since: ctx.now(), configured: heard.configured, movedTo };
+  return transferHold(heard.configured, movedTo, ctx.now());
 }
 
 /**

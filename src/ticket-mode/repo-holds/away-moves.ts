@@ -59,6 +59,13 @@ function depsOf(ctx: PoolContext, owning: OwningBoardDeps): MoveRouteDeps {
   return { store: ctx.store, source: ctx.source, now: ctx.now, remove: (key) => remove(ctx, key), dismiss: (key) => dismiss(ctx, key), wake: () => ctx.wake.run(), holdStart: (key) => holdStart(ctx, key), stateDir: ctx.settings.stateDir, owning };
 }
 
+/**
+ * Move one run when everything says it may be, or finish the move the board began.
+ *
+ * @param ctx the pool
+ * @param deps what the move acts on
+ * @param listed the run as the pass found it
+ */
 async function moveIfAway(ctx: PoolContext, deps: MoveRouteDeps, listed: Entry): Promise<void> {
   const { key } = listed.ticket;
   const found = awayRunOf(ctx, deps, key);

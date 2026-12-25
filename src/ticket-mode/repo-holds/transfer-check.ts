@@ -21,7 +21,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
-import { holdRepo, holdWords, releaseRepo } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepo, transferHold } from "./holds.ts";
 import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */
@@ -206,7 +206,7 @@ function releaseTransfer(ctx: PoolContext, answer: Answer): void {
  */
 function holdTransfer(ctx: PoolContext, answer: Answer): void {
   const { clone, configured, current } = answer;
-  const hold = { kind: "transfer" as const, reason: `${configured} now redirects to ${current}`, since: ctx.now(), configured, movedTo: current ?? undefined };
+  const hold = transferHold(configured, current as string, ctx.now());
   const standing = ctx.store.get().repoHolds?.[clone];
   update(ctx, (queue) => holdRepo(queue, clone, hold));
   if (standing?.configured !== configured || standing.movedTo !== current) log(`${clone}: its origin ${configured} now redirects to ${current}; held (${holdWords(clone, hold)})`);
