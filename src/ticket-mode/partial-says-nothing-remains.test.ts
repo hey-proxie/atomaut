@@ -22,17 +22,17 @@ const REAL_REMAINDERS = ["Partial: step 2 of 3: the board view; step 3 remains",
  */
 const wordsOf = (line: string): string => line.replace(/^.*?Partial:\**\s*/, "");
 
-test("A11-239: each wording that says nothing remains is refused by `pr:open`'s report and by CI's, with the last step's own fix, beside `Refs` or `Closes`", () => {
-  for (const verb of ["Refs", "Closes"]) {
-    for (const line of NOTHING_REMAINS) {
-      const body = `${verb} A11-239\n\n${line}\n`;
-      for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) {
-        assert.equal(report?.ok, false, JSON.stringify(body));
-        assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
-        assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
-      }
-    }
+/** Asserts that a last step whose `body` says nothing remains is refused by both reports, with the fix the last step needs. */
+function assertRefusedAsLastStep(body: string): void {
+  for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) {
+    assert.equal(report?.ok, false, JSON.stringify(body));
+    assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
+    assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
   }
+}
+
+test("A11-239: each wording that says nothing remains is refused by `pr:open`'s report and by CI's, with the last step's own fix, beside `Refs` or `Closes`", () => {
+  for (const verb of ["Refs", "Closes"]) for (const line of NOTHING_REMAINS) assertRefusedAsLastStep(`${verb} A11-239\n\n${line}\n`);
 });
 
 test("A11-239: the refusal is the report's first after `Closes: none`, so the A11-92 refusal does not offer `Refs` to a last step", () => {
