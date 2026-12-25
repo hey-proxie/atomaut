@@ -3,7 +3,7 @@
 /** HEY-141: a run's pane is moved into a scope of its own, with what already runs under it; HEY-143: no scope has a memory cap */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { liftCapsArgs, paneIdsOf, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArgs } from "./scope.ts";
+import { liftCapsArguments, paneIdsOf, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArgs } from "./scope.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -62,11 +62,11 @@ test("HEY-141: a shell already in a run's scope gets no second one, and nothing 
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: { cgroup, score: 500, children: [] } });
   assert.equal(await scopeShell(host.seams, RUN), null);
-  assert.deepEqual(host.calls, [liftCapsArgs("agent-org-run-HEY_141-7.scope")]);
+  assert.deepEqual(host.calls, [liftCapsArguments("agent-org-run-HEY_141-7.scope")]);
 });
 
 test("HEY-143: the lift takes both memory limits off the scope until the next boot", () => {
-  assert.deepEqual(liftCapsArgs(SCOPE).slice(5), ["SetUnitProperties", "sba(sv)", SCOPE, "true", "2", "MemoryMax", "t", "18446744073709551615", "MemorySwapMax", "t", "18446744073709551615"]);
+  assert.deepEqual(liftCapsArguments(SCOPE).slice(5), ["SetUnitProperties", "sba(sv)", SCOPE, "true", "2", "MemoryMax", "t", "18446744073709551615", "MemorySwapMax", "t", "18446744073709551615"]);
 });
 
 test("HEY-143: a cap that cannot be lifted is said, and what was left outside still joins the scope", async () => {

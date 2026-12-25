@@ -56,7 +56,7 @@ export const asRoot = (finding: Finding, command: string): Finding => ({ ...find
  * (`sysctl -w`) is gone at the next one. Comments and spacing are not compared. A refused read is `NOT READ`; a difference carries the command either way.
  * @param reads @returns {Finding[]}
  */
-export function hangConfFindings(reads: HostReads): Finding[] {
+export function hangConfigFindings(reads: HostReads): Finding[] {
   const differs = hangDifferences(reads);
   if (differs.length === 0) return [];
   const apply = `As root, from the atomaut checkout: \`${HANG_APPLY}\`.`;

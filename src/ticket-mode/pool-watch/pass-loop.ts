@@ -17,7 +17,7 @@ import { reconcileExposure } from "../pool/pool-exposure.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
-import { sweepRunTmp } from "../run-environment/run-isolation.ts";
+import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
 import { retryCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
 import { watch } from "./running-watch.ts";
@@ -66,7 +66,7 @@ async function passOnce(ctx: PoolContext): Promise<void> {
   refreshHostAlerts(ctx);
   refreshClaudeLogin(ctx);
   keepLiaisonSeat(ctx);
-  const sweeping = sweepRunTmp(ctx);
+  const sweeping = sweepRunTemporary(ctx);
   if (sweeping !== undefined) await sweeping;
 }
 

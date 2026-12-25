@@ -11,7 +11,7 @@ import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { hostFileReadable } from "../run-environment/host-file-check.ts";
+import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";
@@ -100,5 +100,5 @@ test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings"
 test("the read the instance passes is true for a file, and false for a missing path and a directory", () => {
   const dir = tmpDir("ticket-host-file-");
   writeFileSync(join(dir, "host.json"), "{}\n");
-  assert.deepEqual([hostFileReadable(join(dir, "host.json")), hostFileReadable(join(dir, "absent.json")), hostFileReadable(dir)], [true, false, false]);
+  assert.deepEqual([isHostFileReadable(join(dir, "host.json")), isHostFileReadable(join(dir, "absent.json")), isHostFileReadable(dir)], [true, false, false]);
 });

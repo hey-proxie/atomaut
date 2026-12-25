@@ -17,9 +17,11 @@ import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, d
 import { log, type Miss } from "./pool-state.ts";
 import { type Looks, looksOf } from "../herdr-events/looks.ts";
 import { type FitState, newFitState } from "../host-pressure/pool-fit.ts";
-import { newHostAlertState, type HostAlertState } from "../run-environment/host-alerts.ts";
+import { newHostAlertState } from "../run-environment/host-alerts.ts";
+import type { HostAlertState } from "../run-environment/host-alerts.types.ts";
 import { newClaudeLoginState, type ClaudeLoginState } from "../claude-account/claude-login-hold.ts";
-import { newLegacySweepState, type LegacySweepState } from "../run-environment/legacy-tmp.ts";
+import { newLegacySweepState } from "../run-environment/legacy-temporary.ts";
+import type { LegacySweepState } from "../run-environment/legacy-temporary.types.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
 import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
@@ -33,7 +35,8 @@ import type { WaitPolls } from "../wait-on/wait-watch.ts";
 import type { WorkspaceCloses } from "./pool-close.ts";
 import { livePaneClaudeStart } from "../run-environment/claude-process-start.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
-import { livePaneEnv, type PaneEnv } from "../run-environment/run-env.ts";
+import { livePaneEnvironment } from "../run-environment/run-environment.ts";
+import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import type { ExposureState } from "./pool-exposure.ts";
 import type { ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
@@ -197,7 +200,7 @@ export type PoolContext = Readonly<{
   /** The keys of the environment a restored pane lacked, by herdr name, for a run that was working when it was read: it is started again when its agent first sits at a prompt (A11-279). Kept in memory: an instance that starts reads every run afresh. */
   envLost: Map<string, readonly string[]>;
   /** The environment of the Claude process in a pane (A11-279). */
-  paneEnv: PaneEnv;
+  paneEnv: PaneEnvironment;
   /** When the Claude process in a pane started (HEY-182). */
   paneClaudeStart: PaneClaudeStart;
   /** What the pool last read of the exposure's serves (A11-279). */
@@ -294,7 +297,7 @@ function boardStateOf(deps: PoolDeps, store: QueueStore, seams: ReturnType<typeo
   const { settings, herdrCall } = seams;
   return {
     calls: deps.calls ?? callOutcomes,
-    paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
+    paneEnv: deps.paneEnv ?? livePaneEnvironment(herdrCall, settings.herdrSession),
     paneClaudeStart: deps.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,
   };

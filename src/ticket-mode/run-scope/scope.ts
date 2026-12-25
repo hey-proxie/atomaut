@@ -76,7 +76,7 @@ async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number):
 /** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null. */
 async function liftCaps({ seams, scope }: Move): Promise<string | null> {
   try {
-    await seams.busctl(liftCapsArgs(scope));
+    await seams.busctl(liftCapsArguments(scope));
     return null;
   } catch (err) {
     return `a memory cap of an earlier release may still be on the run's scope (${reasonOf(err)})`;
@@ -84,7 +84,7 @@ async function liftCaps({ seams, scope }: Move): Promise<string | null> {
 }
 
 /** The `SetUnitProperties` call that takes the memory and swap limits off `scope` until the next boot. PURE. */
-export function liftCapsArgs(scope: string): string[] {
+export function liftCapsArguments(scope: string): string[] {
   return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", NO_LIMIT, "MemorySwapMax", "t", NO_LIMIT];
 }
 

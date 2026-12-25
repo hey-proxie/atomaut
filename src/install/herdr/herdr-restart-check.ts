@@ -39,7 +39,7 @@ import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROM
 import { runPlace } from "../../ticket-mode/pool/pool-state.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-environment/run-env.ts";
+import { livePaneEnvironment, runEnvOf } from "../../ticket-mode/run-environment/run-environment.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
 import { directoryOf, replaceFile } from "../shell-command/dir-command.ts";
@@ -235,7 +235,7 @@ function scratchDeps(scratch: Scratch, settings: PoolDeps["settings"]): PoolDeps
   const herdr = poolHerdr(scratch);
   return {
     settings, source: unused("the tracker"), codeHost: unused("the code host"), hook: unused("the hook"), herdr: () => { throw new Error(`a synchronous herdr call is not used by ${COMMAND}`); },
-    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), paneEnv: livePaneEnv(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
+    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), paneEnv: livePaneEnvironment(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
     restartReads: { bootId: LIVE_RESTART_READS.bootId, herdrStart: () => unitStart(scratch) },
   };
 }

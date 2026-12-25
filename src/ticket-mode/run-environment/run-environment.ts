@@ -2,10 +2,11 @@
 import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTmpDir, sessionTmpEnv, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
+import { COMPILE_CACHE_ENV, runTmpDir, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
+import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
 
-export { TMPDIR_ENV };
+export { TMPDIR_ENV } from "../../test-host/session-tmp.ts";
 
 /**
  * The variables a run's shell carries: its ticket and branch (a batch's run has no one ticket, and none), the host file `ticket:worktree` reads, and its private `TMPDIR` under `runTmpBase` with its compile cache inside it (`run-isolation.ts`), when the pool
@@ -16,18 +17,14 @@ export { TMPDIR_ENV };
  * @param given.runTmpBase the base directory of each run's private TMPDIR, when the pool gives runs one
  * @param entry the queue entry of the run: its ticket, and its batch when it is one
  */
-export function runEnvOf({ hostFile, runTmpBase }: Readonly<{ hostFile: string | undefined; runTmpBase?: string | undefined }>, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
+export function runEnvOf({ hostFile, runTmpBase }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : sessionTmpEnv(runTmpDir(runTmpBase, runId))),
+    ...(runTmpBase === undefined ? {} : sessionTemporaryEnvironment(runTmpDir(runTmpBase, runId))),
   };
 }
-
-/** The environment of the Claude process in a pane, or null when it cannot be read: herdr names no Claude process there, or `/proc` refuses it. A read that fails says nothing about the run. The machine's own read asks herdr without holding the loop. */
-export type PaneEnv = (pane: string) => Readonly<Record<string, string>> | null | Promise<Readonly<Record<string, string>> | null>;
-
 /**
  * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`), and `/proc/<pid>/environ` (the same user's) holds the variables it started with.
  * Only reads. `readEnviron` is the seam for `/proc`.
@@ -35,7 +32,7 @@ export type PaneEnv = (pane: string) => Readonly<Record<string, string>> | null 
  * @param herdrSession the herdr session the pane is in
  * @param readEnviron reads a process's `environ` text by its pid, from `/proc` unless a test gives its own
  */
-export function livePaneEnv(herdr: HerdrAsync, herdrSession: string, readEnviron: (pid: number) => string = (pid) => readFileSync(`/proc/${pid}/environ`, "utf8")): PaneEnv {
+export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, readEnviron: ProcessEnvironRead = (pid) => readFileSync(`/proc/${pid}/environ`, "utf8")): PaneEnvironment {
   return async (pane) => {
     try {
       const pid = claudePidOf(await herdr(["--session", herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS));
@@ -62,7 +59,7 @@ export function parseEnviron(text: string): Record<string, string> {
 export function claudePidOf(processInfo: string): number | null {
   const processes = foregroundProcessesOf(processInfo);
   if (!Array.isArray(processes)) return null;
-  const claude = processes.find((p) => p?.name === "claude" && Number.isInteger(p?.pid));
+  const claude = processes.find((p) => p?.name === "claude" && Number.isSafeInteger(p?.pid));
   return claude === undefined ? null : Number(claude.pid);
 }
 

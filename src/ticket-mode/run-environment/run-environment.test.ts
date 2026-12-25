@@ -2,7 +2,7 @@
 // no-token: gh -- herdr and /proc are injected; nothing is spawned and no process is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudePidOf, livePaneEnv, lostKeys, parseEnviron, runEnvOf } from "./run-env.ts";
+import { claudePidOf, livePaneEnvironment, lostKeys, parseEnviron, runEnvOf } from "./run-environment.ts";
 
 /**
  * What `herdr pane process-info` answers for a pane whose foreground is `processes`.
@@ -26,12 +26,12 @@ test("A11-279: parseEnviron reads the NUL-separated pairs of /proc/<pid>/environ
 test("A11-279: livePaneEnv asks herdr for the pane's claude process and reads that process's environment; a failed read is null", async () => {
   const asked: string[][] = [];
   const read: number[] = [];
-  const env = livePaneEnv(async (args) => { asked.push(args); return infoOf([{ name: "claude", pid: 77 }]); }, "tickets", (pid) => { read.push(pid); return "ATOMAUT_TICKET=A11-1\0"; });
-  assert.deepEqual(await env("w1:p1"), { ATOMAUT_TICKET: "A11-1" });
+  const environment = livePaneEnvironment(async (commandArguments) => { asked.push(commandArguments); return infoOf([{ name: "claude", pid: 77 }]); }, "tickets", (pid) => { read.push(pid); return "ATOMAUT_TICKET=A11-1\0"; });
+  assert.deepEqual(await environment("w1:p1"), { ATOMAUT_TICKET: "A11-1" });
   assert.deepEqual([asked, read], [[["--session", "tickets", "pane", "process-info", "--pane", "w1:p1"]], [77]]);
-  assert.equal(await livePaneEnv(async () => infoOf([]), "tickets", () => "X=1\0")("w1:p1"), null, "no claude process in the pane");
-  assert.equal(await livePaneEnv(async () => { throw new Error("pane_not_found"); }, "tickets")("w1:p1"), null, "herdr refuses");
-  assert.equal(await livePaneEnv(async () => infoOf([{ name: "claude", pid: 77 }]), "tickets", () => { throw new Error("EACCES"); })("w1:p1"), null, "/proc refuses");
+  assert.equal(await livePaneEnvironment(async () => infoOf([]), "tickets", () => "X=1\0")("w1:p1"), null, "no claude process in the pane");
+  assert.equal(await livePaneEnvironment(async () => { throw new Error("pane_not_found"); }, "tickets")("w1:p1"), null, "herdr refuses");
+  assert.equal(await livePaneEnvironment(async () => infoOf([{ name: "claude", pid: 77 }]), "tickets", () => { throw new Error("EACCES"); })("w1:p1"), null, "/proc refuses");
 });
 
 test("A11-279: lostKeys lists the keys the pane lacks or holds with another value, except the host file's path, which only has to be there", () => {

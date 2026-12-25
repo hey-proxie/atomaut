@@ -58,11 +58,11 @@ test("A11-135: the record reads one key per line, and a line that is not a key m
 });
 
 test("A11-135: the record is read from the run's folder: none when there is none, and null when it cannot be read", () => {
-  const dir = tmpDir("writer-record");
-  assert.deepEqual(readCreatedKeys(dir), [], "no record yet: nothing was created");
-  writeFileSync(join(dir, CREATED_FILE), '{"identifier":"A11-150"}\n');
-  assert.deepEqual(readCreatedKeys(dir), ["A11-150"]);
-  assert.equal(readCreatedKeys(dir, () => { throw new Error("EACCES"); }), null, "a record that cannot be read is not trusted");
+  const directory = tmpDir("writer-record");
+  assert.deepEqual(readCreatedKeys(directory), [], "no record yet: nothing was created");
+  writeFileSync(join(directory, CREATED_FILE), '{"identifier":"A11-150"}\n');
+  assert.deepEqual(readCreatedKeys(directory), ["A11-150"]);
+  assert.equal(readCreatedKeys(directory, () => { throw new Error("EACCES"); }), null, "a record that cannot be read is not trusted");
 });
 
 test("A11-135: Pick lists a created ticket when it is assigned, in the team or project Pick names, and not otherwise", () => {

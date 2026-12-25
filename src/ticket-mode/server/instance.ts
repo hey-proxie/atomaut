@@ -15,12 +15,12 @@ import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
 import type { startBoardThread } from "../board-thread.ts";
 import type { startHealth } from "../health-route.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
-import { hostFileReadable } from "../run-environment/host-file-check.ts";
+import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { heldLoad } from "../host-pressure/state.ts";
 import { type PressureRead, pressureRead } from "../board-routes/host-route.ts";
 import type { Jobserver } from "../jobserver/service.ts";
-import { LEGACY_TMP_ROOT } from "../run-environment/legacy-tmp.ts";
+import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
 import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
@@ -145,7 +145,7 @@ function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugin
 function hostSeams() {
   return {
     serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(),
-    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(),
+    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(),
   };
 }
 

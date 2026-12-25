@@ -6,8 +6,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
-import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
-import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome } from "../after-merge/verify.ts";
+import { writtenTicketsOf } from "./tickets.ts";
+import { migrationOf, verifyOutcomeOf } from "../after-merge/verify.ts";
+import type { WriterOutcome, CreatedTicket } from "./writer.types.ts";
+import type { JsonValueBox, FileRead } from "./writer.types.ts";
 
 export { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
 
@@ -23,15 +25,6 @@ export { MAX_CREATED } from "./writer-limits.ts";
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 /** The longest reason a run's outcome may give. */
 const REASON_CHARS = 2000;
-
-/** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered. */
-export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string[] }
-  | { kind: "tickets"; tickets: readonly WrittenTicket[]; created: readonly string[] }
-  | { kind: "needs-human"; reason: string; created: readonly string[] }
-  | { kind: "decided"; ticket: string; created: readonly string[] }
-  | { kind: "verified"; verdict: VerifyOutcome; created: readonly string[] }
-  | { kind: "migrated"; entries: readonly MigrationEntry[]; created: readonly string[] }>;
-
 /**
  * A writer run's outcome, from its file's text: `created` with the keys it made, or `needs-human` with the reason and any keys it made before it stopped.
  * Anything else, or text that is not JSON, is the failure the caller shows, named. PURE.
@@ -50,7 +43,7 @@ export function parseWriterOutcome(text: string, mode: WriterMode = "quick"): Wr
  * The text parsed as JSON, boxed so that a text of `null` is told from a text that is not JSON. PURE.
  * @param text the outcome file's text
  */
-function jsonOf(text: string): { value: unknown } | null {
+function jsonOf(text: string): JsonValueBox | null {
   try {
     return { value: JSON.parse(text) };
   } catch {
@@ -146,10 +139,6 @@ function keysIn(value: unknown): string[] | string {
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
-/** A ticket a creation made: its key, and the UUID the answer gave it, which the attach tools name a ticket by. */
-export type CreatedTicket = Readonly<{ identifier: string; id?: string }>;
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Properties of an answer that hold another ticket than the one created. */
@@ -200,21 +189,21 @@ function declaredTicketOf(parsed: unknown, shape: TrackerWriting["createdKey"]):
 
 function shallowestTicketOf(parsed: unknown, field: string): CreatedTicket | null {
   let level: unknown[] = [parsed];
-  while (level.length > 0 && !level.some((entry) => namesTicket(entry, field))) level = level.flatMap(childrenOf);
-  const [found, ...others] = level.filter((entry) => namesTicket(entry, field));
+  while (level.length > 0 && level.every((entry) => !doesNameTicket(entry, field))) level = level.flatMap(childrenOf);
+  const [found, ...others] = level.filter((entry) => doesNameTicket(entry, field));
   return found === undefined || others.length > 0 ? null : ticketAs(found[field] as string, found.id);
 }
 
-const namesTicket = (value: unknown, field: string): value is Record<string, unknown> => isObject(value) && isKey(value[field]);
+const doesNameTicket = (value: unknown, field: string): value is Record<string, unknown> => isObject(value) && isKey(value[field]);
 
 /**
  * Whether the answer's object `value` holds no new ticket: one with an `id` is an entity, so what it holds is another one, and an answer with an `error` made nothing.
  * @param value the answer's object
  */
-const holdsNoCreation = (value: object): boolean => "id" in value || "error" in value;
+const doesHoldNoCreation = (value: object): boolean => "id" in value || "error" in value;
 
 function childrenOf(value: unknown): unknown[] {
-  if (isObject(value) && holdsNoCreation(value)) return [];
+  if (isObject(value) && doesHoldNoCreation(value)) return [];
   if (Array.isArray(value)) return value;
   return isObject(value) ? Object.entries(value).filter(([name]) => !OTHER_TICKETS.has(name)).map(([, child]) => child) : [];
 }
@@ -247,24 +236,24 @@ export const UNREAD_CREATION_LINE = `${JSON.stringify({ unread: true })}\n`;
 
 /**
  * The keys a writer run's folder records as created: none when nothing was, or null when the record cannot be read.
- * @param dir the writer run's folder
+ * @param directory the writer run's folder
  * @param read reads the record's file, `readFileSync` by default
  */
-export function readCreatedKeys(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] | null {
-  return readCreated(dir, read)?.map(({ identifier }) => identifier) ?? null;
+export function readCreatedKeys(directory: string, read: FileRead = (path) => readFileSync(path, "utf8")): string[] | null {
+  return readCreated(directory, read)?.map(({ identifier }) => identifier) ?? null;
 }
 
 /**
  * The tickets the writer run's folder `dir` records as created, each file read through `read`, as {@link readCreatedKeys} reads their keys.
- * @param dir the writer run's folder
+ * @param directory the writer run's folder
  * @param read reads the record's file
  */
-export function readCreated(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): CreatedTicket[] | null {
-  const file = join(dir, CREATED_FILE);
+export function readCreated(directory: string, read: FileRead = (path) => readFileSync(path, "utf8")): CreatedTicket[] | null {
+  const file = join(directory, CREATED_FILE);
   return existsSync(file) ? readRecord(file, read) : [];
 }
 
-function readRecord(file: string, read: (path: string) => string): CreatedTicket[] | null {
+function readRecord(file: string, read: FileRead): CreatedTicket[] | null {
   try {
     return createdOf(read(file));
   } catch {

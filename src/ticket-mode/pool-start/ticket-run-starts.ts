@@ -18,8 +18,8 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { endCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
-import { runEnvOf } from "../run-environment/run-env.ts";
-import { withRunTmpMade } from "../run-environment/run-isolation.ts";
+import { runEnvOf } from "../run-environment/run-environment.ts";
+import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
@@ -338,7 +338,7 @@ async function openRun({ ctx, entry, folder, dir, resume, members = [entry] }: R
 export async function start(ctx: PoolContext, entry: Entry, options: Readonly<{ folder: string; dir: string; resume?: string; first?: string }>): Promise<{ workspace: string; pane: string }> {
   const { folder, dir, resume, first } = options;
   const runId = entry.batch ?? entry.ticket.key;
-  const env = withRunTmpMade(ctx, runEnvOf(ctx, entry), runId);
+  const env = withRunTemporaryMade(ctx, runEnvOf(ctx, entry), runId);
   const { model, effort } = runChoice(ctx, entry);
   const cause = entry.asked ? "asked" : entry.feedback !== undefined ? "feedback" : entry.decisions ? "decisions" : "approved";
   const prompt = first ?? (entry.talk ? talkPrompt(dir) : entry.review === undefined ? firstPrompt(dir) : reviewPrompt(dir, cause));

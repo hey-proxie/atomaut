@@ -5,7 +5,7 @@ import { notQueued, type AfterWriting, type QueueAfter } from "../queue/queue-af
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
-import { type WrittenTicket } from "../run-filing/tickets.ts";
+import type { WrittenTicket } from "../run-filing/tickets.types.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { inPickScope } from "../ticket-picking/pick-scope.ts";

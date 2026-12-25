@@ -2,21 +2,14 @@
 /**
  * The brief of a new-ticket run whose tickets the board files (HEY-285): the request, choices, mode and repositories of the writer's brief, and in place of the tracker's filing tools the shape of the tickets it writes. PURE.
  */
-import { PRIORITIES, type TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { PRIORITIES } from "../../plugins/contracts/tracker.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
-import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
-import type { Placement } from "./writer-placement.ts";
 import { MAX_CREATED } from "./writer-limits.ts";
 import { formText, OUTCOME_FILE, reposText, requestQuoted } from "../worker-files/worker-files.ts";
 import { ATTACH_DIR } from "./tickets.ts";
-
-/** What the brief is written from. */
-export type BoardFiledBrief = Readonly<{
-  run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string; team: string | null; pickTeam: string | null; writing: TrackerWriting;
-}>;
-
+import type { BoardFiledBrief } from "./brief.types.ts";
 /** What each mode asks of the run. */
 const MODE_WORDS: Readonly<Record<TicketWriterMode, string>> = {
   quick: "You are unattended. Nobody will answer a question: the skill's unattended create answers its own grill, and you write the ticket.",
@@ -50,7 +43,7 @@ ${outcomePart(brief.dir)}`;
  * @param brief.writing the tracker plugin's writing
  */
 function requestPart({ request, mode, placement, form, writing }: BoardFiledBrief): string {
-  return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
+  return `# New ticket: ${request.split("\n", 1)[0].slice(0, 120)}
 
 You are a ticket writer on this machine. A person asked for a ticket on the board. Run the \`a11ign:create-ticket\` skill in full for it: its grill, its plan, and its ticket in the skill's format. **You file nothing. The board files your tickets** from your outcome file, with their relations and plans, when this run ends. Wherever the skill or the instruction below says to create a ticket, set a relation or attach a file, write it in the outcome instead. You are granted no tool that writes to ${writing.label}.
 
@@ -120,11 +113,11 @@ function ticketPart({ team, pickTeam, dir }: BoardFiledBrief): string {
 
 /**
  * The outcome file the board files from.
- * @param dir the run's folder
+ * @param directory the run's folder
  */
-function outcomePart(dir: string): string {
+function outcomePart(directory: string): string {
   return `## The outcome file
-Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
+Write \`${directory}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
 ${OUTCOME_EXAMPLE}

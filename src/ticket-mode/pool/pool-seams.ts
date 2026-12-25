@@ -10,10 +10,10 @@ import { type DrainStore } from "../pool-start/pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
 import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { type HookCommand } from "../worker-files/worker-files.ts";
-import { type HostAlertReads } from "../run-environment/host-alerts.ts";
-import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
+import type { HostAlertReads } from "../run-environment/host-alerts.types.ts";
+import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
-import { type PaneEnv } from "../run-environment/run-env.ts";
+import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import { type PreflightExec } from "./preflight.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
@@ -118,7 +118,7 @@ export type PoolDeps = Readonly<{
   /** What the board reads a restart from (A11-279): this boot's id and when herdr's service last started. Absent: the kernel's and the service manager's, which are only read. */
   restartReads?: RestartReads;
   /** The environment of the Claude process in a pane (A11-279): `herdr pane process-info` and `/proc/<pid>/environ` by default, which only read. A test gives the panes' recorded environments. */
-  paneEnv?: PaneEnv;
+  paneEnv?: PaneEnvironment;
   /** When the Claude process in a pane started (HEY-182): `herdr pane process-info` and `/proc` by default, which only read. Background work launched before it is not live. A test gives the panes' start times, or none. */
   paneClaudeStart?: PaneClaudeStart;
   /** Checks, and puts back, the board's and the terminal's serves on the exposure (A11-279); the instance passes the machine's. Absent: the pool checks nothing, as in every test. */
@@ -131,8 +131,8 @@ export type PoolDeps = Readonly<{
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
   privateTmpBase?: string;
-  /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-tmp.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
-  legacyTmp?: LegacyTmp;
+  /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-temporary.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
+  legacyTmp?: LegacyTemporary;
   /** The longest the files of a conflict are given to be listed before its round starts without them (A11-286); a minute when absent. A test gives a short one. */
   listingMs?: number;
   /** The rolling health figures `/api/health` serves, as the board thread works them out now (A11-366): the reliability watches read their tickets' figures here. Absent: no figure is read, and no watch breaches. */

@@ -6,7 +6,7 @@ import { herdrName } from "../pool/pool.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";
-import { runEnvOf } from "../run-environment/run-env.ts";
+import { runEnvOf } from "../run-environment/run-environment.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
 

@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { parseStat } from "../host-pressure/run-processes.ts";
 import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
-import { claudePidOf } from "./run-env.ts";
+import { claudePidOf } from "./run-environment.ts";
 import type { PaneClaudeStart, TextReader } from "./claude-process-start.types.ts";
 
 /** Clock ticks a second on Linux (`getconf CLK_TCK`), as `/proc/<pid>/stat` counts a process's start. */

@@ -1,6 +1,6 @@
 /** A new-ticket request on the board (`WriterRun`): the record of its run, and its status, read from its phase, its wait and its failure. */
 import type { Priority } from "../../run-filing/writer.ts";
-import type { Placement } from "../../run-filing/writer-placement.ts";
+import type { Placement } from "../../run-filing/writer-placement.types.ts";
 import type { AfterWriting, QueueAfter } from "../queue-after-writing.ts";
 
 /**
