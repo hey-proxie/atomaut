@@ -33,11 +33,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pluginSources, toolSources, type ToolFile } from "./tool-source.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Site } from "./merge-method-is-one-fact.types.ts";
 
 /** `gh(["pr", "merge", ...])` invocations, with the argument list as written: through the runner `gh`, or the `run` a plugin's operation is handed. */
 const GH_PR_MERGE = /(?:gh|run)\(\s*\[\s*"pr"\s*,\s*"merge"\s*,([^\]]*)\]/g;
-
-type Site = { file: string; args: string };
 
 const describe = (site: Site) => `${site.file}: ${site.args.trim()}`;
 const isDisarm = (site: Site) => /"--disable-auto"/.test(site.args);
@@ -59,7 +59,7 @@ const realSites = () => mergeCallSitesIn([...toolSources(), ...pluginSources()])
 
 /** Every `gh pr merge` call site in `sources`, swept -- never a hand-written list. */
 function mergeCallSitesIn(sources: ToolFile[]): Site[] {
-  return sources.flatMap(({ path, text }) => [...text.matchAll(GH_PR_MERGE)].map((m) => ({ file: path, args: m[1] })));
+  return sources.flatMap(({ path, text }) => text.matchAll(GH_PR_MERGE).map((m) => ({ file: path, args: m[1] })).toArray());
 }
 
 test("the sweep FINDS the call sites -- a floor, because an empty population passes every assertion below", () => {
@@ -67,9 +67,9 @@ test("the sweep FINDS the call sites -- a floor, because an empty population pas
   assert.ok(sites.length >= 5,
     `expected at least the five known gh pr merge call sites, found ${sites.length}. If the call shape `
     + "changed, this regex now sweeps an empty population and every assertion below passes vacuously.");
-  const files = sites.map((s) => s.file);
+  const files = new Set(sites.map((s) => s.file));
   for (const expected of ["plugins/github/rows/pulls/arming.ts", "plugins/github/rows/pulls/merge-guard-reads.ts", "plugins/github/rows/pulls/auto-merge-disarm.ts", "plugins/github/rows/pulls/pr-hold-calls.ts"]) {
-    assert.ok(files.includes(expected), `${expected} carries a gh pr merge call and the sweep must reach it`);
+    assert.ok(files.has(expected), `${expected} carries a gh pr merge call and the sweep must reach it`);
   }
 });
 
@@ -88,7 +88,7 @@ test("every call site that ARMS or MERGES names --merge explicitly, rather than 
 
 test("--disable-auto is exempt, and deliberately so -- it names no method because it removes one", () => {
   const disarms = realSites().filter(isDisarm);
-  assert.deepEqual(disarms.map((d) => d.file).sort(), ["plugins/github/rows/pulls/auto-merge-disarm.ts", "plugins/github/rows/pulls/pr-hold-calls.ts"], "the hold's disarm (the code host's `disarmHeldPull`) and the code host's disarm of a red leg hold the only disarms");
+  assert.deepEqual(disarms.map((d) => d.file).toSorted(compareCodeUnits), ["plugins/github/rows/pulls/auto-merge-disarm.ts", "plugins/github/rows/pulls/pr-hold-calls.ts"], "the hold's disarm (the code host's `disarmHeldPull`) and the code host's disarm of a red leg hold the only disarms");
   assert.ok(!/"--merge"|"--squash"/.test(disarms[0].args),
     "a disarm takes no merge method; requiring one here would be the guard firing on the honest use");
 });
@@ -106,7 +106,7 @@ const PLANTED = [
 test("POSITIVE CONTROL: a planted --squash, --rebase and method-less call are each CAUGHT and named, an honest arm and a disarm are not", () => {
   const sites = mergeCallSitesIn(PLANTED);
   assert.equal(sites.length, PLANTED.length, "the sweep must find every planted call, including the `io.gh` spelling");
-  assert.deepEqual(forbiddenMethod(sites).map((d) => d.split(":")[0]), ["plugins/github/rows/squashes.ts", "src/squashes.mjs", "src/rebases.mjs"], "a `run(...)` spelling in a plugin is caught like a `gh(...)` in core");
-  assert.deepEqual(methodUnnamed(sites).map((d) => d.split(":")[0]), ["plugins/github/rows/squashes.ts", "src/squashes.mjs", "src/rebases.mjs", "src/silent.mjs"],
+  assert.deepEqual(forbiddenMethod(sites).map((d) => d.split(":", 1)[0]), ["plugins/github/rows/squashes.ts", "src/squashes.mjs", "src/rebases.mjs"], "a `run(...)` spelling in a plugin is caught like a `gh(...)` in core");
+  assert.deepEqual(methodUnnamed(sites).map((d) => d.split(":", 1)[0]), ["plugins/github/rows/squashes.ts", "src/squashes.mjs", "src/rebases.mjs", "src/silent.mjs"],
     "a method other than --merge is not NAMING --merge, and the disarm is exempt");
 });

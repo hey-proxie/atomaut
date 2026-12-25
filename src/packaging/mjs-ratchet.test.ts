@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ScratchTreeInputs } from "./mjs-ratchet.types.ts";
 
 const HERE = fileURLToPath(import.meta.url);
 /**
@@ -20,7 +22,8 @@ const HERE = fileURLToPath(import.meta.url);
  * The gate's copy has no `.git` or baseline and holds the project's helpers, which must never be counted, so the named checkout is judged.
  * Only when no checkout is named does the walk from this file find the baseline.
  */
-const JUDGED = process.env[TOOL_REPO_ENV] || HERE;
+const NAMED_CHECKOUT = process.env[TOOL_REPO_ENV];
+const JUDGED = NAMED_CHECKOUT || HERE;
 
 const baselineAt = (root: string): Baseline => JSON.parse(readFileSync(join(root, BASELINE_FILE), "utf8"));
 /**
@@ -37,7 +40,7 @@ const scriptFilesIn = (root: string): string[] => execFileSync("git", ["-C", roo
  */
 const STAND_INS = ["src/lib/stand-in-one.mjs", "src/lib/stand-in-two.mjs", "src/trace/stand-in-three.cjs"];
 
-function judgeScratch({ files, baseline }: { files: string[]; baseline: Baseline }) {
+function judgeScratch({ files, baseline }: ScratchTreeInputs) {
   const root = scratchTree({ files, baseline });
   try {
     return checkMjsRatchet({ from: root });
@@ -50,7 +53,7 @@ function judgeScratch({ files, baseline }: { files: string[]; baseline: Baseline
  * A scratch tree holding `files` beside `baseline`: no `.git`, so the function WALKS it, which is the path the gate's copy takes. Every control
  * below judges one of these, so none of them can touch the committed baseline.
  */
-function scratchTree({ files, baseline }: { files: string[]; baseline: Baseline }): string {
+function scratchTree({ files, baseline }: ScratchTreeInputs): string {
   const root = mkdtempSync(join(tmpdir(), "mjs-ratchet-"));
   for (const path of files) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -60,7 +63,7 @@ function scratchTree({ files, baseline }: { files: string[]; baseline: Baseline 
   return root;
 }
 
-const listing = (files: string[]): Baseline => ({ files: files.map((path) => basename(path)).sort(), exceptions: [] });
+const listing = (files: string[]): Baseline => ({ files: files.map((path) => basename(path)).toSorted(compareCodeUnits), exceptions: [] });
 
 test("the tool's real tree passes against the committed baseline", (testContext) => {
   const result = checkMjsRatchet({ from: JUDGED });
@@ -70,10 +73,10 @@ test("the tool's real tree passes against the committed baseline", (testContext)
 
 test("THE END STATE: no script source is left anywhere in the tree, and the baseline is empty", () => {
   const root = findBaselineRoot(JUDGED);
-  if (!process.env[TOOL_REPO_ENV]) assert.equal(root, findBaselineRoot(dirname(HERE)), "walking up from this file and from its directory find one root");
+  if (!NAMED_CHECKOUT) assert.equal(root, findBaselineRoot(dirname(HERE)), "walking up from this file and from its directory find one root");
   assert.deepEqual(baselineAt(root), listing([]));
   assert.deepEqual(scriptFilesIn(root).filter((path) => path.startsWith("src/")), []);
-  if (!process.env[TOOL_REPO_ENV]) assert.deepEqual(scriptFilesIn(root), []);
+  if (!NAMED_CHECKOUT) assert.deepEqual(scriptFilesIn(root), []);
 });
 
 test("POSITIVE CONTROL for that emptiness of `src/`: the check SEES a script source and refuses it against the empty baseline, naming it", () => {
