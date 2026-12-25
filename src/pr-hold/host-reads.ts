@@ -9,7 +9,6 @@ import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { AimedRequest, AutoMergeReadout, HeldPr, RowTarget, TargetFacts } from "./host-reads.types.ts";
 import type { RefFact } from "../holds/wait-condition.types.ts";
-import type { PullRequestRef } from "../pulls/pr-hold-state.types.ts";
 
 /** @param pr @returns {string} how a message names it: `#7`, or `agent-org#7` */
 export const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` : `${pr.key}#${pr.number}`);
@@ -42,11 +41,11 @@ export const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer
  * error. The same rule `merge-guard.ts` applies to every one of its own lookups.
  *
  * @param number the pull request's number
- * @param repo `owner/repo`; the first repository's when absent
+ * @param repository `owner/repo`; the first repository's when absent
  */
-export function prLabels(number: number, repo: string = REPO): string[] | null {
+export function prLabels(number: number, repository: string = REPO): string[] | null {
   try {
-    return rows().heldPullLabelsOf({ repo, number, run: hostRun() });
+    return rows().heldPullLabelsOf({ repo: repository, number, run: hostRun() });
   } catch {
     return null;
   }
@@ -54,12 +53,12 @@ export function prLabels(number: number, repo: string = REPO): string[] | null {
 
 /**
  * A pull request's named fields, or `null` when they could not be had. Absence is not proof, so the caller notes it and reads no further edge from it.
- * @param repo `owner/repo` the pull request is in
+ * @param repository `owner/repo` the pull request is in
  * @param number the pull request's number
  * @param fields the comma-separated fields to read, such as `body,comments`
  */
-export function readPullRequest(repo: string, number: number, fields: string): Record<string, any> | null {
-  return rows().pullRequestFieldsOf({ repo, number, fields, run: hostRun() });
+export function readPullRequest(repository: string, number: number, fields: string): Record<string, any> | null {
+  return rows().pullRequestFieldsOf({ repo: repository, number, fields, run: hostRun() });
 }
 
 /**

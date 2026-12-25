@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";

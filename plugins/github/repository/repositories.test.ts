@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { create } from "../index.ts";

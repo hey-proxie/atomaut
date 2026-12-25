@@ -22,26 +22,26 @@ const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER,
 
 /**
  * PR N's head, over REST (`gh api`, the core pool) rather than `gh pr view --json` (GraphQL, the pool that runs out).
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param number the pull request's number
  */
-export const defaultPrHead = (repo: string, number: string): PrHead | null => rows().pullHeadForOpening({ repo, number, run: readerRun() });
+export const defaultPrHead = (repository: string, number: string): PrHead | null => rows().pullHeadForOpening({ repo: repository, number, run: readerRun() });
 
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is
  * a sibling of `run` and not a use of it: `run` is `stdio: "inherit"` and returns nothing, so it cannot hand a body back.
- * #2617: from `repo` when the body's `Closes` named one, else the default tracker.
+ * #2617: from `repository` when the body's `Closes` named one, else the default tracker.
  * @param number the number value
- * @param [repo]
+ * @param [repository]
  */
-export const defaultRowBody = (number: number, repo: string = REPO): string => rows().rowBodyForOpening({ repo, number, run: readerRun() });
+export const defaultRowBody = (number: number, repository: string = REPO): string => rows().rowBodyForOpening({ repo: repository, number, run: readerRun() });
 
 /**
- * #3639: a row's labels over REST like `defaultRowBody`. `repo` is always qualified by `rowOwnerLabel`'s caller.
+ * #3639: a row's labels over REST like `defaultRowBody`. `repository` is always qualified by `rowOwnerLabel`'s caller.
  * @param number the row's number
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  */
-export const defaultRowLabels = (number: number, repo: string): string[] => rows().restLabelNamesOf({ repo, number, run: readerRun() });
+export const defaultRowLabels = (number: number, repository: string): string[] => rows().restLabelNamesOf({ repo: repository, number, run: readerRun() });
 
 /**
  * #3215: the stamp of the tree `pr-open` runs from, read against the body being sent.
@@ -57,12 +57,12 @@ export const defaultGit = (commandArguments: string[]) =>
   execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 /**
- * agent-org#753: the commit `repo` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such
+ * agent-org#753: the commit `repository` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such
  * branch), a throw for any other failure -- which `otherRepositoryHeadRefusal` refuses on rather than read as absent.
- * @param repo the repository to ask
+ * @param repository the repository to ask
  * @param branch the branch name
  */
-export const defaultBranchHead = (repo: string, branch: string): string | null => rows().branchHeadForOpening({ repo, branch, run: quietRun() });
+export const defaultBranchHead = (repository: string, branch: string): string | null => rows().branchHeadForOpening({ repo: repository, branch, run: quietRun() });
 
 /** The login `gh` will author the pull request as -- `gh pr create` runs under the same account (or App) and `GH_CONFIG_DIR`. */
 export const defaultLogin = () => loginThrough((commandArguments) => quietRun()(commandArguments), process.env.ATOMAUT_GH_ROLE);
@@ -155,8 +155,8 @@ function originHeadBase(git: CommandRead): string {
  * #3639: whether THIS repository has the label, over REST. A 404 is "no"; anything else THROWS, because "could not ask" and
  * "absent" are different states and creating a label on the strength of the second would hide an auth or network fault.
  * @param name the label's name
- * @param repo the repository to ask, or the default
+ * @param repository the repository to ask, or the default
  */
-export function defaultLabelExists(name: string, repo?: string): boolean {
-  return rows().isLabelPresentForOpening({ name, repo, run: quietRun() });
+export function defaultLabelExists(name: string, repository?: string): boolean {
+  return rows().isLabelPresentForOpening({ name, repo: repository, run: quietRun() });
 }

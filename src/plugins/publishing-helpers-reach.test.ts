@@ -1,5 +1,5 @@
 /**
- * THE PUBLISHER'S HELPERS REACH A LEAF, NOT THE POOL (HEY-92). `publishing-helpers.ts` is imported by `code-host-slot.ts`, `fakes/deps.ts` and the install programs, so every test that reaches one of those selects on every change to
+ * THE PUBLISHER'S HELPERS REACH A LEAF, NOT THE POOL (HEY-92). `publishing-helpers.ts` is imported by `code-host-slot.ts`, `fakes/dependencies.ts` and the install programs, so every test that reaches one of those selects on every change to
  * whatever the helpers import. They once imported all of `worker-files.ts` (1,300 lines, 83 modules) for `publishBriefText`, and `pool-outcome.ts` for `publishResult`: a change to either selected 67% of the suite.
  * The two functions live in `ticket-mode/brief-text/publish-protocol.ts`, which imports neither.
  *

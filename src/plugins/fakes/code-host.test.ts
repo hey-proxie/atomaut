@@ -494,8 +494,7 @@ test("the fake says which branches it was asked about and which runs it was told
 
 test("a code host of contract 1.21, with no readBranchCi, still passes the suite: both of the branch's checks are skipped with the reason", async () => {
   const { host, probe } = seeded();
-  const older = withoutKeys(host, "readBranchCi");
-  const { passed, skipped } = await branchChecksOf(older, probe);
+  const { passed, skipped } = await branchChecksOf(withoutKeys(host, "readBranchCi"), probe);
   assert.deepEqual([passed, skipped.map(({ check }) => check)], [[], BRANCH_CI_CHECKS]);
   assert.ok(skipped.every(({ reason }) => /the code host has no readBranchCi/.test(reason)));
 });

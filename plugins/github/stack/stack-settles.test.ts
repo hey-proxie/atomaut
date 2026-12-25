@@ -9,7 +9,7 @@ import { createStackSettleReader, MAX_LIST_PAGES, pullsArguments, timelineArgume
 import type { Event, StackSettleReader, Who } from "./stack-settles.types.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const SINCE = Date.parse("2026-11-02T10:00:00Z");

@@ -14,11 +14,11 @@ const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{own
 const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 /**
- * The pull requests of `repo`, in number order.
+ * The pull requests of `repository`, in number order.
  * @param world the world the test seeds
- * @param repo the repository whose pull requests are wanted, `owner/name`
+ * @param repository the repository whose pull requests are wanted, `owner/name`
  */
-const pullsIn = (world: FakeRowsWorld, repo: string): FakeRowPull[] => (isHome(world, repo) ? world.pulls : (world.rules.otherRepos.get(repo) ?? new Map<number, FakeRowPull>())).values().toArray().toSorted((a, b) => a.number - b.number);
+const pullsIn = (world: FakeRowsWorld, repository: string): FakeRowPull[] => (isHome(world, repository) ? world.pulls : (world.rules.otherRepos.get(repository) ?? new Map<number, FakeRowPull>())).values().toArray().toSorted((a, b) => a.number - b.number);
 
 const openIn = (world: FakeRowsWorld, repository: string): FakeRowPull[] => pullsIn(world, repository).filter((pull) => stateOf(pull) === "OPEN");
 
@@ -74,35 +74,35 @@ const labelEnsured = (world: FakeRowsWorld, repository: string, name: string): v
   world.filing.labelsCreatedIn.push(`${repository}:${name}`);
 };
 
-const labelAddedTo = (world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["addLabelToRowIn"]>[0]): void => {
-  const row = rowIn(world, repo, number);
-  if (!isLabelKnown(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
+const labelAddedTo = (world: FakeRowsWorld, { repo: repository, number, label }: Parameters<CodeHostRows["addLabelToRowIn"]>[0]): void => {
+  const row = rowIn(world, repository, number);
+  if (!isLabelKnown(world, label)) throw refusal(`issue edit ${number} --repo ${repository}`, `could not add label: '${label}' not found`);
   if (!row.labels.includes(label)) row.labels.push(label);
 };
 
 const rowFactOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "hasRowLabel"> => ({
-  blockedByOf: ({ repo, number }) => noted(world, `blockedByOf ${repo}#${number}`, () => ({ blockedBy: blockedByNodes(world, rowIn(world, repo, number)) })),
-  bodyAndLabelsOf: ({ repo, number }) => noted(world, `bodyAndLabelsOf ${repo}#${number}`, () => bodyAndLabelsIn(world, repo, number)),
-  rowShapeFactsOf: ({ repo, number }) => noted(world, `rowShapeFactsOf ${repo}#${number}`, () => rowShapeIn(world, repo, number)),
-  hasRowLabel: ({ repo, number, label }) => rowIn(world, repo, number).labels.includes(label),
+  blockedByOf: ({ repo: repository, number }) => noted(world, `blockedByOf ${repository}#${number}`, () => ({ blockedBy: blockedByNodes(world, rowIn(world, repository, number)) })),
+  bodyAndLabelsOf: ({ repo: repository, number }) => noted(world, `bodyAndLabelsOf ${repository}#${number}`, () => bodyAndLabelsIn(world, repository, number)),
+  rowShapeFactsOf: ({ repo: repository, number }) => noted(world, `rowShapeFactsOf ${repository}#${number}`, () => rowShapeIn(world, repository, number)),
+  hasRowLabel: ({ repo: repository, number, label }) => rowIn(world, repository, number).labels.includes(label),
 });
 
 const pullOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf" | "crossReferencingPullsOf"> => ({
-  openPullReviewsOf: ({ repo, limit }) => noted(world, `openPullReviewsOf ${repo} limit ${limit}`, () => openReviewsIn(world, repo, limit)),
-  commitsOfPull: ({ repo, number }) => noted(world, `commitsOfPull ${repo}#${number}`, () => world.rules.commits.get(number) ?? []),
-  closingPullsOf: ({ repo, number }) => noted(world, `closingPullsOf ${repo}#${number}`, () => closingPullsIn(world, repo, number)),
-  crossReferencingPullsOf: ({ repo, number }) => noted(world, `crossReferencingPullsOf ${repo}#${number}`, () => crossReferencesIn(world, repo, number)),
+  openPullReviewsOf: ({ repo: repository, limit }) => noted(world, `openPullReviewsOf ${repository} limit ${limit}`, () => openReviewsIn(world, repository, limit)),
+  commitsOfPull: ({ repo: repository, number }) => noted(world, `commitsOfPull ${repository}#${number}`, () => world.rules.commits.get(number) ?? []),
+  closingPullsOf: ({ repo: repository, number }) => noted(world, `closingPullsOf ${repository}#${number}`, () => closingPullsIn(world, repository, number)),
+  crossReferencingPullsOf: ({ repo: repository, number }) => noted(world, `crossReferencingPullsOf ${repository}#${number}`, () => crossReferencesIn(world, repository, number)),
 });
 
 const pullFileOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "changedPathsOfPull" | "openPullsWithFilesOf" | "pullFilePathsOf" | "compareShaWithMain"> => ({
-  changedPathsOfPull: ({ repo, number }) => noted(world, `changedPathsOfPull ${repo}#${number}`, () => [...(pullIn(world, repo, number).files ?? [])]),
-  openPullsWithFilesOf: ({ repo }) => noted(world, `openPullsWithFilesOf ${repo}`, () => openFilesListingIn(world, repo)),
-  pullFilePathsOf: ({ repo, number }) => noted(world, `pullFilePathsOf ${repo}#${number}`, () => pullFilePathsIn(world, repo, number)),
+  changedPathsOfPull: ({ repo: repository, number }) => noted(world, `changedPathsOfPull ${repository}#${number}`, () => [...(pullIn(world, repository, number).files ?? [])]),
+  openPullsWithFilesOf: ({ repo: repository }) => noted(world, `openPullsWithFilesOf ${repository}`, () => openFilesListingIn(world, repository)),
+  pullFilePathsOf: ({ repo: repository, number }) => noted(world, `pullFilePathsOf ${repository}#${number}`, () => pullFilePathsIn(world, repository, number)),
   compareShaWithMain: ({ sha }) => world.rules.compare.get(sha) ?? null,
 });
 
 const labelOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelIn" | "addLabelToRowIn"> => ({
-  ensureLabelIn: ({ repo, name }) => labelEnsured(world, repo, name),
+  ensureLabelIn: ({ repo: repository, name }) => labelEnsured(world, repository, name),
   addLabelToRowIn: (request) => labelAddedTo(world, request),
 });
 

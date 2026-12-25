@@ -6,7 +6,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRepository, githubReaders } from "../../../../src/readings/dora.ts";
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
-import { fakePluginDependencies } from "../../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";

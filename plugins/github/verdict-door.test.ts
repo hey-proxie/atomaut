@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { create } from "./index.ts";
 
 const PRE_3030 = readFileSync(fileURLToPath(new URL("../../src/packaging/fixtures/reviewer-door/pr-review-verdict.pre-3030.sh", import.meta.url)), "utf8");

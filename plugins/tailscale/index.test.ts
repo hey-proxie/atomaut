@@ -2,7 +2,7 @@
 // no-token: none -- the plugin is handed a stand-in for `tailscale` and fake deps
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "./active.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
-import { fakePluginDependencies } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 import { rows } from "./rows.ts";
 import { SRC } from "./rows.test.support.ts";

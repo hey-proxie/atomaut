@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { MAX_RUNS, recentWorkflowRuns, workflowRunsArguments } from "./workflow-runs.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 

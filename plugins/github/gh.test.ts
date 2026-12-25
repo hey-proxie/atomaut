@@ -2,7 +2,7 @@
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 import { test } from "node:test";
 import { dependenciesFor } from "../../src/plugins/loader.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";

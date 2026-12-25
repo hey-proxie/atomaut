@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { create } from "../index.ts";
 import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
 import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";

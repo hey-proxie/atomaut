@@ -5,7 +5,7 @@ import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./code-host-ci.
 import { stackSettlesOf } from "./code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { pullRecordsOf } from "./code-host-pull-record.ts";
-import type { FakeQueuedHeads, FakeUnqueued } from "./code-host-unqueued.ts";
+import type { FakeQueuedHeads, FakeUnqueued } from "./code-host-unqueued.types.ts";
 import { queuedHeadsOf, unqueuedOf } from "./code-host-unqueued.ts";
 import { HOST } from "./code-host-fake-state.ts";
 import { checksAndClaimsOf } from "./code-host-fake-checks.ts";
@@ -16,7 +16,7 @@ import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMerges
 import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./code-host-ci.types.ts";
 import type { FakeStackSettles } from "./code-host-stack-settles.types.ts";
-import type { FakeRepositoryPaths } from "./code-host-repository-path.ts";
+import type { FakeRepositoryPaths } from "./code-host-repository-path.types.ts";
 import { repositoryPathsOf } from "./code-host-repository-path.ts";
 import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./code-host-fake-state.types.ts";
 import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";

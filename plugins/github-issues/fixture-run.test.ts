@@ -2,7 +2,7 @@
 // no-token: gh -- GitHub is a recorded `fetch` that answers from an in-memory repository (`fake-github.ts`), and the board is the fault-injection fixture instance over in-memory fakes; nothing reaches GitHub
 import { test } from "node:test";
 import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
 import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
 import type { FixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";

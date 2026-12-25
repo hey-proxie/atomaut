@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SRC } from "./rows.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ChildRunOutcome } from "./rows.e2e.types.ts";
 
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
 
@@ -19,26 +21,26 @@ const PROJECT_FILES = ["project/project-config.ts", "board/board-snapshot-scope.
  * @param root the scratch folder the child runs in
  * @param host the host file's path, given to the child as `ATOMAUT_HOST`
  */
-function runChild(code: string, root: string, host: string): Promise<{ code: number | null; stdout: string; stderr: string; loads: string[] }> {
+function runChild(code: string, root: string, host: string): Promise<ChildRunOutcome> {
   const loads = join(root, "loads.txt");
   const preload = join(root, "record-loads.mjs");
-  writeFileSync(preload, `import { registerHooks } from "node:module";
+  writeFileSync(preload, String.raw`import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
 const PROJECT = ${JSON.stringify(PROJECT_FILES.map((file) => `/src/${file}`))};
 registerHooks({ resolve(specifier, context, nextResolve) {
   const resolved = nextResolve(specifier, context);
-  if (PROJECT.some((suffix) => resolved.url.endsWith(suffix))) appendFileSync(${JSON.stringify(loads)}, resolved.url.split("/src/")[1] + "\\n");
+  if (PROJECT.some((suffix) => resolved.url.endsWith(suffix))) appendFileSync(${JSON.stringify(loads)}, resolved.url.split("/src/")[1] + "\n");
   return resolved;
 } });
 `);
-  const args = ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code];
+  const commandArguments = ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, commandArguments, { env: { ...process.env, ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("exit", (exitCode) => done({ code: exitCode, stdout, stderr, loads: existsSync(loads) ? [...new Set(readFileSync(loads, "utf8").split("\n").filter(Boolean))].sort() : [] }));
+    child.on("exit", (exitCode) => done({ code: exitCode, stdout, stderr, loads: existsSync(loads) ? [...new Set(readFileSync(loads, "utf8").split("\n").filter(Boolean))].toSorted(compareCodeUnits) : [] }));
   });
 }
 

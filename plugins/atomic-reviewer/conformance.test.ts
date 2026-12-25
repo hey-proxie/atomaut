@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { create } from "./index.ts";

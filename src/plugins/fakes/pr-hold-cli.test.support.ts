@@ -96,13 +96,13 @@ const noted = (operation: string, request: any): string =>
 
 /**
  * The fake code host of one repository, holding the pull requests, rows and labels the spec gives it. It starts no `gh`, so nothing the child runs reaches GitHub.
- * @param repo the repository the host stands for, as `owner/name`
+ * @param repository the repository the host stands for, as `owner/name`
  * @param seed the pull requests, rows and labels the spec gives that repository
  */
-function hostOf(repo: string, seed: HoldRepositorySpec): ReturnType<typeof createFakeCodeHost> {
+function hostOf(repository: string, seed: HoldRepositorySpec): ReturnType<typeof createFakeCodeHost> {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  world.repo = repo;
+  world.repo = repository;
   seedPulls(world, seed.pulls ?? {});
   const seededRows = Object.entries(seed.rows ?? {});
   for (const [key, row] of seededRows) seedRow(world, key, row);

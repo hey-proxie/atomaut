@@ -3,7 +3,7 @@
 /** HEY-75: no `gh` call of a doctor row goes out with no token, and a rate-limited refusal says when to ask again. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
 import { doctorGhDeps, rateLimitsAsWarnings } from "./doctor-gh.ts";

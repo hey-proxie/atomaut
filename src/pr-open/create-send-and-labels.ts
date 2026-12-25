@@ -405,9 +405,9 @@ function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists,
  * @param dependencies.labelExists answers whether the repository has the label
  * @param dependencies.repo the repository, or null for the default
  */
-function ensureLabel(name: string, { run, labelExists, repo = null }: EnsureLabelSeams) {
-  if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
-  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
+function ensureLabel(name: string, { run, labelExists, repo: repository = null }: EnsureLabelSeams) {
+  if (labelExists === undefined || labelExists(name, ...(repository === null ? [] : [repository]))) return;
+  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }));
 }
 /**
  * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).

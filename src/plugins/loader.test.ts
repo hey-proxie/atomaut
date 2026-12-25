@@ -11,7 +11,7 @@ import { createCallLedger } from "../ticket-mode/outside-calls/call-outcomes.ts"
 import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { PluginModule } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest.types.ts";
-import { fakePluginDependencies } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
 import { buildCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";

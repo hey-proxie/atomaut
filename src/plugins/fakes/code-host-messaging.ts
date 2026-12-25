@@ -7,11 +7,11 @@ import { isClosedUnmerged } from "./pull-closed.ts";
 export const emptyMessaging = (): FakeMessaging => ({ rest: new Map(), runs: new Map(), latestReleases: new Map(), reviewDecisions: new Map(), commenterAssociation: "MEMBER" });
 
 /**
- * Whether `repo` names the world's own repository.
+ * Whether `repository` names the world's own repository.
  * @param world the fake's world, which names its repository
- * @param repo the repository named, as `owner/name` or a placeholder
+ * @param repository the repository named, as `owner/name` or a placeholder
  */
-const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repository);
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
@@ -25,12 +25,12 @@ const stateOfPull = (pull: FakeRowPull): "open" | "closed" => (pull.merged || is
 
 /**
  * One comment the way the comments endpoint gives it.
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param row the row the comment is on
  * @param comment the comment held by the world
  */
-const commentDocument = (repo: string, row: FakeRow, comment: FakeRow["comments"][number]) => ({ id: comment.id, body: comment.body, created_at: comment.createdAt, author_association: comment.association ?? "NONE",
-  user: { login: comment.author ?? "" }, html_url: `https://github.com/${repo}/issues/${row.number}#issuecomment-${comment.id}` });
+const commentDocument = (repository: string, row: FakeRow, comment: FakeRow["comments"][number]) => ({ id: comment.id, body: comment.body, created_at: comment.createdAt, author_association: comment.association ?? "NONE",
+  user: { login: comment.author ?? "" }, html_url: `https://github.com/${repository}/issues/${row.number}#issuecomment-${comment.id}` });
 
 /**
  * The chairman's watch and answers' operations over the world a test seeds. A refused read or write is the world's `failures`, which `createFakeRows` applies to every operation by its name.
@@ -45,11 +45,11 @@ export function messagingOperations(world: FakeRowsWorld): MessagingOperations {
 
 function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowAsync" | "commentOnRowAsync" | "removeLabelAsync" | "addLabelAsync" | "issueCommentsAsync"> {
   return {
-    readRowAsync: async ({ repo, number }) => readRowOf(world, repo, number),
+    readRowAsync: async ({ repo: repository, number }) => readRowOf(world, repository, number),
     commentOnRowAsync: async (request) => addCommentTo(world, request),
     removeLabelAsync: async (request) => removeLabelFrom(world, request),
     addLabelAsync: async (request) => addLabelTo(world, request),
-    issueCommentsAsync: async ({ repo, number }) => rowIn(world, repo, number).comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE", author: { login: c.author ?? "" } })),
+    issueCommentsAsync: async ({ repo: repository, number }) => rowIn(world, repository, number).comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE", author: { login: c.author ?? "" } })),
   };
 }
 
@@ -67,17 +67,17 @@ function readRowOf(world: FakeRowsWorld, repository: string, number: number) {
   return { state: row.state.toLowerCase(), labels: [...row.labels], comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE" })) };
 }
 
-function addCommentTo(world: FakeRowsWorld, { repo, number, body }: Parameters<CodeHostRows["commentOnRowAsync"]>[0]): void {
-  rowIn(world, repo, number).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world), association: world.reports.messaging.commenterAssociation });
+function addCommentTo(world: FakeRowsWorld, { repo: repository, number, body }: Parameters<CodeHostRows["commentOnRowAsync"]>[0]): void {
+  rowIn(world, repository, number).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world), association: world.reports.messaging.commenterAssociation });
 }
 
-function removeLabelFrom(world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["removeLabelAsync"]>[0]): void {
-  const row = rowIn(world, repo, number);
+function removeLabelFrom(world: FakeRowsWorld, { repo: repository, number, label }: Parameters<CodeHostRows["removeLabelAsync"]>[0]): void {
+  const row = rowIn(world, repository, number);
   row.labels = row.labels.filter((existing) => existing !== label);
 }
 
-function addLabelTo(world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["addLabelAsync"]>[0]): void {
-  const row = rowIn(world, repo, number);
+function addLabelTo(world: FakeRowsWorld, { repo: repository, number, label }: Parameters<CodeHostRows["addLabelAsync"]>[0]): void {
+  const row = rowIn(world, repository, number);
   if (!row.labels.includes(label)) row.labels.push(label);
 }
 
@@ -240,13 +240,13 @@ function seededDocument(seeded: unknown): unknown {
 }
 
 /**
- * The row of `repo` numbered `number` that `world` holds, if it holds it.
+ * The row of `repository` numbered `number` that `world` holds, if it holds it.
  * @param world the fake's world
- * @param repo the repository named, as `owner/name` or a placeholder
+ * @param repository the repository named, as `owner/name` or a placeholder
  * @param number the row's number, as the path writes it
  */
-function rowHeld(world: FakeRowsWorld, repo: string, number: string): FakeRow | undefined {
-  return isHome(world, repo) ? world.rows.get(Number(number)) : world.foreignRows.get(`${repo}#${number}`);
+function rowHeld(world: FakeRowsWorld, repository: string, number: string): FakeRow | undefined {
+  return isHome(world, repository) ? world.rows.get(Number(number)) : world.foreignRows.get(`${repository}#${number}`);
 }
 
 /**
@@ -260,15 +260,15 @@ function foundAt<T>(path: string, found: T | undefined): T {
 }
 
 /**
- * The issue document that `world` gives for `number` of `repo`: a row's, else a home pull request's, else none.
+ * The issue document that `world` gives for `number` of `repository`: a row's, else a home pull request's, else none.
  * @param world the fake's world
- * @param repo the repository named, as `owner/name` or a placeholder
+ * @param repository the repository named, as `owner/name` or a placeholder
  * @param number the issue's number, as the path writes it
  */
-function issueDocument(world: FakeRowsWorld, repo: string, number: string): object | undefined {
-  const row = rowHeld(world, repo, number);
+function issueDocument(world: FakeRowsWorld, repository: string, number: string): object | undefined {
+  const row = rowHeld(world, repository, number);
   if (row !== undefined) return { number: row.number, state: row.state.toLowerCase(), labels: row.labels.map((name) => ({ name })) };
-  const pull = isHome(world, repo) ? world.pulls.get(Number(number)) : undefined;
+  const pull = isHome(world, repository) ? world.pulls.get(Number(number)) : undefined;
   return pull === undefined ? undefined : { number: pull.number, state: stateOfPull(pull), labels: pull.labels.map((name) => ({ name })), pull_request: {} };
 }
 
@@ -320,21 +320,21 @@ function pullsListing(world: FakeRowsWorld, parameters: URLSearchParams): unknow
 /**
  * The rows of a repository the world holds (the home repository's, or a foreign row's).
  * @param world the fake's world
- * @param repo the repository named, as `owner/name` or a placeholder
+ * @param repository the repository named, as `owner/name` or a placeholder
  */
-function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
-  return isHome(world, repo) ? world.rows.values().toArray() : world.foreignRows.entries().filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row).toArray();
+function rowsOf(world: FakeRowsWorld, repository: string): FakeRow[] {
+  return isHome(world, repository) ? world.rows.values().toArray() : world.foreignRows.entries().filter(([key]) => key.startsWith(`${repository}#`)).map(([, row]) => row).toArray();
 }
 
 /**
  * The row `repo#number` of the world, or a foreign row it holds.
  * @param world the fake's world
- * @param repo the repository named, as `owner/name` or a placeholder
+ * @param repository the repository named, as `owner/name` or a placeholder
  * @param number the row's number
  */
-function rowIn(world: FakeRowsWorld, repo: string, number: number): FakeRow {
-  const row = isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+function rowIn(world: FakeRowsWorld, repository: string, number: number): FakeRow {
+  const row = isHome(world, repository) ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 }
 

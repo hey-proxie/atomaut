@@ -62,12 +62,12 @@ export function runForReal(command: string): number {
  *
  * runs the Acceptance against the shim's `gh` while pr-open's own calls keep the real one. Unset or empty, the
  * child's environment is the process's, unchanged.
- * @param env the process environment
+ * @param environment the process environment
  */
-export function acceptanceEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const prefix = env.A11Y_ACCEPTANCE_PATH;
-  if (!prefix) return env;
-  return { ...env, PATH: env.PATH ? `${prefix}:${env.PATH}` : prefix };
+export function acceptanceEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const prefix = environment.A11Y_ACCEPTANCE_PATH;
+  if (!prefix) return environment;
+  return { ...environment, PATH: environment.PATH ? `${prefix}:${environment.PATH}` : prefix };
 }
 
 /**

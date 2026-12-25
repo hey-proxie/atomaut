@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ExecScript } from "./index.types.ts";
 import type { OnboardStepDependencies, ReviewerHelpers, PluginDependencies, ExecResult } from "../../src/plugins/manifest.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
