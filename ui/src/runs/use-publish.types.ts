@@ -9,7 +9,7 @@ export type Publisher = Readonly<{
   refusal: string | null;
   clearRefusal: () => void;
   /** Posts `{ keys }` to `/api/publish` and has the shell read the queue again. Resolves true when the server accepted it. */
-  publish: (keys: readonly string[]) => Promise<boolean>;
+  didPublish: (keys: readonly string[]) => Promise<boolean>;
 }>;
 
 /** The inputs of the Publish hook: the client that posts the request, and the call that has the shell read the queue again. */

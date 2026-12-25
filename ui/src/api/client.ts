@@ -7,7 +7,6 @@ import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.t
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
 import type { Target } from "./request.types.ts";
-import type { Answer } from "./answer.types.ts";
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the

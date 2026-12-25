@@ -6,7 +6,7 @@ import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
-import { adopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
+import { isAdopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
 import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { blastRadiusGate, ghBlastReads } from "../../trunk/blast-radius.ts";
 import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
@@ -41,7 +41,7 @@ export const hasMilestones = (tracker: Tracker, { tracker: trackers }: TrackerDe
  */
 export function primaryMilestoneRefusal(argv: string[], body: string, { tracker, declaration, primaryMilestones, run }: PrimaryMilestoneReads): string | null {
   const milestone = milestoneFromArgv(argv);
-  if (milestone === null || !hasMilestones(tracker, declaration) || !adopterFacingDeclared(declaration)) return null;
+  if (milestone === null || !hasMilestones(tracker, declaration) || !isAdopterFacingDeclared(declaration)) return null;
   const primaries = primaryMilestones({ run, repo: tracker.repo });
   if (primaries === null) return warnUnreadMilestones(tracker.repo, milestone);
   if (primaries.every((title) => !isSameLabel(title, milestone))) return null;

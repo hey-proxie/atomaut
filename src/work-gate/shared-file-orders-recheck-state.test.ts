@@ -4,23 +4,21 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-
-type Pr = { number: number; files: { path: string }[]; changedFiles: number; labels: { name: string }[]; body: string; comments: unknown[]; headRefName: string;
-  mergeStateStatus: string; statusCheckRollup: unknown[]; reviewDecision: string | null; isDraft: boolean };
+import type { PullRequestFixture } from "./shared-file-orders-recheck-state.types.ts";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const SESSION = "worker-agent-org-1187";
 const quiet = () => undefined;
 const RELEASE = /#149 is held behind #148 \(`Waiting-for: merged`\), but it no longer shares an open file with it/;
 
-const prOf = (number: number, paths: string[], over: Partial<Pr> = {}): Pr => ({
+const prOf = (number: number, paths: string[], over: Partial<PullRequestFixture> = {}): PullRequestFixture => ({
   number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`, labels: [{ name: `session:worker-${number}` }],
   body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null, isDraft: false, ...over });
 /**
  * #148 dropped the shared file; #149 is still held behind it. The only fact the flag changes the reading of.
  * The fixture pull requests have no `isCrossRepository: false`, so a held one reads as outside and its release is withheld while owner routing is on. An omitted reading is the host's `prs.ownerRouting` (#1325), which is ON here, so the calls pin it OFF.
  */
-const HELD = (): Pr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
+const HELD = (): PullRequestFixture[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
 
 /** The gate reads its state directory as it loads, so this file names its own before the load: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has. */
 const STATE_DIR = temporaryDirectory("recheck-switch-state-");

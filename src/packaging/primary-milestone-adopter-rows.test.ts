@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
 import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "../row-file/roadmap-and-milestone-checks.ts";
-import { adopterRowKind, adopterFacingDeclared, milestoneClockFact } from "../work-gate/org-health.ts";
+import { adopterRowKind, isAdopterFacingDeclared, milestoneClockFact } from "../work-gate/org-health.ts";
 import { milestoneClockReading } from "../org-health/fleet-build-readings.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
@@ -172,8 +172,8 @@ test("(positive controls) the same org rows file into a milestone that is NOT pr
 });
 
 test("(dormant) with NO adopterFacing key anywhere every row files exactly as before, and the rule says it is not asked", () => {
-  assert.equal(adopterFacingDeclared(NO_KEY), false);
-  assert.equal(adopterFacingDeclared(TOOLING_FALSE), true);
+  assert.equal(isAdopterFacingDeclared(NO_KEY), false);
+  assert.equal(isAdopterFacingDeclared(TOOLING_FALSE), true);
   for (const number of ORG_ROWS) assert.equal(filing(intoPrimary(REGION[number]), NO_KEY).code, 0, `#${number}`);
   assert.equal(filing(intoPrimary(REGION[4344]), NO_KEY, { titles: null }).code, 0);
 });
