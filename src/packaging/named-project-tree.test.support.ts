@@ -1,24 +1,19 @@
 /**
- * no-token: none -- runs rstest and `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
+ * library: the named checkout, its shells and the judgements of the three `named-project-tree*.e2e.test.ts` files (HEY-76)
  *
- * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
- * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
- * `setupFiles` (or the `node --test` preload), and reads what the canary saw and what the run said of the checkout. The writer that goes round the
- * clone is the control: a sentinel that never fires would pass every other case. The last cases run the two real test files that need such a checkout.
- *
- * ITS SUBJECT IS A RUNNING PROGRAM (the test runners and what they do to a checkout), so it stays one that starts them. The checkout it names is built with git once and copied for each case.
+ * The checkout is built with git once for each file and copied for each shell.
  */
-import { after, test } from "node:test";
+import { after } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { canaryUnderNodeTest, canaryUnderRootRunner, NO_ROOT_CONFIG, PRELOAD, runNode, type ChildRun } from "../lib/canary-run-fixture.ts";
+import { type ChildRun } from "../lib/canary-run-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 
-const REPO = fileURLToPath(new URL("../../", import.meta.url));
+export const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");
 /** The shape of a11ign's script that the pin in `ci-health-liveness.test.ts` matches. */
 const CI_HEALTH_SCRIPT = `const WINDOW_DAYS = 7;
@@ -32,7 +27,7 @@ const scratch = mkdtempSync(join(tmpdir(), "named-tree-guard-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** Prints what the run serves as the project, to the file `HEY76_OUT` names. */
-const READER = `const { existsSync, writeFileSync } = await import("node:fs");
+export const READER = `const { existsSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
@@ -45,7 +40,7 @@ const READER = `const { existsSync, writeFileSync } = await import("node:fs");
   }));`;
 
 /** A test that writes the declaration of the project it is served, the way the HEY-74 incident did. */
-const WRITER = `const { writeFileSync } = await import("node:fs");
+export const WRITER = `const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const declaration = join(resolveHomeProject().settings, ".agent-org", "project.json");
@@ -53,64 +48,15 @@ const WRITER = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({ declaration }));`;
 
 /** A leak past the clone: it writes the named checkout's own declaration, by a path handed to it. */
-const LEAK = `const { writeFileSync } = await import("node:fs");
+export const LEAK = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_NAMED_DECLARATION, "{\\"written\\":\\"by a test\\"}");`;
 
-test("under rstest, a named checkout is served as a clone of its committed tree", { skip: NO_ROOT_CONFIG }, () => {
-  const shell = shellNaming("rstest-reads");
-  assertServedAClone(shell, canaryUnderRootRunner(shell, READER));
-});
+export type Shell = ReturnType<typeof shellNaming>;
 
-test("under rstest, a test that writes the project it is served leaves the named checkout as it was", { skip: NO_ROOT_CONFIG }, () => {
-  const shell = shellNaming("rstest-writes");
-  const { declaration } = seenBy<{ declaration: string }>(shell, canaryUnderRootRunner(shell, WRITER));
-  assert.ok(isUnder(shell.temp, declaration), declaration);
-});
-
-test("under rstest, a run that changes the named checkout's declaration fails and names it", { skip: NO_ROOT_CONFIG }, () => {
-  const shell = shellNaming("rstest-leaks");
-  assertCaught(shell, canaryUnderRootRunner(shell, LEAK));
-});
-
-test("under rstest, a name that is no checkout fails the run before any test", { skip: NO_ROOT_CONFIG }, () => {
-  assertRefused("rstest-refused", canaryUnderRootRunner);
-});
-
-test("under `node --test` with the preload, a named checkout is served as a clone of its committed tree", () => {
-  const shell = shellNaming("node-reads");
-  assertServedAClone(shell, canaryUnderNodeTest(shell, READER));
-});
-
-test("under `node --test` with the preload, a run that changes the named checkout's declaration fails and names it", () => {
-  const shell = shellNaming("node-leaks");
-  assertCaught(shell, canaryUnderNodeTest(shell, LEAK));
-});
-
-test("under `node --test` with the preload, a name that is no checkout fails the run before any test", () => {
-  assertRefused("node-refused", canaryUnderNodeTest);
-});
-
-test("with a checkout named, both files' meta tests and the pin run and pass", () => {
-  const { status, output } = runRealFiles(shellNaming("real-named"));
-  assert.equal(status, 0, output);
-  for (const ran of [/✔ the script pin RAN:/, /✔ the a11ign readers RAN:/, /✔ the heading, the seven-day window/]) assert.match(output, ran);
-  assert.equal(output.includes(`${PROJECT_TREE_ENV} is unset`), false, output);
-});
-
-test("with no checkout named, both files' meta tests skip and say the variable is unset", () => {
-  const { status, output } = runRealFiles(shellNaming("real-unset", ""));
-  assert.equal(status, 0, output);
-  for (const name of ["the script pin RAN:", "the a11ign readers RAN:"]) {
-    assert.match(output, new RegExp(`﹣ ${name}.*# ${PROJECT_TREE_ENV} is unset`), output);
-  }
-});
-
-type Shell = ReturnType<typeof shellNaming>;
-
-const isUnder = (dir: string, path: string) => path.startsWith(`${dir}${sep}`);
+export const isUnder = (dir: string, path: string) => path.startsWith(`${dir}${sep}`);
 
 /** The run in `shell`, whose `result` this is, served a clone of the named checkout's commit under its own temp directory. */
-function assertServedAClone(shell: Shell, result: ChildRun): void {
+export function assertServedAClone(shell: Shell, result: ChildRun): void {
   const { checkouts, dirs, uncommitted } = seenBy<{ checkouts: string[]; dirs: string[]; uncommitted: boolean }>(shell, result);
   for (const path of checkouts) assert.ok(isUnder(shell.temp, path), `${path} is not under the run's own temp directory ${shell.temp}`);
   assert.ok(dirs.includes("packages"), `the named checkout's tree is served: ${dirs.join(", ")}`);
@@ -118,13 +64,13 @@ function assertServedAClone(shell: Shell, result: ChildRun): void {
 }
 
 /** The run failed, by its `status`, and its `output` names the declaration of the `named` checkout. */
-function assertCaught({ named }: Shell, { status, output }: ChildRun): void {
+export function assertCaught({ named }: Shell, { status, output }: ChildRun): void {
   assert.notEqual(status, 0, output);
   assert.ok(output.includes(`${named.declaration} changed while the tests ran`), `the run names ${named.declaration}:\n${output}`);
 }
 
 /** A run `under` a runner, in the case `label`'s shell that names a folder that is no checkout, fails with the one line and runs no test. */
-function assertRefused(label: string, under: (shell: Shell, body: string) => ChildRun): void {
+export function assertRefused(label: string, under: (shell: Shell, body: string) => ChildRun): void {
   const plain = mkdtempSync(join(scratch, "plain-"));
   const shell = shellNaming(label, plain);
   const { status, output } = under(shell, READER);
@@ -134,32 +80,29 @@ function assertRefused(label: string, under: (shell: Shell, body: string) => Chi
 }
 
 /** What the canary in `shell` wrote, after a run (its `status` and `output`) that passed and left the named checkout as it was. */
-function seenBy<Seen>(shell: Shell, { status, output }: ChildRun): Seen {
+export function seenBy<Seen>(shell: Shell, { status, output }: ChildRun): Seen {
   assert.equal(status, 0, output);
   assert.deepEqual(shell.named.read(), shell.named.planted, "the named checkout is as it was");
   return JSON.parse(readFileSync(shell.out, "utf8")) as Seen;
 }
 
 /** A shell for one case, in `label`'s own directory, that names a checkout made there, or `tree` when the case gives one. */
-function shellNaming(label: string, tree?: string) {
+export function shellNaming(label: string, tree?: string) {
   const dir = join(scratch, label);
   const temp = join(dir, "tmp");
   mkdirSync(temp, { recursive: true });
   writeFileSync(join(dir, "package.json"), "{\"type\":\"module\"}");
   const named = plantNamedCheckout(join(dir, "named"));
   const out = join(dir, "seen.json");
-  const env: NodeJS.ProcessEnv = {
-    ...process.env, TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), RSTEST_NO_AGENT: "1",
-    [PROJECT_TREE_ENV]: tree ?? named.dir, HEY76_OUT: out, HEY76_NAMED_DECLARATION: named.declaration,
-  };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
+  const env = shellEnv(named, { TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), [PROJECT_TREE_ENV]: tree ?? named.dir, HEY76_OUT: out });
   return { dir, temp, named, out, env };
 }
 
-/** The meta tests of the two real files that need a named checkout, and the pin, as `shell` runs them. */
-function runRealFiles(shell: Shell): ChildRun {
-  const files = ["src/ci/ci-health-liveness.test.ts", "src/packaging/work-gate-a11ign-readers.test.ts"];
-  return runNode(shell, REPO, ["--import", PRELOAD, "--test", "--test-reporter=spec", "--test-name-pattern=RAN|still the script's", ...files]);
+/** This process's environment with `own` over it and the `named` checkout's declaration, and without what would tell the child it is inside this run. */
+function shellEnv(named: ReturnType<typeof plantNamedCheckout>, own: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, RSTEST_NO_AGENT: "1", ...own, HEY76_NAMED_DECLARATION: named.declaration };
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
+  return env;
 }
 
 /** The checkout every case names a copy of, built by the first. */
