@@ -2,14 +2,22 @@
  * The reads of windows of the fake's rows and pull requests: the nodes a connection read returns, each in the shape its caller reads it.
  */
 import type { SinceRead } from "../contracts/code-host-rows.ts";
+import type { LabelNode } from "./code-host-rules.types.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import { closedUnmerged } from "./pull-closed.ts";
-import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world.ts";
+import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { NodesConnection } from "./code-host-health.types.ts";
 
 /** The pages a window read may walk when its ask names no `maxPages` (the plugin's `SINCE_MAX_PAGES`). */
 const SINCE_DEFAULT_PAGES = 10;
 /** A connection page is 100 rows at most (the fake's `sincePageSize`). */
 const SINCE_PAGE_SIZE = 100;
+
+/**
+ * The names of the labels a node carries, whether it holds them as a list or as a connection of nodes.
+ * @param node the row or pull request node
+ */
+const labelNamesOf = (node: any): string[] => (Array.isArray(node.labels) ? node.labels : node.labels?.nodes ?? []).map((label: LabelNode) => label.name);
 
 /**
  * The window of a connection read, as the connection states it: the world's rows or pull requests whose state is among `ask.states` and that carry `ask.label` (when it names one), newest first by the field `ask.orderBy`
@@ -21,18 +29,17 @@ export function sinceRows(world: FakeRowsWorld, ask: SinceRead): any[] {
   const field = ask.orderBy === "CREATED_AT" ? "createdAt" : "updatedAt";
   const nodes = nodesOfKind(world, ask);
   const from = ask.since === undefined ? 0 : Date.parse(ask.since);
-  const names = (node: any): string[] => (Array.isArray(node.labels) ? node.labels : node.labels?.nodes ?? []).map((label: { name: string }) => label.name);
-  const inWindow = nodes.filter((node) => (ask.states as readonly string[]).includes(node.state) && (ask.label === undefined || names(node).includes(ask.label)) && Date.parse(String(node[field])) >= from)
-    .sort((a, b) => Date.parse(String(b[field])) - Date.parse(String(a[field])));
+  const inWindow = nodes.filter((node) => (ask.states as readonly string[]).includes(node.state) && (ask.label === undefined || labelNamesOf(node).includes(ask.label)) && Date.parse(String(node[field])) >= from)
+    .toSorted((a, b) => Date.parse(String(b[field])) - Date.parse(String(a[field])));
   const limit = (ask.maxPages ?? SINCE_DEFAULT_PAGES) * SINCE_PAGE_SIZE;
   if (ask.since !== undefined && inWindow.length > limit) throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
   return ask.newest === undefined ? inWindow : inWindow.slice(0, ask.newest);
 }
 
 function nodesOfKind(world: FakeRowsWorld, ask: SinceRead): any[] {
-  return ask.kind === "issues" ? [...world.rows.values()].map(nodeOf) : [...world.pulls.values()].map((pull) => ({ ...projected(pull, "number,body,headRefName,labels,isDraft"),
-    state: pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN", createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null,
-    ...sinceExtras(pull, ask.select) }));
+  return ask.kind === "issues" ? world.rows.values().map(nodeOf).toArray() : world.pulls.values().map((pull) => ({ ...projected(pull, "number,body,headRefName,labels,isDraft"),
+    state: pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null,
+    ...sinceExtras(pull, ask.select) })).toArray();
 }
 
 /**
@@ -41,11 +48,11 @@ function nodesOfKind(world: FakeRowsWorld, ask: SinceRead): any[] {
  * @param select the selection text the window read asked for
  */
 function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown> {
-  const asked = (field: string) => new RegExp(`\\b${field}\\b`).test(select);
+  const isAsked = (field: string) => new RegExp(String.raw`\b${field}\b`).test(select);
   return {
-    ...(asked("title") ? { title: pull.title ?? "" } : {}),
-    ...(asked("mergeCommit") ? { mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit } } : {}),
-    ...(asked("files") ? { files: { nodes: (pull.files ?? []).map((path) => ({ path })) } } : {}),
+    ...(isAsked("title") ? { title: pull.title ?? "" } : {}),
+    ...(isAsked("mergeCommit") ? { mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit } } : {}),
+    ...(isAsked("files") ? { files: { nodes: (pull.files ?? []).map((path) => ({ path })) } } : {}),
   };
 }
 
@@ -57,8 +64,8 @@ function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown>
  */
 export function claimedRowsOf(world: FakeRowsWorld, repo: string | undefined): FakeRow[] {
   const prefix = `${repo}#`;
-  const keyed = repo === undefined || repo === world.repo ? [] : [...world.foreignRows].filter(([key]) => key.startsWith(prefix)).map(([, row]) => row);
-  return keyed.length > 0 ? keyed : [...world.rows.values()];
+  const keyed = repo === undefined || repo === world.repo ? [] : world.foreignRows.entries().filter(([key]) => key.startsWith(prefix)).map(([, row]) => row).toArray();
+  return keyed.length > 0 ? keyed : world.rows.values().toArray();
 }
 
 /**
@@ -76,8 +83,8 @@ export const nodeOf = (row: FakeRow): any => ({ number: row.number, title: row.t
  * @param row the row whose comments are read
  * @param select the selection the connection read names
  */
-export const withSelectedCommentsPage = (node: any, row: FakeRow, select: string | undefined): any => {
-  const first = /comments\(first:(\d+)\)/.exec(select ?? "")?.[1];
+export const withSelectedCommentsPage = (node: any, row: FakeRow, select = ""): any => {
+  const first = /comments\(first:(\d+)\)/.exec(select)?.[1];
   return first === undefined ? node : { ...node, comments: { nodes: row.comments.slice(0, Number(first)).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: { login: c.author ?? "" } })) } };
 };
 
@@ -86,7 +93,7 @@ export const withSelectedCommentsPage = (node: any, row: FakeRow, select: string
  * @param node the node, with its connections still in their `{ nodes }` shape
  */
 export const asListJsonOf = (node: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(node).map(([key, value]) => {
-  const nodes = (value as { nodes?: unknown } | null)?.nodes;
+  const nodes = (value as NodesConnection | null)?.nodes;
   return [key, Array.isArray(nodes) ? nodes : value] as const;
 }));
 
@@ -98,5 +105,5 @@ export const asListJsonOf = (node: Record<string, unknown>): Record<string, unkn
 export function projected(pull: FakeRowPull, fields: string): Record<string, unknown> {
   const all: Record<string, unknown> = { number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })), isDraft: pull.isDraft, state: pull.merged ? "MERGED" : "OPEN",
     url: `https://github.com/fake/pull/${pull.number}`, comments: pull.comments.map((body) => ({ body })), ...(pull.headRefOid === undefined ? {} : { headRefOid: pull.headRefOid }) };
-  return Object.fromEntries(fields.split(",").filter((field) => field in all).map((field) => [field, all[field]]));
+  return Object.fromEntries(fields.split(",").filter((field) => Object.hasOwn(all, field)).map((field) => [field, all[field]]));
 }

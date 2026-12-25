@@ -1,19 +1,9 @@
 // @ts-check
-import type { CiRunRead, EvalPullRead, RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
+import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
-
-/** What a test seeds for this section beyond the world's rows and pull requests. */
-export type FakePlumbing = {
-  /** When a release was published (epoch ms; `null` is a release that carries no date), by `repo@tag`; an `Error` is the read GitHub refuses. */
-  releases: Map<string, number | null | Error>;
-  /** The newest completed `ci.yml` run that gates `main`, by repository; `null` is a repository with none, an `Error` the read GitHub refuses. */
-  ciRuns: Map<string, CiRunRead | null | Error>;
-  /** A workflow run's log by run id; `""` is a run GitHub says has none (expired, or never kept), an `Error` the read GitHub refuses. */
-  runLogs: Map<number, string | Error>;
-  /** A pull request as the review eval reads it, by `repo#number`. */
-  evalPulls: Map<string, EvalPullRead>;
-};
+import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { WorldRead } from "./code-host-gate.types.ts";
+import type { FakePlumbing } from "./code-host-plumbing.types.ts";
 
 export const emptyPlumbing = (): FakePlumbing => ({ releases: new Map(), ciRuns: new Map(), runLogs: new Map(), evalPulls: new Map() });
 
@@ -28,9 +18,9 @@ const noProgram = (what: string) => (): never => {
   throw new Error(`the fake code host has no gh: ${what} runs against the GitHub plugin`);
 };
 
-const rowOf = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
-  const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const rowOf = (world: FakeRowsWorld, repository: string, number: number): FakeRow => {
+  const row = repository === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 };
 
@@ -40,13 +30,13 @@ const rowOf = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
  * @param line the call's text, as a test counts it
  * @param read the read itself, made after the call is recorded
  */
-const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
+const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => {
   world.calls.push(line);
   return read();
 };
 
-const reviewRowOf = (world: FakeRowsWorld, repo: string, number: number): Pick<FakeRow, "title" | "body"> => {
-  const { title, body } = rowOf(world, repo, number);
+const reviewRowOf = (world: FakeRowsWorld, repository: string, number: number): Pick<FakeRow, "title" | "body"> => {
+  const { title, body } = rowOf(world, repository, number);
   return { title, body };
 };
 
@@ -74,7 +64,7 @@ export function plumbingOperations(world: FakeRowsWorld): Pick<CodeHostRows, key
  * @param name the release, run or row asked for, named in the refusal
  */
 function seeded<Value>(kind: string, held: Value | Error | undefined, name: string): Value {
-  if (held instanceof Error) throw held;
+  if (Error.isError(held)) throw held;
   if (held === undefined) throw new Error(`the fake holds no ${kind} for ${name}`);
   return held;
 }

@@ -10,6 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
+import type { PathCommitsOver } from "./code-host-readouts.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -62,12 +63,12 @@ test("the releases are the newest that are not drafts, and the commits of main u
   const { rows } = seeded();
   assert.deepEqual(rows.publishedReleasesOf({ repo: REPO, window: 10, run: refused }), [{ tag: "v2", at: "2026-10-07T00:00:00Z" }, { tag: "v1", at: "2026-10-01T00:00:00Z" }]);
   assert.deepEqual(rows.publishedReleasesOf({ repo: REPO, window: 1, run: refused }).map((release) => release.tag), ["v2"]);
-  const under = (path: string, over: { page?: number; perPage?: number; since?: string | null } = {}) =>
-    rows.pathCommitsPageOf({ repo: REPO, path, page: over.page ?? 1, perPage: over.perPage ?? 100, since: over.since ?? null, run: refused }).map((commit) => commit.sha);
-  assert.deepEqual(under("src/"), ["c2", "c1"], "the rename out of src/ is listed under src/");
-  assert.deepEqual(under("src/", { since: "2026-10-03T00:00:00Z" }), ["c2"]);
-  assert.deepEqual(under("src/", { perPage: 1 }), ["c2"]);
-  assert.deepEqual(under("src/", { perPage: 1, page: 2 }), ["c1"]);
+  const under = (over: PathCommitsOver = {}) =>
+    rows.pathCommitsPageOf({ repo: REPO, path: "src/", page: over.page ?? 1, perPage: over.perPage ?? 100, since: over.since ?? null, run: refused }).map((commit) => commit.sha);
+  assert.deepEqual(under(), ["c2", "c1"], "the rename out of src/ is listed under src/");
+  assert.deepEqual(under({ since: "2026-10-03T00:00:00Z" }), ["c2"]);
+  assert.deepEqual(under({ perPage: 1 }), ["c2"]);
+  assert.deepEqual(under({ perPage: 1, page: 2 }), ["c1"]);
   assert.deepEqual(rows.pathCommitsPageOf({ repo: REPO, path: "src/", page: 1, perPage: 100, since: null, run: refused })[0], { sha: "c2", at: "2026-10-04T00:00:00Z", parents: 2 });
   assert.deepEqual(rows.commitFilesOf({ repo: REPO, sha: "c2", run: refused }), [{ filename: "docs/m.md", previous_filename: "src/m.ts" }]);
   assert.deepEqual(rows.commitPullsOf({ repo: REPO, sha: "c1", run: refused }), [{ number: 5, body: "x" }]);

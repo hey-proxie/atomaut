@@ -1,4 +1,4 @@
-/** Types of code-host-repo-path. */
+/** Types of code-host-repository-path. */
 
 /** Where a read was made: the repository (`owner/name`), the path in it (empty for the root), and the ref (null for the host's default branch). */
 export type RepositoryPathAt = Readonly<{ repository: string; path: string; ref: string | null }>;

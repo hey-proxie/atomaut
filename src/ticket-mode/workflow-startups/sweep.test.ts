@@ -7,7 +7,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repoPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";

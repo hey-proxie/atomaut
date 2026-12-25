@@ -3,7 +3,9 @@
  */
 import type { Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.ts";
 import type { GithubTicketAdapter } from "../contracts/code-host-rows.ts";
-import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { EventFilter, Subscriber } from "./code-host-rows-port.types.ts";
 
 /**
  * The labels that name an item's state, as ADR 0046 spells them. A project that spells its labels otherwise is the plugin's to map.
@@ -13,7 +15,7 @@ const NAMED_FLAGS = ["priority", "hold", "out-of-release"] as const;
 
 export const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
-const labelOfFlag = (flag: TicketFlag): string => (flag.startsWith("answer-owed:") ? `answer:${flag.slice("answer-owed:".length)}` : flag === "chairman-priority" ? "priority" : flag);
+const labelOfFlag = (flag: TicketFlag): string => (flag.startsWith("answer-owed:") ? `answer:${flag.slice("answer-owed:".length)}` : (flag === "chairman-priority" ? "priority" : flag));
 
 const refOf = (world: FakeRowsWorld, scope: string, number: number): ItemRef => ({ tracker: "github", scope: scope === "" ? world.repo : scope, id: number });
 
@@ -30,8 +32,6 @@ export function adapterOver(world: FakeRowsWorld, scope: string): GithubTicketAd
     ...subscriptionsOver(subscribers),
   };
 }
-
-type Subscriber = { filter: { kinds?: readonly string[]; ref?: ItemRef }; handler: (event: PortEvent) => void };
 
 function readsOver(world: FakeRowsWorld, scope: string): Pick<GithubTicketAdapter, "readItem" | "readOpenItems"> {
   return {
@@ -54,7 +54,7 @@ function readItemOf(world: FakeRowsWorld, scope: string): GithubTicketAdapter["r
 function readOpenItemsOf(world: FakeRowsWorld, scope: string): GithubTicketAdapter["readOpenItems"] {
   return ({ onBudget } = {}) => {
     if (world.budget !== null) onBudget?.(world.budget);
-    return [...world.rows.values()].filter((row) => row.state === "OPEN").map((row): OpenItemSummary => ({ ref: refOf(world, scope, row.number), title: row.title, openedAtMs: Date.parse(row.createdAt), onBoard: row.onBoard }));
+    return world.rows.values().filter((row) => row.state === "OPEN").map((row): OpenItemSummary => ({ ref: refOf(world, scope, row.number), title: row.title, openedAtMs: Date.parse(row.createdAt), onBoard: row.onBoard })).toArray();
   };
 }
 
@@ -78,9 +78,9 @@ function postDecisionOf(world: FakeRowsWorld): GithubTicketAdapter["postDecision
 function changeStateOf(world: FakeRowsWorld): GithubTicketAdapter["changeState"] {
   return (ref, change: StateChange) => {
     const row = rowOf(world, ref.id);
-    const before = JSON.stringify([...row.labels].sort());
+    const before = JSON.stringify([...row.labels].toSorted(compareCodeUnits));
     row.labels = relabel(row.labels, change);
-    return before !== JSON.stringify([...row.labels].sort());
+    return before !== JSON.stringify([...row.labels].toSorted(compareCodeUnits));
   };
 }
 
@@ -90,8 +90,9 @@ function relabel(labels: string[], change: StateChange): string[] {
     next = next.filter((label) => !(STATES as readonly string[]).includes(label));
     if ((STATES as readonly string[]).includes(change.state)) next.push(change.state);
   }
-  for (const flag of change.addFlags ?? []) if (!next.includes(labelOfFlag(flag))) next.push(labelOfFlag(flag));
-  return next.filter((label) => !(change.removeFlags ?? []).some((flag) => labelOfFlag(flag) === label));
+  const addFlags = change.addFlags ?? [];
+  for (const flag of addFlags) if (!next.includes(labelOfFlag(flag))) next.push(labelOfFlag(flag));
+  return next.filter((label) => (change.removeFlags ?? []).every((flag) => labelOfFlag(flag) !== label));
 }
 
 function subscriptionsOver(subscribers: Set<Subscriber>): Pick<GithubTicketAdapter, "subscribe" | "publish"> {
@@ -126,7 +127,7 @@ export function rowOf(world: FakeRowsWorld, number: number): FakeRow {
  * @param filter.kinds the kinds of event the filter asks for, when it names any
  * @param filter.ref the item the filter asks for, when it names one
  */
-function isWanted(event: PortEvent, filter: { kinds?: readonly string[]; ref?: ItemRef }): boolean {
+function isWanted(event: PortEvent, filter: EventFilter): boolean {
   return (filter.kinds === undefined || filter.kinds.includes(event.kind)) && (filter.ref === undefined || filter.ref.id === event.ref.id);
 }
 

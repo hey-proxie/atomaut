@@ -9,7 +9,7 @@ import type { CodeHost } from "../contracts/code-host.types.ts";
 import type { ItemMap } from "./code-host.types.ts";
 import { branchCiKey } from "./code-host-ci.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "./code-host.ts";
-import { repoPathKey } from "./code-host-repo-path.ts";
+import { repoPathKey } from "./code-host-repository-path.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The inputs a wrapper is asked about: a place outside any temporary directory, and the workers' role an App. */

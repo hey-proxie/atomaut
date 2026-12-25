@@ -1,18 +1,18 @@
 /**
  * The shapes the fake code host holds its rows, pull requests and world in: what a test seeds and reads, and what each group of operations keeps beside them.
  */
-import type { ApiBudget } from "../../ticket-port/port.ts";
-import type { Pool } from "../../gh/api-pool.ts";
-import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../contracts/code-host-rows.ts";
-import type { FakeCi } from "./code-host-ci.types.ts";
-import type { FakeGate } from "./code-host-gate.ts";
-import type { FakeClaim } from "./code-host-claim.types.ts";
-import type { FakeFiling } from "./code-host-filing.ts";
-import type { FakeMisc } from "./code-host-misc.ts";
-import type { FakeRules } from "./code-host-rules.ts";
-import type { FakeWake } from "./code-host-wake.ts";
-import type { FakeReports } from "./code-host-reports.ts";
-import type { FakeTail } from "./code-host-tail.ts";
+import type { ApiBudget } from "../../../ticket-port/port.ts";
+import type { Pool } from "../../../gh/api-pool.ts";
+import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../../contracts/code-host-rows.ts";
+import type { FakeCi } from "../code-host-ci.types.ts";
+import type { FakeGate } from "../code-host-gate.types.ts";
+import type { FakeClaim } from "../code-host-claim.types.ts";
+import type { FakeFiling } from "../code-host-filing.types.ts";
+import type { FakeMisc } from "../code-host-misc.types.ts";
+import type { FakeRules } from "../code-host-rules.types.ts";
+import type { FakeWake } from "../code-host-wake.types.ts";
+import type { FakeReports } from "../code-host-reports.types.ts";
+import type { FakeTail } from "../code-host-tail.types.ts";
 
 /** A row (an issue) as the fake holds it. */
 export type FakeRow = {

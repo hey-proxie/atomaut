@@ -1,10 +1,8 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
+import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import { closedUnmerged } from "./pull-closed.ts";
-
-/** What wake reads of the world beyond its rows and pull requests: nothing yet (a test seeds rows, pull requests, label events and the merge queue). */
-export type FakeWake = Record<string, never>;
+import type { FakeWake } from "./code-host-wake.types.ts";
 
 export const emptyWake = (): FakeWake => ({});
 
@@ -41,7 +39,7 @@ function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "titleAndCommen
 function pullAndCommentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "markedCommentsOf" | "isPullQueued" | "pullStateWordOf" | "issueStateAndLabelsOf" | "firstCommentTimeStartingWith" | "ownRunWithin" | "readRestJson"> {
   return {
     markedCommentsOf: ({ number, marker }) => rowIn(world, undefined, number).comments.map((comment) => ({ id: comment.id, login: comment.author ?? "", at: Date.parse(comment.createdAt), marked: comment.body.includes(marker) })),
-    isPullQueued: ({ number }) => !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === number),
+    isPullQueued: ({ number }) => !Error.isError(world.queue.entries) && world.queue.entries.some((entry) => entry.pull === number),
     pullStateWordOf: (request) => pullStateWordOfPull(world, request),
     issueStateAndLabelsOf: (request) => issueStateAndLabelsOfRow(world, request),
     firstCommentTimeStartingWith: ({ repo, number, prefix }) => rowIn(world, repo, number).comments.find((comment) => comment.body.startsWith(prefix))?.createdAt ?? null,
@@ -75,8 +73,8 @@ function fileRowWithLabels(world: FakeRowsWorld, { title, body, labels }: Parame
 
 function lastLabelEventOfRow(world: FakeRowsWorld, { number, label }: Parameters<CodeHostRows["lastLabelEventOf"]>[0]) {
   const events = world.gate.events.get(number) ?? [];
-  if (events instanceof Error) throw events;
-  const last = events.filter((event) => event.label === label).at(-1);
+  if (Error.isError(events)) throw events;
+  const last = events.findLast((event) => event.label === label);
   return last === undefined ? null : { event: last.event, at: Date.parse(last.at), by: String(last.actor) };
 }
 

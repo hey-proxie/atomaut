@@ -13,7 +13,7 @@ import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.t
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
+import { repoPathKey } from "../plugins/fakes/code-host-repository-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { replyTo } from "./protocol.ts";
 import { boardTools, startRefusal } from "./server.ts";

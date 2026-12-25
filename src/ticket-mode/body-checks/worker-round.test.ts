@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repoPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";

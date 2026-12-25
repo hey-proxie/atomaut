@@ -12,7 +12,7 @@ import type { RepositoryPathRead } from "../contracts/code-host-repository-path.
 export type FakeRepoPaths = { answers: Map<string, RepositoryPathRead | null>; asked: { repository: string; path: string; ref: string | undefined }[] };
 
 /** The key the answer for `path` of `repository` at `ref` is seeded under: `owner/name@ref:path`, with an empty ref for the default branch. PURE. */
-export const repoPathKey = (repository: string, path: string, ref?: string): string => `${repository}@${ref ?? ""}:${path}`;
+export const repoPathKey = (repository: string, path: string, ref = ""): string => `${repository}@${ref}:${path}`;
 
 /** The read of contract 4.5 over what a test seeded in `state`, each call recorded in `state.asked` and in the fake's `calls`. */
 export function repoPathsOf(state: FakeRepoPaths, calls: string[]): Pick<CodeHost, "readRepoPath"> {

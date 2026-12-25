@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
+import type { NumberedListing } from "./code-host-misc.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -68,7 +69,7 @@ test("a row's facts and body; a row the world does not hold throws", () => {
 test("the REST listing of open rows holds the open issues and, for pulls, the open pull requests", () => {
   const { world, rows } = seeded();
   assert.deepEqual(rows.openRestListingOf({ repo: "a11ign/a11ign", kind: "issues", run: refused }), [{ number: 1, title: "open row", body: "## Region\n" }]);
-  assert.deepEqual(rows.openRestListingOf({ repo: "a11ign/a11ign", kind: "pulls", run: refused }).map((p) => (p as { number: number }).number), [11]);
+  assert.deepEqual(rows.openRestListingOf({ repo: "a11ign/a11ign", kind: "pulls", run: refused }).map((p) => (p as NumberedListing).number), [11]);
   assert.ok(world.calls.includes("openRestListingOf issues"));
 });
 

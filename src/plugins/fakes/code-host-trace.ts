@@ -1,9 +1,7 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { FakeRowsWorld } from "./code-host-rows.ts";
-
-/** What the trace posts: the comments handed over by input, in order. */
-export type FakeTrace = { inputComments: { repo: string; number: string; body: string }[] };
+import type { FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { FakeTrace, TraceOperations } from "./code-host-trace.types.ts";
 
 export const emptyTrace = (): FakeTrace => ({ inputComments: [] });
 
@@ -15,9 +13,7 @@ const unmodeled = (operation: string) => (): never => {
   throw new Error(`the fake rows do not model ${operation}: its answer is GitHub's own, so a test that needs it runs against the GitHub plugin's rows`);
 };
 
-type Operations = Pick<CodeHostRows, "commentOnRowByInput" | "rowSnapshotOf" | "apiTextOf" | "conditionalGetOf">;
-
-export function traceOperations(world: FakeRowsWorld): Operations {
+export function traceOperations(world: FakeRowsWorld): TraceOperations {
   return {
     commentOnRowByInput: (request) => commentOnRow(world, request),
     rowSnapshotOf: (request) => snapshotOfRow(world, request),
@@ -36,10 +32,10 @@ function snapshotOfRow(world: FakeRowsWorld, { repo, number }: Parameters<CodeHo
   return { number: row.number, state: row.state, title: row.title, body: row.body, labels: row.labels.map((name) => ({ name })) };
 }
 
-const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repository);
 
-const rowIn = (world: FakeRowsWorld, repo: string, number: number) => {
-  const row = isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const rowIn = (world: FakeRowsWorld, repository: string, number: number) => {
+  const row = isHome(world, repository) ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 };

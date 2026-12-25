@@ -1,59 +1,17 @@
 // @ts-check
-import type { ActionsJob } from "../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
+import type { ClosedRowsQuery, FakeGate, FakeRowEvent, LabelHistorySeed, WorldRead } from "./code-host-gate.types.ts";
 import { closedUnmerged } from "./pull-closed.ts";
 
-/** One event of a row's history. */
-export type FakeRowEvent = { event: "labeled" | "unlabeled"; label: string; actor: string | null; at: string };
-
-/** A job of a workflow run as the gate reads it. */
-export type FakeJob = ActionsJob;
-
-/** What the gate reads of the world beyond its rows and pull requests. */
-export type FakeGate = {
-  /** The labels applied to and taken off each row, oldest first; an `Error` is a refused read of that row's history. */
-  events: Map<number, FakeRowEvent[] | Error>;
-  /** Rows whose comments cannot be read (a refused read of just that row). */
-  commentsRefused: Set<number>;
-  /** The pull requests each row's timeline cross-references. */
-  crossReferences: Map<number, { number: number; headRefName: string; title: string }[]>;
-  /** The tags that exist. */
-  tags: Set<string>;
-  /** The tracker's issue events and its closed pull requests, newest first, as the milestone clock reads them; an `Error` is a refused read. */
-  issueEvents: any[] | Error;
-  closedPulls: any[] | Error;
-  /** The closed pull requests of a repository, where a test gives each its own (a repository with none here answers `closedPulls`). */
-  closedPullsByRepo?: Map<string, any[] | Error>;
-  /** `main`'s tip commit, or null when the answer is not JSON. */
-  mainTip: { sha: string; date: string } | null;
-  /** The diff `base...head` compares, by `<base>...<head>`; an absent one is refused. */
-  diffs: Map<string, string | Error>;
-  /** The check runs of a commit with their summaries, by commit. */
-  checkSummaries: Map<string, { id: number; name: string; summary: unknown }[] | Error>;
-  /** The names of the check runs that failed at a commit, by commit. */
-  failingChecks: Map<string, string[] | Error>;
-  /** The newest merge-group runs, the jobs of each by run id, and the Actions jobs by job id. */
-  mergeGroupRuns: { id: number; head_branch: string; conclusion?: string | null; created_at: string }[] | Error;
-  mergeGroupJobs: Map<number, FakeJob[] | Error>;
-  actionsJobs: Map<string, FakeJob | Error>;
-  /** The contexts rulesets require of `main`, or null when no source gives any. */
-  requiredChecks: string[] | null;
-  /** The answer-label list that is not a list, and the kinds of closed-rows read whose answer is not whole: the code host answers `null` for them, never an empty answer. */
-  labelListNotAList: boolean;
-  closedRowsNotWhole: Set<"issues" | "pullRequests">;
-  /** The closed-rows read hands back every closed row, whether it carries the label or not (GitHub's own filter switched off), so a caller's LOCAL filter is tested apart from the server's. */
-  closedRowsUnfiltered: boolean;
-  /** The nodes of the recently-closed connection exactly as a test wants them answered (unsorted, a field missing, unreadable), `null` for an answer that carries none, or an `Error` for a refused read. Absent: derived from the closed rows. */
-  recentlyClosed?: readonly object[] | null | Error;
-};
+export type { FakeJob, FakeRowEvent } from "./code-host-gate.types.ts";
 
 export const emptyGate = (): FakeGate => ({ events: new Map(), commentsRefused: new Set(), crossReferences: new Map(), tags: new Set(), issueEvents: [], closedPulls: [], mainTip: null, diffs: new Map(),
   checkSummaries: new Map(), failingChecks: new Map(), mergeGroupRuns: [], mergeGroupJobs: new Map(), actionsJobs: new Map(), requiredChecks: null,
   labelListNotAList: false, closedRowsNotWhole: new Set(), closedRowsUnfiltered: false });
 
 const answer = <T>(found: T | Error): T => {
-  if (found instanceof Error) throw found;
+  if (Error.isError(found)) throw found;
   return found;
 };
 
@@ -88,7 +46,7 @@ const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [und
  * @param line the call to record
  * @param read the read to make
  */
-const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
+const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => {
   world.calls.push(line);
   return read();
 };
@@ -135,9 +93,9 @@ function gateSetupOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun"
 
 function pullListingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "pullsOfBranch" | "newestMergedPulls" | "openPullListArgs"> {
   return {
-    pullsOfBranch: ({ branch, limit }) => [...world.pulls.values()].filter((pull) => pull.headRefName === branch).slice(0, limit)
-      .map((pull) => ({ number: pull.number, state: pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN" })),
-    newestMergedPulls: () => [...world.pulls.values()].filter((pull) => pull.merged && pull.mergedAt !== null).sort((a, b) => String(b.mergedAt).localeCompare(String(a.mergedAt))).slice(0, 100)
+    pullsOfBranch: ({ branch, limit }) => world.pulls.values().filter((pull) => pull.headRefName === branch).toArray().slice(0, limit)
+      .map((pull) => ({ number: pull.number, state: pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN") })),
+    newestMergedPulls: () => world.pulls.values().filter((pull) => pull.merged && pull.mergedAt !== null).toArray().toSorted((a, b) => String(b.mergedAt).localeCompare(String(a.mergedAt))).slice(0, 100)
       .map((pull) => ({ number: pull.number, headRefName: pull.headRefName, mergedAt: String(pull.mergedAt), title: pull.title ?? `Pull ${pull.number}`, labels: pull.labels.map((name) => ({ name })) })),
     openPullListArgs: (limit, fields) => ["fake-open-pull-list", String(limit), fields],
   };
@@ -232,10 +190,10 @@ function rowTextWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "comme
 
 function pullReadyOperation(world: FakeRowsWorld): Pick<CodeHostRows, "markPullReady"> {
   return {
-    markPullReady: ({ number, repo }) => {
+    markPullReady: ({ number, repo = "" }) => {
       const pull = world.pulls.get(Number(number));
       if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      world.calls.push(`markPullReady ${repo ?? ""}#${number}`);
+      world.calls.push(`markPullReady ${repo}#${number}`);
       pull.isDraft = false;
     },
   };
@@ -271,18 +229,18 @@ function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" 
 
 function labelHistoryReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" | "labeledEventTimesOf" | "newestLabellerOf"> {
   return {
-    unlabeledEventsOf: ({ number }) => eventsOf(world, number).filter((e) => e.event === "unlabeled").map((e) => ({ name: e.label, at: e.at })),
-    labeledEventTimesOf: ({ number, label }) => noted(world, `labeledEventTimesOf #${number}`, () => eventsOf(world, number).filter((e) => e.event === "labeled" && e.label === label).map((e) => e.at)),
-    newestLabellerOf: ({ number, label }) => eventsOf(world, number).filter((e) => e.event === "labeled" && e.label === label).at(-1)?.actor ?? null,
+    unlabeledEventsOf: ({ number }) => eventsOf(world, number).filter((event) => event.event === "unlabeled").map((event) => ({ name: event.label, at: event.at })),
+    labeledEventTimesOf: ({ number, label }) => noted(world, `labeledEventTimesOf #${number}`, () => eventsOf(world, number).filter((event) => event.event === "labeled" && event.label === label).map((event) => event.at)),
+    newestLabellerOf: ({ number, label }) => eventsOf(world, number).findLast((event) => event.event === "labeled" && event.label === label)?.actor ?? null,
   };
 }
 
 function timelineReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowTimelineOf" | "commentActivityOf" | "commentBodiesOfRow" | "newestCommentsOf"> {
   return {
     rowTimelineOf: ({ number }) => [
-      ...eventsOf(world, number).map((e) => ({ event: e.event as string, label: { name: e.label }, ...(e.actor === null ? {} : { actor: e.actor }), created_at: e.at })),
+      ...eventsOf(world, number).map((event) => ({ event: event.event as string, label: { name: event.label }, ...(event.actor === null ? {} : { actor: event.actor }), created_at: event.at })),
       ...commentsOfRow(world, number).map((c) => ({ event: "commented", ...(c.author === undefined ? {} : { actor: c.author }), id: c.id, created_at: c.createdAt })),
-    ].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    ].toSorted((a, b) => a.created_at.localeCompare(b.created_at)),
     commentActivityOf: ({ number }) => commentsOfRow(world, number).map((c) => ({ author: c.author ?? "", at: c.createdAt, body: c.body.slice(0, 200) })),
     commentBodiesOfRow: ({ number }) => rowOf(world, number).comments.map((c) => c.body),
     newestCommentsOf: ({ numbers, last }) => new Map(numbers.filter((n) => world.rows.has(n)).map((n) => [n, rowOf(world, n).comments.slice(-last)
@@ -318,8 +276,8 @@ function promotionAndWaitReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowFor
 function incidentItemRead(world: FakeRowsWorld): Pick<CodeHostRows, "incidentItemOf"> {
   return {
     incidentItemOf: ({ ref }) => {
-      const [repo, number] = ref.split("#");
-      const row = rowIn(world, repo, Number(number));
+      const [repository, number] = ref.split("#", 2);
+      const row = rowIn(world, repository, Number(number));
       return { open: row.state === "OPEN", labels: [...row.labels], body: row.body };
     },
   };
@@ -338,11 +296,11 @@ function closedPullAndTagReads(world: FakeRowsWorld): Pick<CodeHostRows, "issueE
 
 function listingReads(world: FakeRowsWorld): Pick<CodeHostRows, "recentlyClosedRowsOf" | "openRowsOf" | "labelNamesWithPrefix"> {
   return {
-    recentlyClosedRowsOf: ({ limit }) => world.gate.recentlyClosed !== undefined ? answer(world.gate.recentlyClosed) as ReturnType<CodeHostRows["recentlyClosedRowsOf"]> : [...world.rows.values()].filter((row) => row.state === "CLOSED" && row.closedAt !== null)
-      .sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt))).slice(0, limit).map((row) => ({ number: row.number, closedAt: row.closedAt, updatedAt: row.closedAt })),
-    openRowsOf: ({ limit }) => [...world.rows.values()].filter((row) => row.state === "OPEN").sort((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, title: row.title, body: row.body,
+    recentlyClosedRowsOf: ({ limit }) => world.gate.recentlyClosed === undefined ? world.rows.values().filter((row) => row.state === "CLOSED" && row.closedAt !== null).toArray()
+      .toSorted((a, b) => String(b.closedAt).localeCompare(String(a.closedAt))).slice(0, limit).map((row) => ({ number: row.number, closedAt: row.closedAt, updatedAt: row.closedAt })) : answer(world.gate.recentlyClosed) as ReturnType<CodeHostRows["recentlyClosedRowsOf"]>,
+    openRowsOf: ({ limit }) => world.rows.values().filter((row) => row.state === "OPEN").toArray().toSorted((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, title: row.title, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, milestone: null, updatedAt: row.createdAt, createdAt: row.createdAt })),
-    labelNamesWithPrefix: ({ prefix }) => (world.gate.labelListNotAList ? null : [...new Set([...world.labelsCreated, ...[...world.rows.values()].flatMap((row) => row.labels)])].filter((name) => name.startsWith(prefix))),
+    labelNamesWithPrefix: ({ prefix }) => (world.gate.labelListNotAList ? null : [...new Set([...world.labelsCreated, ...world.rows.values().flatMap((row) => row.labels)])].filter((name) => name.startsWith(prefix))),
   };
 }
 
@@ -351,10 +309,10 @@ function closedClaimedAndLabelledReads(world: FakeRowsWorld): Pick<CodeHostRows,
     closedClaimedRowsOf: ({ aim, numbers, claimLabel }) => numbers.flatMap((number) => {
       const row = (aim === undefined ? undefined : world.foreignRows.get(`${aim}#${number}`)) ?? world.rows.get(number);
       if (row === undefined || row.state !== "CLOSED" || !row.labels.includes(claimLabel)) return [];
-      return [{ number, labels: row.labels.map((name) => ({ name })), comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, author: { login: c.author } })),
-        closedByPullRequestsReferences: (world.gate.crossReferences.get(number) ?? []).slice(0, 5) }];
+      return { number, labels: row.labels.map((name) => ({ name })), comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, author: { login: c.author } })),
+        closedByPullRequestsReferences: (world.gate.crossReferences.get(number) ?? []).slice(0, 5) };
     }),
-    closedRowsCarryingLabels: (args) => closedRowsCarryingLabelsOf(world, args),
+    closedRowsCarryingLabels: (arguments_) => closedRowsCarryingLabelsOf(world, arguments_),
   };
 }
 
@@ -396,15 +354,15 @@ function waitRefOf(world: FakeRowsWorld, repo: string, number: number): ReturnTy
  * @param options.actors the logins that applied it, or the error a read answers
  * @param options.endingAt when the last event happened, now by default
  */
-export function seedLabelHistory(world: FakeRowsWorld, { number, label, actors, endingAt = world.now() }: { number: number; label: string; actors: string | Error; endingAt?: number }): void {
-  if (actors instanceof Error) {
+export function seedLabelHistory(world: FakeRowsWorld, { number, label, actors, endingAt = world.now() }: LabelHistorySeed): void {
+  if (Error.isError(actors)) {
     world.gate.events.set(number, actors);
     return;
   }
   const logins = actors.split("\n").filter((line) => line !== "");
   const kept = world.gate.events.get(number);
-  const events = kept === undefined || kept instanceof Error ? [] : kept;
-  logins.forEach((login, at) => events.push({ event: "labeled", label, actor: login === "null" ? null : login, at: new Date(endingAt - (logins.length - at) * 60_000).toISOString() }));
+  const events = kept === undefined || Error.isError(kept) ? [] : kept;
+  for (const [at, login] of logins.entries()) events.push({ event: "labeled", label, actor: login === "null" ? null : login, at: new Date(endingAt - (logins.length - at) * 60_000).toISOString() });
   world.gate.events.set(number, events);
 }
 
@@ -424,14 +382,14 @@ function commentsOfRow(world: FakeRowsWorld, number: number) {
   return rowOf(world, number).comments;
 }
 
-function closedRowsCarryingLabelsOf(world: FakeRowsWorld, { names, kind }: { names: string[]; kind: "issues" | "pullRequests" }): ReturnType<CodeHostRows["closedRowsCarryingLabels"]> {
+function closedRowsCarryingLabelsOf(world: FakeRowsWorld, { names, kind }: ClosedRowsQuery): ReturnType<CodeHostRows["closedRowsCarryingLabels"]> {
   const refusal = world.failures.get(`closedRowsCarryingLabels ${kind}`);
   if (refusal !== undefined) throw refusal;
   if (world.gate.closedRowsNotWhole.has(kind)) return null;
   const carrying = (labels: string[]) => world.gate.closedRowsUnfiltered || names.some((name) => labels.includes(name));
   if (kind === "issues") {
-    return [...world.rows.values()].filter((row) => row.state === "CLOSED" && carrying(row.labels)).map((row) => ({ number: row.number, title: row.title, state: row.state, labels: row.labels.map((name) => ({ name })) }));
+    return world.rows.values().filter((row) => row.state === "CLOSED" && carrying(row.labels)).map((row) => ({ number: row.number, title: row.title, state: row.state, labels: row.labels.map((name) => ({ name })) })).toArray();
   }
-  return [...world.pulls.values()].filter((pull) => (pull.merged || closedUnmerged(pull)) && carrying(pull.labels))
-    .map((pull) => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, state: pull.merged ? "MERGED" : "CLOSED", isDraft: pull.isDraft, labels: pull.labels.map((name) => ({ name })) }));
+  return world.pulls.values().filter((pull) => (pull.merged || closedUnmerged(pull)) && carrying(pull.labels))
+    .map((pull) => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, state: pull.merged ? "MERGED" : "CLOSED", isDraft: pull.isDraft, labels: pull.labels.map((name) => ({ name })) })).toArray();
 }

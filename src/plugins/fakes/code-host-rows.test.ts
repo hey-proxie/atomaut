@@ -8,6 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { AnyOperation } from "./code-host-rows.types.ts";
 
 const SCOPE = "fake/tracker";
 const refused = (): string => {
@@ -28,11 +30,11 @@ test("the port over the world: state and flags are the labels the port's vocabul
   const ref = { tracker: "github", scope: SCOPE, id: 1 };
   const item = port.readItem(ref)!;
   assert.equal(item.state, "ready");
-  assert.deepEqual([...item.flags].sort(), ["answer-owed:ceo", "hold", "lane:any"]);
+  assert.deepEqual([...item.flags].toSorted(compareCodeUnits), ["answer-owed:ceo", "hold", "lane:any"]);
   assert.equal(port.readItem({ ...ref, scope: "other/repo" }), null, "an item of another scope is not this port's");
   assert.equal(port.readItem({ ...ref, id: 99 }), null, "an item the fake holds none of is one it cannot read: null, never an empty item");
   assert.equal(port.changeState(ref, { state: "in-progress", removeFlags: ["lane:any"], addFlags: ["priority"] }), true);
-  assert.deepEqual(world.rows.get(1)!.labels.sort(), ["answer:ceo", "hold", "in-progress", "priority"], "the old state label leaves with the new one's arrival");
+  assert.deepEqual(world.rows.get(1)!.labels.toSorted(compareCodeUnits), ["answer:ceo", "hold", "in-progress", "priority"], "the old state label leaves with the new one's arrival");
   assert.equal(port.changeState(ref, { state: "in-progress" }), false, "to the state it is in: nothing changes");
   assert.equal(port.changeState(ref, {}), false, "an empty change is no change");
   const id = port.postDecision(ref, { role: "ceo", runId: "r1", kind: "ruling", text: "Ruled.\n" });
@@ -41,7 +43,7 @@ test("the port over the world: state and flags are the labels the port's vocabul
   port.addBlocker(ref, { tracker: "github", scope: SCOPE, id: 2 });
   assert.deepEqual(port.readItem(ref)!.relations.blockedBy.map(({ id: blocker }) => blocker), [2]);
   const heard: string[] = [];
-  const cancel = port.subscribe({ kinds: ["state-changed"] }, (event) => heard.push(event.kind));
+  const cancel = port.subscribe({ kinds: ["state-changed"] }, (event) => { heard.push(event.kind); });
   port.publish({ kind: "flag-added", ref, at: "t", actor: null });
   port.publish({ kind: "state-changed", ref, at: "t", actor: null });
   cancel();
@@ -55,7 +57,7 @@ test("the open items name whether each is on the board, and tell the caller the 
   world.rows.get(3)!.state = "CLOSED";
   world.budget = { account: "a", resource: "graphql", remaining: 10, limit: 20, resetAt: null };
   const told: unknown[] = [];
-  const items = rows.ticketAdapter({ run: refused, scope: SCOPE }).readOpenItems({ onBudget: (budget) => told.push(budget) });
+  const items = rows.ticketAdapter({ run: refused, scope: SCOPE }).readOpenItems({ onBudget: (budget) => { told.push(budget); } });
   assert.deepEqual(items?.map(({ ref, onBoard }) => [ref.id, onBoard]), [[1, false], [2, true]]);
   assert.deepEqual(told, [world.budget]);
 });
@@ -176,7 +178,7 @@ test("rows and comments the fake creates are numbered from where the test set th
 test("an operation whose answer is GitHub's own throws, naming itself, and is never an empty answer", () => {
   const { rows } = seeded();
   for (const operation of ["approvalFactsOf", "testsFirstReadsOf", "pullTextOf"] as const) {
-    assert.throws(() => (rows[operation] as (...args: unknown[]) => unknown)("o/r", 1, refused), new RegExp(`do not model ${operation}`));
+    assert.throws(() => (rows[operation] as AnyOperation)("o/r", 1, refused), new RegExp(`do not model ${operation}`));
   }
 });
 
