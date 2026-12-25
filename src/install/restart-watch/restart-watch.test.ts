@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { errorLineOf } from "./error-line.ts";
 import { restartingServices, sayRestarting } from "./finding.ts";
+import { readServices } from "./reading.ts";
 import { restartChecks } from "./row.ts";
 import { countingSamples } from "./samples.ts";
 import { machine, MINUTE } from "./restart-watch-fixture.ts";
@@ -29,10 +30,26 @@ test("a count that went back drops the samples from before it", () => {
   assert.deepEqual(countingSamples(samples, { service: "ui", runs: 1 }, 2 * MINUTE), []);
 });
 
-test("a job that states no runs has no reading", () => {
-  const made = machine({ listener: 50 });
-  const seams = { ...made.seams, services: { ...made.seams.services, run: () => ({ status: 0, stdout: "\tstate = waiting\n", stderr: "" }) } };
-  assert.deepEqual(restartingServices(seams), []);
+const PRINTED = { darwin: ["\tstate = waiting", "\truns = 50", "\tlast exit code = 1"], linux: ["NRestarts=50", "ExecMainStatus=1", "ActiveState=failed"] };
+
+/** What is read of a looping listener or instance on `platform` when the service manager prints `lines`. */
+function readingsOf(platform: "darwin" | "linux", lines: readonly string[]) {
+  const made = machine({ [platform === "darwin" ? "listener" : "instance"]: 50 }, { platform });
+  const run = () => ({ status: 0, stdout: `${lines.join("\n")}\n`, stderr: "" });
+  return restartingServices({ ...made.seams, services: { ...made.seams.services, run } });
+}
+
+test("a job whose runs, last exit or state is not printed has no reading", () => {
+  for (const platform of ["darwin", "linux"] as const) {
+    assert.equal(readingsOf(platform, PRINTED[platform]).length, 1, "control: every field printed");
+    for (const missing of PRINTED[platform]) assert.deepEqual(readingsOf(platform, PRINTED[platform].filter((line) => line !== missing)), [], `${platform} without ${missing.trim()}`);
+  }
+});
+
+test("a job that launchd says never exited is read, with no error", () => {
+  const made = machine({ listener: 1 });
+  const run = () => ({ status: 0, stdout: "\tstate = running\n\truns = 1\n\tlast exit code = (never exited)\n", stderr: "" });
+  assert.deepEqual(readServices({ ...made.seams.services, run }).map(({ service, lastExit }) => [service, lastExit]), [["listener", 0]]);
 });
 
 test("with no sample, a service that keeps failing is a warning that claims no hour, and a running one is nothing", () => {

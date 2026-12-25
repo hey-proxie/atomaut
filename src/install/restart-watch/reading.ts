@@ -34,16 +34,21 @@ type Figures = Pick<Reading, "runs" | "lastExit" | "running">;
 function launchdFigures(unit: Unit, services: ServiceDeps): Figures | null {
   const printed = services.run("launchctl", ["print", launchdTarget(unit, services)]);
   if (printed.status !== 0) return null;
-  return figuresOf({ runs: /^\s*runs = (\d+)\s*$/m.exec(printed.stdout), exit: /^\s*last exit code = (\d+)/m.exec(printed.stdout), running: /^\s*state = running\s*$/m.test(printed.stdout) });
+  const { stdout } = printed;
+  return figuresOf({ runs: /^\s*runs = (\d+)\s*$/m.exec(stdout), exit: /^\s*last exit code = (\d+|\(never exited\))/m.exec(stdout), stated: /^\s*state = /m.test(stdout), running: /^\s*state = running\s*$/m.test(stdout) });
 }
 
 function systemdFigures(unit: Unit, services: ServiceDeps): Figures | null {
   const shown = services.run("systemctl", ["--user", "show", unit.id, "--property=NRestarts,ExecMainStatus,ActiveState"]);
   if (shown.status !== 0) return null;
-  return figuresOf({ runs: /^NRestarts=(\d+)$/m.exec(shown.stdout), exit: /^ExecMainStatus=(\d+)$/m.exec(shown.stdout), running: /^ActiveState=active$/m.test(shown.stdout) });
+  const { stdout } = shown;
+  return figuresOf({ runs: /^NRestarts=(\d+)$/m.exec(stdout), exit: /^ExecMainStatus=(\d+)$/m.exec(stdout), stated: /^ActiveState=/m.test(stdout), running: /^ActiveState=active$/m.test(stdout) });
 }
 
-/** The figures of a job that states its `runs`, and is `running` or not; `exit` is absent for a job that has never exited, which is no error. */
-function figuresOf({ runs, exit, running }: { runs: RegExpExecArray | null; exit: RegExpExecArray | null; running: boolean }): Figures | null {
-  return runs === null ? null : { runs: Number(runs[1]), lastExit: exit === null ? 0 : Number(exit[1]), running };
+type Printed = Readonly<{ runs: RegExpExecArray | null; exit: RegExpExecArray | null; stated: boolean; running: boolean }>;
+
+/** The figures of a job whose `runs`, last `exit` and state are all `stated`, else null; `running` says that it runs now. An `exit` of `(never exited)` is stated, and is no error. */
+function figuresOf({ runs, exit, stated, running }: Printed): Figures | null {
+  if (runs === null || exit === null || !stated) return null;
+  return { runs: Number(runs[1]), lastExit: Number(exit[1]) || 0, running };
 }
