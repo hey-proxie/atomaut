@@ -29,16 +29,9 @@ export function handOverSocket(socket: string, deps: HandoverDeps): void {
   const { systemctl, out, changed } = deps;
   const service = socket.replace(/\.socket$/, ".service");
   const listening = isOn(systemctl, "is-active", socket);
-  if (listening && !changed) return enableForAPerson(socket, deps);
+  if (listening && !changed) return;
   if (stoppedBySomebody(service, deps)) return void out(`NOT ENABLED ${socket} -- ${service} is installed and not enabled, so somebody stopped it\n`);
   takePortAndRestore({ socket, service, listening, running: isOn(systemctl, "is-active", service) }, deps);
-}
-
-/** A `socket` that listens and is not enabled would not hold its port after a reboot: a person's install enables it through `systemctl`, without a restart, and says so through `out`. `keepStopped` says the pass is not a person's. */
-function enableForAPerson(socket: string, { systemctl, out, keepStopped }: HandoverDeps): void {
-  if (keepStopped || isOn(systemctl, "is-enabled", socket)) return;
-  systemctl(["enable", socket]);
-  out(`enabled ${socket}\n`);
 }
 
 /** Takes the port for the socket of `handover` through `systemctl`, says so through `out`, and starts a service that was running again whether or not that worked. */
