@@ -35,6 +35,6 @@ export function runSh(argv: string[], { env, cwd, input = "" }: Where): Promise<
   child.stderr.setEncoding("utf8").on("data", (text) => (out.stderr += text));
   return new Promise((done, failed) => {
     child.on("error", failed).on("close", (status) => done({ status, ...out }));
-    child.stdin.on("error", (err: NodeJS.ErrnoException) => err.code === "EPIPE" || failed(err)).end(input);
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => error.code === "EPIPE" || failed(error)).end(input);
   });
 }

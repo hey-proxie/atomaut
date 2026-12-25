@@ -3,6 +3,7 @@ import type { ClaimedRow } from "./closes-mismatch-check.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
 import { claimRecordComment } from "./row-claim.ts";
+import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
 
 export const BRANCH = "agent/a-pull-request-that-4770";
 export const AT = "2026-10-10T09:00:00Z";
@@ -13,8 +14,8 @@ export const comment = (body: string, createdAt = AT) => ({ body, createdAt, aut
  * @param session the worker's session the claim names
  */
 export const claim = (branch: string, session = "worker-4770") => comment(claimRecordComment({ session, branch, worktree: "../wt" }));
-export const row = (number: number, comments: ReturnType<typeof comment>[], { unreadable = false, repo }: { unreadable?: boolean; repo?: string } = {}): ClaimedRow => ({ number, repo, comments, unreadable });
-export const OTHER = homeProjectDeclaration().tracker.map((tracker) => tracker.repo).find((repo) => repo !== REPO) ?? "a11ign/agent-org";
+export const row = (number: number, comments: ReturnType<typeof comment>[], { unreadable = false, repo }: ClaimedRowOptions = {}): ClaimedRow => ({ number, repo, comments, unreadable });
+export const OTHER = homeProjectDeclaration().tracker.map((tracker) => tracker.repo).find((repository) => repository !== REPO) ?? "a11ign/agent-org";
 export const OTHER_BRANCH = "agent/a-pull-request-that-agent-org-744";
 export const OTHER_ROWS = [row(744, [claim(OTHER_BRANCH, "worker-agent-org-744")], { repo: OTHER })];
 export const ROWS = [row(4770, [comment("an ordinary comment"), claim(BRANCH)]), row(4800, [claim("agent/something-else-4800", "worker-4800")])];

@@ -64,7 +64,10 @@ export function liveUnitCleaner(): UnitCleaner {
   return {
     stop: liveUnitSeams().stop,
     resetFailed: async (unit) => void (await run("systemctl", ["--user", "reset-failed", unit])),
-    activeState: async (unit) => (await run("systemctl", ["--user", "show", "--property=ActiveState", "--value", unit])).trim(),
+    activeState: async (unit) => {
+      const shown = await run("systemctl", ["--user", "show", "--property=ActiveState", "--value", unit]);
+      return shown.trim();
+    },
   };
 }
 

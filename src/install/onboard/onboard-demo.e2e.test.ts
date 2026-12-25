@@ -182,14 +182,16 @@ function assertNothingMachineWide(calls: readonly string[]): void {
   assert.deepEqual(reach, [], "a throwaway HOME is not a throwaway machine: onboard called a machine-wide program");
 }
 
-/** The one plain onboard of a fresh machine, which two cases read. */
-let plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined;
+/** The one plain onboard of a fresh machine, which two cases read, held in an object so the cache is not a top-level assignment. */
+const plainOnboardCache: { plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined } = { plain: undefined };
 
 function plainOnboard() {
-  if (plain !== undefined) return plain;
+  const cached = plainOnboardCache.plain;
+  if (cached !== undefined) return cached;
   const machine = scratchMachine();
-  plain = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
-  return plain;
+  const created = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
+  plainOnboardCache.plain = created;
+  return created;
 }
 
 test("A11-163: onboard in a throwaway HOME never calls a machine-wide program that changes anything: no `tailscale serve`, `systemctl`, `launchctl` or `herdr` call that is not a read or an install under HOME", async () => {
