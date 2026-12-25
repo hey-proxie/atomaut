@@ -13,15 +13,17 @@ import { join, relative } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { blankComments } from "../lib/blank-comments.ts";
+import { byText } from "../lib/by-text.ts";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import type { RootRunner, RouteExpectation, SpawnReach } from "./gh-identity-declared.types.ts";
 
 const REPO = HOME_CHECKOUT;
 
-const withTempRoot = (prefix: string, run: (root: string) => void) => {
+const withTemporaryRoot = (prefix: string, run: RootRunner) => {
   const root = mkdtempSync(join(tmpdir(), prefix));
   try {
     run(root);
@@ -40,21 +42,21 @@ const withTempRoot = (prefix: string, run: (root: string) => void) => {
  */
 function routedConfigParent(root: string, name: string, login: string): string {
   const parent = join(root, name);
-  configDir(join(parent, "gh"), login);
+  configDirectory(join(parent, "gh"), login);
   return parent;
 }
 
 /**
  * A config directory on disk, with a real `hosts.yml` -- `declaredGhAccount`'s default `read` reads real
- * files. `dir` IS the config directory itself: for an explicit `GH_CONFIG_DIR` and for the human fallback
+ * files. `directory` IS the config directory itself: for an explicit `GH_CONFIG_DIR` and for the human fallback
  * (`join(home, ".config/gh")`), that value is what `declaredGhAccount` reads directly.
- * @param dir the config directory to create
+ * @param directory the config directory to create
  * @param login the account the hosts.yml names
  */
-function configDir(dir: string, login: string): string {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "hosts.yml"), hostsYaml(login));
-  return dir;
+function configDirectory(directory: string, login: string): string {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "hosts.yml"), hostsYaml(login));
+  return directory;
 }
 
 /**
@@ -89,11 +91,11 @@ const FAKE_HOST = (root: string) => ({
 });
 
 test("#1984: declaredGhAccount reads an explicit GH_CONFIG_DIR off its OWN hosts.yml, and it wins outright", () => {
-  withTempRoot("gh-identity-", (root) => {
-    const dir = configDir(join(root, "explicit"), "a-declared-login");
-    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir, HERDR_WORKSPACE_ID: "w6" }, host: FAKE_HOST(root) });
+  withTemporaryRoot("gh-identity-", (root) => {
+    const directory = configDirectory(join(root, "explicit"), "a-declared-login");
+    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: directory, HERDR_WORKSPACE_ID: "w6" }, host: FAKE_HOST(root) });
     assert.equal(account.login, "a-declared-login");
-    assert.equal(account.source, `declared via GH_CONFIG_DIR=${dir}`);
+    assert.equal(account.source, `declared via GH_CONFIG_DIR=${directory}`);
     assert.doesNotMatch(account.source, /HERDR_WORKSPACE_ID/);
 
     assert.ok(!JSON.stringify(account).includes("FAKE_TOKEN_FOR_TEST_DO_NOT_USE"),
@@ -102,7 +104,7 @@ test("#1984: declaredGhAccount reads an explicit GH_CONFIG_DIR off its OWN hosts
 });
 
 test("#1984: an empty GH_CONFIG_DIR is unset to the wrapper, and so it is here", () => {
-  withTempRoot("gh-identity-", (root) => {
+  withTemporaryRoot("gh-identity-", (root) => {
     const leads = routedConfigParent(root, "leads", "a11ign-ai-leads");
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: "", HERDR_WORKSPACE_ID: "w6" },
       host: { ...FAKE_HOST(root), gh: { ...FAKE_HOST(root).gh, leads } } });
@@ -111,7 +113,7 @@ test("#1984: an empty GH_CONFIG_DIR is unset to the wrapper, and so it is here",
 });
 
 test("#1984: GH_CONFIG_DIR naming a directory with no readable hosts.yml is UNKNOWN, not the human account", () => {
-  withTempRoot("gh-identity-", (root) => {
+  withTemporaryRoot("gh-identity-", (root) => {
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: join(root, "nothing-here") }, host: FAKE_HOST(root) });
     assert.equal(account.login, null);
     assert.match(account.source, /UNKNOWN/);
@@ -120,10 +122,10 @@ test("#1984: GH_CONFIG_DIR naming a directory with no readable hosts.yml is UNKN
 });
 
 test("#1984: a hosts.yml naming ANOTHER host before github.com never reports that host's login (reviewer-2692)", () => {
-  withTempRoot("gh-identity-", (root) => {
-    const dir = join(root, "explicit");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "hosts.yml"), [
+  withTemporaryRoot("gh-identity-", (root) => {
+    const directory = join(root, "explicit");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "hosts.yml"), [
       "git.example-enterprise.com:",
       "    users:",
       "        wrong-account:",
@@ -140,7 +142,7 @@ test("#1984: a hosts.yml naming ANOTHER host before github.com never reports tha
       "    user: a11ign-ai-workers",
       "",
     ].join("\n"));
-    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir } });
+    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: directory } });
     assert.equal(account.login, "a11ign-ai-workers",
       "the OTHER host's block sits first in the file and must never win");
     assert.notEqual(account.login, "wrong-account");
@@ -148,23 +150,23 @@ test("#1984: a hosts.yml naming ANOTHER host before github.com never reports tha
 });
 
 test("#1984: a hosts.yml with NO github.com block is UNKNOWN, even when another host names a login", () => {
-  withTempRoot("gh-identity-", (root) => {
-    const dir = join(root, "explicit");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "hosts.yml"), [
+  withTemporaryRoot("gh-identity-", (root) => {
+    const directory = join(root, "explicit");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "hosts.yml"), [
       "git.example-enterprise.com:",
       "    git_protocol: https",
       "    user: wrong-account",
       "",
     ].join("\n"));
-    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir } });
+    const account = declaredGhAccount({ env: { GH_CONFIG_DIR: directory } });
     assert.equal(account.login, null, "a login for a different host is not a login for github.com");
     assert.match(account.source, /UNKNOWN/);
   });
 });
 
 test("#1984: HERDR_WORKSPACE_ID on the leads list routes to the leads config, every other id to workers", () => {
-  withTempRoot("gh-identity-", (root) => {
+  withTemporaryRoot("gh-identity-", (root) => {
     const leads = routedConfigParent(root, "leads-gh", "a11ign-ai-leads");
     const workers = routedConfigParent(root, "workers-gh", "a11ign-ai-workers");
     const host = { ...FAKE_HOST(root), gh: { ...FAKE_HOST(root).gh, leads, workers } };
@@ -181,7 +183,7 @@ test("#1984: HERDR_WORKSPACE_ID on the leads list routes to the leads config, ev
 });
 
 test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- the wrapper REFUSES, it never falls back to the human account", () => {
-  withTempRoot("gh-identity-", (root) => {
+  withTemporaryRoot("gh-identity-", (root) => {
     const host = FAKE_HOST(root);
     const account = declaredGhAccount({ env: { HERDR_WORKSPACE_ID: "an-agent-workspace" }, host });
     assert.equal(account.login, null);
@@ -193,8 +195,8 @@ test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- 
 });
 
 test("#3665: with neither variable set, the wrapper REFUSES (#3642), so the account is UNKNOWN even when a human config exists", () => {
-  withTempRoot("gh-identity-", (root) => {
-    configDir(join(root, ".config/gh"), "a-human-login");
+  withTemporaryRoot("gh-identity-", (root) => {
+    configDirectory(join(root, ".config/gh"), "a-human-login");
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
     assert.equal(account.login, null, "naming the human here would name an account for a call the wrapper will not make");
     assert.match(account.source, /UNKNOWN/);
@@ -204,7 +206,7 @@ test("#3665: with neither variable set, the wrapper REFUSES (#3642), so the acco
 });
 
 test("#1984: with neither variable set and no human config either, declaredGhAccount is UNKNOWN, never a guess", () => {
-  withTempRoot("gh-identity-", (root) => {
+  withTemporaryRoot("gh-identity-", (root) => {
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
     assert.equal(account.login, null);
     assert.match(account.source, /UNKNOWN/);
@@ -219,8 +221,8 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
       process.stdout.write(JSON.stringify(account));
     });
   `;
-  withTempRoot("gh-identity-bad-host-", (dir) => {
-    const hostFile = join(dir, "host.json");
+  withTemporaryRoot("gh-identity-bad-host-", (directory) => {
+    const hostFile = join(directory, "host.json");
     writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout: REPO }] }));
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       encoding: "utf8",
@@ -237,7 +239,7 @@ const SPAWN = 'import { execFileSync } from "node:child_process";\nexecFileSync(
 
 /** The fixture's population, read through the same walk the live tree would use; `fixtureRepo` is removed after. */
 function fixturePopulation() {
-  const root = fixtureRepo();
+  const root = fixtureRepository();
   try {
     return ghSpawningScripts(root);
   } finally {
@@ -248,7 +250,7 @@ function fixturePopulation() {
 /**
  * A tiny git repository whose gh-spawning population is known, so the walk is tested against an answer and not against the size of whichever tree runs the suite.
  */
-function fixtureRepo(): string {
+function fixtureRepository(): string {
   const root = mkdtempSync(join(tmpdir(), "gh-population-"));
   const files: Record<string, string> = {
     "packages/cli/src/action/post-comment.ts": SPAWN,
@@ -265,7 +267,7 @@ function fixtureRepo(): string {
     mkdirSync(join(root, file, ".."), { recursive: true });
     writeFileSync(join(root, file), body);
   }
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnvironment() });
+  const git = (...arguments_: string[]) => execFileSync("git", arguments_, { cwd: root, env: sandboxGitEnvironment() });
   git("init", "-q");
   git("add", "-A");
   return root;
@@ -278,7 +280,7 @@ function fixtureRepo(): string {
 function ghSpawningScripts(root: string): { file: string; via: string; environment: ReturnType<typeof environmentOf> }[] {
   return trackedSourceFiles(root)
     .map((file) => ({ file, hit: ghSpawnReachedFromLocally(join(root, file)) }))
-    .filter((r): r is { file: string; hit: string } => r.hit !== null)
+    .filter((r): r is SpawnReach => r.hit !== null)
     .map(({ file, hit }) => ({ file, via: relative(root, hit), environment: environmentOf(file) }));
 }
 
@@ -321,7 +323,7 @@ function ghSpawnReachedFromLocally(entry: string, seen = new Set<string>()): str
 
 test("#1984: the gh-spawning population is real -- a walk that matched nothing must FAIL, not pass vacuously", () => {
   const population = fixturePopulation();
-  assert.deepEqual(population.map((p) => p.file).sort(), [
+  assert.deepEqual(population.map((p) => p.file).toSorted(byText), [
     "packages/cli/src/action/post-comment.ts",
     "packages/control/src/corpus-release.ts",
     "packages/lab/src/lab-spawn.mjs",
@@ -353,11 +355,11 @@ test("#1984: declaredGhAccount resolves BOTH agent-host routing branches from th
     throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
   }) as typeof readFileSync;
 
-  for (const [label, env] of [
+  for (const [label, environment] of [
     ["a leads workspace", { HERDR_WORKSPACE_ID: leadsId }],
     ["a workers workspace", { HERDR_WORKSPACE_ID: "not-a-leads-workspace-id" }],
   ] as const) {
-    const account = declaredGhAccount({ env, read });
+    const account = declaredGhAccount({ env: environment, read });
     assert.equal(account.login, "simulated-login",
       `declaredGhAccount answered UNKNOWN for ${label} once its config directory exists (${account.source}) `
       + `-- every one of the ${agentHost.length} agent-host scripts in the population runs under exactly `
@@ -369,14 +371,13 @@ test("#1984: declaredGhAccount resolves BOTH agent-host routing branches from th
 const WRAPPER_FILE = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(temporaryDirectoryForFile("gh-refuse-render-"), "gh");
-  writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 /** A status nothing else here returns, so it can only have come from the stub. */
 const STUB_STATUS = 7;
 
-
-const assertRouteNamesConfig = (run: ReturnType<typeof wrapperSandbox>["run"], { what, env, config }: { what: string; env: Record<string, string>; config: string }) => {
+const assertRouteNamesConfig = (run: ReturnType<typeof wrapperSandbox>["run"], { what, env, config }: RouteExpectation) => {
   const result = run(env);
   assert.equal(result.reached, true, `${what}: the stub ran`);
   assert.equal(result.status, STUB_STATUS, `${what}: gh-real's own status is the wrapper's`);
@@ -400,28 +401,28 @@ function wrapperSandbox() {
   const ledger = join(root, "ledger.tsv");
   const stub = join(root, "gh-real");
   writeFileSync(stub, `#!/bin/sh\necho "reached" > "${marker}"\necho "CONFIG=<\${GH_CONFIG_DIR-UNSET}>"\nexit ${STUB_STATUS}\n`, { mode: 0o755 });
-  const workersDir = join(root, "workers");
-  const leadsDir = join(root, "leads");
-  for (const dir of [workersDir, leadsDir]) configDir(join(dir, "gh"), "a-bot");
-  writeFileSync(join(leadsDir, "workspaces.txt"), "w6\n");
-  const run = (env: Record<string, string>) => {
+  const workersDirectory = join(root, "workers");
+  const leadsDirectory = join(root, "leads");
+  for (const directory of [workersDirectory, leadsDirectory]) configDirectory(join(directory, "gh"), "a-bot");
+  writeFileSync(join(leadsDirectory, "workspaces.txt"), "w6\n");
+  const run = (environment: Record<string, string>) => {
     const result = spawnSync("sh", [WRAPPER_FILE, "api", "user"], { encoding: "utf8", env: {
-      PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: workersDir, A11Y_LEADS_DIR: leadsDir, A11Y_GH_LEDGER: ledger, ...env } });
+      PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: workersDirectory, A11Y_LEADS_DIR: leadsDirectory, A11Y_GH_LEDGER: ledger, ...environment } });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr, reached: existsSync(marker), ledgerWritten: existsSync(ledger) };
   };
-  return { root, workersDir, leadsDir, run };
+  return { root, workersDirectory, leadsDirectory, run };
 }
 
 test("#3642: with no HERDR_WORKSPACE_ID and no GH_CONFIG_DIR the wrapper REFUSES, runs nothing, names both bot dirs and writes no ledger line", () => {
-  withWrapperSandbox(({ workersDir, leadsDir, run }) => {
+  withWrapperSandbox(({ workersDirectory, leadsDirectory, run }) => {
     const result = run({});
     assert.notEqual(result.status, 0, "a refusal is a non-zero exit");
     assert.notEqual(result.status, STUB_STATUS, "and it is the wrapper's own, not the stub's");
     assert.equal(result.reached, false, "gh-real never ran: this is the whole point, the call would have been the human's");
     assert.equal(result.stdout, "", "nothing on stdout for a caller to parse as an answer");
     assert.match(result.stderr, /no workspace id and no GH_CONFIG_DIR/);
-    assert.ok(result.stderr.includes(`${workersDir}/gh`), "names the workers dir");
-    assert.ok(result.stderr.includes(`${leadsDir}/gh`), "names the leads dir");
+    assert.ok(result.stderr.includes(`${workersDirectory}/gh`), "names the workers dir");
+    assert.ok(result.stderr.includes(`${leadsDirectory}/gh`), "names the leads dir");
     assert.match(result.stderr, /export GH_CONFIG_DIR=/, "and says what to do about it");
     assert.equal(result.stderr.trimEnd().split("\n").length, 1, "ONE line: `git push` shows its credential helper's stderr and a caller reads it there");
     assert.equal(result.ledgerWritten, false, "a refusal that ran no call writes no ledger line");
@@ -438,13 +439,13 @@ test("#3642: an EMPTY HERDR_WORKSPACE_ID and an EMPTY GH_CONFIG_DIR are unset to
 });
 
 test("#3642: the routes that name an account are UNCHANGED -- an explicit GH_CONFIG_DIR, a workspace id, a leads id (the refusal's positive control)", () => {
-  withWrapperSandbox(({ workersDir, leadsDir, run }) => {
+  withWrapperSandbox(({ workersDirectory, leadsDirectory, run }) => {
     const cases: [string, Record<string, string>, string][] = [
       ["an explicit GH_CONFIG_DIR, no workspace", { GH_CONFIG_DIR: "/somewhere/else" }, "/somewhere/else"],
       ["an explicit GH_CONFIG_DIR beats a workspace id", { GH_CONFIG_DIR: "/somewhere/else", HERDR_WORKSPACE_ID: "w9" }, "/somewhere/else"],
-      ["an agent workspace", { HERDR_WORKSPACE_ID: "w9" }, `${workersDir}/gh`],
-      ["a workspace on the leads list", { HERDR_WORKSPACE_ID: "w6" }, `${leadsDir}/gh`],
+      ["an agent workspace", { HERDR_WORKSPACE_ID: "w9" }, `${workersDirectory}/gh`],
+      ["a workspace on the leads list", { HERDR_WORKSPACE_ID: "w6" }, `${leadsDirectory}/gh`],
     ];
-    for (const [what, env, config] of cases) assertRouteNamesConfig(run, { what, env, config });
+    for (const [what, environment, config] of cases) assertRouteNamesConfig(run, { what, env: environment, config });
   });
 });
