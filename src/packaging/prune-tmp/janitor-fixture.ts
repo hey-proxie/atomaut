@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 export const BASE = mkdtempSync(join(tmpdir(), "prune-tmp-janitor-"));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 
-/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`installed-layout.test.ts`'s). */
+/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`installed-layout.e2e.test.ts`'s). */
 export const DECLARATION = {
   schema: 1,
   tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],

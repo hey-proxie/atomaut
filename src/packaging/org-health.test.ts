@@ -1,38 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the four readings are functions of values handed in, the last-merge readings run on the fake code host's pull requests (A11-160, step 8), and the one process test below puts a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
+// no-token: gh -- pure: the four readings are functions of values handed in and the last-merge readings run on the fake code host's pull requests (A11-160, step 8); nothing here starts a program
 /**
  * The thresholds are written as literals in the tests, never as the exported constants: a test built from a constant moves with it, so raising one would leave the test green.
  * The two positive controls replay the record and must trip, since every clear and unknown here is only worth anything because they do.
  * The host file is set before the dynamic imports below, because the tools read it when they are imported.
- * The gate-as-a-process tests leave out the flag-without-a-switch order, since it counts what the project under test has not set.
+ * The gate run as a process is in `org-health.e2e.test.ts` and `org-health-incident.e2e.test.ts`, one run each.
  */
-import { test, after, afterEach } from "node:test";
+import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, cpSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { gateAsAProcess } from "./fixtures/org-health/gate-as-a-process.ts";
+import "./fixtures/org-health/scratch-project.ts";
 
-const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "org-health-project-"));
-after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
-/**
- * The gate reads the project's roster, git and declaration from its working directory, so this copy of the fixture is the working directory of this process and of the gates it spawns. With no `ATOMAUT_HOST` the layout answers a11ign's live checkout, and a change there would change this file's verdict.
- */
-const PROJECT = join(PROJECT_SCRATCH, "project");
-cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(PROJECT_SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binDir: join(PROJECT_SCRATCH, "bin"), primary: "fixture",
-  projects: [{ id: "fixture", checkout: PROJECT }],
-  gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.ATOMAUT_HOST = HOST_FILE;
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
-process.chdir(PROJECT);
-
-const { NO_MERGE_HOURS, RED_PR_MINUTES, REFUSED_TICKS, PRIMARY_STALE_MINUTES, SIGNALS, noMergeReading } = await import("../org-health/thresholds.ts");
+const { NO_MERGE_HOURS, RED_PR_MINUTES, REFUSED_TICKS, PRIMARY_STALE_MINUTES, noMergeReading } = await import("../org-health/thresholds.ts");
 const { redPrReading, refusedRowReading, primaryReading } = await import("../org-health/overdue-readings.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
@@ -443,24 +422,3 @@ test("#2956: org-health does NOT offer a held PR whose only red is the hold's; i
   const ownerless = offeredFor({ ...redHead, number: 2880, statusCheckRollup: [rollupCheck("gate", "FAILURE", "2026-10-01T18:00:00Z")] });
   assert.match(ownerless.orders[0].prompt, /#2880 \(red 4 h, NO OWNER\)/, "the #2936 control, unchanged");
 });
-
-
-const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
-
-
-test("THE GATE AS A PROCESS runs the question: a refused merge read is said on stderr as an UNKNOWN, and is not offered as a stall", () => {
-  const ran = gateAsAProcess("operational");
-  assert.match(ran.stderr, /org-health: no-merge-while-work-exists UNKNOWN -- the last merge could not be read/, ran.stderr);
-  assert.match(ran.stderr, /github-status: operational/, "POSITIVE CONTROL: the stub reached the gate's status call, so the live page was not what was read\n" + ran.stderr);
-  assert.deepEqual(ordersOf(ran).filter((o) => o.cause === "org-health" && o.subject !== SIGNALS.FLAG_WITHOUT_SWITCH), [], "a refusal is not evidence of a stall");
-  assert.deepEqual(SIGNALS.NO_MERGE, "no-merge-while-work-exists");
-});
-
-test("THE GATE AS A PROCESS, agent-org#1178: a GitHub incident IS offered as its own order, and it is the only org-health order a refused merge read leaves", () => {
-  const ran = gateAsAProcess("incident");
-  assert.match(ran.stderr, /GITHUB INCIDENT: Incident with Actions, Pull Requests and Issues/, ran.stderr);
-  const offered = ordersOf(ran).filter((o) => o.cause === "org-health" && o.subject !== SIGNALS.FLAG_WITHOUT_SWITCH);
-  assert.deepEqual(offered.map((o) => o.subject), ["github-incident"], "the incident is offered, and the refusal still is not a stall");
-  assert.equal(offered[0].causeKey, "ceo/org-health/github-incident/stubincident01");
-});
-
