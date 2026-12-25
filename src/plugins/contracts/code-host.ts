@@ -78,8 +78,11 @@ export type ClosedWork = Readonly<{ number: number; url: string; base: string; b
 /** One markdown section a pull request added: the file it is in, its heading line as written (`### Scripted replay`), and the lines the pull request added under it. */
 export type FindingsSection = Readonly<{ file: string; heading: string; text: string }>;
 
-/** What a merged pull request found (A11-167): its title and number, its body, and the markdown sections it added outside `.acceptance/`, `.changeset/` and `CHANGELOG.md`. */
-export type MergedFindings = Readonly<{ title: string; number: number; body: string; sections: readonly FindingsSection[] }>;
+/** What a merged pull request says of itself (contract 5.8): its title, number and body, where it declares what it closes or leaves. */
+export type MergedDescription = Readonly<{ title: string; number: number; body: string }>;
+
+/** What a merged pull request found (A11-167): its description and the markdown sections it added outside `.acceptance/`, `.changeset/` and `CHANGELOG.md`. `unread` (5.8) names the markdown files whose text the host would not give. */
+export type MergedFindings = MergedDescription & Readonly<{ sections: readonly FindingsSection[]; unread?: readonly string[] }>;
 
 /** One status under the review claim's context on a head: its id (the host's order between two of the same second), its description, and when the host wrote it, in epoch milliseconds. */
 export type ReviewClaimEntry = Readonly<{ id: number; description: string; created: number }>;
@@ -394,6 +397,8 @@ export interface CodeHost extends CodeHostPort {
    * found nothing". A host without it passes no findings on.
    */
   readMergedFindings?(url: string): Promise<MergedFindings | null>;
+  /** The title, number and body of the merged pull request at `url` (contract 5.8), or null as `readMergedFindings` answers it. It needs no diff. A host without it is asked `readMergedFindings`. */
+  readMergedDescription?(url: string): Promise<MergedDescription | null>;
   /**
    * What the pull request at `url` still held when it closed (contract 1.20), or null for "could not ask": a pull request that is open or merged, an address that is no pull request of the host, a refused read, an answer it cannot read and a compare cut short
    * of its commits are all null. Null is never "it held nothing": a pull request whose commits are all on its base answers a {@link ClosedWork} with no commits. A host without it is read as one that cannot be asked.

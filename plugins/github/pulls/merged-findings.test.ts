@@ -1,8 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `readMergedFindings` is handed a stub `run`; nothing here spawns `gh` or needs a token.
+// no-token: gh -- `mergedPullReads` is handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addedSections, readMergedFindings, SECTION_CHARS } from "./merged-findings.ts";
+import { GhFailure } from "../gh.ts";
+import { addedSections, mergedPullReads, SECTION_CHARS } from "./merged-findings.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/3";
@@ -66,7 +67,7 @@ function answering(view: Record<string, unknown>, diff: string) {
 
 test("readMergedFindings returns the pull request's title, number, body and the sections its diff added", async () => {
   const { snapshots, run, calls } = answering({ number: 3, title: "feat: scripted replay", body: "## What it found\n\nCookie dialogs drop pages.", state: "MERGED" }, DIFF);
-  const found = await readMergedFindings(URL, snapshots, run);
+  const found = await mergedPullReads(snapshots, run).readMergedFindings(URL);
   assert.equal(found?.title, "feat: scripted replay");
   assert.equal(found?.number, 3);
   assert.equal(found?.body, "## What it found\n\nCookie dialogs drop pages.");
@@ -76,17 +77,110 @@ test("readMergedFindings returns the pull request's title, number, body and the 
 
 test("readMergedFindings is null, never 'it found nothing', for a pull request that has not merged and a repository that cannot be read", async () => {
   const open = answering({ number: 3, title: "t", body: "", state: "OPEN" }, DIFF);
-  assert.equal(await readMergedFindings(URL, open.snapshots, open.run), null, "an open pull request's findings are not final");
+  assert.equal(await mergedPullReads(open.snapshots, open.run).readMergedFindings(URL), null, "an open pull request's findings are not final");
   assert.equal(open.calls.length, 0, "and its diff is not read");
-  assert.equal(await readMergedFindings(URL, snapshotsOf({}), async () => DIFF), null, "a repository the snapshots cannot read");
+  assert.equal(await mergedPullReads(snapshotsOf({}), async () => DIFF).readMergedFindings(URL), null, "a repository the snapshots cannot read");
 });
 
 test("readMergedFindings rejects with gh's error when the diff of a merged pull request is refused, so a caller can say why it has no findings", async () => {
   const merged = answering({ number: 3, title: "t", body: "", state: "MERGED" }, DIFF);
-  await assert.rejects(readMergedFindings(URL, merged.snapshots, async () => { throw new Error("diff too large"); }), /diff too large/);
+  await assert.rejects(mergedPullReads(merged.snapshots, async () => { throw new Error("diff too large"); }).readMergedFindings(URL), /diff too large/);
 });
 
 test("a merged pull request with no body is read with an empty one", async () => {
   const { snapshots, run } = answering({ number: 3, title: "t", body: null, state: "MERGED" }, "");
-  assert.equal((await readMergedFindings(URL, snapshots, run))?.body, "");
+  assert.equal((await mergedPullReads(snapshots, run).readMergedFindings(URL))?.body, "");
+});
+
+const TOO_LARGE = () => refusedWith(406, [{ code: "too_large" }]);
+
+/** What the runner rejects with when GitHub answers `status` with `errors`, as `gh api -i` prints it. */
+function refusedWith(status: number, errors: { code: string }[]): GhFailure {
+  const body = JSON.stringify({ message: "Sorry, the diff exceeded the maximum number of files (300).", errors, status: String(status) });
+  return new GhFailure(["api"], { status: 1, stdout: `HTTP/2.0 ${status} Refused\r\nContent-Type: application/json\r\n\r\n${body}`, stderr: `gh: HTTP ${status}` });
+}
+
+type Listed = { filename: string; status: string; patch?: string };
+
+const writeUp = (filename: string, heading: string): Listed => ({ filename, status: "added", patch: `@@ -0,0 +1,2 @@\n+## ${heading}\n+found ${heading}` });
+
+const code = (at: number): Listed => ({ filename: `src/${at}.ts`, status: "added", patch: "@@ -0,0 +1 @@\n+## not markdown" });
+
+/** Two pages of files: a write-up on each, the first page full. */
+const PAGES: Listed[][] = [[writeUp("docs/first.md", "First"), ...Array.from({ length: 99 }, (_, at) => code(at))], [code(100), writeUp("docs/second.md", "Second")]];
+
+/** The diff GitHub would give for `files`, were it not too large. */
+const diffOf = (files: Listed[]): string => files.map(({ filename, patch }) => `diff --git a/${filename} b/${filename}\n--- /dev/null\n+++ b/${filename}\n${patch}`).join("\n");
+
+/** A merged pull request whose diff read is answered by `diff` and whose pages of files by `page`, over one reader. */
+function merged({ diff = async (): Promise<string> => { throw TOO_LARGE(); }, page = async (at: number): Promise<Listed[]> => PAGES[at - 1] ?? [] } = {}) {
+  const asked: string[] = [];
+  const snapshots = snapshotsHolding({ number: 3, title: "t", body: "Closes A-1", state: "MERGED" }, {}, "a11ign/announcement-emulator");
+  const reads = mergedPullReads(snapshots, async (args) => {
+    const path = args[args.length - 1];
+    const listed = /\/files\?per_page=100&page=(\d+)$/.exec(path)?.[1];
+    asked.push(listed === undefined ? "diff" : `page ${listed}`);
+    return listed === undefined ? diff() : JSON.stringify(await page(Number(listed)));
+  });
+  return { asked, reads };
+}
+
+test("HEY-409: a diff refused as too_large gives the sections the diff would have, read from every page of the pull request's files", async () => {
+  const { reads, asked } = merged();
+  const found = await reads.readMergedFindings(URL);
+  assert.deepEqual(found?.sections, addedSections(diffOf(PAGES.flat())));
+  assert.deepEqual(found?.sections.map(({ heading }) => heading), ["## First", "## Second"]);
+  assert.equal(found?.unread, undefined);
+  assert.deepEqual(asked, ["diff", "page 1", "page 2"]);
+});
+
+test("HEY-409: a write-up whose patch GitHub left out is named as unread, though it counts no changes, and a removed file, a changeset and code are not", async () => {
+  const listed: Listed[] = [{ filename: "results/rule.md", status: "added" }, { filename: "docs/gone.md", status: "removed" }, { filename: ".changeset/a.md", status: "added" }, { filename: "src/big.ts", status: "added" },
+    writeUp("docs/a.md", "Kept")];
+  const found = await merged({ page: async () => listed }).reads.readMergedFindings(URL);
+  assert.deepEqual(found?.unread, ["results/rule.md"]);
+  assert.deepEqual(found?.sections.map(({ heading }) => heading), ["## Kept"]);
+});
+
+test("HEY-409: after 30 full pages no 31st is asked for, and the files past GitHub's cap are said to be unread", async () => {
+  const full = Array.from({ length: 100 }, (_, at) => code(at));
+  const { reads, asked } = merged({ page: async () => full });
+  const found = await reads.readMergedFindings(URL);
+  assert.deepEqual(found?.unread, ["any markdown file after the first 3000 files of the pull request"]);
+  assert.equal(asked.at(-1), "page 30");
+});
+
+test("HEY-409: a diff GitHub refused as too_large is asked for once: the next read goes to the files", async () => {
+  const { reads, asked } = merged();
+  await reads.readMergedFindings(URL);
+  await reads.readMergedFindings(URL);
+  assert.deepEqual(asked, ["diff", "page 1", "page 2", "page 1", "page 2"]);
+});
+
+for (const [name, refusal] of [["a 502", () => refusedWith(502, [])], ["a 406 without too_large", () => refusedWith(406, [{ code: "custom" }])]] as const) {
+  test(`HEY-409: ${name} on the diff rejects as before, asks for no files and is asked for again`, async () => {
+    const thrown = refusal();
+    const { reads, asked } = merged({ diff: async () => { throw thrown; } });
+    await assert.rejects(reads.readMergedFindings(URL), (error) => error === thrown);
+    await assert.rejects(reads.readMergedFindings(URL), (error) => error === thrown);
+    assert.deepEqual(asked, ["diff", "diff"]);
+  });
+}
+
+test("HEY-409: a refused page of files rejects the whole read with gh's error, and the next read asks for the files and not the diff", async () => {
+  let refusing = true;
+  const thrown = refusedWith(502, []);
+  const { reads, asked } = merged({ page: async (at) => { if (refusing && at === 2) throw thrown; return PAGES[at - 1]; } });
+  await assert.rejects(reads.readMergedFindings(URL), (error) => error === thrown);
+  refusing = false;
+  assert.equal((await reads.readMergedFindings(URL))?.sections.length, 2);
+  assert.deepEqual(asked, ["diff", "page 1", "page 2", "page 1", "page 2"]);
+});
+
+test("HEY-409: the description of a merged pull request is read with no gh call, and is null for one that has not merged", async () => {
+  const { reads, asked } = merged();
+  assert.deepEqual(await reads.readMergedDescription(URL), { title: "t", number: 3, body: "Closes A-1" });
+  assert.deepEqual(asked, []);
+  const open = answering({ title: "t", body: "", state: "OPEN" }, DIFF);
+  assert.equal(await mergedPullReads(open.snapshots, open.run).readMergedDescription(URL), null);
 });

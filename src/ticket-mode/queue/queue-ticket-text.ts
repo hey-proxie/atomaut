@@ -94,7 +94,23 @@ export function recordTicketChange(queue: Queue, key: string, { change, read }: 
  * @param options.learned what the planner is given from the pull request
  */
 export function recordLearned(queue: Queue, key: string, { url, learned }: { url: string; learned: Learned }): Queue {
-  return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, learned: { ...entry.learned, [url]: learned } } : entry));
+  return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, learned: { ...entry.learned, [url]: learned }, findingsUnread: without(entry.findingsUnread, url) } : entry));
+}
+
+/** `urls` with `url` left out, or undefined when none is left. PURE. */
+function without(urls: readonly string[] | undefined, url: string): readonly string[] | undefined {
+  const left = (urls ?? []).filter((other) => other !== url);
+  return left.length === 0 ? undefined : left;
+}
+
+/** Record that the findings of the merged pull request at `url`, of one of a queued run's blockers, could not be learned. The queue is unchanged when the run already says so.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param url the address of the merged pull request
+ */
+export function recordFindingsUnread(queue: Queue, key: string, url: string): Queue {
+  const isDue = queue.entries.some((entry) => entry.ticket.key === key && entry.phase === "queued" && entry.findingsUnread?.includes(url) !== true);
+  return isDue ? replace(queue, key, (entry) => ({ ...entry, findingsUnread: [...(entry.findingsUnread ?? []), url] })) : queue;
 }
 
 /** Record what a merged pull request of one of a queued run's blockers declared of its blocker's ticket, by the pull request's address.

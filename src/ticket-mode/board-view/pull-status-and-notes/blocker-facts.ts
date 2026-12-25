@@ -37,11 +37,11 @@ const mergedPullsOf = (blocker: ViewBlocker): string[] => Object.entries(blocker
 const mergedPartialOf = (run: ViewEntry): string | null => (run.phase === "finished" && settledByPulls(run) === "completed" ? (run.partial ?? null) : null);
 
 /**
- * Whether a merged pull request of a blocker has not had its body read for this run yet: what it declared is not known.
+ * Whether a merged pull request of a blocker has not been read for this run yet: what it declared is not known, or what it found could not be learned (HEY-409).
  * @param entry the run
  * @param blocker the ticket the run waits on or stacks on
  */
-export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined);
+export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined || entry.findingsUnread?.includes(url) === true);
 
 /**
  * Whether a blocker's pull requests have merged: at least one has, and none is still open. Linear completes a ticket on a merge only where its

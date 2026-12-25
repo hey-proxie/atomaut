@@ -100,7 +100,7 @@ function redirectStderr(written: string[]): () => void {
 }
 
 const run = ({ store }: World): Entry => store.get().entries[0];
-const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => call.startsWith("readMergedFindings")).length;
+const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => call.startsWith("readMergedDescription")).length;
 
 
 test("A11-181: Closes with an outcome partial that lists what was done (A11-155): the ticket stays Done, nothing is put back or queued, the run reads Completed, and the card names both", async () => {
@@ -225,7 +225,7 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
   let refusing = true;
-  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (refusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
+  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (refusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription!(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_LIST, by: "integration" });
@@ -244,9 +244,27 @@ test("A11-181: a run whose outcome has no partial does not wait for a read that 
   assert.deepEqual([reads(made) >= 1, declarationsDue(made.store.get()).length], [true, 1], "and it is still due a read");
 });
 
+test("HEY-409: a pull request's declaration is read though the read of its diff is refused", async () => {
+  const made = world();
+  const refusing = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)"); } };
+  seed(made.codeHost, PR, "Closes NBF-1\n");
+  finishedOn(made, {});
+  await made.restart({ source: made.source, codeHost: refusing }).refreshTracker();
+  assert.deepEqual([run(made).declared, run(made).declarationUnread], [{ kind: "closes", urls: [PR] }, undefined]);
+});
+
+test("HEY-409: a code host of contract 5.7, which reads no description on its own, still has its declarations read", async () => {
+  const made = world();
+  const older = { ...made.codeHost, readMergedDescription: undefined };
+  seed(made.codeHost, PR, "Closes NBF-1\n");
+  finishedOn(made, {});
+  await made.restart({ source: made.source, codeHost: older }).refreshTracker();
+  assert.deepEqual(run(made).declared, { kind: "closes", urls: [PR] });
+});
+
 test("A11-181: a code host that cannot read a merged pull request at all leaves the outcome in force: today's behaviour, with nothing waiting", async () => {
   const made = world();
-  const blind = { ...made.codeHost, readMergedFindings: undefined };
+  const blind = { ...made.codeHost, readMergedDescription: undefined, readMergedFindings: undefined };
   const pool = made.restart({ source: made.source, codeHost: blind });
   finishedOn(made, { partial: STEP_ONE, by: "integration" });
   await pool.refreshTracker();

@@ -89,7 +89,7 @@ test("HEY-408: a run waiting for the read is no dead blocker, and starts no wait
 
 test("HEY-408: a refused read puts the run in the lane at that refresh, with the error in the item and in check_in, and advises no new run", async () => {
   const made = world();
-  const refusing = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)\nand more"); } };
+  const refusing = { ...made.codeHost, readMergedDescription: async () => { throw new Error("gh: diff too large (HTTP 406)\nand more"); } };
   await made.restart({ source: made.source, codeHost: refusing }).refreshTracker();
   const { status, line, items, count, checkIn } = seen(made);
   const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): gh: diff too large (HTTP 406)";

@@ -14,7 +14,7 @@ import { createRows, type RowsRunners } from "../rows/index.ts";
 import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
 import { createWrapper } from "../wrapper.ts";
-import { checkReadsOf, pullReadsOf, repositoryReadsOf, nameReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
+import { checkReadsOf, mergedReadsOf, pullReadsOf, repositoryReadsOf, nameReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
 import { hostSeamsOf, type HostSeams } from "./code-host-seams.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 
@@ -40,7 +40,7 @@ const notYet = (operation: string, ref: ChangeRef): never => {
 export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn; listingDir?: string }> = {}, now: () => number = Date.now): CodeHost {
   const seams = hostSeamsOf(rawDeps, now);
   return {
-    ...pullReadsOf(seams), ...workReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams),
+    ...pullReadsOf(seams), ...workReadsOf(seams), ...mergedReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams),
     ...pullWritesOf(seams), ...checkWritesOf(seams), ...reviewClaimsOf(seams),
     ...changePortOf(seams, settle), ...listeningOf(seams, settle.listenSpawn), ...hostPartsOf(seams, settle.listingDir),
   };
