@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { dirname as dirOf, join as joinPath } from "node:path";
+import { dirname as directoryOf, join as joinPath } from "node:path";
 import { SNAPSHOT_DIR } from "../../board/board-snapshot.ts";
 import { commonGitDirectoryOf, snapshotDirectoryFor } from "../../board/board-snapshot-scope.ts";
 import { sandboxGitEnvironment } from "../../lib/git-env.ts";
@@ -31,7 +31,7 @@ test("#1352: a relative gitdir resolves against the worktree, a gitdir with no c
 test("#1352: the REAL SNAPSHOT_DIR is the git common dir's checkout plus runs/board-snapshots -- asked of git itself", () => {
   const common = execFileSync("git", ["-C", HOME_CHECKOUT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
     { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-  assert.equal(SNAPSHOT_DIR, joinPath(dirOf(common), "runs", "board-snapshots"),
+  assert.equal(SNAPSHOT_DIR, joinPath(directoryOf(common), "runs", "board-snapshots"),
     "a second derivation: git's own answer, not this module's reading of git's files");
   assert.ok(SNAPSHOT_DIR.startsWith("/"), "absolute, so it cannot depend on where a script was launched");
 });

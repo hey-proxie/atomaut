@@ -23,6 +23,7 @@ import type { BoardTruthPairs } from "../org-health/board-truth-and-access-readi
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { boardTruthPairOffers, emptyCanaryState, machineryFlagOn, parseCanaryState } from "../org-health/fleet-build-readings.ts";
 import type { BoardTruthPairIo } from "../org-health/board-truth-pairs.types.ts";
+import type { Finding, MemoryBoardTruthPairIo } from "./board-truth-offer-key.types.ts";
 import { withMachineryFlag } from "../org-health.ts";
 
 const MINUTE = 60_000;
@@ -30,12 +31,11 @@ const DAY = "2026-10-16";
 const T0 = Date.parse("2026-10-16T09:00:00Z");
 const SIGNAL = SIGNALS.BOARD_TRUTH;
 
-type Finding = { question: string; number: number; field: string; detail: string; route: string; };
 const finding = (number: number, question: string): Finding => ({ question, number, field: "state", detail: `row ${number} ${question}`, route: "product-manager" });
 const auditOf = (...findings: Finding[]) => ({ findings, unread: [] as string[], filing: 0, merging: 0, notAsked: [] as string[] });
 
 /** An in-memory IO: the canary file holds `flags`, the pairs file starts absent. */
-function memoryIo(flags: Record<string, boolean> = {}): BoardTruthPairIo & { pairs: string | null; } {
+function memoryIo(flags: Record<string, boolean> = {}): MemoryBoardTruthPairIo {
   let state = emptyCanaryState();
   for (const [name, on] of Object.entries(flags)) state = withMachineryFlag(state, { name, on });
   const io = {
@@ -114,7 +114,7 @@ describe("agent-org#1670: flag ON emits one reading per offered pair", () => {
     const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
     io.pairs = bad;
     const said: string[] = [];
-    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => said.push(line) }), []);
+    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), []);
     assert.match(said.join(""), /the next tick offers again/);
     assert.equal(io.pairs, bad, "a malformed state is not rewritten");
   });
@@ -166,7 +166,7 @@ describe("agent-org#1670: flag OFF is the original set-keyed discriminator, byte
   it("an unreadable canary reads the flag OFF, logs it, and offers nothing", () => {
     const io: BoardTruthPairIo = { readCanary: () => "{not json", readPairs: () => null, writePairs: () => assert.fail("no write when the flag reads OFF") };
     const said: string[] = [];
-    assert.equal(boardTruthPairOffers({ audit, now: T0, io, log: (line) => said.push(line) }), undefined);
+    assert.equal(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), undefined);
     assert.equal(said.length, 1);
     assert.match(said[0], /reads OFF/);
   });
@@ -180,13 +180,15 @@ describe("agent-org#1670: flag OFF is the original set-keyed discriminator, byte
   it("a pairs file that cannot be written makes no order this tick, and logs it", () => {
     const io: BoardTruthPairIo = { ...memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true }), writePairs: () => { throw new Error("EACCES"); } };
     const said: string[] = [];
-    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => said.push(line) }), []);
+    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), []);
     assert.match(said.join(""), /the next tick offers again/);
   });
 
   it("the flag is registered by name and reads ON only when set to on", () => {
     assert.equal(machineryFlagOn(emptyCanaryState(), BOARD_TRUTH_PAIR_FLAG), false);
-    assert.equal(machineryFlagOn(parseCanaryState(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: BOARD_TRUTH_PAIR_FLAG, on: true }))), BOARD_TRUTH_PAIR_FLAG), true);
+    const flagged = withMachineryFlag(emptyCanaryState(), { name: BOARD_TRUTH_PAIR_FLAG, on: true });
+    const canary = parseCanaryState(JSON.stringify(flagged));
+    assert.equal(machineryFlagOn(canary, BOARD_TRUTH_PAIR_FLAG), true);
   });
 });
 
@@ -237,8 +239,10 @@ const JOURNAL_2026_10_16 = [
  */
 const pairsOf = (discriminator: string) => discriminator.split(",");
 
+const hoursOf = (time: string) => Date.parse(time) / 3_600_000;
+
 describe("agent-org#1670: the 2026-10-16 journal, 31 distinct keys over 36 pairs", () => {
-  const discriminators = JOURNAL_2026_10_16.map((line) => line.split(" ")[1]);
+  const discriminators = JOURNAL_2026_10_16.map((line) => line.split(" ", 2)[1]);
 
   it("holds 32 offer lines of the signal on the day", () => {
     assert.equal(discriminators.length, 32);
@@ -254,8 +258,7 @@ describe("agent-org#1670: the 2026-10-16 journal, 31 distinct keys over 36 pairs
   });
 
   it("names the one pair offered twice, 5h apart, and the clear period is far shorter than that gap", () => {
-    const hours = (time: string) => Date.parse(time) / 3_600_000;
-    const times = JOURNAL_2026_10_16.filter((line) => line.endsWith(" 5577wait-already-true")).map((line) => hours(line.split(" ")[0]));
+    const times = JOURNAL_2026_10_16.filter((line) => line.endsWith(" 5577wait-already-true")).map((line) => hoursOf(line.split(" ", 1)[0]));
     assert.equal(times.length, 2);
     assert.ok((times[1] - times[0]) * 60 > BOARD_TRUTH_CLEAR_MINUTES, "a pair that left the board between the two offers is offered again, as :2");
   });

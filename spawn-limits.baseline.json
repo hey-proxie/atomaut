@@ -123,7 +123,7 @@
     "src/packaging/board-report-smoke.test.ts": 17,
     "src/packaging/board-reported-data-integrity.test.ts": 1,
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts": 22,
-    "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts": 1,
+    "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts": 1,
     "src/packaging/check-changed-lint-and-typecheck.test.ts": 14,
     "src/packaging/closes-mismatch-check.test.ts": 26,
     "src/packaging/conflict-metrics.test.ts": 5,
