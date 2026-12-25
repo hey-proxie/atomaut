@@ -22,16 +22,6 @@ export type Step = string[] | { in: string; args: string[] } | { write: string; 
 
 const CHANGES = new Set(["merge", "worktree", "checkout", "switch", "commit", "reset", "clean", "branch"]);
 
-/**
- * Runs the machine's git in `cwd` with no `GIT_*` of the caller's, so a run inside a git hook cannot reach the repository it was started from. Returns what git printed.
- * @param cwd the checkout or bare copy git runs in
- * @param args git's arguments
- */
-export function machineGit(cwd: string, ...args: string[]): string {
-  const env = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
-  return execFileSync("git", args, { cwd, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
-}
-
 /** Runs `steps` against real git and against the in-memory git, and holds the two to the same answers. */
 export function assertAsGit(steps: Step[]): void {
   const [want, got] = [answersOf(realSide(), steps), answersOf(memorySide(), steps)];
@@ -97,6 +87,16 @@ function realSide(): Side {
   const root = realpathSync(tmpDirForFile("git-contract-real-"));
   cloneWithOneCommit(machineGit, root);
   return { git: machineGit, root };
+}
+
+/**
+ * Runs the machine's git in `cwd` with no `GIT_*` of the caller's, so a run inside a git hook cannot reach the repository it was started from. Returns what git printed.
+ * @param cwd the checkout or bare copy git runs in
+ * @param args git's arguments
+ */
+export function machineGit(cwd: string, ...args: string[]): string {
+  const env = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
+  return execFileSync("git", args, { cwd, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** A clone at `checkout` in `root` of a bare origin, with `f.txt` committed on `main` and pushed, as `git` makes it. */
