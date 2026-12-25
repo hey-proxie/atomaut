@@ -7,10 +7,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { newPoolContext, type PoolDeps } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
@@ -183,6 +186,53 @@ test("a record of what was told that cannot be read sends no note, and one that 
   assert.ok(finished.brief().includes(LINE), finished.brief());
 });
 
+test("an accepted note starts the hour the block may stand over again", async () => {
+  const run = await waitingRun();
+  run.status.set(NAME, "working");
+  await run.passes(2);
+  run.status.set(NAME, "idle");
+  await run.pass({ ms: UNMENDED_MS });
+  assert.equal(run.prompts().length, 1);
+  assert.deepEqual(run.signals(), [], "the block is over an hour old, and the worker was only now told");
+  await run.pass({ ms: UNMENDED_MS - MIN });
+  assert.deepEqual(run.signals(), []);
+  await run.pass();
+  assert.deepEqual(run.signals().map(({ target }) => target), [run.url], "POSITIVE CONTROL: an item an hour after the note");
+});
+
+test("the log says which pull request the run was told of, at level info, and not what is missing", async () => {
+  const run = await waitingRun();
+  const said = await stderrOf(() => run.passes(3));
+  const told = said.split("\n").filter((line) => line.includes("was told what paperwork"));
+  assert.equal(told.length, 1, said);
+  assert.ok(told[0].endsWith(`NBF-1 was told what paperwork holds back ${pullLabel(run.url)} level=info`), told[0]);
+});
+
+test("a record that reads but cannot be written sends no note, says so, and stops no round", async () => {
+  const waiting = await waitingRun();
+  mkdirSync(`${toldPath(waiting.settings.stateDir)}.tmp`, { recursive: true });
+  const said = await stderrOf(() => waiting.passes(3));
+  assert.deepEqual(waiting.prompts(), []);
+  assert.ok(said.includes(`the record of the paperwork told could not be written under ${waiting.settings.stateDir}`), said);
+  rmdirSync(`${toldPath(waiting.settings.stateDir)}.tmp`);
+  await waiting.passes(2);
+  assert.equal(waiting.prompts().length, 1, "POSITIVE CONTROL: told once the record can be written");
+  const finished = await waitingRun({ parked: false });
+  mkdirSync(`${toldPath(finished.settings.stateDir)}.tmp`, { recursive: true });
+  const round = await stderrOf(finished.round);
+  assert.ok(finished.brief().includes(LINE), finished.brief());
+  assert.ok(round.includes(`${finished.url}: the paperwork asked of its worker could not be recorded`), round);
+});
+
+/** What `work` wrote to standard error, which is where the board logs. */
+async function stderrOf(work: () => Promise<unknown>): Promise<string> {
+  const said: string[] = [];
+  const { write } = process.stderr;
+  process.stderr.write = ((line: string) => said.push(line) > 0) as typeof write;
+  await work().finally(() => { process.stderr.write = write; });
+  return said.join("");
+}
+
 /** A hold recorded while the worker works is not told while the pull request is `state`, and is told once it reads open. */
 async function assertNotToldWhile(state: "merged" | "closed"): Promise<void> {
   const run = await waitingRun();
@@ -248,8 +298,8 @@ async function waitingRun({ parked = true } = {}) {
   };
   const reviewRoundOnly = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, opened: undefined, review: [{ repo: "nbl-ui-netbox", url }] })) });
   const sweep = ()  => pool.reviewNewHeads();
-  const pass = async ({ swept = true } = {}) => {
-    clock += MIN;
+  const pass = async ({ swept = true, ms = MIN } = {}) => {
+    clock += ms;
     if (swept) await sweep();
     await pool.tick();
     await flush();
@@ -267,8 +317,12 @@ async function waitingRun({ parked = true } = {}) {
     await start();
   };
   const brief = () => readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
+  const signals = () => {
+    syncReviewBlocks(newPoolContext(made.store, made.deps(deps)));
+    return loadSignals(made.settings.stateDir);
+  };
   if (parked) await park("waits for CI");
   const sent = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
   const prompts = () => sent().filter((text) => text.includes("paperwork"));
-  return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, reviewRoundOnly, round, brief, entry: () => made.entry("NBF-1") };
+  return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, reviewRoundOnly, signals, round, brief, entry: () => made.entry("NBF-1") };
 }
