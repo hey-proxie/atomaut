@@ -12,7 +12,8 @@ import { lookupIssueBody } from "./template-fields-rule.ts";
 import { claimGh, type Tracker } from "./claim-runners-and-vocabulary.ts";
 import { fetchClaimComments, claimedObjects, claimStatus } from "./claim-record-reading.ts";
 import { fetchLabels, trackerSpelling } from "./claim-release-and-decline.ts";
-import { b4Refusal, chairmanYieldVerdict, walkedNames, lookupChairmanRows, lookupEmergencyRows, claimedRowsUnread, claimedRegionsVerdict, prLabel, type ClaimedRows, type B4Ask } from "./claim-b4-eligibility.ts";
+import { b4Refusal, chairmanYieldVerdict, walkedNames, lookupChairmanRows, lookupEmergencyRows, claimedRowsUnread, claimedRegionsVerdict, prLabel } from "./claim-b4-eligibility.ts";
+import type { ClaimedRows, B4Ask } from "./claim-b4-eligibility.types.ts";
 import { recordClaimRefusal, recordCheckSafely } from "./claim-refusal-and-check-logs.ts";
 
 /**

@@ -14,9 +14,8 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
-
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null, code?: string };
+import type { GhAnswer, GhCall, Act, SaidAloud } from "./row-claim.types.ts";
+import type { LabelCreateRequest, ProjectStatusMove, StatusReasonOutcome, ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REST = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
@@ -27,9 +26,9 @@ afterEach(() => forgetActivation());
 
 /**
  * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own.
- * @param cmd the command the claim tried to run
+ * @param command the command the claim tried to run
  */
-const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 /**
  * `rows` with the create of a `refuse`d label refused, as `gh` refuses a create: the operation throws for that label alone. The rows handed in are not changed.
@@ -37,7 +36,7 @@ const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd
  */
 const refusing = (refuse: string[]) => (rows: any) => ({
   ...rows,
-  ensureLabelIn: (request: { name: string }) => {
+  ensureLabelIn: (request: LabelCreateRequest) => {
     if (refuse.includes(request.name)) throw Object.assign(new Error("Command failed: gh label create"), { status: 1, stderr: "HTTP 502", stdout: "" });
     return rows.ensureLabelIn(request);
   },
@@ -63,8 +62,8 @@ function fakeClaim({ refuse = [] as string[] } = {}) {
  * @param batches the list each batch handed in is noted on
  * @param refuse the label names that fail in the batch
  */
-function fakeBatch(batches: Call[][], refuse: string[] = []) {
-  return (calls: Call[]): Answer[] => {
+function fakeBatch(batches: GhCall[][], refuse: string[] = []) {
+  return (calls: GhCall[]): GhAnswer[] => {
     batches.push(calls);
     return calls.map((call) => (refuse.includes(call.args[2]) ? { failed: true as const, stdout: "", stderr: "HTTP 502", status: 1 } : { stdout: "" }));
   };
@@ -75,7 +74,7 @@ function fakeBatch(batches: Call[][], refuse: string[] = []) {
  * @param act the claim to run while stderr is captured
  * @returns the claim's result and the lines written to stderr
  */
-function saidAloud<T>(act: () => T): { result: T, said: string[] } {
+function saidAloud<T>(act: Act<T>): SaidAloud<T> {
   const said: string[] = [];
   const write = captureStderr(said);
   try { return { result: act(), said }; } finally { process.stderr.write = write; }
@@ -87,10 +86,10 @@ function captureStderr(said: string[]) {
   return write;
 }
 
-const claim = (deps: Record<string, unknown>) => claimRow(3566, "worker-3566", { run: noGh as never, moveStatus: () => ({ moved: true }), ...deps } as never);
-const outcomeOf = (act: () => unknown) => { try { return { returned: act() }; } catch (error) { return { threw: (error as Error).message }; } };
+const claim = (dependencies: Record<string, unknown>) => claimRow(3566, "worker-3566", { run: noGh as never, moveStatus: () => ({ moved: true }), ...dependencies } as never);
+const outcomeOf = (act: UnknownAct) => { try { return { returned: act() }; } catch (error) { return { threw: (error as Error).message }; } };
 
-function thrownOrReturned(act: () => unknown): { thrown?: Error, direct?: unknown } {
+function thrownOrReturned(act: UnknownAct): ThrownOrReturned {
   try { return { direct: act() }; } catch (error) { return { thrown: error as Error }; }
 }
 
@@ -113,7 +112,7 @@ test("POSITIVE CONTROL: the one-at-a-time claim makes the four label creates in 
 });
 
 test("the four creates go out in ONE batch, the code host's four commands, and the code host is not asked to create them again", () => {
-  const batches: Call[][] = [];
+  const batches: GhCall[][] = [];
   const fake = fakeClaim();
   const result = claim({ labelBatch: fakeBatch(batches) });
   assert.equal(result.claimed, true);
@@ -128,7 +127,7 @@ test("NOTHING AROUND THE LABEL SET MOVES: the fresh label read, the set and the 
   claim({});
   const oneByOne = sequential.ops().filter((op) => op !== "ensureLabelIn");
   const batched = fakeClaim();
-  const batches: Call[][] = [];
+  const batches: GhCall[][] = [];
   claim({ labelBatch: fakeBatch(batches) });
   assert.deepEqual(batched.ops().filter((op) => op !== "ensureLabelIn" && op !== "ensureLabelArgs"), oneByOne, "every call but the creates is the one-at-a-time claim's own, in its own order");
   assert.deepEqual(batches[0].filter((call) => call.args.includes("setRowLabels") || call.args[0] === "fake-read"), [], "no label set or read is in the batch");
@@ -143,7 +142,7 @@ test("a REFUSED create is retried one at a time, and the claim says what the one
   const before = outcomeOf(() => claim({}));
   assert.ok("threw" in before, "positive control: a refused create stops the claim today");
   assert.equal(sequentialFake.ops().includes("setRowLabels"), false);
-  const batches: Call[][] = [];
+  const batches: GhCall[][] = [];
   const fake = fakeClaim({ refuse: ["session:worker-3566"] });
   const { result: together, said } = saidAloud(() => outcomeOf(() => claim({ labelBatch: fakeBatch(batches, ["session:worker-3566"]) })));
   assert.deepEqual(together, before, "the same throw");
@@ -177,7 +176,7 @@ const KEYED_SESSION = "worker-agent-org-481";
 const KEYED_FOUR = ["in-progress", `session:${KEYED_SESSION}`, "started", "was-ready"];
 
 /** The operations that write a row, and the card move: whose repository a keyed claim must get right. */
-const WRITE_OPS = ["ensureLabelIn", "setRowLabels", "editRowLabels", "postRowComment"];
+const WRITE_OPS = new Set(["ensureLabelIn", "setRowLabels", "editRowLabels", "postRowComment"]);
 
 /** Two repositories, each holding a `ready` row 481; the code host is watched, and a Status move is kept whole (the fake would put it on the home row of the same number). */
 function twoRepos() {
@@ -186,22 +185,22 @@ function twoRepos() {
   world.repo = PRIMARY_REPO;
   world.rows.set(481, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
   world.foreignRows.set(`${KEYED_REPO}#481`, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
-  const moves: { owner: string; projectNumber: number; url: string }[] = [];
+  const moves: ProjectStatusMove[] = [];
   const base = host.rows!;
-  const rows = { ...base, setProjectStatus: (request: { owner: string; projectNumber: number; url: string }) => { moves.push(request); } } as unknown as typeof base;
+  const rows = { ...base, setProjectStatus: (request: ProjectStatusMove) => { moves.push(request); } } as unknown as typeof base;
   const watched = watchedRows({ ...host, rows });
   substituteCodeHost(watched.host);
   const calls = watched.calls;
-  const writes = () => calls.filter((call) => WRITE_OPS.includes(call.op));
+  const writes = () => calls.filter((call) => WRITE_OPS.has(call.op));
   return { world, calls, moves, writes, keyed: () => world.foreignRows.get(`${KEYED_REPO}#481`)!, primary: () => world.rows.get(481)! };
 }
 
-const keyedClaim = (deps: Record<string, unknown>) =>
-  claimRow(481, KEYED_SESSION, { tracker: KEYED, run: noGh as never, drained: [], instance: { spare: false, rows: [] }, persistent: false, ...deps } as never);
+const keyedClaim = (dependencies: Record<string, unknown>) =>
+  claimRow(481, KEYED_SESSION, { tracker: KEYED, run: noGh as never, drained: [], instance: { spare: false, rows: [] }, persistent: false, ...dependencies } as never);
 
 test("a11ign/a11ign#4737: a keyed claim writes `a11ign/agent-org` and NOT `a11ign/a11ign` -- the code host is asked with the repository of every write", () => {
   const fake = twoRepos();
-  const result = keyedClaim({ moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: () => {} }) });
+  const result = keyedClaim({ moveStatus: (n: number, status: string, options?: object) => moveProjectStatus(n, status, { ...options, log: () => {} }) });
   assert.equal(result.claimed, true);
   const writes = fake.writes();
   assert.ok(writes.length >= 6, `the creates, the label set, the claim record and the card move are all writes: ${writes.length + fake.moves.length}`);
@@ -224,7 +223,7 @@ test("a11ign/a11ign#4737: the same number as a primary row (481) is untouched --
 
 test("a11ign/a11ign#4737: the batched creates of a keyed claim name the keyed repository too, and nothing the batch holds is the first tracker's", () => {
   const fake = twoRepos();
-  const batches: Call[][] = [];
+  const batches: GhCall[][] = [];
   const result = keyedClaim({ labelBatch: fakeBatch(batches) });
   assert.equal(result.claimed, true);
   assert.equal(batches.length, 1);
@@ -241,27 +240,28 @@ test("a11ign/a11ign#4737: a DECLARED board moves THAT board's card (its own owne
   const none = twoRepos();
   const said: string[] = [];
   const result = claimRow(481, KEYED_SESSION, { tracker: { key: "agent-org", repo: KEYED_REPO } as never, run: noGh as never, drained: [], instance: { spare: false, rows: [] },
-    persistent: false, moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: (line: string) => said.push(line) }) } as never);
+    persistent: false, moveStatus: (n: number, status: string, options?: object) => moveProjectStatus(n, status, { ...options, log: (line: string) => { said.push(line); } }) } as never);
   assert.equal(result.claimed, true, "the labels are the claim");
   assert.deepEqual(none.moves, [], "no board of any kind is touched, the first tracker's included");
-  assert.match((result as { statusReason: string }).statusReason, /^no board declared for tracker `agent-org`/);
+  assert.match((result as StatusReasonOutcome).statusReason, /^no board declared for tracker `agent-org`/);
   assert.ok(none.keyed().labels.includes("in-progress"));
   assert.deepEqual(none.primary().labels, ["ready"]);
 });
 
+const missing = (status: number) => Object.assign(new Error(`Command failed: git (exit ${status})`), { status, stdout: "", stderr: "" });
+
 test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the worktree or record failed) is ROLLED BACK in the same call, and says so", () => {
   const fake = twoRepos();
   const git: string[][] = [];
-  const failingClaim = ((issueNumber: number, mySession: string, deps: object) => {
+  const failingClaim = ((issueNumber: number, mySession: string, dependencies: object) => {
     fake.world.failures.set("postRowComment", new Error("HTTP 502 posting the claim record"));
-    return claimThenClearPostFailure({ fake, issueNumber, mySession, deps });
+    return claimThenClearPostFailure({ fake, issueNumber, mySession, deps: dependencies });
   }) as never;
-  const missing = (status: number) => Object.assign(new Error(`Command failed: git (exit ${status})`), { status, stdout: "", stderr: "" });
-  const run = (cmd: string, args: string[]) => {
-    if (cmd !== "git") return noGh(cmd);
-    git.push(args);
-    if (args.includes("rev-parse")) throw missing(1);
-    if (args.includes("ls-remote") && args.includes("--exit-code")) throw missing(2);
+  const run = (command: string, arguments_: string[]) => {
+    if (command !== "git") return noGh(command);
+    git.push(arguments_);
+    if (arguments_.includes("rev-parse")) throw missing(1);
+    if (arguments_.includes("ls-remote") && arguments_.includes("--exit-code")) throw missing(2);
     return "";
   };
   const { thrown, direct } = thrownOrReturned(() => claimWithWorktree(481, KEYED_SESSION, { branch: "agent/x-agent-org-481", worktree: "../wt-agent-org-481", run: run as never, claim: failingClaim,
@@ -271,6 +271,6 @@ test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the 
   assert.match(thrown.message, /UNDONE IN THE SAME CALL/);
   assert.deepEqual(fake.keyed().labels, ["ready"], "the keyed row is `ready` again: the labels were written and then taken back");
   assert.deepEqual(fake.primary().labels, ["ready"]);
-  assert.ok(git.some((args) => args.includes("worktree") && args.includes("remove")), "and the tree this call made is removed");
-  assert.ok(git.every((args) => args[0] === "-C" && args[1] === "/clones/agent-org"), "every git call of the keyed claim names the keyed clone");
+  assert.ok(git.some((arguments_) => arguments_.includes("worktree") && arguments_.includes("remove")), "and the tree this call made is removed");
+  assert.ok(git.every((arguments_) => arguments_[0] === "-C" && arguments_[1] === "/clones/agent-org"), "every git call of the keyed claim names the keyed clone");
 });

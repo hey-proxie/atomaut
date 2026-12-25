@@ -25,7 +25,8 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { NOTHING_REASON, claimGh, type IssueClaim } from "./claim-runners-and-vocabulary.ts";
 import { claimStatus } from "./claim-record-reading.ts";
 import { ensureLabelsExist, fetchLabels, claimRecordComment } from "./claim-release-and-decline.ts";
-import { sessionEligibility, walkedNames, type WalkedPast } from "./claim-b4-eligibility.ts";
+import { sessionEligibility, walkedNames } from "./claim-b4-eligibility.ts";
+import type { WalkedPast } from "./claim-b4-eligibility.types.ts";
 
 /**
  * Posts the claim record: the branch and worktree, in a comment, because neither fits in a label.

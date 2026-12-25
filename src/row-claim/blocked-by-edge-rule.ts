@@ -4,6 +4,7 @@ import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { lookup, gh } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
+import type { BlockedByEdgeLookup, BlockedByEdgeRow, BlockedByEdgeWording } from "./blocked-by-edge-rule.types.ts";
 
 /**
  * `repo` is the tracker the row lives in: the one the project's declaration names for it, or the first when none is.
@@ -14,8 +15,8 @@ import { REPO } from "../project/project-identity.ts";
  * @param options.repo the repository the row lives in
  * @returns `null` on a failed lookup
  */
-export function lookupBlockedByEdge(issueNumber: number, { run = gh, repo = REPO }: { run?: typeof gh; repo?: string; } = {}): { blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; } | null {
-  return lookup(() => rows().blockedByOf({ repo, number: issueNumber, run }));
+export function lookupBlockedByEdge(issueNumber: number, { run = gh, repo: repository = REPO }: BlockedByEdgeLookup = {}): BlockedByEdgeRow | null {
+  return lookup(() => rows().blockedByOf({ repo: repository, number: issueNumber, run }));
 }
 
 /**
@@ -32,11 +33,11 @@ export function lookupBlockedByEdge(issueNumber: number, { run = gh, repo = REPO
  * @param options how the refusal is worded
  * @param options.repo the repository the blockers are in, for a keyed tracker
  */
-export function blockedByEdgeReason(row: { blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; } | null, { repo }: { repo?: string; } = {}): string | null {
+export function blockedByEdgeReason(row: BlockedByEdgeRow | null, { repo: repository = "" }: BlockedByEdgeWording = {}): string | null {
   if (row === null) return null;
   const waiting = waitingOn(row, todayIso());
   if (waiting?.kind !== "row") return null;
-  const names = waiting.numbers.map((n) => `${repo ?? ""}#${n}`).join(", ");
+  const names = waiting.numbers.map((n) => `${repository}#${n}`).join(", ");
   return `blocked by still-open ${names}: GitHub's own \`blockedBy\` edge names a row this claim must `
     + `wait on. Clear the edge with \`gh issue edit --remove-blocked-by\` once ${names} closes, or close `
     + `it, before claiming.`;

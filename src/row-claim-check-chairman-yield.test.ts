@@ -16,7 +16,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { YieldWorld } from "./plugins/fakes/yield-world.test.support.ts";
+import type { World } from "./row-claim-chairman-yield.types.ts";
+import type { ChairmanRowsRead } from "./row-claim-check-chairman-yield.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-check-chairman-yield-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -55,22 +56,22 @@ const SHARED = "agent-org:src/row-claim.ts";
 const TEMPLATE = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\n```\n$ true\n```\n";
 const bodyOf = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n${TEMPLATE}`;
 
-type World = YieldWorld;
-
 /** The fake code host holding `world` (A11-160, step 7): what the claim and `check` both read. */
 const holdWorld = (world: World): void => { holdYieldWorld(world, { asker: ASKER, tracker: TRACKER, otherRepo: AGENT_ORG.repo, bodyOf, askerFiles: SHARED }); };
 
-function assertWorldAgrees(name: string, world: World): boolean {
+function isYielding(name: string, world: World): boolean {
   const { reason, walked } = claimSays(world);
   const said = checkSays(world);
-  const yields = reason === null && walked.length > 0;
-  assert.equal(YIELDS.test(said), yields, `${name}: yield line iff the claim walked past a holder`);
+  const doesYield = reason === null && walked.length > 0;
+  assert.equal(YIELDS.test(said), doesYield, `${name}: yield line iff the claim walked past a holder`);
   assert.equal(REFUSES.test(said), reason !== null, `${name}: refusal line iff the claim refuses`);
-  if (yields) walked.forEach((holder) => {
-    const named = holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number} in ${holder.repo}`;
-    assert.ok(said.includes(named), `${name}: names ${named}`);
-  });
-  return yields;
+  if (doesYield) {
+    for (const holder of walked) {
+      const named = holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number} in ${holder.repo}`;
+      assert.ok(said.includes(named), `${name}: names ${named}`);
+    }
+  }
+  return doesYield;
 }
 
 /**
@@ -93,11 +94,11 @@ const chairmanRowsOf = (world: World): ReadonlySet<number> => new Set(Object.ent
  * @param world the fake code host's world
  * @param chairmanRows the chairman's rows, read as an injection; `null` hands over no chairman read at all
  */
-function checkSays(world: World, chairmanRows: ((where?: { repo?: string; }) => ReadonlySet<number> | null) | null = () => chairmanRowsOf(world)): string {
+function checkSays(world: World, chairmanRows: ChairmanRowsRead | null = () => chairmanRowsOf(world)): string {
   holdWorld(world);
   const out: string[] = [];
   reportB4(ASKER, {
-    write: (text: string) => out.push(text), repo: TRACKER, mine: () => [SHARED],
+    write: (text: string) => { out.push(text); }, repo: TRACKER, mine: () => [SHARED],
     others: () => lookupOpenPrFiles({ trackerRepo: TRACKER, repos: [AGENT_ORG] }),
     claimed: () => lookupClaimedRegions({ repo: TRACKER }), sweeps: () => [],
     ...(chairmanRows === null ? {} : { chairmanRows }),
@@ -113,7 +114,7 @@ const OVER_PR = { prs: [{ number: 900, path: "src/row-claim.ts", closes: 4800 }]
 test("(1) `check` on a chairman row over a plain CLAIMED row prints the yield line, names the holder, and does NOT print the refusal", () => {
   const said = checkSays({ labelled: { [ASKER]: CHAIRMAN }, ...OVER_ROW });
   assert.match(said, YIELDS);
-  assert.match(said, new RegExp(`would walk past row #${HOLDER}\\n$`));
+  assert.match(said, new RegExp(String.raw`would walk past row #${HOLDER}\n$`));
   assert.doesNotMatch(said, REFUSES);
 });
 
@@ -157,7 +158,7 @@ test("(4) a sweep's freeze is not the chairman's to walk past: with a plain pull
   const sweep = { number: 4389, session: "worker-4389", files: ["src/x.ts"], claimedAt: Date.now() - 30 * 60_000, prOpenedAt: null, reported: { stalled: false, overrun: false } };
   const say = (sweeps: () => typeof sweep[]) => {
     const out: string[] = [];
-    reportB4(ASKER, { write: (t: string) => out.push(t), repo: TRACKER, mine: () => ["src/x.ts"], others: () => [{ number: 900, files: ["src/x.ts"], changedFiles: 1, closes: [4800] }],
+    reportB4(ASKER, { write: (t: string) => { out.push(t); }, repo: TRACKER, mine: () => ["src/x.ts"], others: () => [{ number: 900, files: ["src/x.ts"], changedFiles: 1, closes: [4800] }],
       claimed: () => [], sweeps, chairmanRows: () => new Set([ASKER]) });
     return out.join("");
   };
@@ -169,7 +170,7 @@ test("(4) a sweep's freeze is not the chairman's to walk past: with a plain pull
 
 test("(5) with every read injected and no chairman read, `check` never reaches `gh` and prints the refusal -- and the control reaches it", () => {
   const out: string[] = [];
-  reportB4(ASKER, { write: (t: string) => out.push(t), repo: TRACKER, mine: () => [SHARED], others: () => [], claimed: () => [{ number: HOLDER, files: [SHARED], blockedBy: [] }], sweeps: () => [] });
+  reportB4(ASKER, { write: (t: string) => { out.push(t); }, repo: TRACKER, mine: () => [SHARED], others: () => [], claimed: () => [{ number: HOLDER, files: [SHARED], blockedBy: [] }], sweeps: () => [] });
   assert.match(out.join(""), REFUSES);
   assert.equal(existsSync(STUB_LOG), false, "nothing reached gh");
   forgetActivation();
@@ -202,7 +203,7 @@ const WORLDS: [string, World][] = [
 test("(6) over the same world, `check` says it yields exactly when the claim lets the row past, and names the holders the claim walks past", () => {
   let yielded = 0;
   for (const [name, world] of WORLDS) {
-    if (assertWorldAgrees(name, world)) yielded += 1;
+    if (isYielding(name, world)) yielded += 1;
   }
   assert.equal(yielded, 3, "the control: three of the worlds yield, so the loop above compared something");
 });

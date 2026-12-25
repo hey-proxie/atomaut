@@ -26,46 +26,50 @@ import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtur
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { fakePluginDeps } from "./plugins/fakes/deps.ts";
 import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
+import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import type { GhAnswer, GhCall, Act, SaidAloud } from "./row-claim.types.ts";
+import type { FailedChild, RowFakeOptions, StderrRestore } from "./row-claim-reads-together.types.ts";
 
 afterEach(() => forgetActivation());
-
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null, code?: string };
-type Options = { body?: string, labels?: { name: string }[], refuse?: string[] };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REST = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
 const NO_REGION = `## Region\n\nNo file declared here.\n${REST}`;
 const WITH_REGION = `## Region\n\n\`\`\`\nsrc/the-claimed-file.mjs\n\`\`\`\n${REST}`;
 
-const has = (args: string[], ...words: string[]) => words.every((word) => args.includes(word));
-const fieldsOf = (args: string[]) => args[args.indexOf("--json") + 1] ?? "";
-const isWrite = (args: string[]) => args[0] === "label" || (args[0] === "issue" && args[1] === "edit")
-  || (args[0] === "api" && args[1] === "--method");
+const hasAll = (arguments_: string[], ...words: string[]) => words.every((word) => arguments_.includes(word));
+const fieldsOf = (arguments_: string[]) => arguments_[arguments_.indexOf("--json") + 1] ?? "";
+const isWrite = (arguments_: string[]) => arguments_[0] === "label" || (arguments_[0] === "issue" && arguments_[1] === "edit")
+  || (arguments_[0] === "api" && arguments_[1] === "--method");
 /**
  * Whether a call reads the row's labels and state over REST. The labels are read before the batch, since `decideClaim` waits on them.
- * @param args the `gh` arguments of the call
+ * @param arguments_ the `gh` arguments of the call
  */
-const isLabelRead = (args: string[]) => args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/3566$/.test(args[1] ?? "");
+const isLabelRead = (arguments_: string[]) => arguments_[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/3566$/.test(arguments_[1] ?? "");
 
 /**
  * Runs the claim one at a time and batched with `word` refused, and compares what each said and which reads each made.
  * @param word the argv word that makes a call of the fake `gh` fail
  */
+/**
+ * The lines of a claim's stderr that say INCONCLUSIVE, counted.
+ * @param lines the stderr lines to count from
+ */
+const inconclusive = (lines: string[]) => lines.filter((line) => /INCONCLUSIVE/.test(line)).length;
+
 function assertRefusedReadReplays(word: string): void {
-  const sequential: Call[] = [];
+  const sequential: GhCall[] = [];
   const { result: sequentialResult, said: saidBefore } = saidAloud(() => claim({ run: sequentialRun(sequential, { refuse: [word] }) }));
-  const batches: Call[][] = [];
-  const left: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
   const { result: together, said } = saidAloud(() => claim({ run: sequentialRun(left, { refuse: [word] }), batch: fakeBatch(batches, { refuse: [word] }) }));
   assert.deepEqual(together, sequentialResult, `${word}: the claim says what the one-at-a-time claim says`);
-  const inconclusive = (lines: string[]) => lines.filter((line) => /INCONCLUSIVE/.test(line)).length;
   assert.equal(inconclusive(said), inconclusive(saidBefore), `${word}: a refused read is said aloud as often as it was`);
   if (word === "pr") assert.equal(inconclusive(said), 1, "pr: and it IS said once (positive control for the comparison)");
-  const all = [...batches[0], ...beforeFirstWrite(left)].map(keyOf).sort();
-  const today = beforeFirstWrite(sequential).map(keyOf).sort();
-  if (word !== "pr") assert.deepEqual(all, today, `${word}: the same calls in all, the repeat of a refused read going out again exactly as before`);
-  else assertOnlyPullRequestExtras(all, today);
+  const all = [...batches[0], ...beforeFirstWrite(left)].map(keyOf).toSorted(compareCodeUnits);
+  const today = beforeFirstWrite(sequential).map(keyOf).toSorted(compareCodeUnits);
+  if (word === "pr") assertOnlyPullRequestExtras(all, today);
+  else assert.deepEqual(all, today, `${word}: the same calls in all, the repeat of a refused read going out again exactly as before`);
 }
 
 /**
@@ -85,60 +89,60 @@ function assertOnlyPullRequestExtras(all: string[], today: string[]): void {
  * @param seen the calls the claim makes, in order, appended as they happen
  * @param options what the fake `gh` answers, as `ghAnswer` takes it
  */
-function sequentialRun(seen: Call[], options: Options = {}) {
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, args) => {
-    seen.push({ args: [...args], repo: undefined });
-    return execOutcome([...args], options);
+function sequentialRun(seen: GhCall[], options: RowFakeOptions = {}) {
+  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, arguments_) => {
+    seen.push({ args: [...arguments_], repo: undefined });
+    return execOutcome([...arguments_], options);
   } })));
   return noGh as never;
 }
 
 /**
  * The outcome of one `gh` call the fake answers: its stdout, or the failed child's status, stdout and stderr.
- * @param args the `gh` arguments the claim passed
+ * @param arguments_ the `gh` arguments the claim passed
  * @param options what the fake `gh` answers, as `ghAnswer` takes it
  */
-function execOutcome(args: string[], options: Options) {
+function execOutcome(arguments_: string[], options: RowFakeOptions) {
   try {
-    return { status: 0, stdout: ghAnswer(args, options), stderr: "" };
+    return { status: 0, stdout: ghAnswer(arguments_, options), stderr: "" };
   } catch (error) {
-    const failed = error as { status?: number; stdout?: string; stderr?: string };
+    const failed = error as FailedChild;
     return { status: failed.status ?? 1, stdout: failed.stdout ?? "", stderr: failed.stderr ?? "" };
   }
 }
 
 /**
  * What `gh` answers, by argv: a row with nothing in its way, whose body is `options.body`.
- * @param args the `gh` arguments the claim passed
+ * @param arguments_ the `gh` arguments the claim passed
  * @param options the row's body and labels, and the words that make a call fail
  */
-function ghAnswer(args: string[], options: Options = {}): string {
-  if ((options.refuse ?? []).some((word) => args.includes(word))) {
+function ghAnswer(arguments_: string[], options: RowFakeOptions = {}): string {
+  if ((options.refuse ?? []).some((word) => arguments_.includes(word))) {
     throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" });
   }
-  if (isLabelRead(args)) return JSON.stringify({ number: 3566, title: "A row", labels: options.labels ?? [], state: "open" });
-  if (args[0] === "issue" && args[1] === "view") return issueViewAnswer(args, options);
-  if (readsRowsByLabel(args) !== null) return connectionOf([]);
-  if (isWrite(args)) return "";
+  if (isLabelRead(arguments_)) return JSON.stringify({ number: 3566, title: "A row", labels: options.labels ?? [], state: "open" });
+  if (arguments_[0] === "issue" && arguments_[1] === "view") return issueViewAnswer(arguments_, options);
+  if (readsRowsByLabel(arguments_) !== null) return connectionOf([]);
+  if (isWrite(arguments_)) return "";
   return "[]";
 }
 
 /**
  * What `gh issue view` answers: the edge, the body and labels, or the row's state.
- * @param args the `gh` arguments the claim passed
+ * @param arguments_ the `gh` arguments the claim passed
  * @param options the row's body and labels
  */
-function issueViewAnswer(args: string[], options: Options): string {
-  if (fieldsOf(args) === "blockedBy") return JSON.stringify({ blockedBy: { nodes: [] } });
-  if (fieldsOf(args).split(",").includes("body")) return JSON.stringify({ body: options.body ?? NO_REGION, labels: (options.labels ?? []) });
+function issueViewAnswer(arguments_: string[], options: RowFakeOptions): string {
+  if (fieldsOf(arguments_) === "blockedBy") return JSON.stringify({ blockedBy: { nodes: [] } });
+  if (fieldsOf(arguments_).split(",").includes("body")) return JSON.stringify({ body: options.body ?? NO_REGION, labels: (options.labels ?? []) });
   return JSON.stringify({ number: 3566, title: "A row", labels: options.labels ?? [], state: "OPEN" });
 }
 
 /**
  * A `run` that is never to reach `gh`: the claim's `git` and board snapshot only.
- * @param cmd the command the claim tried to run through it
+ * @param command the command the claim tried to run through it
  */
-const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 /**
  * A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH.
@@ -146,8 +150,8 @@ const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd
  * @param batches the list each batch's calls are noted in
  * @param options what the fake answers, as `ghAnswer` takes it
  */
-function fakeBatch(batches: Call[][], options: Options = {}) {
-  return (calls: Call[]): Answer[] => {
+function fakeBatch(batches: GhCall[][], options: RowFakeOptions = {}) {
+  return (calls: GhCall[]): GhAnswer[] => {
     batches.push(calls);
     return calls.map((call) => {
       try { return { stdout: ghAnswer(call.args, options) }; } catch { return { failed: true as const, stdout: "", stderr: "HTTP 502", status: 1 }; }
@@ -159,7 +163,7 @@ function fakeBatch(batches: Call[][], options: Options = {}) {
  * What the claim said aloud while it ran: B4 names a refused pull-request list, and a refusal swallowed into an empty answer would say nothing.
  * @param act the claim to run while stderr is recorded
  */
-function saidAloud<T>(act: () => T): { result: T, said: string[] } {
+function saidAloud<T>(act: Act<T>): SaidAloud<T> {
   const said: string[] = [];
   const restore = recordStderrInto(said);
   try { return { result: act(), said }; } finally { restore(); }
@@ -169,19 +173,19 @@ function saidAloud<T>(act: () => T): { result: T, said: string[] } {
  * Sends what is written to stderr into `said`, until the returned function puts stderr back.
  * @param said the list each written chunk is appended to
  */
-function recordStderrInto(said: string[]): () => void {
+function recordStderrInto(said: string[]): StderrRestore {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-const claim = (deps: Record<string, unknown>) => claimRow(3566, "worker-3566", { moveStatus: () => ({ moved: true }), ...deps } as never);
-const shape = (call: Call) => `${call.args.slice(0, 2).join(" ")} ${fieldsOf(call.args)}`.trim();
-const keyOf = (call: Call) => JSON.stringify(call.args);
-const beforeFirstWrite = (calls: Call[]) => calls.slice(0, calls.findIndex((call) => isWrite(call.args)));
+const claim = (dependencies: Record<string, unknown>) => claimRow(3566, "worker-3566", { moveStatus: () => ({ moved: true }), ...dependencies } as never);
+const shape = (call: GhCall) => `${call.args.slice(0, 2).join(" ")} ${fieldsOf(call.args)}`.trim();
+const keyOf = (call: GhCall) => JSON.stringify(call.args);
+const beforeFirstWrite = (calls: GhCall[]) => calls.slice(0, calls.findIndex((call) => isWrite(call.args)));
 
 test("POSITIVE CONTROL: the one-at-a-time claim reads the body, the edge, the held rows and each repository's pull requests BEFORE its first write", () => {
-  const seen: Call[] = [];
+  const seen: GhCall[] = [];
   const result = claim({ run: sequentialRun(seen) });
   assert.equal(result.claimed, true, "a clear row is claimed, so the reads below are the ones a claim makes");
   const reads = beforeFirstWrite(seen).map(shape);
@@ -193,31 +197,31 @@ test("POSITIVE CONTROL: the one-at-a-time claim reads the body, the edge, the he
 });
 
 test("CONTROL: a run handed in is not batched -- its calls arrive one at a time, with no rehearsal pass", () => {
-  const seen: Call[] = [];
+  const seen: GhCall[] = [];
   claim({ run: sequentialRun(seen) });
   const keys = beforeFirstWrite(seen).map(keyOf);
   assert.equal(new Set(keys).size, keys.length, "no call twice: the read-once cache folded the repeats, and a rehearsal pass would repeat them");
 });
 
 test("the pre-write reads go out in ONE batch, and they are the calls the one-at-a-time claim made", () => {
-  const sequential: Call[] = [];
+  const sequential: GhCall[] = [];
   claim({ run: sequentialRun(sequential) });
-  const batches: Call[][] = [];
-  const left: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
   const result = claim({ run: sequentialRun(left), batch: fakeBatch(batches) });
   assert.equal(result.claimed, true);
   assert.equal(batches.length, 1, "one batch, not one per read");
   const batched = batches[0].map(keyOf);
   const wanted = beforeFirstWrite(sequential).slice(1).map(keyOf);
-  assert.deepEqual([...batched].sort(), [...wanted].sort(), "the same reads, none added and none dropped");
+  assert.deepEqual([...batched].toSorted(compareCodeUnits), [...wanted].toSorted(compareCodeUnits), "the same reads, none added and none dropped");
   assert.ok(batches[0].some((call) => call.args[0] === "pr"), "the pull-request lists are in it");
-  assert.equal(batches[0].filter((call) => has(call.args, "view")).length, 2, "the row's body and its edge, once each");
+  assert.equal(batches[0].filter((call) => hasAll(call.args, "view")).length, 2, "the row's body and its edge, once each");
   assert.deepEqual(left.filter((call) => batched.includes(keyOf(call))), [], "a read the batch answered is not asked again");
 });
 
 test("NOTHING FROM THE FIRST WRITE ON IS BATCHED: the label reads either side of the write stay fresh, and no write is in the batch", () => {
-  const batches: Call[][] = [];
-  const left: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
   claim({ run: sequentialRun(left), batch: fakeBatch(batches) });
   assert.deepEqual(batches[0].filter((call) => isWrite(call.args)), [], "a write is never rehearsed or batched");
   const labelReads = left.filter((call) => isLabelRead(call.args));
@@ -227,16 +231,16 @@ test("NOTHING FROM THE FIRST WRITE ON IS BATCHED: the label reads either side of
 });
 
 test("the claimed-rows list is ONE read in the first wave: B2's held rows ask it, and B4's Regions are compared from that same answer", () => {
-  const batches: Call[][] = [];
-  const left: Call[] = [];
-  const sequential: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
+  const sequential: GhCall[] = [];
   claim({ run: sequentialRun(sequential, { body: WITH_REGION }) });
   claim({ run: sequentialRun(left, { body: WITH_REGION }), batch: fakeBatch(batches, { body: WITH_REGION }) });
-  const claimedList = (call: Call) => readsRowsByLabel(call.args)?.label === CLAIM_LABEL;
-  assert.equal(sequential.filter(claimedList).length, 1, "today's claim asks the claimed rows once, for B2 and B4 together");
-  assert.equal(batches[0].filter(claimedList).length, 1, "the rehearsal foresaw it at B2, whose read needs no Region");
-  assert.deepEqual(left.filter(claimedList), [], "so B4's comparison was answered from it and nothing was asked again");
-  assert.deepEqual([...batches[0], ...beforeFirstWrite(left)].map(keyOf).sort(), beforeFirstWrite(sequential).map(keyOf).sort(),
+  const isClaimedListRead = (call: GhCall) => readsRowsByLabel(call.args)?.label === CLAIM_LABEL;
+  assert.equal(sequential.filter(isClaimedListRead).length, 1, "today's claim asks the claimed rows once, for B2 and B4 together");
+  assert.equal(batches[0].filter(isClaimedListRead).length, 1, "the rehearsal foresaw it at B2, whose read needs no Region");
+  assert.deepEqual(left.filter(isClaimedListRead), [], "so B4's comparison was answered from it and nothing was asked again");
+  assert.deepEqual([...batches[0], ...beforeFirstWrite(left)].map(keyOf).toSorted(compareCodeUnits), beforeFirstWrite(sequential).map(keyOf).toSorted(compareCodeUnits),
     "every read of the one-at-a-time claim still happens exactly once");
 });
 
@@ -245,22 +249,22 @@ test("a REFUSED read replays as the throw it was and is retried as before: the s
 });
 
 test("RESUMING a row this session already holds asks the body and the edge together, and nothing about eligibility", () => {
-  const batches: Call[][] = [];
-  const left: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
   const mine = [{ name: CLAIM_LABEL }, { name: "session:worker-3566" }];
   const result = claim({ run: sequentialRun(left, { labels: mine }), batch: fakeBatch(batches, { labels: mine }) });
   assert.equal(result.claimed, true);
   assert.equal(batches.length, 1);
-  assert.deepEqual(batches[0].map(shape).sort(), ["issue view blockedBy", "issue view body,labels"]);
+  assert.deepEqual(batches[0].map(shape).toSorted(compareCodeUnits), ["issue view blockedBy", "issue view body,labels"]);
   assert.deepEqual(left.filter((call) => call.args[0] === "pr" || call.args[1] === "list"), [], "a resume spends no round trip on a front that was never new");
 });
 
 test("a refusal BEFORE the write is still a refusal, with nothing written", () => {
   const body = "## Template\n";
-  const batches: Call[][] = [];
-  const left: Call[] = [];
+  const batches: GhCall[][] = [];
+  const left: GhCall[] = [];
   const result = claim({ run: sequentialRun(left, { body }), batch: fakeBatch(batches, { body }) });
-  const sequential: Call[] = [];
+  const sequential: GhCall[] = [];
   const same = claim({ run: sequentialRun(sequential, { body }) });
   assert.deepEqual(result, same);
   assert.deepEqual(left.filter((call) => isWrite(call.args)), sequential.filter((call) => isWrite(call.args)), "the writes are the one-at-a-time claim's own");

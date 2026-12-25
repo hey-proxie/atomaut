@@ -11,18 +11,7 @@ import { declineRow } from "./claim-release-and-decline.ts";
 import { trackerFor } from "./claim-status-report.ts";
 import { adoptFor, claimCloneFor, worktreeFlagsReason } from "./claim-worktree-creation.ts";
 import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.ts";
-
-/** What a dispatch or claim asks for. */
-export type ClaimAsk = { mode: "dispatch" | "claim"; issueNumber: number; mySession: string; };
-
-type ClaimFlags = { branch?: string; worktree?: string; blockedBy?: string; adopt?: string; };
-
-/** The flags of a dispatch or claim, with the tracker and the clone a keyed one names. */
-export type ClaimOptions = ClaimFlags & { tracker?: Tracker; clone?: string; };
-
-type ClaimWrite = (ask: ClaimAsk, options: ClaimOptions) => ClaimOutcome;
-
-type AcceptedClaim = { ask: ClaimAsk; flags: ClaimFlags; key: string; };
+import type { AcceptedClaim, ClaimAsk, ClaimedClaimOutcome, ClaimFlags, ClaimInTrackerArguments, ClaimWrite, CloneOption, DeclineAttempt, DeclineReport, DeclineRequest, DispatchOrClaimCommand, ModeAndSession, TrackerRefusalArguments, UsageError } from "./claim-cli-commands.types.ts";
 
 /**
  * Claims, dispatches or declines a row for a session. A row of another tracker is refused before any write when its key is not declared.
@@ -32,7 +21,7 @@ type AcceptedClaim = { ask: ClaimAsk; flags: ClaimFlags; key: string; };
  * @param command.rest the command's arguments after the issue number
  * @param claimOrDispatch makes the claim's or the dispatch's write
  */
-export function runDispatchOrClaim({ mode, issueNumber, rest }: { mode: "dispatch" | "claim"; issueNumber: number; rest: string[]; }, claimOrDispatch: ClaimWrite) {
+export function runDispatchOrClaim({ mode, issueNumber, rest }: DispatchOrClaimCommand, claimOrDispatch: ClaimWrite) {
   const mySession = sessionOf(rest);
   if (!mySession) {
     refuseArguments(`row-claim ${mode}: --session=<name> is required\n${usage()}`);
@@ -44,15 +33,15 @@ export function runDispatchOrClaim({ mode, issueNumber, rest }: { mode: "dispatc
   else claimInTracker({ mode, issueNumber, mySession }, { flags, rest }, claimOrDispatch);
 }
 
-function readFlags({ mode, mySession }: { mode: "dispatch" | "claim"; mySession: string; }, rest: string[]): ClaimFlags {
+function readFlags({ mode, mySession }: ModeAndSession, rest: string[]): ClaimFlags {
   const { branch, worktree, blockedBy, adoptFlag } = claimFlags(rest);
   const adopt = adoptFor(mode, mySession, { adoptFlag, branch, worktree });
   return { branch, worktree, blockedBy, adopt };
 }
 
-function claimInTracker(ask: ClaimAsk, { flags, rest }: { flags: ClaimFlags; rest: string[]; }, claimOrDispatch: ClaimWrite) {
+function claimInTracker(ask: ClaimAsk, { flags, rest }: ClaimInTrackerArguments, claimOrDispatch: ClaimWrite) {
   const { branch, worktree } = flags;
-  if (refusedByTracker(ask, { rest, worktree })) return;
+  if (isRefusedByTracker(ask, { rest, worktree })) return;
   const key = trackerKeyOf(rest);
   const cloned = claimCloneFor(key, { branch, worktree });
   if (cloned !== null && "refusal" in cloned) {
@@ -63,13 +52,13 @@ function claimInTracker(ask: ClaimAsk, { flags, rest }: { flags: ClaimFlags; res
   attemptClaim({ ask, flags, key }, clone, claimOrDispatch);
 }
 
-function refusedByTracker({ mode, issueNumber, mySession }: ClaimAsk, { rest, worktree }: { rest: string[]; worktree: string | undefined; }): boolean {
+function isRefusedByTracker({ mode, issueNumber, mySession }: ClaimAsk, { rest, worktree }: TrackerRefusalArguments): boolean {
   const refusal = trackerClaimRefusal({ mode, key: trackerKeyOf(rest), number: issueNumber, session: mySession, worktree });
   if (refusal) refuseClaim(refusal);
   return Boolean(refusal);
 }
 
-function attemptClaim({ ask, flags, key }: AcceptedClaim, clone: { clone?: string; }, claimOrDispatch: ClaimWrite) {
+function attemptClaim({ ask, flags, key }: AcceptedClaim, clone: CloneOption, claimOrDispatch: ClaimWrite) {
   try {
     const result = claimOrDispatch(ask, { ...flags, tracker: trackerOfKey(key), ...clone });
     reportClaim({ ask, flags, key }, result);
@@ -90,14 +79,15 @@ function reportClaim(claim: AcceptedClaim, result: ClaimOutcome) {
  * @param claim the mode, row and session, the flags given and the tracker key, empty for the first tracker
  * @param result the claim's result
  */
-function claimedOutcome(claim: AcceptedClaim, result: Extract<ClaimOutcome, { claimed: true; }>): void {
+function claimedOutcome(claim: AcceptedClaim, result: ClaimedClaimOutcome): void {
   const { ask: { mode, issueNumber, mySession }, flags: { branch, worktree, adopt }, key } = claim;
   if (mode === "claim") recordHeldRow(mySession, issueNumber);
+  // eslint-disable-next-line clean-code/ts-types-in-types-file -- a test reads this exact cast from the source, so the claim line's two fields stay written inline here
   const claimLine = claimLineFor(mode, { issueNumber, mySession }, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
   printClaimLine(claimLine, result);
 }
 
-function printClaimLine(claimLine: string, result: Extract<ClaimOutcome, { claimed: true; }>) {
+function printClaimLine(claimLine: string, result: ClaimedClaimOutcome) {
   if (result.statusMoved) printOutcome(`${claimLine}\n`, 0);
   else if (result.notOnBoard) printOutcome(`${claimLine} (${offBoardNote(result.statusReason)})\n`, 0);
   else printOutcome(`${claimLine}, BUT the Project Status could not be moved to match: ${result.statusReason}\n`, 3);
@@ -159,7 +149,7 @@ function runDecline(issueNumber: number, rest: string[]) {
   attemptDecline({ ...request, issueNumber, tracker, name: `${key}#${issueNumber}` });
 }
 
-function attemptDecline({ issueNumber, mySession, blockedReason, release: { keepWorktree, predecessorGone, answer }, tracker, name }: DeclineRequest & { issueNumber: number; tracker?: Tracker; name: string; }) {
+function attemptDecline({ issueNumber, mySession, blockedReason, release: { keepWorktree, predecessorGone, answer }, tracker, name }: DeclineAttempt) {
   try {
     const result = declineRow(issueNumber, mySession, { blockedReason, keepWorktree, predecessorGone, answer, ...(tracker ? { tracker } : {}) });
     reportDecline(result, { name, answer });
@@ -168,9 +158,7 @@ function attemptDecline({ issueNumber, mySession, blockedReason, release: { keep
   }
 }
 
-type DeclineRequest = { mySession: string; blockedReason?: string; release: Exclude<ReturnType<typeof releaseFlags>, { refusal: string; }>; };
-
-function declineRequest(rest: string[]): DeclineRequest | { usageError: string; } {
+function declineRequest(rest: string[]): DeclineRequest | UsageError {
   const mySession = sessionOf(rest);
   if (!mySession) return { usageError: `row-claim decline: --session=<name> is required\n${usage()}` };
   const blockedFlag = rest.find((a) => a.startsWith("--blocked="));
@@ -181,7 +169,7 @@ function declineRequest(rest: string[]): DeclineRequest | { usageError: string; 
   return { mySession, blockedReason, release };
 }
 
-function reportDecline(result: ReturnType<typeof declineRow>, { name, answer }: { name: string; answer?: string; }) {
+function reportDecline(result: ReturnType<typeof declineRow>, { name, answer }: DeclineReport) {
   if (result.declined) declineOutcome({ result, name, answer });
   else printOutcome(`NOT DECLINED: ${result.reason}\n`, 1);
 }
