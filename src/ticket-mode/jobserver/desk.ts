@@ -275,9 +275,12 @@ export class Desk {
     reply({ ok: false, waiting: true, reason: waitingReason(reason, this.#queueWords(waiter)) });
   }
 
-  /** What would let a waiter start on the host now, by its `ask` and `asker`, or null when the cores it needs are there. */
-  #queueWords({ ask, asker }: Waiter): QueueWords | null {
-    return queueWords(asker, { ...ask, elastic: isElasticAsk(ask) }, this.#look());
+  /** What would let `waiter` start on the host now, or null when the cores it needs are there. A host that gives no jobs at all, as under pressure, says nothing of how many memory holds. */
+  #queueWords(waiter: Waiter): QueueWords | null {
+    const { ask, asker } = waiter;
+    const look = this.#look();
+    const memory = budgetFor(asker, look).jobs === 0 ? {} : { memoryJobs: this.#sizedBy(waiter, look).jobs };
+    return queueWords(asker, { ...ask, elastic: isElasticAsk(ask), ...memory }, look);
   }
 
   /** The fewest jobs a waiter may start with now, by its `ask` and `since` when it has waited, or null when it names no count to cut. */

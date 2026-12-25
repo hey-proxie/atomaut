@@ -39,6 +39,20 @@ testEach<{ name: string; ask: QueuedAsk; look: Parameters<typeof lookOf>[0]; sen
   assert.equal(words.stuck !== null, stuck);
 });
 
+test("HEY-395: a service that holds a lease is counted once, by its lease", () => {
+  const look = lookOf({ runs: 4, leased: 4, services: true });
+  const leased = { ...look, ledger: look.ledger.map((lease) => ({ ...lease, service: "a" })) };
+  assert.equal(queueWords(ASKER, { jobs: 10, minJobs: 10 }, leased)?.sentence, "10 jobs need 1 of the 5 cores that live runs and services hold and 4 of the 4 cores that leases hold; 5 can start now; this cannot start while the runs now live are live: ask for 9 or fewer, or use --elastic");
+  assert.equal(queueWords(ASKER, { jobs: 9, minJobs: 9 }, leased)?.stuck, null);
+});
+
+test("HEY-395: an ask that memory cuts is counted on the jobs it fits, and one with --min-jobs on those", () => {
+  const look = lookOf(LIVE);
+  assert.equal(queueWords(ASKER, { jobs: 13, memoryJobs: 8 }, look), null);
+  assert.equal(queueWords(ASKER, { jobs: 13, memoryJobs: 10 }, look)?.sentence, `13 jobs (10 fit in memory) need 2 of the 6 cores that live runs and services hold; 8 can start now; it may start on 7 or more once it has waited 3 min`);
+  assert.equal(queueWords(ASKER, { jobs: 13, minJobs: 13, memoryJobs: 4 }, look)?.sentence, `13 jobs need ${OF_LIVE}; 8 can start now; ${STUCK}`);
+});
+
 test("HEY-395: an ask whose cores are there, and a host that cannot be read, have nothing to say", () => {
   assert.equal(queueWords(ASKER, { jobs: 8 }, lookOf({ runs: 2 })), null);
   assert.equal(queueWords(ASKER, { jobs: 13 }, { ...lookOf({ runs: 2 }), sample: { at: 0, unavailable: "no PSI", cores: 4, freeBytes: GB } }), null);

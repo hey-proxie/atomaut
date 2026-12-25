@@ -358,3 +358,13 @@ test("HEY-395: an ask above what the host can ever give a run is refused as befo
   const { answers } = asked(desk, { pid: 1, jobs: 14, minJobs: 14, wait: true });
   assert.deepEqual(answers, [{ ok: false, reason: "asks for 14 jobs, and a run can be given at most 13: the host has 16 cores and the run holds one, and 2 are kept for short work" }]);
 });
+
+test("HEY-395: an ask that memory cuts to jobs the runs leave room for is not told it cannot start", () => {
+  const { desk, world } = madeUpDesk();
+  world.runs = 8;
+  world.sample = hostSample({ availableBytes: FLOOR + 6.5 * GB });
+  asked(desk, { pid: 2, jobs: 4, memoryBytes: 1 });
+  const { answers } = asked(desk, { pid: 1, jobs: 13, wait: true });
+  assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "13 jobs (4 fit in memory) need 2 of the 4 cores that leases hold; 2 can start now" }]);
+  assert.equal(desk.waiting()[0]!.cannotStart, undefined);
+});
