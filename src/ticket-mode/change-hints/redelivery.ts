@@ -5,8 +5,10 @@
 import { readFile } from "node:fs/promises";
 import { STORED_EVENTS } from "../../event-receiver.ts";
 import { failedDeliveries, realFetch, redeliver } from "../../event-tunnel.ts";
-import type { App, Call, Delivery, Fetch } from "../../event-tunnel.types.ts";
+import type { Call, Delivery } from "../../event-tunnel.types.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { Stop } from "./start.types.ts";
+import type { AskForGiven, KnownDeliveries, Look, Memory, RedeliveryDependencies, RedeliveryLookDependencies } from "./redelivery.types.ts";
 
 /** How often failed deliveries are looked for. */
 export const REDELIVERY_LOOK_MS = 60_000;
@@ -22,64 +24,51 @@ export const MAX_ASKS_PER_LOOK = 20;
 const SERVER_FAILURE = 500;
 const MS_PER_SECOND = 1000;
 
-export type RedeliveryDeps = Readonly<{
-  /** The App the webhook belongs to, or null when the host declares none. */
-  app: App | null;
-  /** The receiver's queue, whose ledger of stored delivery ids is beside it. */
-  queuePath: string;
-  log: (line: string) => void;
-  now: () => number;
-  every: (run: () => void, ms: number) => () => void;
-  fetch?: Fetch;
-}>;
-
-/** What is remembered between looks: when each GUID was last asked for, and whether the last look failed or one is under way. */
-type Memory = Readonly<{ asked: Map<string, number>; state: Set<"failing" | "looking"> }>;
-
 /**
  * Looks for failed deliveries every {@link REDELIVERY_LOOK_MS}, the first time one such wait after the start, and returns what stops it. With no App it says once why nothing is asked for.
- * @param deps the App, the queue, the log, the clock and the timer
+ * @param dependencies the App, the queue, the log, the clock and the timer
  */
-export function startRedelivery(deps: RedeliveryDeps): () => void {
-  if (deps.app === null) {
-    deps.log("change hints: failed deliveries are not asked for again: `github.identity.scheduler` declares no GitHub App, and only an App's own credential can list and redeliver them");
+export function startRedelivery(dependencies: RedeliveryDependencies): Stop {
+  if (dependencies.app === null) {
+    dependencies.log("change hints: failed deliveries are not asked for again: `github.identity.scheduler` declares no GitHub App, and only an App's own credential can list and redeliver them");
     return () => {};
   }
-  const look = redeliveryLook({ ...deps, app: deps.app });
-  return deps.every(() => void look(), REDELIVERY_LOOK_MS);
+  const look = redeliveryLook({ ...dependencies, app: dependencies.app });
+  return dependencies.schedule(() => void look(), REDELIVERY_LOOK_MS);
 }
 
 /**
  * One look at a time. A failure is logged once until a look succeeds, and never leaves this function.
- * @param deps as {@link startRedelivery}'s, with an App
+ * @param dependencies as {@link startRedelivery}'s, with an App
  */
-export function redeliveryLook(deps: RedeliveryDeps & { app: App }): () => Promise<void> {
+export function redeliveryLook(dependencies: RedeliveryLookDependencies): Look {
   const memory: Memory = { asked: new Map(), state: new Set() };
   return async () => {
     if (memory.state.has("looking")) return;
     memory.state.add("looking");
-    const looked = await attemptAsync(() => askForMissing(deps, memory));
+    const looked = await attemptAsync(() => askForMissing(dependencies, memory));
     memory.state.delete("looking");
     if (looked.ok) return void memory.state.delete("failing");
-    if (!memory.state.has("failing")) deps.log(`change hints: failed deliveries could not be asked for again: ${messageOf(looked.error)}`);
+    if (!memory.state.has("failing")) dependencies.log(`change hints: failed deliveries could not be asked for again: ${messageOf(looked.error)}`);
     memory.state.add("failing");
   };
 }
 
-async function askForMissing(deps: RedeliveryDeps & { app: App }, memory: Memory): Promise<void> {
-  const { app, fetch = realFetch, now } = deps;
+async function askForMissing(dependencies: RedeliveryLookDependencies, memory: Memory): Promise<void> {
+  const { app, fetch = realFetch, now } = dependencies;
   const call: Call = { fetch, app, privateKey: await readFile(app.keyPath, "utf8"), now: Math.floor(now() / MS_PER_SECOND) };
   const failed = await failedDeliveries(call);
-  const stored = await storedIds(`${deps.queuePath}.seen`);
+  const stored = await storedIds(`${dependencies.queuePath}.seen`);
   forgetOld(memory.asked, now());
-  for (const delivery of missingOf(failed, { stored, asked: memory.asked, now: now() })) await askFor(delivery, { call, memory, deps });
+  const missing = missingOf(failed, { stored, asked: memory.asked, now: now() });
+  for (const delivery of missing) await askFor(delivery, { call, memory, dependencies });
 }
 
-/** Asks for `delivery` with `call`, noted in `memory` first so that a request that fails is not made again at once, and says so through the log of `deps`. */
-async function askFor(delivery: Delivery, { call, memory, deps }: { call: Call; memory: Memory; deps: RedeliveryDeps }): Promise<void> {
-  memory.asked.set(delivery.guid, deps.now());
+/** Asks for `delivery` with `call`, noted in `memory` first so that a request that fails is not made again at once, and says so through the log of `dependencies`. */
+async function askFor(delivery: Delivery, { call, memory, dependencies }: AskForGiven): Promise<void> {
+  memory.asked.set(delivery.guid, dependencies.now());
   await redeliver(call, delivery.id);
-  deps.log(`change hints: asked GitHub to send ${delivery.event} ${delivery.guid} again (it got ${delivery.statusCode})`);
+  dependencies.log(`change hints: asked GitHub to send ${delivery.event} ${delivery.guid} again (it got ${delivery.statusCode})`);
 }
 
 /**
@@ -91,7 +80,7 @@ async function askFor(delivery: Delivery, { call, memory, deps }: { call: Call; 
  * @param known.asked when each GUID was last asked for
  * @param known.now the clock's reading
  */
-function missingOf(listed: readonly Delivery[], { stored, asked, now }: { stored: ReadonlySet<string>; asked: ReadonlyMap<string, number>; now: number }): Delivery[] {
+function missingOf(listed: readonly Delivery[], { stored, asked, now }: KnownDeliveries): Delivery[] {
   const attempts = Map.groupBy(listed, ({ guid }) => guid);
   return [...attempts].filter(([guid, tries]) => !stored.has(guid) && !asked.has(guid) && isWorthAsking(tries, now))
     .map(([, [newest]]) => newest).slice(0, MAX_ASKS_PER_LOOK);
@@ -109,9 +98,16 @@ function forgetOld(asked: Map<string, number>, now: number): void {
 
 /** The delivery ids in the receiver's ledger at `path`; none before the receiver has stored its first. */
 async function storedIds(path: string): Promise<ReadonlySet<string>> {
-  const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  });
+  const text = await ledgerText(path);
   return new Set(text.split("\n"));
+}
+
+/** The text of the receiver's ledger at `path`; empty before the receiver has stored its first. */
+async function ledgerText(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
 }

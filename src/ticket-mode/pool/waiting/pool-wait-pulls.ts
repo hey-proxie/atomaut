@@ -18,7 +18,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
-import type { FedJudgement, FeedbackReadGiven, PullAccount, PullRead, PullReads, StandingBlockGiven, Troubles, WatchedPull } from "./pool-wait-pulls.types.ts";
+import type { FedJudgement, FeedbackReadGiven, PullAccount, PullRead, PullReads, StandingBlockGiven, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
@@ -155,8 +155,8 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   if (entry === undefined || !isStillWaiting(context, entry)) return;
   startOwedReviews(context, entry, troubles.reads);
   const { fed, prompted } = await tellWorkerAndRecord(context, entry, troubles);
-  const acted = endOnStandingBlock({ context, entry, troubles, fed });
-  if (prompted || acted) return;
+  const isActed = endOnStandingBlock({ context, entry, troubles, fed });
+  if (prompted || isActed) return;
   await tellPaperworkHold({ context, entry, reads: troubles.reads, isStillWaiting: () => isSameRun(context, entry) && isStillWaiting(context, entry) });
 }
 
@@ -166,7 +166,7 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
  * @param entry the running run
  * @param troubles the read of the run's pull requests
  */
-async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles: Troubles): Promise<{ fed: Record<string, FedTrouble>; prompted: boolean }> {
+async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles: Troubles): Promise<WorkerTellOutcome> {
   const { now } = context;
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
