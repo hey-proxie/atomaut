@@ -5,7 +5,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
-import { didUpdate as update } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";

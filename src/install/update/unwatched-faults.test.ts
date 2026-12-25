@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { didUpdate } from "../update.ts";
-import { didUpdate as update } from "../update.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
 import { ensureUiBuild } from "./ui-asset.ts";

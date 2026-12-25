@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { didUpdate, UpdateRefusal } from "../update.ts";
-import { didUpdate as update } from "../update.ts";
 import { currentVersionName, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
 import { updateFixture } from "./update-fixture.ts";
 import { bsdtarLikeExec } from "../fixtures/release-server.ts";

@@ -23,7 +23,6 @@ import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
 import { firstLine } from "./herdr/herdr-program.ts";
 export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr } from "./herdr/herdr-program.ts";
-import type { HerdrNewest, HerdrRun } from "./herdr/herdr-program.types.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
 export { installedPlugin, pluginEntries } from "./herdr/herdr-plugins.ts";
 import type { InstalledPlugin } from "./herdr/herdr-plugins.types.ts";

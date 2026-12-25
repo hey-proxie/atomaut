@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinnedVersion, didUpdate, UpdateRefusal } from "../update.ts";
-import { didUpdate as update } from "../update.ts";
 import { breakingLines } from "./breaking-release.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";
