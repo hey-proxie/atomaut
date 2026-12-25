@@ -1,4 +1,5 @@
-import { AUDIENCE, AUDIENCES, type InboundEvent, type Intent, type ListenOptions } from "./provider-contract.ts";
+import type { InboundEvent, Intent, ListenOptions } from "./provider-contract.types.ts";
+import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { writtenFormProblems } from "../answers/spoken.ts";
 import type { SelfProvider, ChannelDeclared, Cut, DeclaredCapabilities, EditChange, Fields, FakeBooks, FakeOptions, FakeProfile, FakeWiring, InterruptTarget, LimitDeclared, OutgoingMessage, PinTarget, PollRequest, Pollable, Position, RefusalContext, Speech, Listener, Inbox } from "./fake-provider.types.ts";
 

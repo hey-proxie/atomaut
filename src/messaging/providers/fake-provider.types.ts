@@ -1,4 +1,4 @@
-import type { InboundEvent, Intent, ListenOptions, MessagingCapabilities } from "./provider-contract.ts";
+import type { InboundEvent, Intent, ListenOptions, MessagingCapabilities } from "./provider-contract.types.ts";
 
 /** A record as a fake keeps it: any fields, as a test or the wire writes them. */
 export type Fields = Record<string, any>;

@@ -11,7 +11,7 @@ import { after } from "node:test";
 
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createMessenger, resolveConfig } from "./core.ts";
-import type { MessagingCapabilities } from "./providers/provider-contract.ts";
+import type { MessagingCapabilities } from "./providers/provider-contract.types.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 
 export const MINUTE = 60_000;

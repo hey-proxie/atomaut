@@ -7,7 +7,7 @@ import type { Catalog, CatalogPlugin, PluginDeps as PluginDependencies, PluginMo
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { type MessagingOn, knownProviders } from "../config.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
-import type { MessagingProvider } from "./provider-contract.ts";
+import type { MessagingProvider } from "./provider-contract.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 

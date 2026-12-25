@@ -1,6 +1,6 @@
 import type { Catalog, CatalogPlugin, PluginModule } from "../../plugins/manifest.ts";
 import type { MessagingOn } from "../config.ts";
-import type { MessagingProvider } from "./provider-contract.ts";
+import type { MessagingProvider } from "./provider-contract.types.ts";
 
 /** A function that waits the given number of milliseconds. */
 export type Sleep = (ms: number) => Promise<void>;

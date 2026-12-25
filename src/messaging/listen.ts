@@ -52,7 +52,7 @@ import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
 import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import type { NoticeSend } from "./listen/notice-retries.types.ts";
 import { messagingListener } from "./providers/plugin.ts";
-import type { MessagingProvider } from "./providers/provider-contract.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
 import { isAccountDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";

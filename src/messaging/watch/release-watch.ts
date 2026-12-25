@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ListenOptions } from "../providers/provider-contract.ts";
+import type { ListenOptions } from "../providers/provider-contract.types.ts";
 
 /**
  * A listener restarts itself onto a new release at a quiet moment, so an update never cuts a spoken conversation (2026-12-17: the update's restart of the listener
