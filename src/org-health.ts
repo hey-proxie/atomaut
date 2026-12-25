@@ -71,13 +71,14 @@ import { dirname } from "node:path";
 import { AUTHOR_FALLBACK_MS } from "./gh/gh-author-fallback.ts";
 import { ACCOUNT_LIMIT_FLAG, pauseRecorded } from "./accounts/account-limit-record.ts";
 import { MAX_REASON_CHARS, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, isoOf } from "./org-health/thresholds.ts";
-import type { CanaryOptions } from "./org-health/canary-options.ts";
+import type { CanaryOptions } from "./org-health/canary-options.types.ts";
 import { STANDARD_MACHINERY_SIGNALS, machineryFlagOn, parseCanaryState, type CanarySample, type CanaryState, type FlagRecord, type SignalReading } from "./org-health/fleet-build-readings.ts";
-import { CANARY_STATE_FILE, type ClaimRefusal } from "./org-health/claim-and-tick-readings.ts";
-import type { ReleaseRuns } from "./org-health/sweep-readings.ts";
+import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
+import type { ClaimRefusal } from "./org-health/claim-and-tick-readings.types.ts";
+import type { ReleaseRuns } from "./org-health/release-run-readings.types.ts";
 import { MACHINERY_SIGNALS, SESSION_PR_OUTSIDE_MINUTES } from "./org-health/hold-and-rerun-readings.ts";
 
-export { CANARY_OPTIONS_KEY, DEFAULT_CANARY_OPTIONS, parseCanaryOptions, readCanaryOptions, type CanaryOptions } from "./org-health/canary-options.ts";
+export { CANARY_OPTIONS_KEY, DEFAULT_CANARY_OPTIONS, parseCanaryOptions, readCanaryOptions } from "./org-health/canary-options.ts";
 
 /** How long a green, approved pull request may stand unqueued before it counts toward `approved-unqueued` (the row's figure). */
 export const UNQUEUED_MINUTES = 15;

@@ -74,7 +74,7 @@ function readHistoryLine({ line, path, since }: { line: string; path: string; si
  * @param given.standing the sessions that are standing seats.
  * @param given.now the current time, epoch ms.
  */
-export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now }: { deferredSince: Map<string, number>; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; standing: Set<string>; now: number; }): import("../../org-health/overdue-readings.ts").StalledOrder[] {
+export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now }: { deferredSince: Map<string, number>; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; standing: Set<string>; now: number; }): import("../../org-health/overdue-readings.types.ts").StalledOrder[] {
   const deferred = [...deferredSince]
     .filter(([key]) => emitted.has(key) && !key.includes("/org-health/") && !key.startsWith("engineers/"))
     .map(([key, since]) => ({ kind: ("deferred" as const), name: key, since }));

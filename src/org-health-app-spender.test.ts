@@ -29,7 +29,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const WORKERS_DIR = join(SCRATCH, "workers", "gh");
 const LEADS_DIR = join(SCRATCH, "leads", "gh");
 process.env.GH_CONFIG_DIR = WORKERS_DIR;
-const { ledgerPathsOf, ledgerSpender, poolLowReading, reviewerGhDir, spenderOfAccount } = await import("./org-health/hold-and-rerun-readings.ts");
+const { ledgerPathsOf, ledgerSpender, poolLowReading, reviewerGhDirectory, spenderOfAccount } = await import("./org-health/hold-and-rerun-readings.ts");
 const { REVIEWER_GH_CONFIG_DIR } = await import("./review/review-trust.ts");
 const { parseHostConfig } = await import("./host/host-config.ts");
 
@@ -91,7 +91,7 @@ test("#4916: lines split across the workers' and leads' ledgers are summed, each
   assert.deepEqual(paths, [join(WORKERS_DIR, "gh-calls.tsv"), join(LEADS_DIR, "gh-calls.tsv")], "this process's own directory IS the workers': one path, and a reviewer directory that is absent is no ledger");
   mkdirSync(join(SCRATCH, "reviewer", "gh"), { recursive: true });
   assert.equal(ledgerPathsOf({ host: HOST_CONFIG, ownDir: WORKERS_DIR }).at(-1), join(SCRATCH, "reviewer", "gh", "gh-calls.tsv"), "CONTROL: it joins once it exists");
-  assert.equal(reviewerGhDir({ ...HOST_CONFIG, home: "/home/agent" }), REVIEWER_GH_CONFIG_DIR, "the reviewer's directory is wake.ts's constant, derived from home because wake.ts imports org-health.ts");
+  assert.equal(reviewerGhDirectory({ ...HOST_CONFIG, home: "/home/agent" }), REVIEWER_GH_CONFIG_DIR, "the reviewer's directory is wake.ts's constant, derived from home because wake.ts imports org-health.ts");
 });
 
 test("#4916: an ordinary account is read as it always was, and an unreadable host declaration is said for an App only", () => {

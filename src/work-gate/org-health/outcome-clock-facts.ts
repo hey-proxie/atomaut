@@ -21,7 +21,7 @@ export type Holders = { moves: Map<number, ClaimMoves> | null, agents: {label: s
 
 export type ClaimMoves = import("../claim-stall-tick.ts").ClaimMoves;
 
-export function claimedRowFacts(openRows: any[], claimedComments: any[], holders?: Holders): import("../../org-health/overdue-readings.ts").OverdueCandidate[] {
+export function claimedRowFacts(openRows: any[], claimedComments: any[], holders?: Holders): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
   return claimedRowReadings(openRows, claimedComments, holders).items;
 }
 
@@ -38,7 +38,7 @@ export function claimedRowFacts(openRows: any[], claimedComments: any[], holders
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.holders whom the claimed rows are held by, when the caller asks
  */
-export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; required: string[] | null; now: number; holders?: Holders; }): { items: import("../../org-health/overdue-readings.ts").OverdueCandidate[] | null; unread: string[]; } {
+export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; required: string[] | null; now: number; holders?: Holders; }): { items: import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] | null; unread: string[]; } {
   if (prsRead === null) return { items: null, unread: [] };
   const prs = stalledPrFacts(prsRead, required, { now });
   if (claimedComments === undefined) return { items: prs, unread: [] };
@@ -59,7 +59,7 @@ export function overdueFacts({ prsRead, openRowsRead, claimedComments, required,
  * @param claimedComments the comments of the claimed rows, one entry per row
  * @param holders whom the claimed rows are held by, when the caller asks
  */
-function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): { items: import("../../org-health/overdue-readings.ts").OverdueCandidate[]; unknown: string[]; } {
+function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): { items: import("../../org-health/overdue-readings.types.ts").OverdueCandidate[]; unknown: string[]; } {
   const commentsOf = new Map(claimedComments.map((row) => [Number(row.number), row.comments ?? []]));
   const unknown: string[] = [];
   const items = openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL)).map((row) => {
@@ -161,7 +161,7 @@ function waitKindsOf(row: any, holder: string | null, now: number): string[] {
  * @param opts the clock
  * @param opts.now the tick's clock, in epoch milliseconds
  */
-export function stalledPrFacts(prs: any[], required: string[] | null, { now }: { now: number; }): import("../../org-health/overdue-readings.ts").OverdueCandidate[] {
+export function stalledPrFacts(prs: any[], required: string[] | null, { now }: { now: number; }): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
   return prs.map((pr) => {
     const owner = ownerOfPr(pr);
     return { kind: "pr", number: pr.number, reason: stallReasonOf(pr, required, now), owner: owner.source === "ceo" ? null : owner.session,

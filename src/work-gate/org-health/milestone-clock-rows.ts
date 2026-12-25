@@ -29,7 +29,7 @@ import { epochOrNull } from "./tick-read-scope.ts";
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.declaration the project's declaration, `undefined` when the clock does not ask
  */
-export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], now, declaration }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead?: any[]; now: number; declaration?: Parameters<typeof adopterRowKind>[1]; }): Omit<import("../../org-health/fleet-build-readings.ts").MilestoneClockFact, "endedAt"> | null {
+export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], now, declaration }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead?: any[]; now: number; declaration?: Parameters<typeof adopterRowKind>[1]; }): Omit<import("../../org-health/fleet-build-readings.types.ts").MilestoneClockFact, "endedAt"> | null {
   if (openRowsRead === null) return null;
   const marked = new Map(openRowsRead.map((row) => row.milestone).filter((m) => m && PRIMARY_MILESTONE_LINE.test(String(m.description ?? ""))).map((m) => [Number(m.number), String(m.title ?? "")]));
   const primaries = [...marked].map(([number, title]) => ({ number, title }));
@@ -46,7 +46,7 @@ export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], n
  * @param now the tick's clock, in epoch milliseconds
  * @param declaration the project's declaration, `undefined` when the clock does not ask
  */
-function countedClockRows(row: any, now: number, declaration: Parameters<typeof adopterRowKind>[1] | undefined): import("../../org-health/fleet-build-readings.ts").ClockRow[] {
+function countedClockRows(row: any, now: number, declaration: Parameters<typeof adopterRowKind>[1] | undefined): import("../../org-health/fleet-build-readings.types.ts").ClockRow[] {
   const counted = clockRowOf(row, now);
   if (declaration === undefined || !adopterFacingDeclared(declaration) || counted.epic) return [counted];
   const { kind, unreadable } = adopterRowKind(declaredRegionFiles(String(row.body ?? "")), declaration);
@@ -110,11 +110,11 @@ function orgEntryReason(entry: string, declaration: { code: { key: string; repo:
  * @param row the open row
  * @param now the tick's clock, in epoch milliseconds
  */
-function clockRowOf(row: any, now: number): import("../../org-health/fleet-build-readings.ts").ClockRow {
+function clockRowOf(row: any, now: number): import("../../org-health/fleet-build-readings.types.ts").ClockRow {
   return { ...clockRowState(row, now), epic: labelsOf(row).includes("epic") };
 }
 
-function clockRowState(row: any, now: number): Omit<import("../../org-health/fleet-build-readings.ts").ClockRow, "epic"> {
+function clockRowState(row: any, now: number): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
   const labels = labelsOf(row);
   const createdAt = epochOrNull(row.createdAt);
   const claimed = labels.some((label) => label.startsWith(SESSION_PREFIX)) || labels.includes(CLAIM_LABEL);
@@ -125,12 +125,12 @@ function clockRowState(row: any, now: number): Omit<import("../../org-health/fle
   return finding === undefined ? dateHeldState({ number: row.number, createdAt, body: row.body, lane }) : findingState({ number: row.number, createdAt, finding, lane });
 }
 
-function dateHeldState({ number, createdAt, body, lane }: { number: number; createdAt: number | null; body: Parameters<typeof notBeforeDate>[0]; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.ts").ClockRow, "epic"> {
+function dateHeldState({ number, createdAt, body, lane }: { number: number; createdAt: number | null; body: Parameters<typeof notBeforeDate>[0]; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
   const date = notBeforeDate(body);
   return { number, createdAt, claimed: false, state: date === null ? "date-held" : `date-held until ${date}`, owes: lane ?? "product-manager, who decides whether another row can start meanwhile" };
 }
 
-function findingState({ number, createdAt, finding, lane }: { number: number; createdAt: number | null; finding: { kind: string; reason: string; }; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.ts").ClockRow, "epic"> {
+function findingState({ number, createdAt, finding, lane }: { number: number; createdAt: number | null; finding: { kind: string; reason: string; }; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
   const suffix = finding.reason.slice(finding.kind.length);
   const state = `${CLOCK_STATE[finding.kind] ?? finding.kind.toLowerCase().replace(/_/g, " ")}${CLOCK_STATE[finding.kind] === undefined ? suffix : ""}`;
   return { number, createdAt, claimed: false, state, owes: lane ?? CLOCK_OWES[finding.kind]?.(suffix.trim()) ?? "product-manager" };

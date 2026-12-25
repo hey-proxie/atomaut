@@ -1,34 +1,31 @@
-import type { NodeStripFact } from "../host/node-strips-types.ts";
-import { boardTruthTable } from "../board/board-truth-audit.ts";
-import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
-import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import { repoVerdict } from "../trunk/release-behind-main.ts";
-import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, type Reading, type RedPr, type ReviewGatedPr, type ToolAgreement, unknown } from "./thresholds.ts";
-import { autoOffRefusalReading, fleetIdleReading, overdueReading, primaryReading, readAutoOffRefusal, redPrReading, refusedRowReading, reviewGatedUnaskedReading, staleWaitReading, type AutoOffFact, type FleetCaptures, type FleetWaiting, type OverdueCandidate, waitWithoutReasonReading } from "./overdue-readings.ts";
-import { boardTruthReadings, idleWithOpenRowsSignal, nodeCannotStripReading, shelvedCircleReading, stateLabelReading, teamAccessReading, toolVersionReading, type BoardTruthOffer, type CopyPair, type ShelvedCircle, type TeamAccessFact } from "./board-truth-and-access-readings.ts";
-import { copyDriftReading, readDeclaredCopies, releaseFailedReading, releaseFailureReadings, sweepOverdueReading, type ReleaseFailureRead, type ReleaseRuns, type SweepFact } from "./sweep-readings.ts";
-import { claimRefusalStormReading, flagSwitchReading, manualRerunsReading, readClaimRefusals, requiredRedOn5xxReading, tickRecordReading, tickWallReading, type ClaimRefusal, type PoolReading, type RerunOn5xx, type RerunSeen } from "./claim-and-tick-readings.ts";
-import { MACHINERY_SIGNALS, approvedDirtyReadings, approvedRequiredReadings, poolLowReading, sessionPrOutsideReadings, type ApprovedDirtyFacts, type ApprovedRequiredFacts, type SessionPrOutsideFact } from "./hold-and-rerun-readings.ts";
+import { repoVerdict as repositoryVerdict } from "../trunk/release-behind-main.ts";
+import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, unknown } from "./thresholds.ts";
+import type { Reading } from "./index.types.ts";
+import type { DatedIncident, FleetBuildIncident, FleetBuildMixedInput, IdleClockInput, MilestoneClockInput, OpenRowsClockInput, OrgHealthFacts, OrgHealthOrder, OverdueIncidentsInput, ReleaseBehindInput, TickIo, FleetIncidentRunner } from "./fleet-build-readings.types.ts";
+import { autoOffRefusalReading, fleetIdleReading, overdueReading, primaryReading, readAutoOffRefusal, redPrReading, refusedRowReading, reviewGatedUnaskedReading, staleWaitReading, waitWithoutReasonReading } from "./overdue-readings.ts";
+import { boardTruthReadings, idleWithOpenRowsSignal, nodeCannotStripReading, shelvedCircleReading, stateLabelReading, teamAccessReading, toolVersionReading } from "./board-truth-and-access-readings.ts";
+import type { CopyPair } from "./board-truth-and-access-readings.types.ts";
+import { copyDriftReading, readDeclaredCopies, releaseFailedReading, releaseFailureReadings, sweepOverdueReading } from "./sweep-readings.ts";
+import { claimRefusalStormReading, flagSwitchReading, manualRerunsReading, readClaimRefusals, requiredRedOn5xxReading, tickRecordReading, tickWallReading } from "./claim-and-tick-readings.ts";
+import { MACHINERY_SIGNALS, approvedDirtyReadings, approvedRequiredReadings, poolLowReading, sessionPrOutsideReadings } from "./hold-and-rerun-readings.ts";
 export { type CanarySample, type CanaryState, type FlagRecord, type SignalReading, emptyCanaryState, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { REMEDY } from "./org-health-remedies.ts";
-import { type BoardTruthPairIo, boardTruthPairOffers, realBoardTruthPairIo } from "./board-truth-pairs.ts";
-export { type BoardTruthPairIo, boardTruthPairOffers, realBoardTruthPairIo } from "./board-truth-pairs.ts";
+import { boardTruthPairOffers, realBoardTruthPairIo } from "./board-truth-pairs.ts";
+export { boardTruthPairOffers, realBoardTruthPairIo } from "./board-truth-pairs.ts";
 import { classRepeatReadings } from "./class-repeat-readings.ts";
 export { classRepeatReadings } from "./class-repeat-readings.ts";
 
-/** An open build incident, as `readFleetBuildIncidents` keeps it: its body was read for the line and is not kept. `createdAt` is ISO, as the API gives it. */
-export type FleetBuildIncident = { number: number; title: string; createdAt: string; };
 
 /**
  * The open issues labelled `incident` in `repo`, from one REST call on the core pool, kept when their body carries
  * {@link FLEET_BUILD_INCIDENT_LINE} on a line of its own. A pull request is not an incident and is dropped.
  * `null` is a refused or unparseable list, a stated unknown and never "no incident".
  * @param run the runner that makes the `gh` call from its arguments
- * @param repo the repository whose incidents are read
+ * @param repository the repository whose incidents are read
  */
-export function readFleetBuildIncidents(run: (args: string[]) => string, repo: string): FleetBuildIncident[] | null {
-  const issues = openIncidentsOf(repo, run);
+export function readFleetBuildIncidents(run: FleetIncidentRunner, repository: string): FleetBuildIncident[] | null {
+  const issues = openIncidentsOf(repository, run);
   if (issues === null) return null;
   return issues.filter((issue) => typeof issue.body === "string" && issue.body.split(/\r?\n/).some((line) => line.trim() === FLEET_BUILD_INCIDENT_LINE))
     .map(({ number, title, createdAt }) => ({ number, title, createdAt }));
@@ -43,21 +40,16 @@ const boxesBehindOf = (title: string): string => {
   return count ? `${count[1]} boxes behind` : "box count not in its title";
 };
 
-/**
- * One OPEN row of the primary milestone. `state` is why nobody is building it (`parked`, `date-held`, `blocked by #7`, `ready, unclaimed` ...) and `owes` who owes its next move.
- */
-export type ClockRow = { number: number, createdAt: number | null, claimed: boolean, state: string, owes: string, epic?: boolean };
-/**
- * `primaries` are the milestones marked `Primary: yes` that the open rows name, `rows` the open rows of the one primary (empty unless there is exactly one), `prsClose` the row numbers open pull requests declare they close (`null`: the pull requests were not read), and `endedAt` when the last claim or pull request ended (`null`: not read).
- */
-export type MilestoneClockFact = { primaries: { number: number, title: string }[], rows: ClockRow[], prsClose: number[] | null, endedAt: number | null };
 
 
 /**
  * @param signal the signal that tripped
  * @returns who is ordered: the signal's first reader if it has one, then `ceo`, who takes every signal
  */
-const readersOf = (signal: string): string[] => [...(FIRST_READERS[signal] ? [FIRST_READERS[signal]] : []), OFFERED_TO];
+const readersOf = (signal: string): string[] => {
+  const first = FIRST_READERS[signal];
+  return [...(first ? [first] : []), OFFERED_TO];
+};
 
 
 /**
@@ -75,14 +67,12 @@ const readersOf = (signal: string): string[] => [...(FIRST_READERS[signal] ? [FI
 export function orgHealthTick(facts: Parameters<typeof orgHealthReadings>[0], { log = (line) => process.stderr.write(line), readCopies = () => readDeclaredCopies(), readAutoOff = () => readAutoOffRefusal(), readRefusals = () => readClaimRefusals(), boardTruthIo = realBoardTruthPairIo(), onBoardTruthOffers }: Partial<TickIo> = {}) {
   try {
     return tickOrders(facts, { log, readCopies, readAutoOff, readRefusals, boardTruthIo, onBoardTruthOffers });
-  } catch (err) {
-    log(`org-health: could not run (${String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS)}) -- no order this tick.\n`);
+  } catch (error) {
+    log(`org-health: could not run (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, MAX_REASON_CHARS)}) -- no order this tick.\n`);
     return [];
   }
 }
 
-/** What {@link orgHealthTick} reads and writes through. */
-type TickIo = { log: (line: string) => void; readCopies: () => CopyPair[] | null; readAutoOff: () => AutoOffFact; readRefusals: () => ClaimRefusal[] | null; boardTruthIo: BoardTruthPairIo; onBoardTruthOffers?: (count: number | null) => void; };
 
 /**
  * Logs each unknown reading and returns the orders. Only unknowns are written: a tripped signal's report is its order, and a line written every tick for a standing condition would be offered by `repeating-lines.ts` as a fault of its own.
@@ -99,9 +89,9 @@ function tickOrders(facts: Parameters<typeof orgHealthReadings>[0], io: TickIo) 
 }
 
 function tickReadings(facts: Parameters<typeof orgHealthReadings>[0], { log, readCopies, readAutoOff, readRefusals, boardTruthIo }: TickIo): Reading[] {
-  const copies = facts.copies !== undefined ? facts.copies : copiesToCompare(readCopies());
-  const autoOff = facts.autoOff !== undefined ? facts.autoOff : readAutoOff();
-  const claimRefusals = facts.claimRefusals !== undefined ? facts.claimRefusals : readRefusals();
+  const copies = facts.copies === undefined ? copiesToCompare(readCopies()) : facts.copies;
+  const autoOff = facts.autoOff === undefined ? readAutoOff() : facts.autoOff;
+  const claimRefusals = facts.claimRefusals === undefined ? readRefusals() : facts.claimRefusals;
   const boardTruthOffers = facts.boardTruth === undefined ? undefined : boardTruthPairOffers({ audit: facts.boardTruth, now: facts.now, io: boardTruthIo, log });
   return orgHealthReadings({ ...facts, autoOff, claimRefusals, ...(copies === undefined ? {} : { copies }), ...(boardTruthOffers === undefined ? {} : { boardTruthOffers }) });
 }
@@ -133,12 +123,12 @@ function copiesToCompare(pairs: CopyPair[] | null): CopyPair[] | null | undefine
  * session is delivered one order per tick (`repeating-lines.ts`' reason). An unknown or clear reading emits nothing here, and an incident-only reading is raised as an incident and orders no one.
  * @param readings every reading the tick made
  */
-export function orgHealthOrders(readings: Reading[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function orgHealthOrders(readings: Reading[]): OrgHealthOrder[] {
   const tripped = readings.filter((r) => r.status === "tripped" && r.incidentOnly !== true);
   return tripped.flatMap((reading) => readersOf(reading.signal).map((session) => orgHealthOrder(session, reading, tripped)));
 }
 
-function orgHealthOrder(session: string, reading: Reading, tripped: Reading[]) {
+function orgHealthOrder(session: string, reading: Reading, tripped: Reading[]): OrgHealthOrder {
   return {
     session,
     cause: "org-health",
@@ -158,26 +148,6 @@ function orgHealthPrompt(reading: Reading, tripped: Reading[]): string {
     + `condition clears.${others.length > 0 ? `\nALSO TRIPPED (${others.length}): ${others.join(", ")}.` : ""}`;
 }
 
-type OrgHealthFacts = {
-        now: number; lastMergedAt: number | null; lastMergedIn?: string | null; work: { greenPrs: number; claimableRows: number; } | null; redPrs: RedPr[] | null;
-        reviewGated?: ReviewGatedPr[] | null;
-        refusals: Record<string, { reason: string; ticks: number; }> | null;
-        drift: { behind: number; ahead: number; dirty: string[]; } | null; primarySince: number | null;
-        fleet?: FleetCaptures | null; waiting?: FleetWaiting | null; copies?: CopyPair[] | null; overdue?: { items: OverdueCandidate[] | null; unread?: string[]; };
-        waits?: { stale: Parameters<typeof staleWaitReading>[0]["stale"]; bare: Parameters<typeof waitWithoutReasonReading>[0]["bare"]; manual: number; } | null;
-        sweeps?: SweepFact;
-        pools?: PoolReading[] | null; toolAgreement?: { result: ToolAgreement; } | null; nodeStrips?: NodeStripFact | null; teamAccess?: TeamAccessFact; autoOff?: AutoOffFact; stateRows?: Parameters<typeof stateLabelReading>[0]["rows"]; idle?: import("../idle-with-open-rows.ts").IdleRows; shelvedCircle?: ShelvedCircle[] | null; releaseRuns?: ReleaseRuns | null; releaseFailures?: ReleaseFailureRead[] | null; fleetBuildIncident?: FleetBuildIncident[] | null; releaseBehind?: import("../trunk/release-behind-main.ts").RepoFact[] | null; boardTruth?: Parameters<typeof boardTruthTable>[0] | null;boardTruthOffers?: BoardTruthOffer[] | null;
-        classRepeat?: import("../failures/class-repeat.ts").ClassRepeatFact | null; milestoneClock?: Omit<MilestoneClockFact, "endedAt"> | null;
-        claimRefusals?: ClaimRefusal[] | null;
-        rerunsOn5xx?: RerunOn5xx[] | null;
-        rerunsSeen?: RerunSeen[] | null;
-        flagSwitches?: FlagLedger | null;
-        tickRecord?: TickRecordState;
-        tickHealth?: TickHealth | null;
-        approvedDirty?: ApprovedDirtyFacts;
-        approvedRequired?: ApprovedRequiredFacts;
-        sessionPrOutside?: SessionPrOutsideFact;
-};
 
 /**
  * The readings, in a fixed order. An OMITTED fact (`undefined`) is "this caller does not ask", which is silent; `null` is "asked and refused", which is a stated unknown.
@@ -338,23 +308,23 @@ function approvedReadings(facts: Parameters<typeof orgHealthReadings>[0]): Readi
  * @param input.now the tick's instant, in epoch milliseconds
  * @param input.incident the open incident issues, `null` for a refused read
  */
-export function fleetBuildMixedReading({ now, incident }: { now: number; incident: FleetBuildIncident[] | null; }): Reading {
+export function fleetBuildMixedReading({ now, incident }: FleetBuildMixedInput): Reading {
   const signal = SIGNALS.FLEET_BUILD_MIXED;
   if (incident === null) return unknown(signal, "the open incident issues could not be read, so whether the fleet is on one Windows build is not known");
   if (incident.length === 0) return clear(signal);
   const dated = incident.map((issue) => ({ issue, openedAt: Date.parse(issue.createdAt) }));
-  const over = dated.filter(({ openedAt }) => Number.isFinite(openedAt) && now - openedAt >= FLEET_BUILD_MIXED_HOURS * MS_PER_HOUR).sort((a, b) => a.openedAt - b.openedAt);
+  const over = dated.filter(({ openedAt }) => Number.isFinite(openedAt) && now - openedAt >= FLEET_BUILD_MIXED_HOURS * MS_PER_HOUR).toSorted((a, b) => a.openedAt - b.openedAt);
   if (over.length === 0) return undatedIncidentsReading(signal, dated);
   return overdueIncidentsReading({ signal, now, over });
 }
 
-function undatedIncidentsReading(signal: string, dated: { issue: FleetBuildIncident; openedAt: number; }[]): Reading {
+function undatedIncidentsReading(signal: string, dated: DatedIncident[]): Reading {
   const undated = dated.filter(({ openedAt }) => !Number.isFinite(openedAt));
   return undated.length === 0 ? clear(signal)
     : unknown(signal, `${undated.length} open incident(s) carry no creation time, so how long the fleet has been mixed is not known`);
 }
 
-function overdueIncidentsReading({ signal, now, over }: { signal: string; now: number; over: { issue: FleetBuildIncident; openedAt: number; }[]; }): Reading {
+function overdueIncidentsReading({ signal, now, over }: OverdueIncidentsInput): Reading {
   const oldest = over[0];
   const named = over.slice(0, MAX_NAMED).map(({ issue, openedAt }) => `#${issue.number} (${boxesBehindOf(issue.title)}, open ${ageText(openedAt, now)})`);
   const more = over.length > MAX_NAMED ? `, and ${over.length - MAX_NAMED} more` : "";
@@ -372,12 +342,12 @@ function overdueIncidentsReading({ signal, now, over }: { signal: string; now: n
  * @param input.now the tick's instant, in epoch milliseconds
  * @param input.behind each repository's release-behind fact, `null` when the repositories could not be listed
  */
-export function releaseBehindReadings({ now, behind }: { now: number; behind: import("../trunk/release-behind-main.ts").RepoFact[] | null; }): Reading[] {
+export function releaseBehindReadings({ now, behind }: ReleaseBehindInput): Reading[] {
   const signal = SIGNALS.RELEASE_BEHIND_MAIN;
   if (behind === null) return [unknown(signal, "the dora repositories could not be listed, so no repository is known to be level with its releases")];
-  const verdicts = behind.map((fact) => repoVerdict(fact, now));
-  const tripped = verdicts.flatMap((v) => (v.verdict === "tripped"
-    ? [{ signal, status: ("tripped" as const), firstTrippedAt: v.firstTrippedAt, discriminator: `${signal}@${v.discriminator}`, detail: v.detail }] : []));
+  const verdicts = behind.map((fact) => repositoryVerdict(fact, now));
+  const tripped = verdicts.filter((v) => v.verdict === "tripped")
+    .map((v) => ({ signal, status: ("tripped" as const), firstTrippedAt: v.firstTrippedAt, discriminator: `${signal}@${v.discriminator}`, detail: v.detail }));
   const unread = verdicts.filter((v) => v.verdict === "unknown");
   const unreadReading = unread.length === 0 ? [] : [unknown(signal, `${unread.map((v) => v.detail).join("; ")}, so those repositories are not known to be level with their releases`)];
   return tripped.length === 0 && unread.length === 0 ? [{ ...clear(signal), detail: verdicts.map((v) => v.detail).join("; ") }] : [...tripped, ...unreadReading];
@@ -400,7 +370,7 @@ export function releaseBehindReadings({ now, behind }: { now: number; behind: im
  * @param input.now the tick's instant, in epoch milliseconds
  * @param input.fact the primary milestone's rows and the pull requests that close them, with when the last claim or PR ended; `null` for an open-row list that was not read
  */
-export function milestoneClockReading({ now, fact }: { now: number; fact: MilestoneClockFact | null; }): Reading {
+export function milestoneClockReading({ now, fact }: MilestoneClockInput): Reading {
   const signal = SIGNALS.MILESTONE_CLOCK;
   if (fact === null) return unknown(signal, "the open rows could not be read, so the primary milestone's rows are not known");
   if (fact.primaries.length > 1) {
@@ -413,7 +383,7 @@ export function milestoneClockReading({ now, fact }: { now: number; fact: Milest
   return openRowsClockReading({ signal, now, primary, fact });
 }
 
-function openRowsClockReading({ signal, now, primary, fact }: { signal: string; now: number; primary: { number: number, title: string }; fact: MilestoneClockFact; }): Reading {
+function openRowsClockReading({ signal, now, primary, fact }: OpenRowsClockInput): Reading {
   if (fact.rows.length === 0) return { signal, status: "clear", detail: `milestone ${primary.number} has no open row` };
   if (fact.rows.some((r) => r.claimed)) return clear(signal);
   if (fact.rows.some((r) => r.createdAt === null)) return unknown(signal, `a row of milestone ${primary.number} carries no creation time, so when it opened is not known`);
@@ -426,11 +396,11 @@ function openRowsClockReading({ signal, now, primary, fact }: { signal: string; 
   return idleClockReading({ signal, now, primary, fact, since, bound });
 }
 
-function idleClockReading({ signal, now, primary, fact, since, bound }: { signal: string; now: number; primary: { number: number, title: string }; fact: MilestoneClockFact; since: number; bound: number; }): Reading {
+function idleClockReading({ signal, now, primary, fact, since, bound }: IdleClockInput): Reading {
   if (fact.prsClose === null) return unknown(signal, `milestone ${primary.number} looks idle, but the open pull requests could not be read`);
   const owned = new Set(fact.rows.map((r) => r.number));
   if (fact.prsClose.some((n) => owned.has(n))) return clear(signal);
-  const byAge = [...fact.rows].sort((a, b) => (a.createdAt as number) - (b.createdAt as number) || a.number - b.number);
+  const byAge = [...fact.rows].toSorted((a, b) => (a.createdAt as number) - (b.createdAt as number) || a.number - b.number);
   const oldest = byAge.find((row) => row.epic !== true) ?? byAge[0];
   const tripAt = since + bound;
   return { signal, status: "tripped", firstTrippedAt: tripAt, discriminator: `${signal}/${primary.number}@${oldest.number}`,

@@ -14,7 +14,8 @@ import { declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
 import { declaredGhAccount } from "./gh/gh-identity.ts";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
-import { fileReleaseIncidents, type ReleaseRuns } from "./org-health/sweep-readings.ts";
+import { fileReleaseIncidents } from "./org-health/sweep-readings.ts";
+import type { ReleaseRuns } from "./org-health/release-run-readings.types.ts";
 import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.ts";
@@ -205,7 +206,7 @@ function readTrackerRows({ rows, allOpen }: ReturnType<typeof readOpenRowsOf>) {
 }
 
 function decideTick(lanes: GateLanes) {
-  const pools: import("./org-health/claim-and-tick-readings.ts").PoolReading[] = [];
+  const pools: import("./org-health/claim-and-tick-readings.types.ts").PoolReading[] = [];
   const offBoard = rowsOffBoardOrSay(undefined, pools), primaryDrift = readPrimaryDriftNow(); endGateSpan("offBoard+primaryDrift");
   const required = endGateSpan("required", requiredWhenNeeded(lanes.openPrs));
   const baseTip = endGateSpan("baseTip", baseTipWhenRed(lanes.openPrs)), armingSplit = endGateSpan("arming", readArmingOf(lanes.openPrs, required));

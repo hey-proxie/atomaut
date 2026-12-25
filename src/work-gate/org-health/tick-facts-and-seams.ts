@@ -12,7 +12,8 @@ import { redSinceOf } from "../../org-health/overdue-readings.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { boardTruthAudit } from "../../board/board-truth-audit.ts";
-import { readLatestMerge, primaryStandingSince, readTeamAccess, type SweepFact } from "../../org-health/sweep-readings.ts";
+import { readLatestMerge, primaryStandingSince, readTeamAccess } from "../../org-health/sweep-readings.ts";
+import type { SweepFact } from "../../org-health/sweep-readings.types.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
 import { withoutHold } from "../../pulls/red-pr.ts";
@@ -36,18 +37,18 @@ import { readFleetCaptures, fleetWaitingFacts, shelvingListOf, idleFact, shelved
 /** `orgHealthNow`'s seams for a test or the gate: each read or write this tick makes, which a caller that does not ask leaves OMITTED or `undefined`. */
 export type OrgHealthIo = {
   now?: number; lastMergedAt?: () => number | { at: number; repo: string; } | null; readCaptures?: (now: number) => ReturnType<typeof readFleetCaptures>;
-  log?: (line: string) => void; readCopies?: () => null; readRefusals?: () => import("../../org-health/claim-and-tick-readings.ts").ClaimRefusal[] | null; readLabJobs?: () => string[] | null; readWaits?: typeof waitTickFacts;
+  log?: (line: string) => void; readCopies?: () => null; readRefusals?: () => import("../../org-health/claim-and-tick-readings.types.ts").ClaimRefusal[] | null; readLabJobs?: () => string[] | null; readWaits?: typeof waitTickFacts;
   release?: typeof releaseHoldViaModule; readHolderAgents?: typeof readAgents; readToolAgreement?: typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement; readNodeStrips?: typeof import("../../host/node-strips-types.ts").readNodeStrips;
   readMilestoneMoves?: typeof readMilestoneMoves;
   /** a11ign#5681: the board offers this tick made, handed to the canary (`orgHealthTick`); OMITTED is "does not ask" */
   onBoardTruthOffers?: (count: number | null) => void;
-  readReleaseRuns?: () => import("../../org-health/sweep-readings.ts").ReleaseRuns | null | undefined;
-  readReleaseFailures?: () => import("../../org-health/sweep-readings.ts").ReleaseFailureRead[] | null | undefined;
-  raiseReleaseIncidents?: (reads: import("../../org-health/sweep-readings.ts").ReleaseFailureRead[]) => void;
-  readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.ts").FleetBuildIncident[] | null | undefined;
+  readReleaseRuns?: () => import("../../org-health/release-run-readings.types.ts").ReleaseRuns | null | undefined;
+  readReleaseFailures?: () => import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[] | null | undefined;
+  raiseReleaseIncidents?: (reads: import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[]) => void;
+  readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.types.ts").FleetBuildIncident[] | null | undefined;
   readReleaseBehind?: () => import("../../trunk/release-behind-main.ts").RepoFact[] | null | undefined;
   readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | null | undefined;
-  teamAccess?: () => import("../../org-health/board-truth-and-access-readings.ts").TeamAccessFact | undefined;
+  teamAccess?: () => import("../../org-health/board-truth-and-access-readings.types.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */
   readFlagSwitches?: () => import("../../flags/flag-switch-ledger.ts").FlagLedger | null | undefined;
@@ -58,7 +59,7 @@ export type OrgHealthIo = {
   /** agent-org#1418: each declared repository's last whole read; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) asks, on a webhook host */
   readSweeps?: () => SweepFact | undefined;
   /** agent-org#1667: the named classed-OUTSIDE pull requests for the `session-pr-classed-outside` reading; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) hands it over */
-  readSessionPrOutside?: () => import("../../org-health/hold-and-rerun-readings.ts").SessionPrOutsideFact | undefined;
+  readSessionPrOutside?: () => import("../../org-health/hold-and-rerun-readings.types.ts").SessionPrOutsideFact | undefined;
 };
 
 /**
@@ -119,7 +120,7 @@ type LandedFactsSeams = Readonly<{
 /** The rows' facts' readings: the row reads, the waits and the shelving list. */
 type RowsFactsSeams = Readonly<Pick<HealthSeams, "readCaptures" | "readLabJobs" | "now"> & {
   prsRead: any[] | null; keyedPrsRead: any[]; readyRead: any[] | null; openRowsRead: any[] | null;
-  pools: import("../../org-health/claim-and-tick-readings.ts").PoolReading[] | undefined; waits: ReturnType<typeof liftedWaits>;
+  pools: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[] | undefined; waits: ReturnType<typeof liftedWaits>;
   shelved: Map<number, string> | null; milestoneClock: ReturnType<typeof milestoneClockFact> | undefined;
 }>;
 
@@ -153,7 +154,7 @@ export function readSweepFact(): SweepFact | undefined {
   return { sweepMinutes: GRAPHQL_SWEEP_MINUTES, repos };
 }
 
-export type OrgHealthTickInput = { prsRead: any[] | null; keyedPrsRead?: any[]; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; decideArgs: any; decided: any[]; held?: { subject: string; }[]; pools?: import("../../org-health/claim-and-tick-readings.ts").PoolReading[]; };
+export type OrgHealthTickInput = { prsRead: any[] | null; keyedPrsRead?: any[]; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; decideArgs: any; decided: any[]; held?: { subject: string; }[]; pools?: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[]; };
 
 type TickFactsInput = OrgHealthTickInput & HealthSeams & {
   keyedPrsRead: NonNullable<OrgHealthTickInput["keyedPrsRead"]>; waits: ReturnType<typeof liftedWaits>; holdStands: ReturnType<typeof waitStanding>["holdStands"]; stale: ReturnType<typeof waitStanding>["stale"];

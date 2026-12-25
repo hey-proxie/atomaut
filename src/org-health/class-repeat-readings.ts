@@ -1,8 +1,10 @@
 /**
  * The class-repeat reading: a closed row that repeats a failure class under one `class:<id>` label means that class's guard failed, and this reads it once per class each tick.
  */
-import { SIGNALS, clear, unknown, type Reading } from "./thresholds.ts";
-import { CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, CLASS_LABEL_PREFIX, groupByClass, newestOccurrence, occurrencesOf } from "../failures/class-repeat.ts";
+import { SIGNALS, clear, unknown } from "./thresholds.ts";
+import type { Reading } from "./index.types.ts";
+import type { ClassRepeatReadingsInput, ClassRepeatTrippedInput, FilingsByClass, RepeatReadingsInput } from "./class-repeat-readings.types.ts";
+import { CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, CLASS_LABEL_PREFIX, groupByClass, newestOccurrence, occurrencesOf, type ClassGroup, type Filing } from "../failures/class-repeat.ts";
 
 const rowsText = (rows: import("../failures/class-repeat.ts").ClassRow[]): string => rows.map((r) => `#${r.number}`).join(", ");
 
@@ -19,7 +21,7 @@ const rowsText = (rows: import("../failures/class-repeat.ts").ClassRow[]): strin
  * @param input.now the tick's instant, in epoch milliseconds
  * @param input.classRepeat the closed rows and failure classes read, `null` or `{ unreadable }` for a refused read
  */
-export function classRepeatReadings({ now, classRepeat }: { now: number; classRepeat: import("../failures/class-repeat.ts").ClassRepeatFact | null; }): Reading[] {
+export function classRepeatReadings({ now, classRepeat }: ClassRepeatReadingsInput): Reading[] {
   const signal = SIGNALS.CLASS_REPEAT;
   if (classRepeat === null) return [unknown(signal, "the closed rows labelled class:<id> could not be read, so no class is known to be free of a repeat")];
   if ("unreadable" in classRepeat) return [unknown(signal, `${classRepeat.unreadable}, so no class is known to be free of a repeat`)];
@@ -31,7 +33,7 @@ export function classRepeatReadings({ now, classRepeat }: { now: number; classRe
   return [...repeatReadings({ now, filings: classRepeat.filings, groups, signal }), ...ledgerGap];
 }
 
-function repeatReadings({ now, filings, groups, signal }: { now: number; filings: Record<string, import("../failures/class-repeat.ts").Filing> | undefined; groups: import("../failures/class-repeat.ts").ClassGroup[]; signal: string; }): Reading[] {
+function repeatReadings({ now, filings, groups, signal }: RepeatReadingsInput): Reading[] {
   const strangers = groups.filter((g) => g.entry === null);
   const fresh = groups.filter((g) => g.entry !== null && occurrencesOf(g) >= 2 && now - (newestOccurrence(g).at as number) <= CLASS_REPEAT_WINDOW_MS);
   const covered = fresh.filter((g) => rowCovering(filings, g) !== null);
@@ -43,7 +45,7 @@ function repeatReadings({ now, filings, groups, signal }: { now: number; filings
   return [clear(signal)];
 }
 
-function unknownClassText(strangers: import("../failures/class-repeat.ts").ClassGroup[]): string {
+function unknownClassText(strangers: ClassGroup[]): string {
   const strangerText = strangers.map((g) => `\`${CLASS_LABEL_PREFIX}${g.id}\` on ${rowsText(g.rows)}`).join("; ");
   return `unknown class (in no way a class, tripping nothing): ${strangerText} (not in ${FAILURE_CLASSES_PATH}: fix the label or add the class)`;
 }
@@ -53,7 +55,7 @@ function unknownClassText(strangers: import("../failures/class-repeat.ts").Class
  * @param filings the row filed for each class, by class id
  * @param group the repeating class's group
  */
-function rowCovering(filings: Record<string, import("../failures/class-repeat.ts").Filing> | undefined, group: import("../failures/class-repeat.ts").ClassGroup): string | null {
+function rowCovering(filings: FilingsByClass | undefined, group: ClassGroup): string | null {
   const filing = filings?.[group.id];
   return filing !== undefined && "filed" in filing && filing.covers === newestOccurrence(group).key ? filing.filed : null;
 }
@@ -62,12 +64,12 @@ function rowCovering(filings: Record<string, import("../failures/class-repeat.ts
  * @param groups the class groups read
  * @returns every class read with its instance count, the most first
  */
-function classCountsText(groups: import("../failures/class-repeat.ts").ClassGroup[]): string {
-  const counted = groups.filter((g) => g.entry !== null).sort((a, b) => occurrencesOf(b) - occurrencesOf(a) || a.id.localeCompare(b.id));
+function classCountsText(groups: ClassGroup[]): string {
+  const counted = groups.filter((g) => g.entry !== null).toSorted((a, b) => occurrencesOf(b) - occurrencesOf(a) || a.id.localeCompare(b.id));
   return `instances per class, most first: ${counted.map((g) => `${g.id} ${occurrencesOf(g)}`).join(", ")}`;
 }
 
-function classRepeatTripped({ signal, group, beside, filing }: { signal: string; group: import("../failures/class-repeat.ts").ClassGroup; beside: string; filing?: import("../failures/class-repeat.ts").Filing; }): Reading {
+function classRepeatTripped({ signal, group, beside, filing }: ClassRepeatTrippedInput): Reading {
   const entry = (group.entry as import("../failures/class-repeat.ts").FailureClass);
   const guard = entry.guard ?? `NONE IN FORCE (${entry.guardNote ?? "the index says nothing more"}), so the first thing to fix is that there is no guard`;
   const { at, key } = newestOccurrence(group);
@@ -80,7 +82,7 @@ function classRepeatTripped({ signal, group, beside, filing }: { signal: string;
  * What the class row said about this offer: it was refused (and why, so `ceo` knows nothing was filed), or it exists for an EARLIER occurrence. Empty when nothing was tried.
  * @param filing the class row's filing for this offer, if one was tried
  */
-function filingText(filing: import("../failures/class-repeat.ts").Filing | undefined): string {
+function filingText(filing: Filing | undefined): string {
   if (filing === undefined) return "";
   return "refused" in filing
     ? `THE CLASS ROW WAS NOT FILED: \`row-file\` refused (${filing.refused}), so nobody has it. `
@@ -91,7 +93,7 @@ function filingText(filing: import("../failures/class-repeat.ts").Filing | undef
  * @param group the class's group
  * @returns what the group holds: its closed rows, and its failure-ledger refs when it has any
  */
-function occurrencesText(group: import("../failures/class-repeat.ts").ClassGroup): string {
+function occurrencesText(group: ClassGroup): string {
   if (group.events.length === 0) return `${group.rows.length} closed rows, ${rowsText(group.rows)}, newest first`;
   const rows = group.rows.length === 0 ? "" : `${group.rows.length} closed rows ${rowsText(group.rows)}, newest first; `;
   return `${occurrencesOf(group)} occurrences (${rows}${group.events.length} failure-ledger refs: ${group.events.join(", ")})`;

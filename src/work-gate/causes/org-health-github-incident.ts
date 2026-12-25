@@ -5,7 +5,7 @@ import { sharedFailureTick, type RedPr } from "../../ci/ci-failure-class.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryCanaryTick, readCanaryOptions, realCanaryIo, type Suppression, type CanaryIo } from "../../org-health.ts";
 import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
-import type { ReleaseRuns } from "../../org-health/sweep-readings.ts";
+import type { ReleaseRuns } from "../../org-health/release-run-readings.types.ts";
 import { type UnarmedFacts, hungCheckOf } from "../pr-orders/pr-gate-readings.ts";
 import { blockingChecks, checksSettledGreen } from "../pr-state.ts";
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
