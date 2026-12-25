@@ -1,3 +1,4 @@
+// no-token: declaredGhAccount -- the board, the code host, the provider and the project are injected; only the import graph reaches gh through the needs-attention items
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
