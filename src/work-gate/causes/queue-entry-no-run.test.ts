@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";

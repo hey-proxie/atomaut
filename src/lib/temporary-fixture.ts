@@ -10,7 +10,7 @@ import { after, afterEach } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DirectoryRemover, PendingWrite } from "./tmp-fixture.types.ts";
+import type { DirectoryRemover, PendingWrite } from "./temporary-fixture.types.ts";
 
 const perTest = new Set<string>();
 const perFile = new Set<string>();
@@ -52,7 +52,7 @@ export function removeAll(made: Set<string>, remove?: DirectoryRemover): void {
       failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
     }
   }
-  if (failures.length > 0) throw new Error(`tmp-fixture: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
+  if (failures.length > 0) throw new Error(`temporary-fixture: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
 }
 
 function removeOneFixtureDirectory(directory: string, remove?: DirectoryRemover): void {

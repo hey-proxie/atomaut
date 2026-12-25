@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { liveGuardReads } from "./live.ts";
 import { hungCommand } from "./tree-fixture.ts";

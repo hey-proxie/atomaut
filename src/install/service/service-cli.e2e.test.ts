@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const BIN = new URL("../../bin.ts", import.meta.url).pathname;
 

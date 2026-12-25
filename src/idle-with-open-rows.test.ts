@@ -9,7 +9,7 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync, appendFileSync
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TickOrder } from "./tick-order.types.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
 import assert from "node:assert/strict";
 

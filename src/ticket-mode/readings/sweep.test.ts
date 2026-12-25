@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";

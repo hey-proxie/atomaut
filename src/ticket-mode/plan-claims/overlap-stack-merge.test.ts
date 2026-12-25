@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

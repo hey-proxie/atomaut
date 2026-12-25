@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stableNode } from "./listener-service.ts";
 import { onboardServices } from "../onboard.ts";
 import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";

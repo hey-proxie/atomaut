@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.fixtures.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

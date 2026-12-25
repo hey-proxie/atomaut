@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateRenamedUnits, startService, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";

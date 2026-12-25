@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main as command, makeWorktree } from "./worktree-command.ts";
 import type { Git } from "./worktree-ready/index.types.ts";

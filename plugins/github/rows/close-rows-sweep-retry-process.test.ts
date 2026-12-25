@@ -6,7 +6,7 @@ import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.suppo
 import type { StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 import { main } from "../../../src/close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { SweepScript } from "./close-rows-sweep-retry-process.types.ts";
 
 const SWEEP = new URL("../../../src/close-rows-sweep.ts", import.meta.url);

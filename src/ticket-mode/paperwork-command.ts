@@ -9,7 +9,7 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";

@@ -21,7 +21,7 @@ import { settle } from "../gh-ledger/settle-points.ts";
 import { topSpender } from "../gh-ledger/top-spender.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../gh-ledger.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 import type { CountedLineFields } from "./gh-ledger-per-hour.e2e.types.ts";
 

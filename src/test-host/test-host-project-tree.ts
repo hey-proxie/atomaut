@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
 
 /** The opt-in: a path to a checkout of a project. Unset or empty, the run serves the fixture project. */

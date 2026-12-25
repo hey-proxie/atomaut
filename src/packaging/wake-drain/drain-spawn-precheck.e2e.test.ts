@@ -5,7 +5,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { FIXTURE_DIR, homeProjectDeclaration, spawnClaimability } from "./drain-fixture.ts";
 
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));

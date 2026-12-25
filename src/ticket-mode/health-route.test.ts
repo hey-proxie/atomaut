@@ -10,7 +10,7 @@ import { syncBuiltinESMExports } from "node:module";
 import childProcess from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 import type { Host } from "./compile-cache.test.support.types.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";

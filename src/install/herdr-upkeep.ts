@@ -19,7 +19,7 @@
  * this module only reports the newest version for `doctor` to warn about, and never runs `herdr update`.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
 import { firstLine } from "./herdr/herdr-program.ts";
 export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr } from "./herdr/herdr-program.ts";

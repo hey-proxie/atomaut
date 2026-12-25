@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { chainToRowMode } from "../lib/import-cycles.ts";
 import type { Forward, IsFunnel } from "./selection-funnels.types.ts";
 

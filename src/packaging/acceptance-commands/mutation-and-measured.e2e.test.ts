@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 import { pullRequestGitIn, type PullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
 import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
 import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { importHistory } from "../fixtures/git-history.ts";
 import type { HistoryCommit } from "../fixtures/git-history.types.ts";
 

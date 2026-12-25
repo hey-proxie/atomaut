@@ -13,7 +13,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "./plugins/fakes/code-host-health.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 

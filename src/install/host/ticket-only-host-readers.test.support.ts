@@ -1,7 +1,7 @@
 /** Test support: the directories `ticket-only-host-readers.test.ts` and its end-to-end file run in. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Run } from "./ticket-only-host-readers.types.ts";
 
 export const freshDirectory = (name: string): string => temporaryDirectory(`ticket-only-host-readers-${name}-`);

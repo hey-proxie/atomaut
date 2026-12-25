@@ -7,7 +7,7 @@ import { byName, dependencies, execOf, gateLoads, hostWithProviders, assertRow }
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { join } from "node:path";

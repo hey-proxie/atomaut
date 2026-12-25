@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { repairAll } from "../../../src/install/doctor/doctor-repair.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";

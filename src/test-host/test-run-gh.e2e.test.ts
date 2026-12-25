@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { summaryOf } from "./test-run-gh.ts";
 import { withGuard, recordingGh } from "./test-run-gh.test.support.ts";
 

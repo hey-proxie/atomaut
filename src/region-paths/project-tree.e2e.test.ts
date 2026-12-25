@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rootFilesOnMain } from "./root-file-reading.ts";
 import type { FolderRead } from "./project-tree.e2e.test.types.ts";

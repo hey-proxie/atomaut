@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 export type { VerifyReading } from "./verify-stamp.types.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { cloneOfDeclared } from "../project/declared-clone.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT, declaredCodeOrNone, homeProjectDeclaration } from "../project/project-config.ts";
 import type { CheckOutcome, CloneHostReader, CodeRepositoryReader, GitRunner, ManifestReader, RefusalWhere, VerifyDeclaration, VerifyReading, WorktreeQuery } from "./verify-stamp.types.ts";
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import { readCodexHistory } from "./codex-limits.ts";
 import { paceOf } from "./limit-rules.ts";

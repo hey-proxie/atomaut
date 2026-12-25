@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import * as limits from "./writer-limits.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";

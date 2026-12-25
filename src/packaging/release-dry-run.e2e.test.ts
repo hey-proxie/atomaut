@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { importHistory } from "./fixtures/git-history.ts";
 import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep } from "./release-dry-run-fixture.ts";
 import type { Step } from "./release-dry-run-fixture.types.ts";

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { reasonKind } from "./reason-kind.ts";
 import type { ReconcileInput, Reconciliation, ReconciliationRecord, Unreconciled, LoggedVerdict } from "./reconciliation.types.ts";
 import type { GuardVerdict } from "./index.types.ts";

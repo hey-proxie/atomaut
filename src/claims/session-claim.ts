@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { originRepositoryOf } from "../pulls/pr-open.ts";

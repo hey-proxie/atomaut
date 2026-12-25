@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { assetName } from "../../../scripts/ui-asset.ts";
 import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";

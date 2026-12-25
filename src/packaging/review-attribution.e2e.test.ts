@@ -34,7 +34,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { attributionContext } from "../review/review-attribution.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { oncePerInput } from "../lib/once-per-input.test.support.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
 import type { DoorRunOptions } from "./review-attribution.types.ts";

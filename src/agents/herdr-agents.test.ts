@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
 import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
 

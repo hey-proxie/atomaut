@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";

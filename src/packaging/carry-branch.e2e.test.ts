@@ -11,7 +11,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { carryBranch } from "../worktree/carry-branch.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import type { CarriedDiffstat } from "./carry-branch.types.ts";

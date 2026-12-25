@@ -54,7 +54,7 @@ import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliabili
 import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";

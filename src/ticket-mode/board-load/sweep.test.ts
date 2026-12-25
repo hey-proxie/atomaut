@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { BoardLoadView, LoadMinute } from "./board-load.types.ts";
 import type { LoadCase, LoadState } from "./sweep.types.ts";

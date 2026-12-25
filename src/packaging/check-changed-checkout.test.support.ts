@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { changedSince, mergeBaseOf, planChecksIn, readTree, type CheckPlan } from "../../scripts/check-plan.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";

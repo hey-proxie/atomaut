@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "./queue/interventions.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";

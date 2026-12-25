@@ -4,7 +4,7 @@ import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { closeCheck } from "./checks.ts";

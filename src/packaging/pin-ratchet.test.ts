@@ -28,7 +28,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, SEED, write, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 import type { BaseScanReading, PinFixture } from "./pin-ratchet.types.ts";
 

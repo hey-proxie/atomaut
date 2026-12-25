@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";

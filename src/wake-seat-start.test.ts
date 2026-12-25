@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "./worker-profile.ts";
 import { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags, startAbsentSeats } from "./wake/release-line-and-seats.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import type { StartedFlags } from "./wake-seat-start.types.ts";
 
 const scratch = temporaryDirectoryForFile("seat-4740-");

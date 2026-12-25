@@ -15,7 +15,7 @@ import { shippedUnits, SHIPPED_DIR, shippedUnitText, OPTIONAL_UNITS, TOOL_ENTRIE
 import { unitState, unitDrift, orphanedUnits, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const isChairmanWatch = (unit: string) => unit.startsWith("a11ign-chairman-watch.");
 /**

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { buildCatalog, defaultCatalog } from "../../plugins/registry.ts";
 import { OPENED_FILE, READY_FILE } from "../worker-files/worker-files.ts";

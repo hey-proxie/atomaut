@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { AgentReportInput, Block, Drill, FlagReader, MemoryEntry, WorkerBlock } from "./reconstitution-drill.types.ts";
 
 const README_REL = ".agent-org/roles/README.md";

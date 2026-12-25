@@ -3,7 +3,7 @@
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

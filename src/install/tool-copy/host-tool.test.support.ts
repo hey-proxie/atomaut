@@ -1,7 +1,7 @@
 /** library: a home with an installed version and an old checkout, on a disk of the test's own. */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 /** A home whose installed version is v0.468.3, beside an old checkout at v0.277.0 and a second name for the tool's folder. */
 export function installedHome() {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";

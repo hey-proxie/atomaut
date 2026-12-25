@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
 import type { Ticket } from "../ticket-source/source.ts";

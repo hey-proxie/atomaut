@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT } from "../work-tick.ts";
 import { completionPath } from "../lib/tick-completion.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { CopiedTickInput } from "./work-tick-gate-budget.e2e.types.ts";
 

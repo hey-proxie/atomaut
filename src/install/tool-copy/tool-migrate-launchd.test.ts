@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { OldMacOptions } from "./tool-migrate-launchd.types.ts";

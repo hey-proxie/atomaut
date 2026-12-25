@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { programEnvironment } from "../../bin.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { boardKey, boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { TOOL_ROOT } from "../paths.ts";

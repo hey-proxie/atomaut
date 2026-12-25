@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { listingsOf, recordIn, writeRecord } from "./tree-listing.ts";

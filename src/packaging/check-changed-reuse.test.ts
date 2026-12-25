@@ -17,7 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { dirname, join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
 import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../scripts/check-changed.ts";
@@ -28,7 +28,7 @@ import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recor
 import { planReuse } from "../../scripts/plan-reuse.ts";
 
 const NODE = "v24.0.0";
-const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../lib/tmp-fixture.ts";\n';
+const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../lib/temporary-fixture.ts";\n';
 
 /** A leaf with a three-hop chain above it, a test that imports the leaf directly, a test that names a data file, a tree reader, one that lists any directory, and one that shares nothing. */
 const TREE: Tree = {
@@ -47,7 +47,7 @@ const TREE: Tree = {
   "plugins/x/index.ts": 'import "./step.ts";\n',
   "plugins/x/step.ts": "export const step = 1;\n",
   "src/loads.test.ts": `${IMPORTS}readdirSync(temporaryDirectory("x-"));\n`,
-  "src/lib/tmp-fixture.ts": "export const temporaryDirectory = (prefix: string): string => prefix;\n",
+  "src/lib/temporary-fixture.ts": "export const temporaryDirectory = (prefix: string): string => prefix;\n",
 };
 const SUITE = Object.keys(TREE).filter((path) => path.endsWith(".test.ts")).toSorted(compareCodeUnits);
 

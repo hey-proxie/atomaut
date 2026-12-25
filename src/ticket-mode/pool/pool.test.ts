@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
 import { finish, respond } from "../queue/queue-transitions.ts";

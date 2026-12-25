@@ -192,7 +192,7 @@ test("notes select no tree reader, and a module that only mentions a note in pro
 
 const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { join } from "node:path";\n';
 const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
-const TEMPORARY = 'import { temporaryDirectory } from "../lib/tmp-fixture.ts";\n';
+const TEMPORARY = 'import { temporaryDirectory } from "../lib/temporary-fixture.ts";\n';
 
 /** The program the tracked-file case names, held apart so that the case's text is not read as a start of git by this file (`git-spawn-classification.test.ts`). */
 const TRACKING_PROGRAM = '"git"';

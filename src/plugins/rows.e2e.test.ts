@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SRC } from "./rows.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ChildRunOutcome } from "./rows.e2e.types.ts";

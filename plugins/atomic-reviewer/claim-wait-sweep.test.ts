@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";

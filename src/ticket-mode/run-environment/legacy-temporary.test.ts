@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";

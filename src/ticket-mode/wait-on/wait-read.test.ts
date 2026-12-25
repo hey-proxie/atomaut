@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { fleetJobStatusVia, readWait, readWaits } from "./wait-read.ts";

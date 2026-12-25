@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";

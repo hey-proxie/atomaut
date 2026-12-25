@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { chromiumProblems } from "../install/programs/chromium.ts";
 import type { ChromiumReport } from "../install/programs/chromium.types.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";

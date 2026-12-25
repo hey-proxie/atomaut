@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { escalationLogLine } from "../routes/engineer-escalation.ts";
 import { routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
 import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";

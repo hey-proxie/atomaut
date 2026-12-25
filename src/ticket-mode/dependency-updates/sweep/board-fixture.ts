@@ -3,7 +3,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";

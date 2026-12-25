@@ -12,7 +12,7 @@ import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import type { SessionsFile, WakeCopy } from "./work-tick.e2e.types.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ROW_ORDER, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
 
 const SESSIONS_JSON = ".agent-org/roles/sessions.json";

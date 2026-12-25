@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import * as retro_0 from "./org-retro.ts";
 import { readRepository } from "./readings/dora.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { DoraAsk } from "./org-retro-dora-resumes.types.ts";

@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { RefReading, RootFileReading, RootFilesOptions, RootListing, RootReaders, RootRef } from "./root-file-reading.types.ts";
 import { recordedListing } from "./recorded-listings.ts";
 

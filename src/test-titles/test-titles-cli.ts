@@ -8,11 +8,11 @@
  *
  * EXIT 0 green, 1 red, 2 could not compare (git failed, no merge base), 64 wrong arguments.
  * What is asked of git is {@link TitlesGit}, declared here for that reason; `src/packaging/titles-git-memory.test.support.ts` answers it from memory, and `test-titles-cli.e2e.test.ts` holds the two to one list of cases.
- * THE ONLY IMPORTS OF THIS REPOSITORY ARE THIS FOLDER AND `../lib/git-env.ts`: the CI job copies them into a scratch folder with `typescript`.
+ * THE ONLY IMPORTS OF THIS REPOSITORY ARE THIS FOLDER AND `../lib/git-environment.ts`: the CI job copies them into a scratch folder with `typescript`.
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { parseSource, readTitles, relativeImportsOf, wrappersOf } from "./read-titles.ts";
 import type { Title } from "./read-titles.types.ts";
 import { verdictOf } from "./test-titles.ts";

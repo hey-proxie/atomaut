@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as retro_0 from "../org-retro.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
 import type { TickBudgetOptions } from "./org-retro-tick-budget.types.ts";
 

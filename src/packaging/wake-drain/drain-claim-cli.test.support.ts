@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import type { ClosureCopy } from "./drain-claim-cli.test.support.types.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copyToolAndProject, importClosure, toolFile, sparePathsFrom, SESSIONS_JSON, DRAINED_SESSIONS_TEXT } from "./drain-roster-fixture.ts";
 
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));

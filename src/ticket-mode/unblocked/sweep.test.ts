@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";

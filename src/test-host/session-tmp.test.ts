@@ -18,7 +18,7 @@ import type { ReviewerOpensCase, SpawnRecord } from "./session-tmp.types.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-tmp.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { downloadName, linearSource, pullState, uploadLinks } from "../linear.ts";
 import { attached, linear, blocked, created, notCreated } from "./linear-fixture.ts";

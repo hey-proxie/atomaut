@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal, mismatchVerdict, REPO_WIDE_WARNING, main } from "../closes-mismatch-check.ts";
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import type { RefusedMismatch } from "../closes-mismatch-check.types.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import type { GhAnswers, KeepsExitOneCase, KeepsExitOneRow } from "./closes-mismatch-check.test.types.ts";

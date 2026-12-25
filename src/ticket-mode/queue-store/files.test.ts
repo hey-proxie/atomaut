@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { toolRootsInUse } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

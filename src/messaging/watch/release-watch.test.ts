@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { atMostEvery, clearRestartNote, NOTE_FRESH_MS, isReleaseReplaced, restartsItself, writeRestartNote } from "./release-watch.ts";
 
 /** A tool folder with two releases and `current` pointing at the first: what an install in version folders has. */

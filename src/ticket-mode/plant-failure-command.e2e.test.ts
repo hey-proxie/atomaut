@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { failsOnce } from "./plant-failure-command.ts";
 
 const run = (script: string): number | null => spawnSync("/bin/sh", ["-c", script]).status;

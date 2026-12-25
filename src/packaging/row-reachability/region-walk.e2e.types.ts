@@ -1,4 +1,4 @@
-import type { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import type { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { subjectAndRegionFacts } from "../../row-reachability.ts";
 import type { memoryRows } from "./row-git-memory.test.support.ts";
 

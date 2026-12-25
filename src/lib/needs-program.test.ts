@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { skipUnlessProgram } from "./needs-program.ts";
-import { temporaryDirectory } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const PROGRAM = "needs-program-probe";
 const WHY = "the stand-in gh filters with it";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";

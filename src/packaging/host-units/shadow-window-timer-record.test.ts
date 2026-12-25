@@ -13,7 +13,7 @@ import { systemctlStub, WITHOUT_MESSAGING, shippedText } from "./host-units-fixt
 import { shippedUnits, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unitState, unitDrift, windowEnd } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { windowEndNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import type { WindowHostState } from "./shadow-window-timer-record.types.ts";
 

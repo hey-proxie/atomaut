@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ingestTranscripts } from "../trace.ts";
 import { appendToStore, openStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";

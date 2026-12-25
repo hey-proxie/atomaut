@@ -15,7 +15,7 @@ import { memoryPinGit } from "./pin-git-memory.test.support.ts";
 import { pinGitCli } from "./pin-git.ts";
 import type { World, WorldFactory } from "./pin-git.types.ts";
 import { judgePin, TOOL_REPO_ENV } from "./pin-ratchet.ts";
-import { temporaryDirectory } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const write = (directory: string, path: string, text: string): void => {
   mkdirSync(join(directory, path, ".."), { recursive: true });

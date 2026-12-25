@@ -23,7 +23,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { toolNodeModules } from "./tool-node-modules.ts";
 import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
 import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts";

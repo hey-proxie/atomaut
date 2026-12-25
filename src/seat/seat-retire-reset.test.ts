@@ -20,7 +20,7 @@ import { registerReviewer, reviewerPathsFrom } from "../wake/reviewer-tokens-and
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));

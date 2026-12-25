@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKeyPath } from "./remote-access/board-key.ts";
 import { loopMinutesPath } from "./instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";

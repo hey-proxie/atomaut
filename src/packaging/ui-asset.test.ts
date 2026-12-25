@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt } from "./fixtures/document-edits.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../scripts/ui-asset.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";

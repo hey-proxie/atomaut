@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { readHeads } from "./blocker-and-plan-reads.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const HEAD = "a".repeat(40);

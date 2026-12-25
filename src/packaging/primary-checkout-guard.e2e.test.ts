@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { updatePrimary } from "../update-primary.ts";

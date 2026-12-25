@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict, toolVerdict } from "../hook.ts";
 import { ESCALATION_RULE, OFF_LIST_PREFIX } from "./escalation.ts";
 import { parseOutcome } from "../pool-settle/pool-outcome.ts";

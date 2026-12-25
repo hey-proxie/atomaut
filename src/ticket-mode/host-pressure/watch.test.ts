@@ -3,7 +3,7 @@
 /** HEY-159: when the disk or the CPU holds starts for 5 minutes the board names the run that causes it, and at 10 it stops that run's one heavy command */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";

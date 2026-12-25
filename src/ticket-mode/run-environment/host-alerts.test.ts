@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
 import type { HostAlertReads, HostFixture, WatchedOptions, HostAnswer, PoolWithAlerts } from "./host-alerts.types.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadavg, tmpdir } from "node:os";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostRead } from "./host-contention.types.ts";
 import { renderHost, hostState, hostContention, reliefFor, topConsumers, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue/queue-table.ts";
 import { NOW } from "./queue-table-fixture.ts";

@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withSessionBus } from "../../lib/session-bus.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";

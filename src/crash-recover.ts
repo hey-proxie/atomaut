@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { herdrRun } from "./agents/herdr-agents.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags } from "./crash-recover/launch-flags.ts";

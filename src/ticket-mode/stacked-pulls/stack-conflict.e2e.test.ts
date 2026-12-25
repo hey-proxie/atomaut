@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { mergeBaseIn } from "./stack-rebase.ts";
 

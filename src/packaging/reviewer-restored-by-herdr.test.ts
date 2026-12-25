@@ -10,7 +10,7 @@ import { appendFileSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { endFinishedReviewers, restoredReviewers, tearDownReviewers } from "../wake/seat-reset.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { promptOnScreen, readPromptPanes, panePromptOrdersNow, PROMPT_SCREENS } from "../wake.ts";

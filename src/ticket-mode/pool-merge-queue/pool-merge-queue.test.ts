@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { answerQueue, HOLD_AFTER } from "./pool-merge-queue.ts";
 import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, world } from "./merge-queue-fixture.ts";
 import type { ReasonNamedCase } from "./pool-merge-queue.types.ts";

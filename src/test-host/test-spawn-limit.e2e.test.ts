@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT } from "./test-spawn-limit.ts";

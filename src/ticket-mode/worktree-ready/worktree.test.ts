@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Git } from "./index.types.ts";
 import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath } from "./worktree.ts";
 

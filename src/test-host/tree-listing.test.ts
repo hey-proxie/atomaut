@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { answerListingsFrom, recordedListing } from "../region-paths/recorded-listings.ts";
 import { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";

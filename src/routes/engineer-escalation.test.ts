@@ -17,7 +17,7 @@ import {
 } from "./engineer-escalation.ts";
 import type { ArmOptions, RigOptions } from "./engineer-escalation.types.ts";
 import type { Routed } from "./engineer-route.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { MAX_COMPACTIONS } from "../trace/haiku-tier-report.ts";
 import { claimOrdersIn, claimOrdersPath, instanceCounts } from "../wake/merge-queue-wait.ts";

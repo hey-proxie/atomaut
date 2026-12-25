@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnits } from "./shipped-unit-texts-and-declarations.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import type { DeclaredHostConfig } from "./unit-asks.types.ts";

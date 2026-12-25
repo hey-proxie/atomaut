@@ -18,7 +18,7 @@ import type { TestBody } from "../lib/environment-fixture.types.ts";
 import type { Restore } from "./suite-slot-hold.types.ts";
 import type { Call, Tick, TickPaths } from "./tick-heartbeat-is-written.e2e.types.ts";
 import { withEnvironment } from "../lib/env-fixture.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 

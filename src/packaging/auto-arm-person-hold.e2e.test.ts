@@ -11,7 +11,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { AT_2328, HEAD, HOLD_CASES } from "../holds/person-hold.fixtures.ts";
 import { armStep } from "./auto-arm-person-hold.test.support.ts";
 import type { Held, Ran } from "./auto-arm-person-hold.e2e.test.types.ts";

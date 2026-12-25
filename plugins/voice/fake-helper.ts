@@ -19,7 +19,7 @@ import { realSleep } from "./seams.ts";
 
 /** The helpers started and not yet quit: the hook below quits them after each test, since an `after` registered inside a test never runs under rstest. */
 const running = new Set<FakeHelper>();
-/** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `tmp-fixture.ts` at run time, so this is its own small copy of that registry. */
+/** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `temporary-fixture.ts` at run time, so this is its own small copy of that registry. */
 const directories = new Set<string>();
 /** `rmSync`'s own retries, which wait out a late writer in the tree. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };

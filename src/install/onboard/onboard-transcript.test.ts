@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
 import type { Ran } from "../../lib/in-process-command.test.support.types.ts";

@@ -8,7 +8,7 @@ import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import type { BodyOptions, CountCall, FakeInit, Given, LogEntry, PostedQuestion, QuestionsBody, RepliedBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
 

@@ -10,7 +10,7 @@ import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependenci
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
-import { temporaryDirectoryForFile } from "../../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../../src/lib/temporary-fixture.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import { recording } from "../recording-run.test.support.ts";

@@ -18,7 +18,7 @@ import { eslintEntryOf, runKeyedEslint } from "../../scripts/lint-cache.ts";
 import { publishCaches, seedCaches, gitCommonDirectory, TSC_CACHE } from "../../scripts/warm-caches.ts";
 import { gitOutput } from "../lib/check-stamp.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 import type { CloneProject } from "./check-changed-warm-caches.types.ts";
 import type { LintClone } from "./check-changed-warm-caches.e2e.types.ts";

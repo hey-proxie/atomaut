@@ -17,7 +17,7 @@
  *   (3) `machinery:flag on|off holds.recheck` is what writes that state, so the switch and the reader are one record.
  */
 import { test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";

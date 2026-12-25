@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { pluginCopiesOf } from "./pool-prepare/pool-pin.ts";
 import { herdrName, ticketDirectory, ticketFolder } from "./pool/pool.ts";

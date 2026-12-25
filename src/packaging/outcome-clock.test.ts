@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ClaimMoves } from "../work-gate/claim-stall-tick.ts";
 import type { OrgHealthOrder } from "./index.types.ts";

@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { regionPathsFromBody, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { CheckoutHolding, WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 
 /** Run `body` with the process working directory in `directory`, restored after. */

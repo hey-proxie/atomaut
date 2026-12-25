@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 export const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 

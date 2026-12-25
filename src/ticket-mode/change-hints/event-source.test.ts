@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DELIVERY_FRESH_MS, eventSourceRow, eventSourcesLine } from "./event-source.ts";
 import type { BookedOptions, EventSourceRow, SourceFacts, SourceRowCase } from "./event-source.types.ts";

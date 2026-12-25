@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { DEFERRAL_LOG_FILE, deferralLogText } from "../queue/deferral-log.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "./store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "./trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { LEDGER, ORCHESTRATOR, ROW_REPO, WORKER, at } from "./trace-fixture.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";

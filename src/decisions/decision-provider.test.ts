@@ -11,7 +11,7 @@ import { test } from "node:test";
 import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedOutcome, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
 import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState, triageOrder } from "../routes/triage-provider.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { parseHostConfig } from "../host/host-config.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main as statePath } from "../ticks/state-path-command.ts";
 import { labJobFinishedOrders } from "./lab-job-orders.ts";
 import type { LabJobRecord } from "./lab-job-orders.types.ts";

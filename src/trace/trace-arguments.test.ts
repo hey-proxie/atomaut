@@ -7,7 +7,7 @@ import { type TraceEvent } from "./store.ts";
 import { ACTION, wakeCache } from "./wake-cache.ts";
 import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek, writeSwimlanes } from "./trace.ts";
 import { parseAggregateArguments, parseMapArguments, parseWakeCacheArguments } from "./trace-arguments.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { at, block, linesPrintedBy, read, usage, wake } from "./trace-fixture.ts";
 
 test("ARGS: the row is required and `--` is tolerated", () => {

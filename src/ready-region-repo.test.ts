@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import assert from "node:assert/strict";
 
 const SETUP = temporaryDirectoryForFile("ready-region-repo-855-");

@@ -9,10 +9,10 @@ import type { CommandVerdict, SpawnCommand } from "./spawn-census.types.ts";
 /**
  * The two modules a git-shelling file may import to be classified SAFE, matched by the specifier's LAST SEGMENT rather than its full path: every
  * real call site imports one of these as `@hey-proxie/toolchain/lib/git-env` or `@hey-proxie/toolchain/lib/git-sandbox` (a11ign/agent-org#522; the tool held
- * its own copies at `./lib/git-env.ts` until then), and a spelling with the `.ts` is still one. (The product's third, `git-safe-env.mjs`, is
+ * its own copies at `./lib/git-environment.ts` until then), and a spelling with the `.ts` is still one. (The product's third, `git-safe-env.mjs`, is
  * worker-fleet's and never reaches this tool.)
  */
-const CANONICAL_HELPER_IMPORT = /\b(?:from\s+|import\s*\(\s*)["'][^"']*\/(?:git-env|git-sandbox)(?:\.ts)?["']/;
+const CANONICAL_HELPER_IMPORT = /\b(?:from\s+|import\s*\(\s*)["'][^"']*\/(?:git-env|git-environment|git-sandbox)(?:\.ts)?["']/;
 
 /**
  * Every `.ts`/`.mjs` file in the tool's `src/`: its source AND its tests, a test that spawns git being the original motive. The canonical

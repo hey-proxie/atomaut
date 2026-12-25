@@ -3,8 +3,8 @@ import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReleaseHistory, ToolRelease } from "./tool-release-fixture.types.ts";
 
 /** The repository the fixture's tool is installed from. */

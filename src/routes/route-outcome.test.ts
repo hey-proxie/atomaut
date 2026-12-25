@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { decisionSwitchesPath, recordOutcome } from "../decisions/decision-provider.ts";
 import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome } from "./route-outcome.ts";
 import type { LoggedLine, RivalOptions, RouteOutcomeFacts } from "./route-outcome.types.ts";
 import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";

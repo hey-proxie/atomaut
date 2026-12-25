@@ -10,7 +10,7 @@ import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../sessions/prompt-session.ts";
 import { pauseRefusal } from "../accounts/account-limit.ts";
 import { herdrAgentName } from "../agents/herdr-agents.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { PAUSE, limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

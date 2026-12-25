@@ -1,5 +1,5 @@
 /** A stand-in machine for the restart watch's tests (HEY-374): its service manager, logs, clock and sample file. No program is started. */
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { type ServiceName, unitFor } from "../service.ts";
 import { stubServices } from "../update/update-fixture.ts";
 import type { RestartSeams } from "./finding.types.ts";

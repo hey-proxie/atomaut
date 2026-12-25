@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, publishDirectory, publishResult, ticketDirectory } from "./pool.ts";
 import { finish, queuePublish, respond, pauseQueue } from "../queue/queue-transitions.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { formatBytes, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
 import type { Folders, GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

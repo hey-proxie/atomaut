@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ListingRecord } from "../region-paths/recorded-listings.types.ts";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { recordPoolAlarms, sessionAlarms } from "./gh-ledger/pool-alarms.ts";
 import { RESET } from "./gh-manager-list-reads.test.support.ts";

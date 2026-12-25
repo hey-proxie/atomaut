@@ -6,11 +6,11 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { GitSandbox } from "../lib/git-sandbox.ts";
 import { pinGitCli } from "../lib/pin-git.ts";
 import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { BaseReads, CommittedList, LintCase, ListWriter, TextAtBase } from "./shrinking-list-fixture.types.ts";
 
 /** The checkout `ATOMAUT_TOOL_REPO` names where it is set, else this tree. `gh-call-inventory.ts` reads it the same way but is not imported, since it walks the tree. */

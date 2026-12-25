@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { runCommand } from "./command.ts";
 import type { CommandDependencies } from "./command.types.ts";
 import type { FolderSpec, Host } from "./compile-cache.test.support.types.ts";

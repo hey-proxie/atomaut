@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import type { TemporaryLogScene, TemporaryRootScene } from "./parent-recheck-summary.types.ts";
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { agentArguments, profileFor } from "../worker-profile.ts";
 import { addressed, PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";

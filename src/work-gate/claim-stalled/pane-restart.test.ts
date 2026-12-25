@@ -17,7 +17,7 @@ import { workAtRisk, fileMove, RESTART_RESEND_WINDOW_MS, INTERRUPTED_TEXT, THRAS
 import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart, statMtime, doesPathExist } from "../../claims/claim-stall.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { BOX, INTERRUPTED_LINE, MIN, NOW, key, pane } from "./claim-stalled-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ResumeFlag, ScratchAssertion, ScratchBody } from "./pane-restart.types.ts";
 
 

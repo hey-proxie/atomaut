@@ -3,7 +3,7 @@
  */
 
 import { join } from "node:path";
-import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 import { WRAPPER_TEXT } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";

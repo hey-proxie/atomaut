@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { type Routed } from "../routes/engineer-route.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ROUTE_AHEAD, routesForStarts, spawnClaimer, type RouteKey } from "../wake/release-line-and-seats.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";

@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import {
   mergeParents, deletedPaths, EXIT,
 } from "../trunk/trunk-revert-guard.ts";

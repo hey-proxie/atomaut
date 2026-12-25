@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { GitRunner } from "./index.types.ts";
 import type { BranchSpec, CommitFileSpec, RepositoryRunner, SyntheticRepository } from "./row-reachability-fixture.types.ts";
 

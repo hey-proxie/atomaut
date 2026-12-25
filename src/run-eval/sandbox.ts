@@ -117,7 +117,7 @@ function worktreeStandIn(options: Omit<StandInsRequest, "reviewer">): string {
  */
 const isCredential = (name: string): boolean => /TOKEN|SECRET|PASSWORD|API_KEY|CREDENTIAL/i.test(name) && !/^(ANTHROPIC|CLAUDE)_/.test(name);
 
-/** The prefixes of the variables the worker never inherits: git's redirects (`lib/git-env.ts`), the board's own, and `gh`'s host and configuration. */
+/** The prefixes of the variables the worker never inherits: git's redirects (`lib/git-environment.ts`), the board's own, and `gh`'s host and configuration. */
 const DROPPED_PREFIXES = ["GIT_", "ATOMAUT_", "GH_"];
 
 /**
@@ -127,7 +127,7 @@ const DROPPED_PREFIXES = ["GIT_", "ATOMAUT_", "GH_"];
 const isKept = (name: string): boolean => DROPPED_PREFIXES.every((prefix) => !name.startsWith(prefix)) && !isCredential(name);
 
 /**
- * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-env.ts`) or `ATOMAUT_*`, with the stand-ins first on `PATH`, git
+ * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-environment.ts`) or `ATOMAUT_*`, with the stand-ins first on `PATH`, git
  * limited to local paths, `gh` given an empty configuration, claude.ai's connectors off, and `ATOMAUT_HOST` naming `noHost`, a file that does not exist. PURE.
  * `GIT_ALLOW_PROTOCOL=file` makes git refuse any push or fetch to a URL that is not a local path, before it connects.
  * `ATOMAUT_HOST` names a missing file, so atomaut code does not fall back to `~/.atomaut/host.json` and the tracker key it names.

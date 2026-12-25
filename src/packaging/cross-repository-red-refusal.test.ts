@@ -20,7 +20,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendOutcome, latestOutcomes, outcomeRecordOf, outcomesPath, readOutcomes } from "./outcome-record.ts";
 
 const spent = (input: number) => ({ m: { input, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });

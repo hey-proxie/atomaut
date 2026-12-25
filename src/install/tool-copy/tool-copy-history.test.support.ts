@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 import type { CheckoutRequest, HistoryActs, InstallLayout } from "./tool-copy-history.test.support.types.ts";
 import type { HistoryCommits } from "./index.types.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryCopyGit } from "./tool-copy-git-memory.test.support.ts";
 import type { CopyRepositories, CopySeams } from "./index.types.ts";
 import { realCopySeams } from "./tool-copy.ts";

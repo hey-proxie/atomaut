@@ -2,7 +2,7 @@
 // no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";

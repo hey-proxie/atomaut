@@ -7,7 +7,7 @@ import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/co
 import { queueNote } from "../board-view/run-reason.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { registryCause } from "../pool-checks/pool-checks.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { UnarmedReason, UnarmedRoundCase } from "./arm-bot-rearms.types.ts";

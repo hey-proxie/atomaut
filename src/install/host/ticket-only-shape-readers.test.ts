@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";

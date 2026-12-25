@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { writeStoreFiles } from "./install.ts";
 import type { Line } from "./replay-fixture.types.ts";

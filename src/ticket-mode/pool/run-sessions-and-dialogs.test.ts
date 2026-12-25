@@ -17,7 +17,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "./pool.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";

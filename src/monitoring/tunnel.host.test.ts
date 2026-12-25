@@ -13,7 +13,7 @@ import { connect, createServer as createListener, type AddressInfo } from "node:
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";

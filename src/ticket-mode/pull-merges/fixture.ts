@@ -3,7 +3,7 @@
 /** A board for the tests of the merged-pull-request pass (HEY-171): finished runs that hold pull requests, the fake code host, and a clock. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, PullRequest, Queue } from "../queue/queue-entries-and-outcomes.ts";

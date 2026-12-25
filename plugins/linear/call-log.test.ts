@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { callLog, CALLS_FILE, describeCounts, isFlagged, readCounts, WINDOW_MS } from "./call-log.ts";
 import type { CallCounts } from "./call-log.types.ts";

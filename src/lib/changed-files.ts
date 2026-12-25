@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { refuseUnknownFlags } from "./cli-flags.ts";
 import type { ChangedFilesOptions } from "./changed-files.types.ts";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 import type { SendOutcome } from "./reply.types.ts";
 

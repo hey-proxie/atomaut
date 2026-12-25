@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { procPortHost } from "./proc-host.ts";
 
 /** A `/proc/net/tcp` line: a socket on `local` (hex address and port) in `state`, of `uid`, with `inode`. */

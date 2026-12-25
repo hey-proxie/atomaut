@@ -34,7 +34,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 import { byText } from "../lib/by-text.ts";

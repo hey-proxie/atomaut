@@ -1,7 +1,7 @@
 /** The git and filesystem reads the claim-stall readings are made from: one git command that never throws, the error that marks an unreadable answer, and the readers of a worktree's changes and commits. */
 
 import { spawnSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { GitRun, HostReads } from "./git-reads.types.ts";
 
 /** A read that could not be made. NEVER an absence: "no commit" is `null`, "could not ask git" is this. */

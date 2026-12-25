@@ -14,7 +14,7 @@ import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { SwitchRecordedCanaryState } from "./machinery-flag-switch.types.ts";
 import { main, FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";

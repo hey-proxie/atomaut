@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./browser-sessions.ts";
 
 test("a session the board opened is held across a restart, in a file only its owner can read, which keeps no session itself", () => {

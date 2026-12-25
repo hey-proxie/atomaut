@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";

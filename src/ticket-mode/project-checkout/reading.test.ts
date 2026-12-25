@@ -3,7 +3,7 @@
 /** HEY-247: a project checkout more than an hour behind origin, whose command failed, or that could not be fetched for an hour, is told on the board, and the alert clears when the checkout has moved. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";

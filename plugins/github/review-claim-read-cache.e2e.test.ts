@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
 import { claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readReviewClaims, writeReviewClaim } from "./reviews/review-claims.ts";

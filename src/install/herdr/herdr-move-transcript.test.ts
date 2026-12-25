@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
 import type { MainRun } from "./herdr-move-transcript.types.ts";

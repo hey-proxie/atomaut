@@ -14,7 +14,7 @@ import { checkChangesets, checkLeaks, main, type RunActs } from "../../scripts/c
 import type { CheckPlan } from "../../scripts/check-plan.ts";
 import type { InlineStageRun } from "./check-changed-stages.types.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../scripts/check-stages.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /** A plan for a change that selects no test and lints no file. */

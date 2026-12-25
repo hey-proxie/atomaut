@@ -23,7 +23,7 @@ import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { source, setup, closes } from "./run-setup-fixture.test.support.ts";
 import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "./pull-and-reviewer-fixture.test.support.ts";
 import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Release } from "./index.types.ts";
 
 test("HEY-184: a run whose blocker has an open pull request in its planned repository waits for it to merge instead of stacking on it, as one with no planned repository does", async () => {

@@ -9,7 +9,7 @@ import { renderReport } from "./org-retro.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState } from "./org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "./org-health.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const BASE = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null };

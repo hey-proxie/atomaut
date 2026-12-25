@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, main, readOutcomeFile, stopVerdict, toolVerdict } from "./hook.ts";
 import { bash } from "./hook/tool-call-fixture.ts";
 import type { OutcomeFile, WaitingRecord } from "./hook.types.ts";

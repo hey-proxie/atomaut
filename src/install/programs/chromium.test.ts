@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BUILDS, browserRevisions, isBuildStarting, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, hasMissingLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE } from "./chromium.ts";
 import type { BuildReport } from "./chromium.types.ts";
 

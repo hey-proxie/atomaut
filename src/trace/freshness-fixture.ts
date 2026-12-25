@@ -4,7 +4,7 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 export const MINUTE = 60 * 1000;
 export const NOW = Date.parse("2026-10-10T12:00:00Z");

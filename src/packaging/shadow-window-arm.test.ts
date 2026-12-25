@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
 import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../readings/shadow-reads.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { KindAndCauseRow, Rig, RigBody, RecordRow, RunOverrides, TimedRecordRow } from "./shadow-window-arm.types.ts";
 

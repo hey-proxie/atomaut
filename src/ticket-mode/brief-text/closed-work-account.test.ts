@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";

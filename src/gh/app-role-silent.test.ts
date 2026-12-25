@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
 import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";

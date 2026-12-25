@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isLive, SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { outsideText } from "../queue-store/outside-file.ts";
 import { queueOf as queueOfKeys, withFields } from "../queue-store/queue-fixture.ts";

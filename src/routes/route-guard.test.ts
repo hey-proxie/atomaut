@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
 import { TRACKER_EPIC } from "../decision-confidence-post.ts";

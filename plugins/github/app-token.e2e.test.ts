@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
 import { REFRESH_MARGIN_SECONDS } from "./app-token.ts";
 import { textFor, HOUR } from "./app-token.test.support.ts";
 import type { GhHostRoot } from "./app-token.types.ts";

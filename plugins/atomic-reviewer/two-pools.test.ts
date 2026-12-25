@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { REVIEW_LEASE_MINUTES, claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";

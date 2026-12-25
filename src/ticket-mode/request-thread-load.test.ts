@@ -10,7 +10,7 @@ import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } fro
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../scripts/loop-load.ts";
 import type { Health, Throwaway } from "../../scripts/loop-load.types.ts";
 import type { RequestHealthView } from "./health-route.types.ts";

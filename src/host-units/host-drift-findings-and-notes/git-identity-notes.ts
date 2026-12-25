@@ -2,7 +2,7 @@
  * The git credential helper and the user identity of the global gitconfig: the helper must be the routing wrapper, and a person's identity is a note, never a failure.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { binDirectory } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
 import type { CredentialHelperDependencies, DivergedHelperInput, GitExitFailure, HelperFindingsInput } from "./git-identity-notes.types.ts";

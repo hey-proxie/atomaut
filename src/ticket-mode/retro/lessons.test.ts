@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";

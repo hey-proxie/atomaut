@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ACT, loadReadings, PERIODS_KEPT, readingsStatePath, recordReading, repeatedMisses, saveReadings, LATE_GRACE_DAYS, STALE_AFTER_CADENCES } from "./state.ts";
 import type { ReadingsRecord } from "./state.types.ts";
 import { PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";

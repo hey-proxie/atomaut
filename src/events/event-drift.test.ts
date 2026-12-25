@@ -15,7 +15,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.types.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 const SCRATCH = temporaryDirectoryForFile("event-drift-");
 const PROJECT = join(SCRATCH, "project");

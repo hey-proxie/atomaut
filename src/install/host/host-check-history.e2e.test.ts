@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseHistory, recordHostCheck } from "./host-check-history.ts";
 
 /** A tool, in a directory named from `prefix`, whose `current` release has a `host:check` that reports the arguments and host file it was given, as findings. */

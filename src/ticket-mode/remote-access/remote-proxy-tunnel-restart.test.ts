@@ -8,7 +8,7 @@ import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
 import { proxy } from "./remote-proxy.ts";
 import { Unreachable } from "./remote.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connection, Target } from "./connections.types.ts";
 import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
 import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";

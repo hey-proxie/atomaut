@@ -3,7 +3,7 @@
 /** HEY-33: a wait still held on a pull request that merged without the board reading it is recorded as on merged files. */
 import { test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";

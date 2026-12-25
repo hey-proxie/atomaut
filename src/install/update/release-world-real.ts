@@ -1,7 +1,7 @@
 /** module: test support. The {@link ReleaseWorld} of real programs: what the end-to-end tests of the update run on, and what the stand-in is held to. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { NodeScriptOptions } from "./release-world-real.types.ts";
 import type { ReleaseWorld } from "./release-world.types.ts";

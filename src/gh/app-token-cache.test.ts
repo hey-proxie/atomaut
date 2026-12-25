@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh-author-fallback.ts";
 import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel.ts";

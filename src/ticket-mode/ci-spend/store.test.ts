@@ -7,7 +7,7 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

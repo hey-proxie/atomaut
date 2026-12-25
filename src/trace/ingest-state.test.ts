@@ -9,7 +9,7 @@ import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, ST
 import { QUIET_MS, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { ingestTranscripts, render } from "./trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import type { IdentifiedEvent, StatOf } from "./ingest-state.types.ts";
 

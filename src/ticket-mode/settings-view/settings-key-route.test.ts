@@ -4,7 +4,7 @@ import { decisionRoute } from "../decisions/decision-route.ts";
 import { test } from "node:test";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";

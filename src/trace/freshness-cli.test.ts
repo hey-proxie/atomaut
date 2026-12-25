@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";

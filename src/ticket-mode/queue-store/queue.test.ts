@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
 import { liveRunCount } from "../queue/live-runs.ts";

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { batchShare, inputOutputOf, readTurns, roundTokens } from "./round-tokens.ts";
 import type { Turn } from "./index.types.ts";
 import type { RecordedUsage } from "./round-tokens.types.ts";

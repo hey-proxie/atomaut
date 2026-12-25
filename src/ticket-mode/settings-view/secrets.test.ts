@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { secretPlace } from "../../plugins/secret-place.ts";
 import { resolveProviders } from "../providers/providers.ts";

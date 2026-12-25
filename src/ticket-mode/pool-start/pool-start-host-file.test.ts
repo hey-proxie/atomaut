@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";

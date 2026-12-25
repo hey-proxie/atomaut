@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { readingsPosted } from "./reading-schedule.ts";
 import { ALLOWED_COMMANDS, judgeExpectation, takeDueReading } from "./scheduled-reading.ts";
 import type { PostedComment, ReasonedResult, RootCheck, RunCommand, ScheduledRow, SpawnedCall, ValuedResult } from "./scheduled-reading.types.ts";

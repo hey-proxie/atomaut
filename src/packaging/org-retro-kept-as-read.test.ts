@@ -18,7 +18,7 @@ import * as retroPatterns from "../org-retro/retro-window-and-journal-patterns.t
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads, type FakeForeignPull } from "../plugins/fakes/code-host-health.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
 import type { AcceptanceReadHook } from "./org-retro-kept-as-read.types.ts";
 

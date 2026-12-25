@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ScratchTreeInputs } from "./mjs-ratchet.types.ts";

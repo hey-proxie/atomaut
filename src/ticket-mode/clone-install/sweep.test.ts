@@ -3,7 +3,7 @@
 /** HEY-203: the board runs the clone-install sweep every ten minutes, says each outcome once, and a clone that throws does not stop the others. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
 import type { RefreshDependencies } from "./refresh.types.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";

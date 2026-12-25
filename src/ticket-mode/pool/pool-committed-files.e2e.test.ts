@@ -16,7 +16,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import type { WorktreeCommit, TemporaryBody } from "./pool-committed-files.types.ts";
 

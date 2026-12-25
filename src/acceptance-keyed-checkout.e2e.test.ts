@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
 import type { KeyedRowBodiesFor, KeyedVerdictsOptions, KeyedVerdictsRun } from "./acceptance-keyed-checkout.e2e.test.types.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

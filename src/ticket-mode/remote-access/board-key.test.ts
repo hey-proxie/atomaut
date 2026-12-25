@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath, readBoardKey } from "./board-key.ts";
 
 test("the board makes its key once, readable by its owner only, and reads the same key at every start after", () => {

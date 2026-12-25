@@ -18,8 +18,8 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "./host-units.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import type { CheckoutFixture } from "./host-units-project-checkout.types.ts";
 
 /** The fixture project's own units: two files, a timer and the service it starts. */

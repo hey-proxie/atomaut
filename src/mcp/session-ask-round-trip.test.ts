@@ -1,7 +1,7 @@
 /** no-token: declaredGhAccount -- the board is a fake in memory, so no `gh` account is read */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { enqueue, type Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../ticket-mode/session-asks/session-answers.ts";

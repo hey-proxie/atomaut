@@ -23,7 +23,7 @@ import { startedPanes } from "../packaging/started-pane.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main } from "../wake.ts";
 import { pathToFileURL } from "node:url";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";

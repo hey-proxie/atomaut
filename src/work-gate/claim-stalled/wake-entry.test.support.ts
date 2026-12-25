@@ -1,9 +1,9 @@
 /** Test support: the repository of kept records that `wake-entry.test.ts` and its end-to-end file both prune. Each runs `git` through its own stand or the real one. */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { NOW } from "./claim-stalled-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { StallRecord } from "./wake-entry.test.types.ts";
 
 /** A stored record of a kept claim, for a tree at `worktree` on `branch`. */

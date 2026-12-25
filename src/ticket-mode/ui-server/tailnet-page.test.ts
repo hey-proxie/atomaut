@@ -2,7 +2,7 @@
 // no-token: gh -- the instance is a real `createBoard` on 127.0.0.1 with Linear and the pool injected; ssh is a fake runner
 import { test } from "node:test";
 import { request as httpRequest } from "node:http";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";

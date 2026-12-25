@@ -5,8 +5,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { CommitReleaseInput, FixtureOptions, InstallInput, PushReleaseInput, StubInput, TerminalInstallInput } from "./install-sh-fixture.types.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");

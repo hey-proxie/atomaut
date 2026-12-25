@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createPool } from "../../ticket-mode/pool/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";

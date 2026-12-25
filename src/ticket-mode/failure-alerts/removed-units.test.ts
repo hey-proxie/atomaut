@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { parseHostConfig } from "../../host/host-config.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import type { Alert } from "./grafana.types.ts";
 import { removalPattern } from "../units-down/store.ts";

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { PROJECT, HOST_FILE, GH_BIN, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
 

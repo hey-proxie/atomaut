@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, startedAt, T0 } from "./watch.test.support.ts";

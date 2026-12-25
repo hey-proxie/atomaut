@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install.ts";
 import type { Place, Seams } from "./install.types.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";

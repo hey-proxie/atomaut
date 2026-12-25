@@ -21,7 +21,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import type { ExecOptions, GitAnswers, NumberedRow, PullsReadCall, RanCall, RowOrder, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));

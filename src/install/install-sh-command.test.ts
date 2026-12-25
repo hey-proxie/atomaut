@@ -14,8 +14,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { launcherText } from "./shell-command/launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");

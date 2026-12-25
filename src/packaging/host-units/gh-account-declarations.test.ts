@@ -14,7 +14,7 @@ import { shippedUnits, SHIPPED_DIR } from "../../host-units/shipped-unit-texts-a
 import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost, HUMAN_LOGIN_ON_HOST, HUMAN_ACCOUNT_ALLOWED } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { GhHostFiles } from "./gh-account-declarations.types.ts";
 
 /**

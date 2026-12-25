@@ -3,7 +3,7 @@
  */
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { remove as removeQueued, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";

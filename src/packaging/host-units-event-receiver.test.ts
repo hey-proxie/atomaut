@@ -13,7 +13,7 @@ import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const TEMPLATE = "event-receiver.service.in";

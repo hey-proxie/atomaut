@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { importHistory } from "./fixtures/git-history.ts";
 import type { PackageVersionManifest } from "./changelog-from-changesets.e2e.types.ts";
 import { CHANGESET_BIN, CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO, changelogProblems, changesetSummaries } from "./changelog-reading-fixture.ts";

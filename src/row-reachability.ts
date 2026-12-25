@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { rows } from "./plugins/rows.ts";
 import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.types.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";

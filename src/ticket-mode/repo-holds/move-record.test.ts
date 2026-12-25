@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../hook.ts";
 import { dropMoveRecord, MOVED_TICKETS_FILE, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";

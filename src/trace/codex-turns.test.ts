@@ -8,7 +8,7 @@ import { eventsOfCodexSession } from "./codex-turns.ts";
 import { eventsForRow, readStore } from "./store.ts";
 import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 import { ingestTranscripts } from "./trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";

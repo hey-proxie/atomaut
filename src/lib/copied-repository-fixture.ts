@@ -6,7 +6,7 @@
  */
 import { cpSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory, temporaryDirectoryForFile } from "./tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./temporary-fixture.ts";
 import type { BuildRepository, CopyOfRepository, Move, Template } from "./copied-repository-fixture.types.ts";
 
 /**

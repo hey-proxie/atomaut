@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
 import type { Peak, Peaks } from "./peaks.types.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";

@@ -11,7 +11,7 @@ import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { childMakingADirectory, cloneNoTags, cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { readRepository, tagReleasesFrom } from "./dora.ts";
 import type { UntypedFixture } from "./index.types.ts";
 

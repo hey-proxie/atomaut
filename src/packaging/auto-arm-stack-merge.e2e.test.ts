@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { WORKFLOW, jobs } from "./auto-arm-stack-merge.test.support.ts";
 import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";
 import type { Outcome, RelayWorkflow, RunInDirectoryArguments, Table } from "./auto-arm-stack-merge.e2e.test.types.ts";

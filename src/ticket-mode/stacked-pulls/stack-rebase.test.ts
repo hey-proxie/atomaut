@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, isMergedIn, mergeBaseIn, isMergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
 import type { CommitContent, CommitContext } from "./stack-rebase.types.ts";

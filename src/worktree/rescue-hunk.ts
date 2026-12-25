@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { MergeFileFailure, MergeResult, RescueRequest, ThreeCopies, Verdict, VerdictInput } from "./rescue-hunk.types.ts";
 
 /** `git merge-file` returns >127 for a real error; anything up to it is the conflict count. */

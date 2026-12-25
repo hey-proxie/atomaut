@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { spareWorktrees } from "../wake/ci-class-and-spares.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";

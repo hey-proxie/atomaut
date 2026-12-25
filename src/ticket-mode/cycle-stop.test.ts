@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./round-limits/cycle-files.ts";
 

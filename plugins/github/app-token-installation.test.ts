@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { main } from "./app-token.ts";
 import type { Fetch } from "./app-token.types.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";

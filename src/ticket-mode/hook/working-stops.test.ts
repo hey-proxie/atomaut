@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, main, stopVerdict } from "../hook.ts";
 
 /** A transcript that starts a background shell and does not end it: the live work that wakes a worker whose `working` is let through (A11-85). */

@@ -2,7 +2,7 @@
  * Test support: a throwaway repository whose history is written by one `git fast-import`, so a fixture of many commits starts two programs and not two for each commit.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { HistoryCommit } from "./git-history.types.ts";
 
 const COMMITTER = "committer t <t@example.invalid> 1700000000 +0000";

@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const PREFIX = "a11ign-";
 const UNITS = { prefix: PREFIX, boardReportWorkflow: "board-report.yml", own: [] as string[] };

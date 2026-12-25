@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL, claudeReviewerArguments, claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
 import { startInvocation } from "./reviewer-invocation.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";

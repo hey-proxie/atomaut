@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { STALE_BLOCK_MINUTES, isStaleBlockNote } from "../../board-view/stale-block.ts";
 import { herdrName } from "../pool-herdr.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";

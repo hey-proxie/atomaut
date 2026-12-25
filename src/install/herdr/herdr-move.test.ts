@@ -2,7 +2,7 @@
 // no-token: none -- `launchctl`, `herdr` and `ps` are a recording stand-in, and every plist is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { IN_UNIT, macStandIn } from "./herdr-move-mac.ts";

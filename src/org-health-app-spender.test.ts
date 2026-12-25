@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ledgerAccountOf, spenderPhraseFor, topSpender } from "./gh-ledger/top-spender.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import type { CountedCallOptions } from "./org-health-app-spender.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("org-health-app-spender-");

@@ -17,7 +17,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { promptNote } from "../board-view/run-reason.ts";
 import { declineMessage } from "../pane-screen/safety-prompt.ts";

@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
 import { closeReviewer } from "./reviewer-workspaces.ts";

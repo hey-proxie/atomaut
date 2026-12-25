@@ -12,7 +12,7 @@ import { answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows, 
 import { withEndedLabels, withPrOwners } from "../../work-gate/pr-owners.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { seedHost, seedWorld, noGh, RED, draft, owedRow, openPr, decide } from "./gate-builders-fixture.ts";
 import type { NumberedRow } from "./index.types.ts";

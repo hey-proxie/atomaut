@@ -2,7 +2,7 @@
  * The paths each merged pull request changed, read from the checkout's `git log` (no `gh` call): the merge commit's difference from its first parent, keyed by repository and number.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { GH_MAX_BUFFER } from "./github-budget.ts";
 import type { MergePathsRead, MergePathsResult, MergeSectionSink } from "./trace-merged-paths.types.ts";
 

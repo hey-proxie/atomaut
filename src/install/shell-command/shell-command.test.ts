@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli.ts";

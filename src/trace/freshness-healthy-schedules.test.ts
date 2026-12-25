@@ -9,7 +9,7 @@ import { freshnessLine, storeFreshness } from "./freshness.ts";
 import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 import { ingestTranscripts } from "./trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const MINUTE = 60 * 1000;

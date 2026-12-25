@@ -3,7 +3,7 @@ import { createSettledPool, readsSettled } from "../pool-settle/pool-settled-fix
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterMergeChecksPath } from "../after-merge/store.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrName, ticketDirectory, batchDirectory } from "./pool.ts";
 import { finish, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";

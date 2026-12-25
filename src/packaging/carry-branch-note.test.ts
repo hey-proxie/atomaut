@@ -11,7 +11,7 @@ import { carryMain, EXIT, noteCarryOnPr } from "../worktree/carry-branch.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { CarryOverrides } from "./carry-branch-note.types.ts";
 
 const BRANCH = "agent/held-branch-test";

@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../worktree/worktree-owner.ts";
 

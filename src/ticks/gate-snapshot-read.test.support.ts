@@ -1,7 +1,7 @@
 /** Test support: what `gate-snapshot-read.test.ts` and its end-to-end file both use. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 
 export const REPO = "a11ign/agent-org";

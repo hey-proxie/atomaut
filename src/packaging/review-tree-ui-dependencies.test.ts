@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { uiSteps } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { linkReviewTreeAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 import type { Cleanup, PnpmStep } from "./review-tree-ui-dependencies.types.ts";

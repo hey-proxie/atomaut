@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isMarked, isTicketKey, loadMarks, marksPath, NO_MARKS, releasedIds, saveMarks, withDismissed, withMerged, withReleased } from "./marks.ts";
 
 test("HEY-160: no file is no marks, and marks are written to a temporary file and renamed over the old one", () => {

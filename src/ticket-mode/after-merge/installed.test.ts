@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
 import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";

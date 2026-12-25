@@ -12,7 +12,7 @@ import type {
 import { execFileSync } from "node:child_process";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";

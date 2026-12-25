@@ -7,7 +7,7 @@ import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "no
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { limitFault, restarts } from "../../packaging/restart-limit-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDependencies } from "../service.ts";
 import { done, absent, ROOT, withTerminal, addSourceBuild, dependencies } from "./service-rig-fixture.ts";

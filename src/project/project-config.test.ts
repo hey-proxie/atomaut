@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
 import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, ProjectDeclarationRefusal, ROUTES, parseProjectDeclaration, resolveHomeCheckout } from "./project-config.ts";
 import type { ClonesDeclaration, NamedField, ThrownRefusal } from "./project-config.types.ts";

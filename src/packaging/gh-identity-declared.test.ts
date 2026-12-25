@@ -16,9 +16,9 @@ import { blankComments } from "../lib/blank-comments.ts";
 import { byText } from "../lib/by-text.ts";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { RootRunner, RouteExpectation, SpawnReach } from "./gh-identity-declared.types.ts";
 
 const REPO = HOME_CHECKOUT;

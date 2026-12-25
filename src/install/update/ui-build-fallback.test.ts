@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import { statSync, utimesSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";

@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { defaultGitAsync } from "./reviewer-start-async.ts";
 import { gitReason, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";

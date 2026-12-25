@@ -1,6 +1,6 @@
 // @ts-check
 import { spawnSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Ancestry, CopyGit } from "./index.types.ts";
 import type { GitResult } from "./tool-copy-git.types.ts";
 

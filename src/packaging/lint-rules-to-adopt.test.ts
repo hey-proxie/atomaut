@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import cleanCode from "@hey-proxie/clean-code-lint";
 import config from "../../eslint.config.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { resolveBase } from "../lib/pin-ratchet.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));

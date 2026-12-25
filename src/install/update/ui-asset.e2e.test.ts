@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import { byText } from "../../lib/by-text.ts";
 import { ensureUiBuild, uiBuildAttached } from "./ui-asset.ts";

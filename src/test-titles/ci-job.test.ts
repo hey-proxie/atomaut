@@ -19,7 +19,7 @@ const CHECKS: ReadonlyArray<CiCheck> = [
   (ci) => (/test-titles-cli\.ts" --base HEAD\^1 --head HEAD\^2\b/.test(scriptOf(ci.jobs["test-titles"])) ? null : "the CLI is not run from HEAD^1 to HEAD^2"),
   (ci) => (/PR_BODY="\$\(gh api "repos\/\$REPOSITORY\/pulls\/\$NUMBER" --jq [^\n]*\n\s*export PR_BODY/.test(scriptOf(ci.jobs["test-titles"])) ? null : "the body is not read live, on a line of its own"),
   (ci) => (scriptOf(ci.jobs["test-titles"]).includes("typescript@^6.0.3") ? null : "typescript is not installed for the CLI"),
-  (ci) => ([...cliModules.map((name) => `src/test-titles/${name}`), "src/lib/git-env.ts"].every((path) => scriptOf(ci.jobs["test-titles"]).includes(path)) ? null : "a module the CLI imports is not copied beside it"),
+  (ci) => ([...cliModules.map((name) => `src/test-titles/${name}`), "src/lib/git-environment.ts"].every((path) => scriptOf(ci.jobs["test-titles"]).includes(path)) ? null : "a module the CLI imports is not copied beside it"),
   (ci) => (Array.isArray(ci.jobs.gate?.needs) && ci.jobs.gate.needs.includes("test-titles") ? null : "gate does not need the `test-titles` job"),
   (ci) => (scriptOf(ci.jobs.gate).includes("${{ needs.test-titles.result }}") ? null : "gate's script does not read the test-titles job's result"),
 ];

@@ -5,7 +5,7 @@
  * @module
  */
 import { spawnSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import type { BenchGit, MergePair } from "./plan-git.types.ts";
 export type { PlanGit } from "./plan-git.types.ts";
 export type { BenchGit } from "./plan-git.types.ts";

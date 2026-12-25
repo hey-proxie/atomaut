@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";

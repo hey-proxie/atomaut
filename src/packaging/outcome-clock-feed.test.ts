@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { connectionOf } from "./rows-by-label-fixtures.ts";
 import type { OrgHealthOrder } from "./index.types.ts";
 import type { GateRun, GateStubReads, Row, TickReads } from "./outcome-clock-feed.types.ts";

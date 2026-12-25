@@ -25,7 +25,7 @@ import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import type { ChildOutput, TapLineRecord, Verdicts } from "./live-tree-independence.types.ts";

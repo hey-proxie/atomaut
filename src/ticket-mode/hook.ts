@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";

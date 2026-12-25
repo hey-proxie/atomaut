@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
 
 const SCRIPT = fileURLToPath(new URL("../update-primary.ts", import.meta.url));

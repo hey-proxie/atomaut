@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createLastKnown, lastKnownDirectory, MOST_PATHS, REWRITE_AFTER_MS, WRITE_GAP_MS } from "./last-known.ts";
 import assert from "node:assert/strict";
 

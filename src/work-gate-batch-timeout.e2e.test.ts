@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { BATCH_OUTER_GRACE_MS, readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import type { RefusedCall, StubBody, WordRunner } from "./work-gate-batch-timeout.types.ts";
 

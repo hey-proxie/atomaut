@@ -10,7 +10,7 @@ import { eventsOfOtlpLogs } from "../trace/otel-receiver.ts";
 import { appendToStore, costOf, eventsOfTranscript, measureCompactions, NO_USAGE_RECORD, openStore, readStore, repriceEvents, SUMMARY_MATCH_MS, withCompactionUsage } from "../trace/store.ts";
 import type { SummaryRequest, TraceEvent } from "../trace/store.ts";
 import { ingestTranscripts } from "../trace/trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { AggregateEventsOptions, CompactionEventOptions, TurnEventOptions, TurnUsageCounts } from "./trace-compaction-spend.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";

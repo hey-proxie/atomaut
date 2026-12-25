@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host/host-config.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
 import { trackerRepository } from "./messaging/ledger/state.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../hook.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";

@@ -13,7 +13,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

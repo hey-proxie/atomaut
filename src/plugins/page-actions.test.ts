@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { baseOf } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { actionRequestOf, runAction } from "./page-actions.ts";

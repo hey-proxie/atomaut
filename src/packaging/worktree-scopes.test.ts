@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { presentScopes } from "../worktree/worktree-scopes.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../worktree/worktree-owner.ts";

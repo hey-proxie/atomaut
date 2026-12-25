@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ClaimedRow } from "./closes-mismatch-check.ts";
 import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";
 
 const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));

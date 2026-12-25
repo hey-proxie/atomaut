@@ -12,7 +12,7 @@ import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/level-line.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { realLocation } from "../../lib/real-location.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";

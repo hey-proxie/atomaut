@@ -17,7 +17,7 @@ import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
 import { acceptanceGateOf, greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { resolveAcceptanceSource } from "./acceptance-file.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
 const FILE = ".acceptance/agent~example-666.md";
 const OTHER = ".acceptance/agent~example-667.md";

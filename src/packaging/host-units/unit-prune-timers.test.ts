@@ -12,7 +12,7 @@ import { hostWith, hasLine, shippedText, WITHOUT_MESSAGING } from "./host-units-
 import { shippedUnits, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { actionsOf } from "./cross-repository-red-refusal.test.support.ts";
 import assert from "node:assert/strict";
 

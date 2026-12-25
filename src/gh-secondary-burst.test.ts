@@ -22,7 +22,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";

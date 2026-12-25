@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
 import { selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { builtUsers } from "../../scripts/rstest/built-paths.ts";
@@ -164,8 +164,8 @@ testEach("a listing of a temporary directory is no tree reader, however it is re
   { name: "through a callback a local helper calls", body: 'const within = (body: (dir: string) => void) => body(temporaryDirectory("x"));\nSRC;\nwithin((dir) => readdirSync(dir));\n' },
   { name: "through an imported fixture", body: 'import { fixture } from "./fixture.ts";\nSRC;\nreaddirSync(fixture().tmp);\n' },
 ], ({ body }) => {
-  const extra = { "src/fixture.ts": 'import { temporaryDirectory } from "./lib/tmp-fixture.ts";\nexport function fixture() { return { tmp: temporaryDirectory("x") }; }\n' };
-  assert.equal(isReaderSelected(`import { temporaryDirectory } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
+  const extra = { "src/fixture.ts": 'import { temporaryDirectory } from "./lib/temporary-fixture.ts";\nexport function fixture() { return { tmp: temporaryDirectory("x") }; }\n' };
+  assert.equal(isReaderSelected(`import { temporaryDirectory } from "./lib/temporary-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
 });
 
 test("a string that only mentions a tree-walking helper reads nothing, and an import of the toolchain's does", () => {

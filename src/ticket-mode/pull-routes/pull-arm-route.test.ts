@@ -11,7 +11,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";

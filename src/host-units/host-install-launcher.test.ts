@@ -24,7 +24,7 @@ import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
 import type { OrgHostOptions } from "./host-install-launcher.types.ts";

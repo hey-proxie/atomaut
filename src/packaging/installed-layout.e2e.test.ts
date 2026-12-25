@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
 import { runBounded } from "./installed-layout/bounded-install.test.support.ts";
 import type { EmptyRepositoryCache, InstalledProjectOptions, LockfileOverrides } from "./installed-layout.e2e.types.ts";

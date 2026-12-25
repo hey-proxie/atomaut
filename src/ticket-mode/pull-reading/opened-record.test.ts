@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 

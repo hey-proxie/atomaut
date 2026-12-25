@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { fakePortHost, oldCopy, UID } from "../../install/terminal-holder/port-host-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";

@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { REPO_ROOT, SHIPPED_DIR } from "../shipped-unit-texts-and-declarations.ts";
 import type { OrphanOrigin } from "./index.types.ts";
 import type { GitRunner, OrphanGitOptions } from "./orphan-origin-git.types.ts";

@@ -3,7 +3,7 @@
  * Every figure in the board report is read from GitHub or git, never copied from a message, because a report assembled from messages is a report of claims. REPO stays exported from this path because five other modules import it here. claim-labels.ts is a leaf module with no imports of its own, which keeps this file out of an import cycle. The gate predicates live in board-gates.ts, a module with no process in it, so a test of the selection runs without this file.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { changedFiles } from "../lib/changed-files.ts";
 import { fileURLToPath } from "node:url";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";

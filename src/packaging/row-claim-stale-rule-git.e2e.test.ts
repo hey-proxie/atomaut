@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { GitRunner } from "./row-claim-stale-rule-fixture.types.ts";
 import { setRef, syntheticRepository } from "./row-claim-stale-rule-fixture.ts";
 import type { Answer } from "./row-claim-stale-rule-git.e2e.types.ts";

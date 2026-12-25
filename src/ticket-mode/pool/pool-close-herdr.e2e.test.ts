@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { closedNoteAsync } from "../../agents/herdr-agents.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { newPoolContext } from "./pool-context.ts";

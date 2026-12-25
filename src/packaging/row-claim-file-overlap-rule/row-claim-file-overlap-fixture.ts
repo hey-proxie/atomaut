@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import type { OpenPullOptions } from "./row-claim-file-overlap-fixture.types.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 /** Each directory counts as a Region path because the project tree tracks it, since git reads the working directory, which is the project. */
 const TRACKED_DIRS = ["packages", "scripts", "docs", ".github", ".claude"];

@@ -25,7 +25,7 @@ import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts"
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { LeftWithReasonCase, MessageSink, PassedLanes, RanCommand, CommandEntry, StepMatch, WorkflowFile } from "./outside-arm.types.ts";
 import { settleOutsideArm } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";

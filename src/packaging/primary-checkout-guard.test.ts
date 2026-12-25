@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { updatePrimary } from "../update-primary.ts";
 import { UPDATE_PRIMARY_ARGV } from "./update-primary-argv.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "
   + "shared local `main` -- and nothing else", () => {

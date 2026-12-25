@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { releaseHoldViaModule } from "../work-gate/org-health.ts";
 import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
 import type { FakeState } from "./pr-hold-any-declared-repository.types.ts";

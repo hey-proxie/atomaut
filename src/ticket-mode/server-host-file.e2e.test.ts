@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { startThrowawayInstance, waitFor } from "../../scripts/loop-load.ts";
 import type { Throwaway } from "../../scripts/loop-load.types.ts";
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { parseHostConfig, HostConfigRefusal } from "./host/host-config.ts";
 import { identityProofFile, identityProofs, recordIdentityProof, widenIdentity, isProof } from "./host-units/gh-wrapper-and-notes.ts";
 import type { IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";

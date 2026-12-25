@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
 import { ContractError } from "../conformance/suite.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";

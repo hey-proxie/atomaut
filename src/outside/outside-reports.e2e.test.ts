@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { oneFolder } from "../project/project-config.ts";
 import { OUTSIDE_REPORTS_SWITCH, outsideReport } from "./outside-reports.ts";
 import { liveDependencies } from "./outside-reports.ts";

@@ -8,7 +8,7 @@ import * as journalStats from "./org-retro/journal-stats-and-verdicts.ts";
 import * as orgRetro from "./org-retro.ts";
 import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "./failures/failure-ledger.ts";
 import { underspecifiedReading } from "./specs/spec-lint.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
 const HOUR = 3_600_000;

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";

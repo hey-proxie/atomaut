@@ -10,7 +10,7 @@ import { type ClosesDeclaration } from "../acceptance-commands/command-classes-a
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const LABEL = "Consumer-declaration:";
 const CONSUMER = "a11ign/a11ign";

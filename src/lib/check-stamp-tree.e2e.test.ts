@@ -7,7 +7,7 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput, treeOfWorkingCopy } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
-import { temporaryDirectory } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const commit = (root: string): void => {
   gitOutput(root, ["add", "-A"]);

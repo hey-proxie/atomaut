@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { messageOf } from "../../lib/attempt.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import type { Finish, InstallSeams, OutputOf, Overrun, PnpmChild, PnpmResult, RunPnpm, RunWhere } from "./install.types.ts";
 

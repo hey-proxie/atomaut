@@ -14,7 +14,7 @@ import { join } from "node:path";
 import "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { RestartPassOptions, Rig } from "./long-running-restart.types.ts";
 
 const RECEIVER = "acme-event-receiver.service";

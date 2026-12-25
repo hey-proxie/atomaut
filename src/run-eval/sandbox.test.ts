@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cloneAt, offlineEnvironment } from "./sandbox.ts";
 
 test("the offline environment drops credentials, git redirects and the board's variables, names a host file that does not exist, and keeps Claude's own", () => {

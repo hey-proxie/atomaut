@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import "../host-units-project.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 import type { RetirementBody, RetirementWorldMaker } from "./orphaned-unit-retirements.e2e.types.ts";

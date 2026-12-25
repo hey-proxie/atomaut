@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
 import { ALLOWANCE_GRACE_MS, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart, isAllowanceHolding } from "../queue-store/queue.ts";
 import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";

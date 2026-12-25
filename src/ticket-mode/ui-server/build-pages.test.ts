@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { request as httpRequest } from "node:http";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
 import type { Served } from "./ui-server-fixture.ts";
 import { missingBuildPage, noBuildOf, updatingPage } from "../ui-server.ts";

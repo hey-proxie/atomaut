@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { QUEUE_DIR } from "./retry-queue.ts";
 import type { StubAnswer } from "./wrapper-host-fixture.types.ts";

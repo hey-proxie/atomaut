@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import type { Ticket } from "../ticket-source/source.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, hasLoginHold, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";

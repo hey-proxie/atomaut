@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { main, toolVerdict, isHeldCommand } from "./hook.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 import type { CallForm, StateRun } from "./hook-mentions.types.ts";
 import assert from "node:assert/strict";

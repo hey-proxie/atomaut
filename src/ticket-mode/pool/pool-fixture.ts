@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { QueueStore } from "./pool.ts";

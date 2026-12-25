@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";

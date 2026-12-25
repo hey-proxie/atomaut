@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } from "../../holds/person-hold.fixtures.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

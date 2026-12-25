@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { type TraceEvent } from "./store.ts";
 import { aggregate } from "./aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "./trace.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readValidators, saveValidators } from "./publish.ts";
 import type { Validators } from "./conditional-github-reads.types.ts";
 import { at, linesPrintedBy } from "./trace-fixture.ts";

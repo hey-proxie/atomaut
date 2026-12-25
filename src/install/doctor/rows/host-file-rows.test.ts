@@ -6,7 +6,7 @@ import { TERMINAL, byName, dependencies, recordingSeams, CODEX_HOME } from "../f
 import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { temporaryDirectoryForFile } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync } from "node:fs";
 import { repairAll } from "../doctor-repair.ts";

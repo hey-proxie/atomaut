@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict } from "../specs/acceptance-commands.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import type { ShadowRunOptions } from "./outside-acceptance-shadow.types.ts";
 

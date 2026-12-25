@@ -11,7 +11,7 @@ import { join } from "node:path";
 import "../host-units-project.ts";
 import { hostUnitDrift, rowReviewSkillInstall, rowReviewSkillDrift, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnitProblemEntry } from "./index.types.ts";
 import type { SkillHomeBody } from "./row-review-skill.types.ts";
 

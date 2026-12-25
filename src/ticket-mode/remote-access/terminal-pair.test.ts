@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { terminalLink } from "../board-view/pull-status-and-notes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";

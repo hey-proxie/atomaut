@@ -14,7 +14,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
 import type { TreeInstallAsync, InstallNote } from "./review-install.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";

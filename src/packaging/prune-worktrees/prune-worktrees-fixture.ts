@@ -10,7 +10,7 @@ import { pruneWorktrees as pruneWorktreesWithClaims, ACTIVITY_WINDOW_MS } from "
 import { memoryRepository, type MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { stampWorktree } from "../../worktree/worktree-owner.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

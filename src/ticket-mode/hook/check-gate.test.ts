@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stampPathOf, writeStamp } from "../../lib/check-stamp.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
 import { main } from "../hook.ts";
 import { substituteCheckGit } from "./check-gate.ts";

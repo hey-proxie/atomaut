@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { realExec, realExecAsync } from "../../../src/plugins/real-seams.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { GhFailure } from "../gh.ts";
 import { asyncRunnerWith, answeringRunnerWith, runnerWith } from "./runners.ts";
 import type { NodeErrorCode, StubGhOptions } from "./runners.types.ts";

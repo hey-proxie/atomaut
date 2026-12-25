@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, protectedFiles, resolveWritePath, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE } from "../worker-files/worker-files.ts";
 

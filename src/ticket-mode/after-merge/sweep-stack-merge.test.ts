@@ -6,7 +6,7 @@
 import type { Restore, WorkStep } from "./sweep-stack-merge.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { escalationList } from "./decisions/escalation.ts";
 import { bodyHash } from "./round-limits/standoff-body-hash.ts";

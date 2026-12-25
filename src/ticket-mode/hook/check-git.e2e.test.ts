@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput, writeStamp } from "../../lib/check-stamp.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../hook.ts";
 import { cliCheckGit } from "./check-gate.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";

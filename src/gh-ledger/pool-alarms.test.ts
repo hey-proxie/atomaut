@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { parseLedger } from "./parse-ledger.ts";
 import assert from "node:assert/strict";
 import { poolAlarms, POOL_POINTS, ALARM_FRACTION, alarmLine, recordPoolAlarms } from "./pool-alarms.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { ghQueueTick } from "./queue-tick.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { secondEngineChecks, trustChecks, limitsCheck } from "./checks.ts";
 import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";

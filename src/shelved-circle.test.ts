@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { CircleOrder, Pr, Rows } from "./shelved-circle.types.ts";
 

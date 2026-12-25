@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readUpdateStatus, writeUpdateStatus, isOldCheck, lastCheckOf, UPDATE_STALE_MS } from "./update-safety.ts";
 import type { UpdateStatus } from "./update-safety.types.ts";
 

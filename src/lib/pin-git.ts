@@ -3,7 +3,7 @@
  * `pin-git-memory.test.support.ts` answers the same questions from memory, and `pin-git.e2e.test.ts` holds the two to one list of cases.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import type { ChangedPath, PinGit } from "./pin-git.types.ts";
 
 export type { ChangedPath, PinGit } from "./pin-git.types.ts";

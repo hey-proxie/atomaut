@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createPool } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";

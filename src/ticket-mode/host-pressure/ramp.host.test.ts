@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withSessionBus } from "../../lib/session-bus.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
 import { connectJobserver } from "../jobserver/client.ts";

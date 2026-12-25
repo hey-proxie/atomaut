@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { realExec } from "../../../src/plugins/real-seams.ts";
 import { runnerWith } from "./runners.ts";
 import type { RestoreEnvironmentOptions } from "./runners-inherit.types.ts";

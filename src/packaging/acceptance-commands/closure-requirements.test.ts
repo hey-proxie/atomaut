@@ -209,7 +209,7 @@ test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the s
 test("#3063 a bin script whose command the table does not name stays RUNNABLE, and one whose program spawns "
   + "nothing does too -- the refusal tracks the program the table names, not the bin's name", () => {
   assert.equal(classifyAgainstScript("atomaut no-such-command").verdict, "runnable");
-  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-env.ts" }).verdict,
+  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-environment.ts" }).verdict,
     "runnable");
 });
 

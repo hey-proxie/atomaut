@@ -7,7 +7,7 @@
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";

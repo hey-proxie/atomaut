@@ -7,7 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { kindsOf } from "./board-log-kinds.ts";
 import { JOURNAL_LINES, LogReadFailure, readBoardLog, defaultLogDependencies, journalArguments } from "./board-log.ts";
 import type { LogDependencies } from "./board-log.types.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { KindCase, RecordedOptions } from "./board-log.types.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/board-log/${name}`, import.meta.url), "utf8");

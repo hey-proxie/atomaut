@@ -15,7 +15,7 @@ import { readTickScopes } from "../ticks/tick-scopes.ts";
 import { writeDueIndex } from "../readings/due-index.ts";
 import type { DueEntry } from "../readings/due-index.types.ts";
 import type { StateDirectoryFixture, TickFixture, TickOptions } from "./work-tick-scopes-and-due.types.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { HandedVariables } from "../handed-environment.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("work-tick-scopes-and-due-");

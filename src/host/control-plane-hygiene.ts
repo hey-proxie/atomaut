@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";
 import type { UserQuota } from "./control-plane-hygiene.types.ts";
 import type { QuotaReading } from "./control-plane-hygiene.types.ts";

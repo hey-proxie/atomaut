@@ -2,7 +2,7 @@
 // no-token: declaredGhAccount -- the code host and the reviewer are fakes over a fixture board; nothing here asks which gh account acts
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

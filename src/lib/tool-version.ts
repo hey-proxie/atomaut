@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { compareReleaseTags, isReleaseTag } from "./release-tag.ts";
 import type { GitCall } from "./tool-version.types.ts";
 

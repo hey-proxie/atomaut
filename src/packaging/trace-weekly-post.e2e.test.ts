@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { oncePerInput } from "../lib/once-per-input.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ReportFields, Run, Setup } from "./trace-weekly-post.e2e.types.ts";

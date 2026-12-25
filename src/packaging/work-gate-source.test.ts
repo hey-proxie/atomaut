@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ModuleTextReader } from "./work-gate-source.types.ts";

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import type { CheckoutSeam } from "./ready-region-repository-promote.types.ts";
 
 const SETUP = temporaryDirectoryForFile("ready-region-repo-promote-877-");

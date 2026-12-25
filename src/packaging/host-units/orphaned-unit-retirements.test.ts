@@ -12,7 +12,7 @@ import { directories, RETIRED_HERE, NEVER_SHIPPED_HERE } from "./host-units-fixt
 import { testEach } from "../../lib/test-each.ts";
 import { type Finding, orphanedUnits, retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitsInstall } from "../../host-units.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
 testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says why it matters", [

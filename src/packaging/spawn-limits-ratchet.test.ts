@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-host/test-spawn-limit.ts";
 import type { SpawnList } from "../test-host/test-spawn-limit.ts";
 import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";

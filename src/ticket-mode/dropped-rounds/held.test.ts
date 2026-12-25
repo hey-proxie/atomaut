@@ -3,7 +3,7 @@
 /** HEY-348: a change of the Decisions the board could start no round for queued nothing, so its pull request merged and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";

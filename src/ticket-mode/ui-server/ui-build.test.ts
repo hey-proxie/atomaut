@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { buildCandidates, fileHeaders, findBuild, isAssetPath, isReleaseFolder, locate, movedFromNext, servedCandidates, UI_BUILD_DIR } from "./ui-build.ts";
 

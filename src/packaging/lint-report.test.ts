@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { buildReport, main, parseOptions, type Suppressions } from "../../scripts/lint-report.ts";
 import type { CaptureBody, CapturedErrors, CapturedOutput } from "./lint-report.test.types.ts";
 

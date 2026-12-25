@@ -17,7 +17,7 @@ import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../pulls/red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";

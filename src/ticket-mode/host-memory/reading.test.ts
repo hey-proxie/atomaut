@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { liveMemorySeams, parseMeminfo, RUNS_CGROUP_ENV } from "./reading.ts";
 import { runLabel } from "./words.ts";

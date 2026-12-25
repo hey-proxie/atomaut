@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createLoopRecorder, loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { trackerReads } from "../read-routes/tracker-reads.ts";
 import type { People, TicketSource } from "../ticket-source/source.ts";

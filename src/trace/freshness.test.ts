@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshnessLine, newestMessageAt, areSessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, NOW, turn, writeStore, message, attachment, bookkeeping, setMtime, readingAfter, home } from "./freshness-fixture.ts";

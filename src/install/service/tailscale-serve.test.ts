@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";

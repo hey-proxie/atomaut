@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
 import { spentWindows } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
 import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS } from "./engine-choice.ts";

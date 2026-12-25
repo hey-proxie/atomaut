@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";

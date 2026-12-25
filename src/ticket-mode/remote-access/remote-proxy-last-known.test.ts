@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
 import { proxy, isPassedOn } from "./remote-proxy.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connection } from "./connections.types.ts";
 import type { Forward, ErrorAnswer, LastKnownAnswer } from "./remote-proxy.types.ts";
 import type { KeptConfigAnswer } from "./remote-proxy-last-known.types.ts";

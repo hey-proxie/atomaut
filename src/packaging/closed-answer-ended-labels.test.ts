@@ -10,7 +10,7 @@ import { readClosedAnswerRows, withoutEndedAnswerSessions } from "../work-gate/c
 import { readOpenRowFollowUps } from "../work-gate.ts";
 import { KEPT_ANSWERS_MAX_AGE_MS, type ConditionalReads } from "../work-gate/reads/read-memo-and-exit.ts";
 import type { AskedRead, ClosedRow, LabelEntry, NumberedRow, RowWithNamedLabels } from "./closed-answer-ended-labels.types.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

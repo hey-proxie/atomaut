@@ -10,7 +10,7 @@ import type { CommandAnswer, QueuedCall, QueuedCallOverrides, RunQueued } from "
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import assert from "node:assert/strict";
 import { REST_REFUSAL } from "./wrapper-host-fixture.ts";
 import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";

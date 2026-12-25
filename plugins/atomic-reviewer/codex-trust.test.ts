@@ -13,7 +13,7 @@ import { parse as parseToml } from "smol-toml";
  */
 // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep the dates of a TOML file as dates, where this plain copy turns them into text the tests compare
 const parse = (text: string): any => JSON.parse(JSON.stringify(parseToml(text)));
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import type { AlphaConfigText } from "./codex-trust.types.ts";
 import { canonicalPath, cloneRootOf, codexConfigFile, codexTrustSeam, ensureTrusted, readTrustConfig, trustLevelOf, untrustedHostRepositories } from "./codex-trust.ts";
 

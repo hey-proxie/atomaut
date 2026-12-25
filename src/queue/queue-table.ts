@@ -23,7 +23,7 @@ import { branchNamesOf, renderBranchPrefixes } from "../queue-table/branch-prefi
 import { nonSuccessByName, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
 import { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
 import { gitProcessCount, memoryReadings, renderHost, topConsumers } from "../queue-table/host-reading.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { SectionReading } from "../queue-table/index.types.ts";
 import type { BranchCensusReading } from "../queue-table/branch-prefix-census.types.ts";
 import type { CheckRunResult } from "../queue-table/merged-checks-section.types.ts";

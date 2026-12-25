@@ -20,7 +20,7 @@ import { homeProjectDeclaration } from "./project/project-config.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project/project-identity.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { answeringPrograms } from "./lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";

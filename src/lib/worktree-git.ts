@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import type { Cleanliness, ErrorWithStderr, ExitStatusCarrier, GitRunner, IgnoreCheck, MergeStatus, StatusEntry, WorktreeEntry, WorktreeRegistration } from "./worktree-git.types.ts";
 
 export const defaultRun: GitRunner = (command, arguments_, options): string =>

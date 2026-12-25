@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 
 /** A git repository on a `feature` branch of `main`, which holds one line in each of `names` under its root. */

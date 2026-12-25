@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 import type { RerunTries } from "./index.types.ts";
 

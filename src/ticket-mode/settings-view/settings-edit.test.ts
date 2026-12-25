@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { NODE_FS, PROJECT_NOTE, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
 import { readSettingsView } from "./settings-read.ts";

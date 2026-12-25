@@ -6,7 +6,7 @@ import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixtu
 import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import assert from "node:assert/strict";
 
 /**

@@ -21,7 +21,7 @@ import {
   neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue/queue-stalled.ts";
 import { newestConclusion } from "../ci/newest-check-run.ts";
 
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import type { CommandFailure, GateRunLink } from "./queue-stalled.types.ts";

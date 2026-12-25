@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { fileLedger, queuedToday, withQueued } from "./ledger.ts";
 import { idleFillQueueView } from "./figures.ts";
 import { idleFillText } from "../board-view/idle-fill-text.ts";

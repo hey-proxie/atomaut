@@ -23,7 +23,7 @@ import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/se
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import type { ExecFileException } from "node:child_process";
-import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
 
 const HOUR = 3_600_000;

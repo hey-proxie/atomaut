@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { readLabJobRecords } from "./lab-job-orders.ts";
 import { record, writeRecords } from "./lab-job-orders.test.support.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import assert from "node:assert/strict";
 

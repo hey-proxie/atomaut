@@ -9,7 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { duplicateIds, PRICES, type TraceEvent, costBy, costOf, repriceEvents } from "../trace/store.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { mainOrReportStop } from "../trace/trace.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

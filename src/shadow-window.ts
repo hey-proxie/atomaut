@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { diffOrders, LIVE_STATE_DIR } from "./readings/shadow-gate.ts";
 import { SHADOW_WINDOW_MARKER } from "./readings/shadow-reads.ts";
 import { localImports } from "./lib/local-import-closure.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";

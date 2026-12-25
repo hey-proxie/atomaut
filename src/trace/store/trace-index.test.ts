@@ -6,7 +6,7 @@ import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync, write
 import { join } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { indexPathOf, openIndexDatabase } from "./index-database.ts";

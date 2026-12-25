@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
 import { foreignRedsOf } from "./pool-foreign-checks.ts";

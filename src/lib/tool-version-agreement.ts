@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./runner-comparison.ts";
 import type { RunnerFact, AgreementInput } from "./runner-comparison.types.ts";

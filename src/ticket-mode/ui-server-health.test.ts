@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";

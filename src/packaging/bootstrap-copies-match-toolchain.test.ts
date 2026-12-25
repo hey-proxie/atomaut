@@ -140,7 +140,7 @@ const PROBE_TABLES: Record<string, ProbeTable> = {
       (m) => call(m, "refuseUnknownFlags", KNOWN, { entry: "", argv: [] }),
     ],
   }),
-  "git-env": () => {
+  "git-environment": () => {
     const environment = { PATH: "/usr/bin", HOME: "/h", GIT_DIR: "/x", GIT_WORK_TREE: "/y", GIT_FUTURE_VAR: "1", NOT_GIT: "2" };
     return {
       KNOWN_GIT_REDIRECT_VARS: [(m) => m.KNOWN_GIT_REDIRECT_VARS],
@@ -322,7 +322,7 @@ test("the fixtures are observable: the comparisons do not pass on two silent or 
   assert.match(refused.lines.join("\n"), /did you mean --list/);
   assert.equal(refusal({ module: flags, known: KNOWN, argv: ["--lst"], entryMatches: false }).exitCode, "no exit");
 
-  const git = await toolchainModule("git-env");
+  const git = await toolchainModule("git-environment");
   assert.ok(!Object.keys(inProcess({ env: { GIT_DIR: "/x", KEEP: "1" } }, () => call(git, "sandboxGitEnv") as Record<string, string>)).includes("GIT_DIR"));
 
   const npm = await toolchainModule("npm-cli-executable");

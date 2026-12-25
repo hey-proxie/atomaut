@@ -4,7 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { ROOT, git } from "./board-data.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { DirectoryReading, FetchMemory, FetchState, FileReading } from "./board-origin-main-reads.types.ts";
 
 /**

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appendFileSync } from "node:fs";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { agentRequestsPath, agentRequestsToday, logAgentRequest } from "./agent-requests.ts";
 
 const NOON = Date.UTC(2026, 11, 17, 12);

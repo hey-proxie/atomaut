@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BranchWrite, CommandAnswer } from "./row-git-memory.test.support.types.ts";
 
 /** The repository `syntheticRepository` builds with git: `docs/guide.md` and `elsewhere.mjs` on `main`, published as `origin/main`. */

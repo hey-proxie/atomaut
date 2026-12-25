@@ -33,7 +33,7 @@ import {
 import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../settle-closed-status.ts";
 import { closureRequirementMessage, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { REPO } from "../project/project-identity.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetSlot, substituteHost } from "../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

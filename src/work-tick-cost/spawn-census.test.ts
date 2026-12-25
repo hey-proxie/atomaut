@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { CENSUS_ENV, describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { SRC, burnCpu, withTemporaryDirectory } from "./tick-run-fixture.ts";
 import type { CensusCommand, CensusPhase } from "./spawn-census.types.ts";

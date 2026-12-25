@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
 import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";

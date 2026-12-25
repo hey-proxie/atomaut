@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { answeringPrograms, standInForFile } from "./lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 import type { DepthState } from "./review/review-depth.ts";
 import type { PullRequestRef, RedWorldOverrides, StaleReading, TickStandIns } from "./wake-ci-class-review-depth.types.ts";

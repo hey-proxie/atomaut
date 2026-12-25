@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ErrorWithCode } from "./index.types.ts";
 import type {
   AccuracyOptions, AccuracyReading, AnswerScore, Bucket, BucketOptions, Criteria, CriteriaData, CriteriaExample, DecisionsAndRepos, ExampleSize, Given, JoinedRows, JoinInput,

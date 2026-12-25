@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { renderedWrapper, runSh } from "./gh-wrapper-run.test.support.ts";
 import type { AgedEntry, GenerationFile } from "./gh-read-cache.test.support.types.ts";
 

@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
 
 export type { GuardGit } from "./trunk-revert-guard.types.ts";

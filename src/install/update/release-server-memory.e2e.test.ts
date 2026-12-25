@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { ProgramFailure } from "./index.types.ts";
 import type { DownloadWorld } from "./release-server-memory.types.ts";

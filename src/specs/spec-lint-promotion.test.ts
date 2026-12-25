@@ -21,8 +21,8 @@ import type { DecisionDependencies } from "../decisions/decision-provider.types.
 import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
 import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
 import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";

@@ -13,7 +13,7 @@ import { REVIEWER_TOKEN_REFRESH_SECONDS, reviewerAppOf } from "../wake/pull-requ
 import { ensureReviewerToken, refreshLiveReviewerTokens, reviewerTokenMinter } from "../wake/reviewer-tokens-and-checkouts.ts";
 import type { homeHostConfig } from "../host/host-config.ts";
 import { OUTSIDE } from "../review/review-trust.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
 import type { StubMinterOptions } from "./app-tokens.types.ts";
 import type { MintSpawn } from "../reviewer/reviewer-gate-sync.types.ts";

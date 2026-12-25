@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GROUPS } from "../config-schema/config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { PAGE_ORDER, settingsPageOf, settingsView } from "./settings-view.ts";
 import type { PluginState } from "../plugin-settings/plugins.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

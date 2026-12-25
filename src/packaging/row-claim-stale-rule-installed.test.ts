@@ -28,7 +28,7 @@ async function guardInstalled(directory: string = PNPM_DIR) {
   const built = (relativePath: string) => ts.transpileModule(source(relativePath), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
   const files = { "package.json": '{"type":"module"}\n',
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
-    "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-env.js": built("src/lib/git-env.ts"),
+    "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-environment.js": built("src/lib/git-environment.ts"),
     "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
     "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
     "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",

@@ -19,7 +19,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ScratchProjectCase } from "./gitignore-covers-install.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));

@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TraceEvent } from "../trace/store.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 export const event = (id: string, extra: Record<string, unknown> = {}, kind = "turn") => ({ id, kind, source: "transcript", at: 1, session: "s", row: null, pr: null, repo: null, ...extra }) as unknown as TraceEvent;
 export const line = (storedEvent: TraceEvent) => `${JSON.stringify(storedEvent)}\n`;

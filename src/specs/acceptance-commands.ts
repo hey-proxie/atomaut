@@ -22,7 +22,7 @@ import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { ciInputOf, runCiBodyReports, thisPullRequestInput, type BodyReportInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 

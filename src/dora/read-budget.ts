@@ -2,7 +2,7 @@
  * The time limits every DORA read runs under: each child process, the list reads through the code host, and the budget of one repository.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
 import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, TimedStart } from "./read-budget.types.ts";
 

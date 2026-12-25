@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { Look, ProcessOutput, ProcessRun } from "./process.types.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { unitArguments } from "./command.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";

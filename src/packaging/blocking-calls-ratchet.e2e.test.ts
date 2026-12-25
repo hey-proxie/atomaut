@@ -14,7 +14,7 @@ import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
 import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";

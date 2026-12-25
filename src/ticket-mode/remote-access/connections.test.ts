@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { configDirectory, createConnections, parseConnections, readConnections, via } from "./connections.ts";
 import type { Remotes } from "./remote.ts";
 import type { Connection, HttpsConnection } from "./connections.types.ts";

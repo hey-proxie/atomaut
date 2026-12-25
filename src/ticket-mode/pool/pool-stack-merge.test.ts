@@ -6,7 +6,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "../stacked-pulls/stack-merge.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { QueueSet, StackMergeWorldOver } from "./pool-stack-merge.types.ts";

@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { planGitCli } from "../../scripts/plan-git.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";

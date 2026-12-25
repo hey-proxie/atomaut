@@ -2,8 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { RemoteSeed } from "./review-head.types.ts";
 
 /** The pull request's branch in the remote. */

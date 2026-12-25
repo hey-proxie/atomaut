@@ -1,7 +1,7 @@
 import type { RunResult, ServiceDependencies } from "../service.ts";
 import type { Answer, FixtureOptions, WithTerminalOptions } from "./service-rig-fixture.types.ts";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 
 export const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });

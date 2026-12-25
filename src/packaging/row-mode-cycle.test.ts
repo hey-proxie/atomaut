@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildImporterMap, filesReaching, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle } from "../lib/import-cycles.ts";
 import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 

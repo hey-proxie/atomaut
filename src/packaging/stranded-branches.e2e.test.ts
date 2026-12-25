@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fetchPushedBranches, aheadCount } from "../worktree/stranded-branches.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 
 import { renderWrapper } from "../../plugins/github/wrapper.ts";

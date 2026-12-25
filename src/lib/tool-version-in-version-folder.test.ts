@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { temporaryDirectory } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 import { versionFolderOf } from "./tool-version.ts";
 
 test("HEY-110: a checkout is not a version folder", () => {
@@ -18,7 +18,7 @@ test("HEY-110: a checkout is not a version folder", () => {
 });
 
 
-const MODULES = ["tool-version.ts", "git-env.ts", "release-tag.ts"];
+const MODULES = ["tool-version.ts", "git-environment.ts", "release-tag.ts"];
 
 /** What `liveToolVersion()` and `toolVersionLine()` answer for the tool copied into a version folder named `folder`, `<root>/tool/versions/<folder>/src/lib`, which is no git repository. */
 async function readFrom(folder: string): Promise<[string | null, string]> {

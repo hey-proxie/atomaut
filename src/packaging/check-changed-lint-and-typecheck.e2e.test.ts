@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { eslintEntryOf, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "../../scripts/lint-cache.ts";
 import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 import type { Tree } from "./check-changed-checkout.test.support.types.ts";

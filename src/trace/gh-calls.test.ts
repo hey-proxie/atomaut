@@ -11,7 +11,7 @@ import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, su
 import type { FindFields, LineFields, TurnFields } from "./gh-calls.types.ts";
 import { openTraceIndex, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 /** Every ledger is a file this test writes: nothing here reads a real ledger, the home directory or GitHub. */

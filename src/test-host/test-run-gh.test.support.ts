@@ -1,7 +1,7 @@
 /** What `test-run-gh.test.ts` and `test-run-gh.e2e.test.ts` both use. */
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { layRunGh } from "./test-run-gh.ts";
 import type { GuardBody, RecordingGh } from "./test-run-gh.types.ts";
 

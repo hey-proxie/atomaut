@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { lastTurnIn, transcriptsOf } from "./seat-transcript.ts";
 
 /** One assistant turn of a transcript, on Sonnet, with message `id` and `cacheRead` tokens read. */

@@ -468,7 +468,7 @@ jobs:
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `pnpm-lock.yaml` OR `ui/pnpm-lock.yaml`, for the reason `release-dry-run` gives: an untouched change is a `success` here, never a skip, and `gate` accepts `success` alone.
   # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.
   #
-  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-env.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
   # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
   release-age:
     runs-on: ubuntu-latest
@@ -513,7 +513,7 @@ jobs:
           tool="$RUNNER_TEMP/release-age"
           mkdir -p "$tool/src/release-age" "$tool/src/lib"
           cp src/release-age/release-age.ts src/release-age/release-age-cli.ts "$tool/src/release-age/"
-          cp src/lib/git-env.ts "$tool/src/lib/"
+          cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "yaml@^2.9.0")
           node "$tool/src/release-age/release-age-cli.ts" --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
 
@@ -523,7 +523,7 @@ jobs:
   # IT HAS NO `if:`, so it is never skipped and `gate` accepts `success` alone. A `merge_group` or `push` run has no pull request body to read (several pull requests can share one queue commit), so it
   # succeeds without comparing: the pull request's own run decided. A body edit reruns the job through `pr-body-edit.yml`, so the body is READ LIVE, as the Closes step reads it, and assigned on its own line so a failed read fails the step.
   #
-  # THE CLI NEEDS `typescript` ALONE. It is installed in a scratch folder beside a copy of `src/test-titles/` and `src/lib/git-env.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI NEEDS `typescript` ALONE. It is installed in a scratch folder beside a copy of `src/test-titles/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
   # The checkout is the merge ref of the pull request: its first parent is the base and its second the head, and the CLI takes their merge base, which needs the history.
   test-titles:
     runs-on: ubuntu-latest
@@ -566,7 +566,7 @@ jobs:
           tool="$RUNNER_TEMP/test-titles"
           mkdir -p "$tool/src/test-titles" "$tool/src/lib"
           cp src/test-titles/read-titles.ts src/test-titles/test-titles.ts src/test-titles/test-titles-cli.ts "$tool/src/test-titles/"
-          cp src/lib/git-env.ts "$tool/src/lib/"
+          cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "typescript@^6.0.3")
           node "$tool/src/test-titles/test-titles-cli.ts" --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"
 

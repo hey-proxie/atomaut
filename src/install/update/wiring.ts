@@ -37,7 +37,7 @@ import { hostInstallUpkeep } from "../host/host-install.ts";
 import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
 import { messageOf } from "../doctor/doctor-repair.ts";
 import type { UpdateDependencies, Channel } from "./index.types.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ServiceDependencies } from "../service.ts";
 import type { Environment } from "../paths.types.ts";
 import type { HerdrSeams, HostFilePin, ListenerNoteView, WiringFacts } from "./wiring.types.ts";

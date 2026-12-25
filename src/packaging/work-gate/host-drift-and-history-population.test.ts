@@ -16,7 +16,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decide } from "./gate-builders-fixture.ts";
 import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions } from "./host-drift-and-history-population.types.ts";
 import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";

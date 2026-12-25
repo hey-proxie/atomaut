@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { installedHome } from "../../tool-copy/host-tool.test.support.ts";
 import { dependencies } from "../fake-machine-fixture.ts";
 import { hostToolChecks } from "./host-tool-row.ts";

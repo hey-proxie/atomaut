@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
 import { appendEvents, eventsForRow, readStore, TraceEvent } from "./store.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
 

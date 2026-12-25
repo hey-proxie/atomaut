@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { gitStandIn } from "./git-stand-in.test.support.ts";

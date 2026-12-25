@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A leaf: it imports only `node:*`, the git-env scrubber, `claim-labels.ts` and `herdr-agents.ts`, so `work-gate.ts` (which runs before any `pnpm install`)
+ * A leaf: it imports only `node:*`, the git-environment scrubber, `claim-labels.ts` and `herdr-agents.ts`, so `work-gate.ts` (which runs before any `pnpm install`)
  * and `wake.ts` can both import it without one importing the other.
  */
 import { resolve } from "node:path";

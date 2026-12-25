@@ -13,7 +13,7 @@ import type { OldHost } from "../../install/update/update-cut-short-fixture.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { oldEnvironmentOf, startAutoUpdate, updaterState } from "./reads.ts";
 import type { ReadCase, Said } from "./reads.types.ts";

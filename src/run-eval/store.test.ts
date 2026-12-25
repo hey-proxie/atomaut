@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { loadRun, parseRef, runFileName, setNameOf, storeRun } from "./store.ts";
 import type { RunOptions, StoredRun } from "./store.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

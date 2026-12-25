@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -16,7 +16,7 @@ import { heldRuns } from "../pool-start/pool-figures.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { stillMovedWords, repositoryHoldRoute } from "./release-route.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { releaseRepository } from "./holds.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";

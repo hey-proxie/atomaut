@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, queuePublish, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, pauseQueue, resumeQueue } from "./queue-transitions.ts";

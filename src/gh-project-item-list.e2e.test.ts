@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "./lib/once-per-input.test.support.ts";
 import { settle } from "./gh-ledger/settle-points.ts";

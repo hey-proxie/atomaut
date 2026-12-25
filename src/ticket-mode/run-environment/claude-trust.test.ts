@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
 import { trustSentence } from "../pane-screen/safety-prompt.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";

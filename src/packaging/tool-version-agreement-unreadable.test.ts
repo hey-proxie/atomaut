@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { ResolvedCiRun, RunnerReading, RunnerVersionReading, UnreadableReading } from "./tool-version-agreement-unreadable.types.ts";
 
 const SCRATCH = temporaryDirectory("tool-version-unreadable-");

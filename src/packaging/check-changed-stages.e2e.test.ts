@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const SLEEP_MS = 1000;
 

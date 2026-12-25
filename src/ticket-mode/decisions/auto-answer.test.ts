@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { answerPrompt, decide, canAutoAnswer, messageOf, replyOf, resultOf, SOURCE_CHARS, sourcesFor, UnreadableSource } from "./auto-answer.ts";
 import type { Source } from "./auto-answer.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";

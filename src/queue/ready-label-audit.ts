@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
 export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
 export {READY_LABEL} from "../claims/claim-labels.ts";

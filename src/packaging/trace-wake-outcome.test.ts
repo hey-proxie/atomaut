@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { attributed } from "../sessions/prompt-session.ts";
 import { HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { DIRECT_RECORD_FILE } from "../sessions/prompt-session.ts";

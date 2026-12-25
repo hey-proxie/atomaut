@@ -22,7 +22,7 @@ import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import { carryBranch, branchCheckedOutLocally } from "../worktree/carry-branch.ts";
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { CarriedDiffstat, CarryRefusal, CommitSpec, GitCall, GitOptions, RemovalLineWithDisk, StampCall } from "./carry-branch.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");

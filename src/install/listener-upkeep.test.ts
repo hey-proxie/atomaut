@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { onboard } from "./onboard.ts";
 import { onboardWorld, KEY, options } from "./onboard/onboard-world-fixture.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";

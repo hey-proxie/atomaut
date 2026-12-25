@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { changesOf, SAID_FILE, sayRowChanges } from "./plugin-row-changes.ts";
 
 const failing = (detail: string) => ({ name: "merge flow", ok: false, detail, fix: "add the flow" });

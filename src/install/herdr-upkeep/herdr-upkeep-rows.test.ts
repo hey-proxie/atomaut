@@ -9,7 +9,7 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { NEW_ID, pluginsJson, REPO } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";

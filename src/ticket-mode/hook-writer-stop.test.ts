@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./ticket-source/outcome.ts";
 import { WRITER_FILE } from "./worker-files/worker-files.ts";

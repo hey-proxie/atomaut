@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
 

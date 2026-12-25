@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import * as unpark from "../queue/unpark-satisfied.ts";
 import { githubIo } from "../queue/unpark-satisfied.ts";
 

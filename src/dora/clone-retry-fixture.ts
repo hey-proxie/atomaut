@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { CloneFailure, CloneMaker, RetryAttempt } from "./clone-retry-fixture.types.ts";
 
 /** `git clone --no-tags` of `from` into `to`. */
@@ -40,7 +40,7 @@ function isRetryAfterRemovedClone({ attempt, error }: RetryAttempt): boolean {
   return attempt < 2 && isRemovedUnderIt;
 }
 
-const FIXTURE = fileURLToPath(new URL("../lib/tmp-fixture.ts", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("../lib/temporary-fixture.ts", import.meta.url));
 
 /**
  * A child that makes a `temporaryDirectoryForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made.

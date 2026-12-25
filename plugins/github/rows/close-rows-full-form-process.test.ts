@@ -15,7 +15,7 @@ import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.suppo
 import type { Said, StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 import { main } from "../../../src/close-rows-for-merged-pr.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CloserRowState } from "./close-rows-full-form-process.types.ts";
 
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";

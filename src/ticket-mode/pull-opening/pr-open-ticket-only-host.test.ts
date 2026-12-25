@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffBaseOf } from "../../pulls/pr-open.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
 import type { PrOpenRun } from "./pr-open-ticket-only-host.types.ts";

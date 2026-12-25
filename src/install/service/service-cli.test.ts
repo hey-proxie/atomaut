@@ -2,7 +2,7 @@
 // no-token: none -- runs `stop` and `status` of herdr in this process against a HOME and a host file that do not exist, so each refuses before it reaches herdr or a service manager
 import { test } from "node:test";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CommandAnswer } from "./service-cli.types.ts";
 import { crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
 import { runCommand } from "../shell-command/command-exit.ts";

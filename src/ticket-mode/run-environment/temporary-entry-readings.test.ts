@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readingLine, TemporaryHistory, hasStayedUnder, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS, temporaryHistoryByDay } from "./temporary-entry-readings.ts";
 import type { ErrorLine, SilencedRun } from "./temporary-entry-readings.types.ts";
 

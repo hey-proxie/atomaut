@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installedHome } from "../tool-copy/host-tool.test.support.ts";
 import { FORMAT_VERSION, formatOf, HOST_MIGRATIONS, migrateHostFormat } from "./host-format.ts";
 import type { HostFormatMove, HostMigration, RanHost } from "./host-format.types.ts";

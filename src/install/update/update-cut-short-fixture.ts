@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { launcherText } from "../shell-command/launcher.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { byText } from "../../lib/by-text.ts";

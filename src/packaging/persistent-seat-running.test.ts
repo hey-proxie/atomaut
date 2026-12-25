@@ -14,7 +14,7 @@ import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/rel
 import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 const scratch = temporaryDirectoryForFile("seat-3539-");

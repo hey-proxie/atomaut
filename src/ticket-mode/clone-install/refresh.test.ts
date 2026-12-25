@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PublishedAt } from "../../release-age/release-age.types.ts";
 import { refreshClone, stampPath } from "./refresh.ts";
 import type { CloneUnderTest, InCloneUse, RefreshDependencies, World } from "./refresh.types.ts";

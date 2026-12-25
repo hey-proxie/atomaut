@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
 import { putReading, main } from "./put-command.ts";

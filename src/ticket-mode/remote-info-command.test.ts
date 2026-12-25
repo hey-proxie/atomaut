@@ -2,7 +2,7 @@
 // no-token: gh -- the key is a file in a temporary directory; nothing is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { remoteInfo } from "./remote-info-command.ts";
 import { parseTicketSettings } from "./settings/settings.ts";

@@ -7,7 +7,7 @@ import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/sour
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { briefText, workerFlags } from "../ticket-mode/worker-files/worker-files.ts";
 import { rmSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { lessonsDirectory, lessonsPath, writeLessons, type Lesson } from "../ticket-mode/retro/lessons-store.ts";
 import { evalBrief, evalSettings, hostLessons, tokensOfResult, workerArguments } from "./worker.ts";
 import type { HostBrief, Place } from "./worker.types.ts";

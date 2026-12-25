@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 
 /** A new directory under `root` holding a folder with two files, and six files of its own, each name starting `prefix`. Nine entries in all, counting the folder. */

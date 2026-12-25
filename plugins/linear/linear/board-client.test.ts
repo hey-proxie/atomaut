@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { realExecAsync } from "../../src/plugins/real-seams.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import type { Scenario, ScenarioRun, StubPrograms } from "./start-holds-no-loop.types.ts";

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";

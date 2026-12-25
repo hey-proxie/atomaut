@@ -8,7 +8,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "./tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./temporary-fixture.ts";
 
 /**
  * Write a copy of the host this process runs under that declares no `stateDir`, and return its path: what a child's `ATOMAUT_HOST` names so that its

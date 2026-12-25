@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
-import { removeAll, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { removeAll, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

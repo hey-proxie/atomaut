@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";

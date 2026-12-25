@@ -3,7 +3,7 @@
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

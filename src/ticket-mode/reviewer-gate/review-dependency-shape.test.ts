@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
 import type { Form, CheckoutPair, FormBody, FormSessionBody, Restore, StubLog, WorkspaceManifest } from "./review-dependency-shape.types.ts";

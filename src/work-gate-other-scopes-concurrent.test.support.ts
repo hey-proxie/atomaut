@@ -2,7 +2,7 @@
 import { SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { trunkOfCodeRepository } from "./trunk/trunk-red.ts";
 import { scopesOf } from "./work-gate/vocabulary.ts";

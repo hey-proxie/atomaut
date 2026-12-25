@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { programEnvironment } from "./bin.ts";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { stateDirectory } from "./messaging/listen.ts";
 
 const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));

@@ -24,7 +24,7 @@ const CHECKS: readonly ReleaseAgeCheck[] = [
   (ci) => (cliStep(ci)?.run?.includes("--lockfile ui/pnpm-lock.yaml") ? null : "the CLI is not given --lockfile ui/pnpm-lock.yaml"),
   (ci) => (cliStep(ci)?.if?.includes("touched") ? null : "the CLI step is not conditional on the lockfile having changed"),
   (ci) => (scriptOf(ci.jobs["release-age"]).includes("yaml@^2.9.0") ? null : "yaml is not installed for the CLI"),
-  (ci) => (scriptOf(ci.jobs["release-age"]).includes("src/lib/git-env.ts") ? null : "the CLI's git-env import is not copied beside it"),
+  (ci) => (scriptOf(ci.jobs["release-age"]).includes("src/lib/git-environment.ts") ? null : "the CLI's git-environment import is not copied beside it"),
   (ci) => (Array.isArray(ci.jobs.gate?.needs) && ci.jobs.gate.needs.includes("release-age") ? null : "gate does not need the `release-age` job"),
   (ci) => (scriptOf(ci.jobs.gate).includes("${{ needs.release-age.result }}") ? null : "gate's script does not read the release-age job's result"),
 ];

@@ -9,9 +9,9 @@ import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { JobOutcome, JobRunner, ScriptRun, ScriptStep, ScriptWorkflow, SharedCheckout, StepOutcome } from "./ci-job-script.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filter with it");
@@ -91,7 +91,7 @@ function mergeCheckout(): string {
   git("init", "-q", "-b", "main");
   cpSync(`${REPO}src/test-titles`, join(directory, "src", "test-titles"), { recursive: true, filter: (path) => !path.endsWith(".test.ts") });
   mkdirSync(join(directory, "src", "lib"));
-  cpSync(`${REPO}src/lib/git-env.ts`, join(directory, "src", "lib", "git-env.ts"));
+  cpSync(`${REPO}src/lib/git-environment.ts`, join(directory, "src", "lib", "git-environment.ts"));
   commit(`test("one", f);\ntest("two", f);\n`);
   git("checkout", "-q", "-b", "change");
   commit(`test("one", f);\n`);

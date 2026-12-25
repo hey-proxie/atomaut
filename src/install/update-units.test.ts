@@ -10,7 +10,7 @@ import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
 import type { RanProgram, ThroughCase } from "./update-units.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 import assert from "node:assert/strict";
 

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { dirname as directoryOf, join as joinPath } from "node:path";
 import { SNAPSHOT_DIR } from "../../board/board-snapshot.ts";
 import { commonGitDirectoryOf, snapshotDirectoryFor } from "../../board/board-snapshot-scope.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 

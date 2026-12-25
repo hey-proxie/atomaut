@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isEntryScript, lintCacheKey } from "../../scripts/lint-cache.ts";
 import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 

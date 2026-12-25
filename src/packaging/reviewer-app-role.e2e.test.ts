@@ -10,13 +10,13 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { REVIEWER_APP, parse, REVIEWER_ROLE, renderedFor, BOT } from "./reviewer-app-role.test.support.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 
 

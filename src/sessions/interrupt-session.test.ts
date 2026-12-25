@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { homeSeatSession } from "../seat/seat-session.ts";
 import { interruptSession, main } from "./interrupt-session.ts";
 import type { LiaisonCommandOptions } from "./interrupt-session.types.ts";

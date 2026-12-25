@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {

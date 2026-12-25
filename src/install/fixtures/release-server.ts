@@ -33,7 +33,7 @@ function answerWithFile(response: ServerResponse, root: string, file: string): v
   createReadStream(file).pipe(response);
 }
 
-/** Every server a test started, stopped after the test: `afterEach` comes from `node:test` as an ESM import, as `tmp-fixture.ts` explains, so rstest hooks it. */
+/** Every server a test started, stopped after the test: `afterEach` comes from `node:test` as an ESM import, as `temporary-fixture.ts` explains, so rstest hooks it. */
 const started = new Set<ReleaseServer>();
 afterEach(() => { for (const server of started) server.stop(); started.clear(); });
 

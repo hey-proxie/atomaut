@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
 import { reportLines } from "./report.ts";
 import { Tally } from "./tally.ts";

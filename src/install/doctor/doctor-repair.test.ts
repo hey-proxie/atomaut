@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import type { Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair, editHostFile, realRepairSeams, repairAll } from "./doctor-repair.ts";

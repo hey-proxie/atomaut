@@ -23,7 +23,7 @@ import { firstLine, openPane, closedNote, herdrRun } from "../agents/herdr-agent
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import { unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
 import { reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import type { ReviewerApp } from "../ticket-mode/reviewer-gate/reviewer-environment.types.ts";

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { liveRunCount } from "./live-runs.ts";
 import { enqueue, writerStatus, type Queue } from "./queue-entries-and-outcomes.ts";

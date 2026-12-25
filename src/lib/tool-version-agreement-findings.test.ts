@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 import { agreement, readFacts } from "./tool-version-agreement.ts";
 import { toolVersionFindings } from "../host-units/host-drift-findings-and-notes.ts";
 

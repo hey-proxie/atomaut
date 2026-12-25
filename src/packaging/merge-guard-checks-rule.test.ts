@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { lookupCheckRuns } from "../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

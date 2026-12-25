@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cardOf, main, runCommand } from "./card-command.ts";
 import type { Card, ReviewedHead, InstanceFiles } from "./card-command.types.ts";
 import { openQueueFiles } from "./queue-store/files.ts";

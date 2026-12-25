@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { RunResult, ServiceName, ServiceState, ServiceDependencies } from "../service.ts";

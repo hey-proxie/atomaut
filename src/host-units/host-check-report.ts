@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { namesIn } from "./shipped-unit-texts-and-declarations.ts";
 import { remedy, type Finding } from "./host-drift-findings-and-notes.ts";
 import type { CheckoutReading, ReadDirectoryOption } from "./host-check-report.types.ts";

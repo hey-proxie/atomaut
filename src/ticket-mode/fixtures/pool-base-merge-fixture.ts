@@ -3,7 +3,7 @@
  * and the worlds the watch runs over. Every test of this folder reads them from here.
  */
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

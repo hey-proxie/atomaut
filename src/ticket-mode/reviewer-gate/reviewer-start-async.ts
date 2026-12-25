@@ -28,7 +28,7 @@ import type { LinkResult } from "./index.types.ts";
 import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
 import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemoveCheckoutRequest, RemovalFailure, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun, InvocationRun } from "./reviewer-start-async.types.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ReviewerApp } from "./reviewer-environment.types.ts";
 import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
 import type { ReviewDiff } from "./review-diff.types.ts";

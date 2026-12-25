@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blankComments } from "./blank-comments.ts";
-import { sandboxGitEnvironment } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";

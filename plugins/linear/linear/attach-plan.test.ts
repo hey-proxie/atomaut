@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import { linear, planning, signed, done, notDone } from "./linear-fixture.ts";
 import type { ErrorWithStatus } from "./attach-plan.types.ts";

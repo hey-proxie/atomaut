@@ -2,7 +2,7 @@
 // no-token: none -- herdr, `git ls-remote`, herdr.dev and the service manager are stand-ins; the status file is written into a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { RunResult } from "./service.ts";
 import {
   describeInstalled, fetchHerdrNewest, reinstallPlugin, isHerdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { main } from "../../scripts/check-changed.ts";
 import { lintCacheFile, lintCacheKey } from "../../scripts/lint-cache.ts";
 import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../scripts/warm-caches.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 import type { CloneProject, PackageManifestScripts } from "./check-changed-warm-caches.types.ts";
 

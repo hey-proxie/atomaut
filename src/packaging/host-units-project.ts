@@ -16,7 +16,7 @@
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 /** This checkout: the tool is its own tree, whatever the project it serves looks like. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));

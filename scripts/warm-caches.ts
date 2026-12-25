@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
-import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import { lintCacheFile, lintCacheKey } from "./lint-cache.ts";
 import type { Say, Passed, CommonDirectoryOf, CacheAct, WarmCacheSeams } from "./warm-caches.types.ts";
 

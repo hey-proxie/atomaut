@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey.ts";
 import type { Result } from "../readings/survey.types.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { BatchAnswers, BatchRunner, ExitedError, FailedResult, RecordingHost } from "./survey-helper.types.ts";

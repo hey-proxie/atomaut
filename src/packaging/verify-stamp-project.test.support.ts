@@ -7,8 +7,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";
 import type { Manifest, Memory, Stamp, StampOver, StampProject, VerifyCommand } from "./verify-stamp-project.test.support.types.ts";
 

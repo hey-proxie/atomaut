@@ -13,7 +13,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const REPOS = ["a11ign/one", "a11ign/two", "a11ign/three"];

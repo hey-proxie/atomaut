@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
 import { newerVersionSettings, versionSettingsOf } from "./version-settings.ts";
 import type { VersionFolderOptions } from "./version-settings.types.ts";

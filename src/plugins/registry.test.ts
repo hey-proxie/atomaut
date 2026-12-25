@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { FAKES } from "./built-in.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { blockSettings, buildCatalog, defaultCatalog, isTrackerConnector, doesOwnConnector, pluginNamed, pluginsOfConcern, trackerWritingOf } from "./registry.ts";

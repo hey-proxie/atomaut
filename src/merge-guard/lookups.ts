@@ -2,7 +2,7 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { delegates, rows } from "../plugins/rows.ts";
 import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-reads.ts";

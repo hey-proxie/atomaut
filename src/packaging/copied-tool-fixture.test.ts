@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { copyToolAndProject, installedRuntimeOverrides, toolFile } from "./copied-tool-fixture.ts";
 import type { DependencyManifest, StateDirectoryHost } from "./copied-tool-fixture.types.ts";
 
@@ -16,7 +16,7 @@ const stateDirectoryOf = (hostFile = ""): unknown => (JSON.parse(readFileSync(ho
 test("HEY-96: a copy's host declares no `stateDir`, and the copy is the `HOME` it is run with unless its caller names another", () => {
   assert.ok(stateDirectoryOf(process.env.ATOMAUT_HOST), "POSITIVE CONTROL: the run's host, which the copy's is made from, declares one");
   const root = temporaryDirectory("copied-tool-state-");
-  const entry = toolFile("src/lib/git-env.ts");
+  const entry = toolFile("src/lib/git-environment.ts");
   const { env } = copyToolAndProject(entry, [entry], root);
   assert.equal(stateDirectoryOf(env.ATOMAUT_HOST), undefined);
   assert.equal(env.HOME, root);

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { board } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { Acted, PluginRef, PluginsView } from "./plugins.types.ts";

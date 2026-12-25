@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { connect, createServer, type Server } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stringify } from "yaml";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
 import { receiveConfig } from "./render.ts";
 import type { StderrSoFar } from "./idle-connections-fixture.types.ts";

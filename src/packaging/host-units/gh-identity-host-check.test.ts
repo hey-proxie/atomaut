@@ -15,7 +15,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitDrift } from "../../host-units.ts";
 import { hostIdentityInstall, ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ProblemEntry, UnitEntry, UnitProblemEntry } from "./index.types.ts";
 
 /**

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";

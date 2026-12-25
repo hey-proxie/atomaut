@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
-import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

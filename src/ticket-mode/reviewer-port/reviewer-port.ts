@@ -17,7 +17,7 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
 import type { Clock, ClonedRepository, Clones, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerGate, ReviewKeep, ReviewWordEntry } from "./reviewer-port.types.ts";
 export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";

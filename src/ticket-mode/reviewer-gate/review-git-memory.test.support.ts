@@ -5,7 +5,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { GitAsync } from "./reviewer-start-async.types.ts";
 import type { MemoryWorld, GitCall, FetchOptions, StandInCommand } from "./review-git-memory.types.ts";
 

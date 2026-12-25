@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { GB, hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "../ticket-mode/jobserver/desk.test.support.ts";

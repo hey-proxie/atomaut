@@ -82,7 +82,9 @@ const importFile = async (path: string): Promise<Module> => {
   const copy: Module = await import(pathToFileURL(path).href);
   return Object.fromEntries(Object.entries(copy).map(([name, value]) => [TOOLCHAIN_NAMES[name] ?? name, value]));
 };
-export const toolchainModule = async (stem: string): Promise<Module> => import(`${TOOLCHAIN}/lib/${stem}`);
+/** The toolchain's name for a copy whose file is named otherwise here. */
+const TOOLCHAIN_MODULES: Readonly<Record<string, string>> = { "git-environment": "git-env" };
+export const toolchainModule = async (stem: string): Promise<Module> => import(`${TOOLCHAIN}/lib/${TOOLCHAIN_MODULES[stem] ?? stem}`);
 export const copyModule = async (stem: string): Promise<Module> => importFile(join(LIB, `${stem}.ts`));
 
 /** A copy of the real `stem` source and the files it imports, laid out as in `src/lib`, with `edit` applied to the stem's own text. */

@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
-import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";

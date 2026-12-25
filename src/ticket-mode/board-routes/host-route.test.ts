@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { allowClearing, readCompileCache, statusPath } from "../../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostRoute, pressureRead, readHost } from "./host-route.ts";
 import type { HostDependencies, LeaseFigures } from "./host-route.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";

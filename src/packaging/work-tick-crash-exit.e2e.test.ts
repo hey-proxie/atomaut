@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { EXIT } from "../work-tick.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { EntryRunOptions, TickStubs } from "./work-tick-crash-exit.e2e.types.ts";

@@ -96,7 +96,7 @@ test("A11-84 POSITIVE CONTROL: a fixture that calls the writer with no directori
 });
 
 test("A11-84 CONTROL: a test that passes its own host and makes a fixture directory is not flagged, and a comment that names a writer is not a call", () => {
-  const fixture = "import { hostIdentityInstall } from \"../host-units.ts\";\nimport { temporaryDirectory } from \"../lib/tmp-fixture.ts\";\n"
+  const fixture = "import { hostIdentityInstall } from \"../host-units.ts\";\nimport { temporaryDirectory } from \"../lib/temporary-fixture.ts\";\n"
     + "test(\"x\", () => { const root = temporaryDirectory(\"x-\"); hostIdentityInstall({ host: h, scriptDir: join(root, \"bin\"), out: () => {} }); });\n";
   assert.deepEqual(unfixturedWriters(fixture), []);
   const commented = "// tickRerenderGhWrapper() takes the real bin directory, which a test must not do\ntest(\"x\", () => {});\n";

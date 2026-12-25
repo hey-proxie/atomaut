@@ -5,7 +5,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Asked, IsReady, Subscribed } from "./fake-socket.types.ts";
 
 /** herdr's line for the agent of `pane` changing to `status`. */

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { TICKET_ONLY_FILE } from "./host-shapes.test.support.ts";
 import { DOCTOR, plainDoctorEnvironment } from "./migrate-host-doctor.test.support.ts";
 

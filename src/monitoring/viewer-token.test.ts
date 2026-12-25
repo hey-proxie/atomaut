@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { AccountRequest, ClosableServer, ListeningAddress, StandInAccount } from "./viewer-token.types.ts";
 

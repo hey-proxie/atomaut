@@ -15,7 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { ghWithin, readPrs } from "./work-gate/reads/read-memo-and-exit.ts";
 import type { GhRefusal, StubBody, ThrowingCall } from "./work-gate-gh-timeout.e2e.types.ts";
 

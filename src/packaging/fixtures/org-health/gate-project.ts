@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { PROJECT } from "./scratch-project.ts";
 
 writeFileSync(join(PROJECT, ".agent-org", "seats.json"), "not JSON\n");

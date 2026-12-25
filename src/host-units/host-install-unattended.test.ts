@@ -33,7 +33,7 @@ import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsU
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
 import { currentVersionName } from "../install/tool-copy/tool-install.ts";

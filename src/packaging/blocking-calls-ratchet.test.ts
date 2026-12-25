@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
-import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineText, grownFrom, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import type { GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
 import type { BaselineSeed } from "./blocking-calls-ratchet.types.ts";

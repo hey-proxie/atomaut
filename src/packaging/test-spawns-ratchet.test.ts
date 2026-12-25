@@ -84,7 +84,7 @@ test("the baseline says only what is true: every listed file exists and still br
 });
 
 test("NEGATIVE CONTROL: an entry that is no longer needed is reported", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  assert.deepEqual(noLongerNeeded(["src/lib/git-fixture.ts", "src/lib/git-env.ts"]), ["src/lib/git-env.ts"], "a file that starts nothing is named, and one that does is not");
+  assert.deepEqual(noLongerNeeded(["src/lib/git-fixture.ts", "src/lib/git-environment.ts"]), ["src/lib/git-environment.ts"], "a file that starts nothing is named, and one that does is not");
 });
 
 test("ACCEPTANCE: the baseline only shrinks: it lists no file its base did not, and never more than the first one did", (context) => {

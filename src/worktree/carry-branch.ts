@@ -13,7 +13,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { REPO } from "../project/project-identity.ts";
 import { parseWorktreeList } from "../lib/worktree-git.ts";
 import { stampWorktree } from "./worktree-owner.ts";

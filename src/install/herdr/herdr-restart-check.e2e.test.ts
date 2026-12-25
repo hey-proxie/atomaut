@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/resume-prompt.ts";
 import { main } from "./herdr-restart-check.ts";

@@ -14,7 +14,7 @@ import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
 import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
-import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { EffortSetting, GitStub } from "./index.types.ts";
 import type { DirectoryBody, DirectoryMaker, IdentityLocations, SystemctlFailure } from "./host-units-fixture.types.ts";
 
