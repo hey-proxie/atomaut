@@ -100,3 +100,11 @@ test("a failing row whose detail says it was rate limited is a warning with no r
     { name: "b", ok: false, detail: "acme has no project board #1", fix: "make one" }, { name: "c", ok: true, detail: "rate limit", fix: null }];
   assert.deepEqual(rateLimitsAsWarnings(rows), [{ name: "a", ok: true, warning: true, detail: "could not check: rate limited, retry after 2027-01-15T08:00:00Z", fix: "run `atomaut doctor` again after that time" }, rows[1], rows[2]]);
 });
+
+test("a write the routing wrapper holds for a rate limit keeps the wrapper's own words, so nobody makes it twice", async () => {
+  const held: ExecResult = { status: 75, stdout: "", stderr: "gh: API rate limit exceeded\ngh: QUEUED, NOT SENT: GitHub refused this call for a primary rate limit; do not repeat the command." };
+  const { asked, deps } = guarded((said) => (said === "auth token" ? done("t") : held));
+  assert.equal((await deps.execAsync("gh", ["api", "graphql"])).stderr, held.stderr);
+  assert.equal(deps.exec("gh", ["api", "graphql"]).stderr, held.stderr);
+  assert.ok(!asked.includes("gh api rate_limit"));
+});

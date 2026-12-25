@@ -257,3 +257,19 @@ test("HEY-75: a row that only could not read, for a rate limit, is a warning tha
   assert.deepEqual([found.ok, found.warning], [false, undefined]);
   assert.match(found.detail, /a11ign\/plugin: auto-merge is not allowed/);
 });
+
+test("HEY-75: a repository that could not be read for another reason still fails the row beside a rate limit, and an owner that is no organisation is not such a reason", async () => {
+  const limited = { status: 1, stdout: "", stderr: "rate limited, retry after 2026-12-25T10:32:00Z" };
+  const rowWhere = async (otherOwner: ExecResult) => {
+    const two = machine({ "a11ign/plugin": WITH_FLOW, "other/tool": WITH_FLOW });
+    const execAsync: typeof two.deps.execAsync = async (file, args, options) => {
+      if (file === "git") return two.deps.execAsync(file, args, options);
+      return args.some((arg) => arg.includes("\"other\"")) ? otherOwner : limited;
+    };
+    return (await mergeFlowChecks({}, { ...two.deps, execAsync }))[0];
+  };
+  const refused = await rowWhere({ status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)" });
+  assert.deepEqual([refused.ok, refused.warning, refused.repair?.item], [false, undefined, "access"]);
+  const person = await rowWhere({ status: 1, stdout: JSON.stringify({ data: { organization: null } }), stderr: "gh: Could not resolve to an Organization with the login of 'other'." });
+  assert.deepEqual([person.ok, person.warning], [true, true]);
+});

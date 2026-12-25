@@ -57,23 +57,32 @@ export async function mergeFlowChecks(settings: PluginSettings, deps: PluginDeps
   return [rowUnderLimit(readings, noted.until())];
 }
 
-/** `run`, with the latest time a rate-limited call of its said to ask again: the readings drop why a call failed. */
+/** What GitHub answers the listing of an owner that is a person's account, which is no failed read. */
+const NOT_AN_ORGANISATION = /could not resolve to an organization/i;
+
+/**
+ * `run`, with the latest time a rate-limited call of its said to ask again, or null where none was or a call failed for another reason: the readings drop why a call failed.
+ */
 function notingRateLimits(run: AsyncGh): Readonly<{ run: AsyncGh; until: () => string | null }> {
-  const times: string[] = [];
+  const failures: (string | null)[] = [];
   const noting: AsyncGh = (args) => run(args).catch((error: unknown) => {
-    times.push(...timeSaidBy(error));
+    failures.push(...timeSaidBy(error));
     throw error;
   });
-  return { run: noting, until: () => times.toSorted().at(-1) ?? null };
+  return { run: noting, until: () => latestOnly(failures) };
 }
 
-/** The time the failed call of `error` said to ask again, or none. */
-function timeSaidBy(error: unknown): string[] {
-  const until = error instanceof GhFailure ? rateLimitedUntilIn(error.stderr) : null;
-  return until === null ? [] : [until];
+/** The time the failed call of `error` said to ask again, null for another reason, and nothing for an answer that is no failure. */
+function timeSaidBy(error: unknown): (string | null)[] {
+  const said = error instanceof GhFailure ? error.stderr : "";
+  return NOT_AN_ORGANISATION.test(said) ? [] : [rateLimitedUntilIn(said)];
 }
 
-/** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what was not read and a call was rate limited `until` a time: a repository found without a flow still fails it. */
+/** The latest of `failures`' times, or null where there is none or one of them is no rate limit. */
+const latestOnly = (failures: readonly (string | null)[]): string | null =>
+  (failures.includes(null) ? null : (failures as string[]).toSorted().at(-1) ?? null);
+
+/** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what a rate limit left unread `until` a time: a repository found without a flow, or a call that failed for another reason, still fails it. */
 function rowUnderLimit(readings: Readings, until: string | null): PluginCheck {
   const row = mergeFlowRow(readings);
   const lacks = readings.repositories.some(({ flow }) => flow !== null && !hasMergeFlow(flow));
