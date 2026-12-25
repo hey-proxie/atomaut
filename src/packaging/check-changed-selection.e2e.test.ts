@@ -14,7 +14,7 @@ import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 /** A git repository on a `feature` branch of `main`, which holds one line in each of `names` under its root. */
 function repository(names: readonly string[]) {
   const root = temporaryDirectory("check-changed-repo-");
-  const git = (...args: string[]) => fixtureGit(root, ...args).trim();
+  const git = (...arguments_: string[]) => fixtureGit(root, ...arguments_).trim();
   git("init", "--quiet", "--initial-branch=main");
   for (const name of names) writeFileSync(join(root, name), "1\n");
   git("add", "-A");

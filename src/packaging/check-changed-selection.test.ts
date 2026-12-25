@@ -13,6 +13,8 @@ import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintS
 import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
 import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 import type { PlanGit } from "../../scripts/plan-git.ts";
+import type { RunnerSetupConfig, SuiteIncludeConfig } from "./check-changed-selection.types.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import { planSinceMain, repository, writeTree, type Checkout, type Tree } from "./check-changed-checkout.test.support.ts";
 
@@ -195,17 +197,17 @@ const TEMPORARY = 'import { temporaryDirectory } from "../lib/tmp-fixture.ts";\n
 const TRACKING_PROGRAM = '"git"';
 
 /** Does a test file at `path` with this `body` count as one that reads the repository's tree? */
-const reads = (body: string, path = "src/x.test.ts"): boolean => {
+const doesReadTree = (body: string, path = "src/x.test.ts"): boolean => {
   const raw = `${IMPORTS}${body}`;
   return readsRepositoryTree(loadSources(writeTree({ [path]: raw }), [path])[0]);
 };
 
 test("a listing below JSX text that holds a backtick is read in a .tsx file (HEY-128)", () => {
-  assert.equal(reads('const p = <p>press ` to open</p>;\nreaddirSync("src");\n', "src/x.test.tsx"), true);
+  assert.equal(doesReadTree('const p = <p>press ` to open</p>;\nreaddirSync("src");\n', "src/x.test.tsx"), true);
 });
 
 test("a listing below a .ts file's type assertion is read, because the assertion opens no element (HEY-128)", () => {
-  assert.equal(reads('const a = <any>x;\nreaddirSync("src");\n'), true);
+  assert.equal(doesReadTree('const a = <any>x;\nreaddirSync("src");\n'), true);
 });
 
 testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", [
@@ -234,7 +236,7 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "this file's own name", body: 'readdirSync(dirname(import.meta.filename));\n' },
   { name: "a member of this, in a file that names the repository", body: `${HERE}class Walker { root = HERE; walk() { return readdirSync(this.root); } }\n` },
 ], ({ body }) => {
-  assert.equal(reads(body), true);
+  assert.equal(doesReadTree(body), true);
 });
 
 testEach("a test that lists only what it made is not a tree reader (HEY-54)", [
@@ -247,7 +249,7 @@ testEach("a test that lists only what it made is not a tree reader (HEY-54)", [
   { name: "a listing that is only text in a string", body: `${HERE}const script = "readdirSync('runs')";\nscript;\n` },
   { name: "no listing", body: `${HERE}HERE;\n` },
 ], ({ body }) => {
-  assert.equal(reads(body), false);
+  assert.equal(doesReadTree(body), false);
 });
 
 test("a source change does not select a test that lists a temporary directory, and does select one that lists the source tree (HEY-54)", () => {
@@ -309,13 +311,13 @@ testEach("a change the graph cannot follow runs the whole suite", FALLBACKS, ({ 
 });
 
 test("the runner's setup files are the rstest config's globalSetup and setupFiles", () => {
-  const config = rstestConfig as { globalSetup?: string[]; setupFiles?: string[] };
-  assert.deepEqual([...RUNNER_SETUP_FILES].sort(), [...(config.globalSetup ?? []), ...(config.setupFiles ?? [])].sort());
+  const config = rstestConfig as RunnerSetupConfig;
+  assert.deepEqual([...RUNNER_SETUP_FILES].toSorted(compareCodeUnits), [...(config.globalSetup ?? []), ...(config.setupFiles ?? [])].toSorted(compareCodeUnits));
 });
 
 test("SUITE_TEST_FILES is the rstest config's include", () => {
-  const config = rstestConfig as { include?: string[] };
-  assert.deepEqual(SUITE_TEST_FILES.map(({ root, suffix }) => `${root}**/*${suffix}`).sort(), [...(config.include ?? [])].sort());
+  const config = rstestConfig as SuiteIncludeConfig;
+  assert.deepEqual(SUITE_TEST_FILES.map(({ root, suffix }) => `${root}**/*${suffix}`).toSorted(compareCodeUnits), [...(config.include ?? [])].toSorted(compareCodeUnits));
 });
 
 test("suiteTestFiles keeps only what the rstest config's include runs", () => {
@@ -432,8 +434,8 @@ testEach("the arguments are --plan and --base <ref>, and anything else is refuse
 });
 
 test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {
-  const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
-  assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
+  const environment = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
+  assert.deepEqual(suiteEnvironment(environment), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
 });
 
 test("the suite counts the programs each test file starts, as CI does, so a unit test that starts one is refused before the push; on another platform than Linux the numbers do not hold and it does not count", () => {

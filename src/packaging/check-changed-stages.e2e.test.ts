@@ -34,37 +34,35 @@ const child = (name: string, program: string): Stage => ({ kind: "child", name, 
 const sleeper = (name: string, marker: string, status = 0): Stage => child(name, `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(${status}); }, ${SLEEP_MS})`);
 
 /**
- * An inline stage that sleeps a second in a child of its own, as the tests stage does, prints `marker` and exits with `status`.
- * @param name the stage's name
+ * An inline stage named `tests` that sleeps a second in a child of its own, as the tests stage does, prints `marker` and exits with 0.
  * @param marker what it prints
- * @param status how it exits
  * @returns the stage
  */
-const inlineSleeper = (name: string, marker: string, status = 0): Stage => ({
+const inlineSleeper = (marker: string): Stage => ({
   kind: "inline",
-  name,
-  run: (out) => spawnSync(process.execPath, ["-e", `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(${status}); }, ${SLEEP_MS})`], { stdio: ["inherit", out, out] }).status ?? 1,
+  name: "tests",
+  run: (out) => spawnSync(process.execPath, ["-e", `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(0); }, ${SLEEP_MS})`], { stdio: ["inherit", out, out] }).status ?? 1,
 });
 
 test("lint, typecheck and tests run side by side: the run takes about one stage's time, and the output is in the stages' order", async () => {
   const started = Date.now();
-  const { printed } = await capture(() => runStages([sleeper("lint", "LINT-MARKER"), sleeper("typecheck", "TYPECHECK-MARKER"), inlineSleeper("tests", "TESTS-MARKER")]));
+  const { printed } = await capture(() => runStages([sleeper("lint", "LINT-MARKER"), sleeper("typecheck", "TYPECHECK-MARKER"), inlineSleeper("TESTS-MARKER")]));
   const took = Date.now() - started;
   assert.ok(took < 2500, `three one-second stages took ${took} ms: they ran one after the other`);
   const at = ["== lint ==", "LINT-MARKER", "== typecheck ==", "TYPECHECK-MARKER", "== tests ==", "TESTS-MARKER"].map((text) => printed.indexOf(text));
   assert.ok(at.every((place, index) => place >= 0 && (index === 0 || place > at[index - 1])), `the output is not in the order lint, typecheck, tests:\n${printed}`);
-  for (const name of ["lint", "typecheck", "tests"]) assert.match(printed, new RegExp(`== ${name} == \\(\\d+\\.\\d s\\)`), `${name}'s heading carries a time`);
+  for (const name of ["lint", "typecheck", "tests"]) assert.match(printed, new RegExp(String.raw`== ${name} == \(\d+\.\d s\)`), `${name}'s heading carries a time`);
 });
 
 test("the time of a child stage is its own, not the time the run waited for the tests: a stage that ends first is not charged the slower one's wait", async () => {
-  const { answer } = await capture(() => runStages([child("lint", "process.exit(0)"), inlineSleeper("tests", "T")]));
+  const { answer } = await capture(() => runStages([child("lint", "process.exit(0)"), inlineSleeper("T")]));
   const lint = answer.stages.find((stage) => stage.name === "lint");
   assert.ok(lint !== undefined && lint.ms < 500, `lint took ${lint?.ms} ms though it ended at once and the tests took a second`);
   assert.ok(answer.wallMs >= SLEEP_MS - 50);
 });
 
 test("a failed stage does not stop another: every failure is named, in the stages' order, and the stage after them still ran", async () => {
-  const { printed, answer } = await capture(() => runStages([sleeper("lint", "LINT-MARKER", 1), sleeper("typecheck", "TYPECHECK-MARKER", 2), inlineSleeper("tests", "TESTS-MARKER")]));
+  const { printed, answer } = await capture(() => runStages([sleeper("lint", "LINT-MARKER", 1), sleeper("typecheck", "TYPECHECK-MARKER", 2), inlineSleeper("TESTS-MARKER")]));
   assert.deepEqual(failedStages(answer), ["lint", "typecheck"]);
   assert.deepEqual(answer.stages.map((stage) => stage.status), [1, 2, 0]);
   assert.match(printed, /TESTS-MARKER/, "the tests ran");
@@ -72,13 +70,13 @@ test("a failed stage does not stop another: every failure is named, in the stage
 });
 
 test("the last line of a run that passed names the run's time and each stage's", async () => {
-  const { answer } = await capture(() => runStages([child("lint", "0"), child("typecheck", "0"), inlineSleeper("tests", "T")]));
+  const { answer } = await capture(() => runStages([child("lint", "0"), child("typecheck", "0"), inlineSleeper("T")]));
   assert.match(describeRun(answer), /^check:changed: passed in [1-2] s \(lint \d+ s, typecheck \d+ s, tests 1 s\)$/);
 });
 
 test("a stage that cannot start has failed, and the others still run", async () => {
   const missing: Stage = { kind: "child", name: "lint", command: "/nonexistent/stage-command", args: [], cwd: process.cwd() };
-  const { answer } = await capture(() => runStages([missing, inlineSleeper("tests", "T")]));
+  const { answer } = await capture(() => runStages([missing, inlineSleeper("T")]));
   assert.deepEqual(failedStages(answer), ["lint"]);
 });
 
@@ -92,8 +90,8 @@ test("an inline stage that throws has failed, says why in its output, and leaves
 
 test("a megabyte of lint output while the tests stage blocks this process does not hang the run, and all of it is printed", async () => {
   const megabyte = 1024 * 1024;
-  const lint = child("lint", `process.stdout.write("x".repeat(${megabyte}) + "\\nEND-OF-LINT\\n")`);
-  const { printed, answer } = await capture(() => runStages([lint, inlineSleeper("tests", "TESTS-MARKER")]));
+  const lint = child("lint", String.raw`process.stdout.write("x".repeat(${megabyte}) + "\nEND-OF-LINT\n")`);
+  const { printed, answer } = await capture(() => runStages([lint, inlineSleeper("TESTS-MARKER")]));
   assert.deepEqual(failedStages(answer), []);
   assert.ok(printed.length >= megabyte, `only ${printed.length} characters were printed`);
   assert.match(printed, /END-OF-LINT/);

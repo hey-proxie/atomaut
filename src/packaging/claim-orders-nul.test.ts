@@ -15,19 +15,19 @@ const continuation = (claim: string) => `${JSON.stringify({ kind: "continuation"
  * it is read, and padding warns about nothing.
  */
 function record(raw: string) {
-  const dir = mkdtempSync(join(tmpdir(), "claim-orders-nul-"));
-  const path = join(dir, "claim-orders");
+  const directory = mkdtempSync(join(tmpdir(), "claim-orders-nul-"));
+  const path = join(directory, "claim-orders");
   try {
     return countsOfWritten(path, raw);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 function countsOfWritten(path: string, raw: string) {
   writeFileSync(path, raw);
   const warned: string[] = [];
-  const read = claimOrdersIn(path, { warn: (line) => warned.push(line) });
+  const read = claimOrdersIn(path, { warn: (line) => { warned.push(line); } });
   return { counts: read.counts, warned };
 }
 

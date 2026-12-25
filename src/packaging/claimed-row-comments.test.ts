@@ -27,6 +27,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { ClaimedHostOptions, EndRead, PageRow } from "./claimed-row-comments.types.ts";
 
 const ROW = 3566;
 const SESSION = "worker-3566";
@@ -51,9 +52,6 @@ const MERGED = [{ number: 302, headRefName: BRANCH, mergedAt: at(60), title: "th
 /** What `readClaimedRowComments` is handed in place of `gh`: the fake code host acts on its own state, so a read that reached it would be a read that went around the code host. */
 const noGh = (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); };
 
-/** How the end-of-row read (`newestCommentsOf`) is answered: from the world, refused, or with an answer that carries no row (a refusal that is a value, not a throw). */
-type EndRead = "answer" | "throws" | "null" | "carries no row";
-
 function assertCappedRowSkipped(end: EndRead): void {
   claimedHost({ ...ROWS_OVER_THE_CAP, 77: commentsOf(3, [1]) }, { end });
   const page = readClaimedRowComments(noGh)!;
@@ -66,7 +64,7 @@ function assertCappedRowSkipped(end: EndRead): void {
  * comments of a row, oldest first, as a connection that selects `comments(first:100)` does (the cap is the fake's: `withSelectedCommentsPage`), and its end-of-row read answers the LAST 100. `asked(op)`
  * are the requests the code host was given, in order. `end` makes the end-of-row read fail the way GitHub fails it.
  */
-function claimedHost(rows: Record<number, object[]>, { end = "answer" }: { end?: EndRead } = {}) {
+function claimedHost(rows: Record<number, object[]>, { end = "answer" }: ClaimedHostOptions = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   for (const [number, comments] of Object.entries(rows)) {
@@ -76,7 +74,7 @@ function claimedHost(rows: Record<number, object[]>, { end = "answer" }: { end?:
   if (end === "throws") world.failures.set("newestCommentsOf", new Error("HTTP 502"));
   const watched = watchedRows(host);
   if (end === "null") watched.host.rows!.newestCommentsOf = () => null;
-  if (end === "carries no row") watched.host.rows!.newestCommentsOf = () => new Map();
+  else if (end === "carries no row") watched.host.rows!.newestCommentsOf = () => new Map();
   substituteCodeHost(watched.host);
   return { world, asked: (op: string) => watched.calls.filter((call) => call.op === op).map((call) => call.request) };
 }
@@ -87,7 +85,7 @@ const io = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: ()
  * What the claim-stall pass makes of a page for the row: `skip`, a release order, or neither (HELD).
  * @param page the rows a read returned, each with its number and comments
  */
-function verdictOn(page: { number: number; comments: object[] }[]) {
+function verdictOn(page: PageRow[]) {
   const comments = page.find((r) => r.number === ROW)?.comments ?? [];
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: MERGED, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, io);
   if ("skip" in facts) return { verdict: "skip", why: facts.skip };
@@ -119,7 +117,7 @@ test("#3821 the same fixture with 99 comments is HELD before and after (the cont
   assert.equal(verdictOn(readClaimedRowComments(noGh)!).verdict, "held");
   assert.equal(asked("readRowsByLabel").length, 1, "#5050: the one by-label read is the list");
   assert.deepEqual([asked("readRowsByLabel")[0].label, asked("readRowsByLabel")[0].state], [CLAIM_LABEL, "OPEN"], "of the OPEN claimed rows");
-  assert.match(asked("readRowsByLabel")[0].select, new RegExp(`comments\\(first:${ISSUE_LIST_COMMENT_CAP}\\)`), "asking each row's first 100 comments, which is what the cap is");
+  assert.match(asked("readRowsByLabel")[0].select, new RegExp(String.raw`comments\(first:${ISSUE_LIST_COMMENT_CAP}\)`), "asking each row's first 100 comments, which is what the cap is");
   assert.equal(asked("newestCommentsOf").length, 0, "a row under the cap is read whole, so a healthy tick pays nothing beyond the one list read");
 });
 
@@ -148,6 +146,6 @@ test("#3821 two capped rows cost ONE end-of-row read, and it asks for those rows
   assert.equal(asked("newestCommentsOf").length, 1);
   assert.deepEqual(asked("newestCommentsOf")[0].numbers.toSorted((a: number, b: number) => a - b), [3566, 3600], "the 3-comment row is not asked about");
   assert.equal(asked("newestCommentsOf")[0].last, ISSUE_LIST_COMMENT_CAP, "each row's last 100");
-  assert.deepEqual(page.map((r) => r.number).sort((a, b) => a - b), [77, 3566, 3600]);
+  assert.deepEqual(page.map((r) => r.number).toSorted((a, b) => a - b), [77, 3566, 3600]);
   assert.equal(page.find((r) => r.number === 3600)!.comments.at(-1).body, "comment 150");
 });
