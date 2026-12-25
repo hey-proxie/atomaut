@@ -12,14 +12,11 @@ export class TimeLimitError extends Error {}
  * @param what the step, as the message names it
  * @param promise the wait to bound: `ms` passes first and it becomes a rejection
  */
-export async function withinTime<T>(ms: number, what: string, promise: Promise<T>): Promise<T> {
+export function withinTime<T>(ms: number, what: string, promise: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new TimeLimitError(`\`${what}\` did not finish within ${ms / MS_PER_SECOND}s`)), ms);
   });
-  try {
-    return await Promise.race([promise, expired]);
-  } finally {
-    clearTimeout(timer);
-  }
+  // eslint-disable-next-line unicorn/prefer-await -- an async function settles a turn later, and the queue's pass then sees a read end too soon (pool-start-reads.test.ts)
+  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }

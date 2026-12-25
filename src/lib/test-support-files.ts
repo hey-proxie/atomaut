@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-const TEST_SUPPORT_NAME = /(?:-(?:fixture|fake|fixtures)|\/fixture|\.test\.support)\.ts$/;
+const TEST_SUPPORT_NAME = /(?:-(?:fixture|fake|fixtures)|\/fixture|\.test\.support)(?:\.types)?\.ts$/;
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*"(\.[^"]+)"/g;
 
 /**
