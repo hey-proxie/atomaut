@@ -5,7 +5,7 @@
  *
  * A run may not manage the host's services, so a check that asks for a planted failure had no way to make one. This command owns the unit it makes: a oneshot under a fresh name that exits 1, which systemd
  * keeps nothing of (`--collect`), then the same name run once more, successfully, so it is not "failing now". It takes no argument, so it cannot start anything else.
- * Exit 0 listed within a minute and cleared; exit 1 planted but not listed within a minute, or listed and not cleared; exit 2 for any argument; exit 3 when it could not plant or could not read.
+ * Exit 0 listed within a minute and cleared; exit 1 planted but not listed within a minute, or listed and not cleared; exit 2 for any argument; exit 3 when it could not plant, could not read, or was stopped before it knew.
  */
 import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -33,7 +33,7 @@ const MS_PER_SECOND = 1_000;
 const USAGE = "usage: atomaut ticket:plant-failure (it takes no argument)";
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-const EXIT = { listed: 0, notListed: 1, usage: 2, cannot: 3 } as const;
+const EXIT = { listed: 0, failed: 1, usage: 2, cannot: 3 } as const;
 
 /** What the command reads and does: the machine's systemd and clock, the board's errors read, the new unit's suffix, and whether it was asked to stop. */
 export type PlantDeps = Readonly<{
@@ -46,8 +46,8 @@ export type PlantDeps = Readonly<{
 /** The command's exit code, and what it prints: on stderr when it could not do its job (`refused`), else on stdout. */
 export type PlantResult = Readonly<{ code: number; out: string; refused?: true }>;
 
-/** What the wait for the listing came to: listed after so long, not listed, or not known because the read stopped answering. */
-type Listing = Readonly<{ kind: "listed"; afterMs: number } | { kind: "not-listed" } | { kind: "unread"; why: string }>;
+/** What the wait for the listing came to: listed after so long, not listed, or not known because the read stopped answering or the command was stopped. */
+type Listing = Readonly<{ kind: "listed"; afterMs: number } | { kind: "not-listed" } | { kind: "unknown"; why: string }>;
 
 /** The command on this machine, on its arguments `argv`. A signal ends the wait, not the clearing run. */
 async function runCommand(argv: readonly string[]): Promise<void> {
@@ -62,19 +62,19 @@ async function runCommand(argv: readonly string[]): Promise<void> {
 export async function main(argv: readonly string[], deps: PlantDeps): Promise<PlantResult> {
   if (argv.length > 0) return { code: EXIT.usage, out: USAGE, refused: true };
   const unit = `${UNIT_PREFIX}${deps.suffix()}.service`;
-  const read = await attemptAsync(() => readingBoard(unit, deps));
+  const read = await attemptAsync(() => answeringBoard(unit, deps));
   if (!read.ok) return cannot(`the board's errors read did not answer, so nothing was planted: ${messageOf(read.error)}`);
   return plant(read.value, unit, deps);
 }
 
 /** The board of `deps`, once its errors read for `unit` has answered in one of `tries`. THROWS what the last try said. */
-async function readingBoard(unit: string, deps: PlantDeps, tries: number = READ_TRIES): Promise<BoardClient> {
+async function answeringBoard(unit: string, deps: PlantDeps, tries: number = READ_TRIES): Promise<BoardClient> {
   const board = deps.board();
   const answer = await attemptAsync(() => errorsOf(board, unit, deps.machine.now()));
   if (answer.ok) return board;
   if (tries <= 1) throw answer.error;
   await deps.machine.wait(POLL_MS);
-  return readingBoard(unit, deps, tries - 1);
+  return answeringBoard(unit, deps, tries - 1);
 }
 
 const cannot = (why: string): PlantResult => ({ code: EXIT.cannot, out: `ticket:plant-failure: ${why}`, refused: true });
@@ -101,8 +101,8 @@ async function awaitListing(board: BoardClient, planted: Readonly<{ unit: string
   const answer = await attemptAsync(() => errorsOf(board, unit, plantedAt));
   const elapsed = deps.machine.now() - plantedAt;
   if (answer.ok && elapsed <= LISTED_WITHIN_MS && listsFailed(answer.value, unit)) return { kind: "listed", afterMs: elapsed };
-  if (deps.isInterrupted()) return { kind: "unread", why: "the command was stopped before the failure was listed" };
-  if (elapsed >= LISTED_WITHIN_MS) return answer.ok ? { kind: "not-listed" } : { kind: "unread", why: `the board's errors read stopped answering: ${messageOf(answer.error)}` };
+  if (deps.isInterrupted()) return { kind: "unknown", why: "the command was stopped before the failure was listed" };
+  if (elapsed >= LISTED_WITHIN_MS) return answer.ok ? { kind: "not-listed" } : { kind: "unknown", why: `the board's errors read stopped answering: ${messageOf(answer.error)}` };
   await deps.machine.wait(Math.min(POLL_MS, LISTED_WITHIN_MS - elapsed));
   return awaitListing(board, planted, deps);
 }
@@ -124,13 +124,14 @@ function resultOf(unit: string, listing: Listing, notCleared: string | null): Pl
   const cleanup = notCleared === null
     ? "cleared: the unit has since finished successfully"
     : `NOT cleared, so it may still show as failing: the successful run did not finish: ${notCleared}`;
-  const exit = code === EXIT.listed && notCleared !== null ? EXIT.notListed : code;
+  const exit = code === EXIT.listed && notCleared !== null ? EXIT.failed : code;
   return { code: exit, out: [`planted ${unit}`, said, cleanup].join("\n"), ...(exit === EXIT.listed ? {} : { refused: true }) };
 }
 
+/** The exit code and the line that `listing` earns. PURE. */
 function verdictOf(listing: Listing): Readonly<{ code: number; said: string }> {
   if (listing.kind === "listed") return { code: EXIT.listed, said: `listed as failed after ${Math.round(listing.afterMs / MS_PER_SECOND)} s` };
-  if (listing.kind === "not-listed") return { code: EXIT.notListed, said: "not listed as failed within a minute" };
+  if (listing.kind === "not-listed") return { code: EXIT.failed, said: "not listed as failed within a minute" };
   return { code: EXIT.cannot, said: listing.why };
 }
 
