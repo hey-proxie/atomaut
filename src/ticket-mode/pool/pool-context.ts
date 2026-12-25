@@ -34,7 +34,7 @@ import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { fixReadsOf } from "../main-red/fix-owners.ts";
 import { trustRoots, defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import type { HerdrAsync, Herdr } from "./pool-herdr.types.ts";
+import type { HerdrAsync } from "./pool-herdr.types.ts";
 import type { Miss } from "./pool-state.types.ts";
 import { codexSessionsDirectory } from "../outcomes/reviewer-tokens.ts";
 import { livePaneEnvironment } from "../run-environment/run-environment.ts";

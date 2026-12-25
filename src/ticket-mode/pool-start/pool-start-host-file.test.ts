@@ -13,7 +13,6 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { EmptyHostWork } from "./pool-start-host-file.types.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { isHostFileReadable } from "../run-environment/host-file-check.ts";
-import { isHostFileReadable as hostFileReadable } from "../run-environment/host-file-check.ts";
 import assert from "node:assert/strict";
 // eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture type stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
 type HostFileFixture = ReturnType<typeof poolFixture>;

@@ -302,8 +302,8 @@ async function readOrLogFailure({ context, entry, url, self }: FeedbackReadGiven
 /** The feedback on `url` of the board of `context`, read as `self`, as the wait of `entry` is told of it. */
 async function readForWait(context: PoolContext, entry: Entry, { url, self }: PullAccount): Promise<PullFeedback | null> {
   const read = await readFeedbackOf(context, url, self);
-  const isOwn = openPulls(entry).some((pull) => isSamePull(pull.url, url));
   if (read === null) return null;
+  const isOwn = openPulls(entry).some((pull) => isSamePull(pull.url, url));
   const excused = withoutHeldJobs(recordedHolds(context.settings.stateDir)?.[url], read);
   return isOwn ? withoutUnacquired(context, url, excused) : excused;
 }

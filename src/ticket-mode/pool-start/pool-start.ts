@@ -8,7 +8,6 @@ import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
 import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { fitGate, forgetBoardWaits, recordFitWaits } from "../host-pressure/pool-fit.ts";
-import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { nothingToOffer, startDueShortRuns, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";

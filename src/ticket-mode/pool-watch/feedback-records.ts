@@ -10,7 +10,6 @@ import { stampedBlocks } from "../board-view/stale-block.ts";
 import type { PullHead } from "../board-view/view-types-and-filters.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
 import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";
 import { isPersonHeld } from "../merge-holds/person.ts";
@@ -47,7 +46,7 @@ function sayPartialFiles(entry: Entry, open: readonly UrlRead[]): void {
 }
 
 /**
- * Record the reruns and the names the pass over a run's red checks made when it queued no round ({@link CheckAnswer.withoutRound}), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). A finished run is
+ * Record the reruns and the names the pass over a run's red checks made when it queued no round (`CheckAnswer.withoutRound`), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). A finished run is
  * written only when they changed: a pass that routes a stand-off records first, since that round queues the run (HEY-132). A run that moved on while the pass was waiting keeps them through {@link keepPassRecord} (HEY-194, HEY-252).
  * @param context the pool
  * @param entry the finished run
@@ -83,7 +82,7 @@ const madeThisPass = <T>(before: Readonly<Record<string, T>> | undefined, after:
 
 /**
  * Keep what a pass already did on the code host for a run that is no longer finished (HEY-194): the reruns and the names of `checks`, and, when `removals` is given, the arm bot asks, holds and named removals of the merge queue, written into
- * the run as it is now, so the round it was handed carries them and the next watch does not make them again at the same head. Only what the pass made without a round ({@link CheckAnswer.withoutRound}, {@link QueueAnswer.withoutRound}) is
+ * the run as it is now, so the round it was handed carries them and the next watch does not make them again at the same head. Only what the pass made without a round (`CheckAnswer.withoutRound`, {@link QueueAnswer.withoutRound}) is
  * kept: a head the pass would have answered with a round stays unanswered, and a URL the run's round has recorded since keeps that record. `context` is the pool, `entry` the run as the pass read it, whose records are what the pass compared with, and `answers` what the pass answered.
  */
 export function keepPassRecord(context: PoolContext, entry: Entry, { checks, removals }: KeepPassInput): void {

@@ -29,15 +29,15 @@ const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 
  * @param dependencies the git, reviewer and paths this review uses
  */
 export async function runLocalReview(dependencies: LocalReviewDependencies): Promise<LocalReviewResult> {
-  const { git, ticketDir } = dependencies;
+  const { git, ticketDir: ticketDirectory } = dependencies;
   const base = await localBaseOf(git, dependencies.baseBranch);
   const tree = await gitLine(git, ["rev-parse", "--show-toplevel"]);
   const head = await gitLine(git, ["rev-parse", "HEAD"]);
   const record = { head, base, at: new Date(dependencies.now()).toISOString() };
   const written = await diffFileOf(dependencies, { tree, base, record });
   if ("refused" in written) return written.refused;
-  const reply = await askReviewer(dependencies, { cwd: tree, prompt: localReviewPrompt({ skill: dependencies.skill, brief: join(ticketDir, BRIEF_FILE), diff: written.diffFile, base, head }) });
-  if ("problem" in reply) return noVerdict(ticketDir, { tree, record, problem: reply.problem });
+  const reply = await askReviewer(dependencies, { cwd: tree, prompt: localReviewPrompt({ skill: dependencies.skill, brief: join(ticketDirectory, BRIEF_FILE), diff: written.diffFile, base, head }) });
+  if ("problem" in reply) return noVerdict(ticketDirectory, { tree, record, problem: reply.problem });
   return recordReply(dependencies, { tree, dir: written.dir, record, reply: reply.text });
 }
 
@@ -62,18 +62,18 @@ async function gitLine(git: GitAsync, commandArguments: string[]): Promise<strin
  * @param given.record the head that was reviewed, the base the diff was read against, and when the review was made
  */
 async function diffFileOf(dependencies: LocalReviewDependencies, { tree, base, record }: DiffInputs): Promise<DiffOutcome> {
-  const { git, ticketDir } = dependencies;
+  const { git, ticketDir: ticketDirectory } = dependencies;
   const uncommitted = await uncommittedWhy(git);
   if (uncommitted !== null) return { refused: nothingReviewed(uncommitted) };
   const unfetched = await fetchBase(git, base);
-  if (unfetched !== null) return { refused: noVerdict(ticketDir, { tree, record, problem: unfetched }) };
+  if (unfetched !== null) return { refused: noVerdict(ticketDirectory, { tree, record, problem: unfetched }) };
   const diff = await git(["diff", `${base}...HEAD`]);
   if (diff.trim() === "") return { refused: nothingReviewed(`nothing to review: ${base}...HEAD is empty`) };
-  return writeDiff(ticketDir, record.head, diff);
+  return writeDiff(ticketDirectory, record.head, diff);
 }
 
-function writeDiff(ticketDir: string, head: string, diff: string): WrittenDiff {
-  const directory = join(ticketDir, LOCAL_REVIEW_DIR);
+function writeDiff(ticketDirectory: string, head: string, diff: string): WrittenDiff {
+  const directory = join(ticketDirectory, LOCAL_REVIEW_DIR);
   mkdirSync(directory, { recursive: true });
   const diffFile = join(directory, `${head}.diff`);
   writeFileSync(diffFile, diff);
@@ -81,16 +81,16 @@ function writeDiff(ticketDir: string, head: string, diff: string): WrittenDiff {
 }
 
 /**
- * A review with no verdict, for `problem`, recorded in `ticketDir` for `tree` as `record` says, and what the command says of it: the worker says so in the pull request body.
+ * A review with no verdict, for `problem`, recorded in `ticketDirectory` for `tree` as `record` says, and what the command says of it: the worker says so in the pull request body.
  *
- * @param ticketDir the run's folder, where the record goes
+ * @param ticketDirectory the run's folder, where the record goes
  * @param given the review's tree, record and problem
  * @param given.tree the worktree that was reviewed
  * @param given.record the head that was reviewed, the base the diff was read against, and when the review was made
  * @param given.problem why there is no verdict
  */
-function noVerdict(ticketDir: string, { tree, record, problem }: NoVerdictInputs): LocalReviewResult {
-  writeLocalReview(join(ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict: null, review: null, problem });
+function noVerdict(ticketDirectory: string, { tree, record, problem }: NoVerdictInputs): LocalReviewResult {
+  writeLocalReview(join(ticketDirectory, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict: null, review: null, problem });
   return { code: 2, out: `ticket:review-local: no verdict at ${short(record.head)}: ${problem}. Say so under \`## Local review\` in the pull request body.\n` };
 }
 

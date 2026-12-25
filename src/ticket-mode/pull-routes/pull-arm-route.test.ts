@@ -239,7 +239,8 @@ test("HEY-404: on a code host that cannot hold, a parked run's ask refuses nothi
   const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
   const { host, arm } = disarmedBoard({ hold: { key: "A11-2", since: NOW }, record: ready(), entries: [parked] });
   host.holdFromQueue = undefined;
-  assert.equal((await arm())[0], 200);
+  const [armStatus] = await arm();
+  assert.equal(armStatus, 200);
 });
 
 test("HEY-404: arm refuses, naming the file, when the session's answers cannot be read", async () => {
@@ -247,7 +248,7 @@ test("HEY-404: arm refuses, naming the file, when the session's answers cannot b
   writeFileSync(sessionAnswersPath(stateDir), "not json");
   const [status, body] = await arm();
   assert.equal(status, 409);
-  assert.ok((body as { error: string }).error.includes(`${sessionAnswersPath(stateDir)} cannot be read`), JSON.stringify(body));
+  assert.ok((body as ErrorBody).error.includes(`${sessionAnswersPath(stateDir)} cannot be read`), JSON.stringify(body));
 });
 
 test("HEY-368: a lift the host refuses is a 502 that says the decision was recorded and the pull request is still held", async () => {

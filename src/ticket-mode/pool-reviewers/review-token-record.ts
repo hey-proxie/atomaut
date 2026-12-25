@@ -86,11 +86,11 @@ async function readTurnsOf(context: PoolContext, run: NonNullable<Entry["outcome
 
 /**
  * Whether the review `seen` says Claude Code wrote it, by the engine line in its body.
- * @param ctx the pool
+ * @param context the pool
  * @param seen the review the board sees
  */
-function isClaudeReview(ctx: PoolContext, seen: SeenReview): boolean {
-  const reviews = ctx.codeHost?.peekReviewState?.(seen.pr)?.reviews ?? [];
+function isClaudeReview(context: PoolContext, seen: SeenReview): boolean {
+  const reviews = context.codeHost?.peekReviewState?.(seen.pr)?.reviews ?? [];
   return reviews.some(({ at, commit, body }) => at === seen.posted && commit === seen.head && body?.includes("Reviewed by: Claude Code") === true);
 }
 

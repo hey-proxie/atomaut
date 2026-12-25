@@ -14,7 +14,7 @@ import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import { carryOverText, pullRefOf, pullRoute } from "./pull-route.ts";
 import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
-import type { PaperworkHoldField, BoardOptions, CloseCall, OverlappingField, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
+import type { PaperworkHoldField, BoardOptions, CloseCall, OverlappingField, QueueRecordAnswer, QueueRunAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
 import type { ReviewGateField } from "./pull-review-route.types.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -32,7 +32,7 @@ async function ejected(query: Record<string, string>, { reason = "failed_checks"
   if (readable) host.queues.failures.set(queueFailureKey(URL, GROUP), { runId: 9, runUrl: RUN_URL, jobs: [jobOf("lint", 1), jobOf("gate", 2)] });
   host.checksAndClaims.logs.set(`${RUN_URL}/job/1`, LINT_LOG);
   const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", ...query }) }))!;
-  return { answer: answer as { queueRun?: { jobs: string[]; failures?: { excerpt: string }[] } | null }, host };
+  return { answer: answer as QueueRunAnswer, host };
 }
 
 /**
@@ -264,18 +264,19 @@ test("HEY-396: queue=1 with failures=1 adds the first error lines of the queue r
 });
 
 test("HEY-396: a queue run that cannot be read is null, never an empty list", async () => {
-  assert.equal((await ejected({ queue: "1" }, { readable: false })).answer.queueRun, null);
+  const { answer } = await ejected({ queue: "1" }, { readable: false });
+  assert.equal(answer.queueRun, null);
 });
 
 test("HEY-396: the queue run is not read without queue=1, as arm polls the record, nor for a removal that was no failed check", async () => {
   for (const { answer, host } of [await ejected({}), await ejected({ queue: "1" }, { reason: "manual" })]) {
     assert.ok(!("queueRun" in answer));
-    assert.ok(!host.calls.some((call) => call.startsWith("readQueueFailure")));
+    assert.ok(host.calls.every((call) => !call.startsWith("readQueueFailure")));
   }
 });
 
 /** #2777 at 06:31Z, recorded. */
-const LATER = JSON.parse(readFileSync(new globalThis.URL("../../../plugins/github/pulls/unqueued/recorded-2777-0631.json", import.meta.url), "utf8")) as { headCommit: { oid: string }; removal: { beforeCommit: { oid: string; parents: { nodes: { oid: string }[] } } } };
+const LATER = JSON.parse(readFileSync(new globalThis.URL("../../../plugins/github/pulls/unqueued/recorded-2777-0631.json", import.meta.url), "utf8")) as RecordedRemovalFile;
 
 test("HEY-396 (b): queue=1 says which head the queue run built, which is not the head pushed since", async () => {
   const { oid: group, parents } = LATER.removal.beforeCommit;
@@ -284,16 +285,21 @@ test("HEY-396 (b): queue=1 says which head the queue run built, which is not the
   host.queues.failures.set(queueFailureKey(URL, group), { runId: 51739234079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
   host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1]!.oid);
   const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }))!;
-  const { head, queueRun } = answer as { head: string; queueRun: { builtHead: string } };
+  const { head, queueRun } = answer as QueueRecordAnswer;
   assert.deepEqual([queueRun.builtHead.slice(0, 7), head.slice(0, 7)], ["9e91300", "5790189"]);
 });
 
+/** The `uncheckedSince` the record of lab#7 holds, when the board was given `uncheckedSince` to record. */
+const uncheckedSinceRead = async (uncheckedSince: string) => {
+  const { read } = board({ pull: { record: { uncheckedSince } } });
+  const [, record] = await read("lab#7");
+  return (record as UncheckedSinceRecord).uncheckedSince;
+};
+
+/** The time `minutes` before NOW, as the record writes it. */
+const before = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
 test("HEY-396 (a): the record says a head has had no check run only once that is over 5 minutes old", async () => {
-  const read = async (uncheckedSince: string) => {
-    const { read } = board({ pull: { record: { uncheckedSince } } });
-    return ((await read("lab#7"))[1] as { uncheckedSince: string | null }).uncheckedSince;
-  };
-  const before = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-  assert.equal(await read(before(6)), before(6));
-  assert.equal(await read(before(4)), null);
+  assert.equal(await uncheckedSinceRead(before(6)), before(6));
+  assert.equal(await uncheckedSinceRead(before(4)), null);
 });
