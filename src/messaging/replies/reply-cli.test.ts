@@ -296,7 +296,7 @@ const SHARED_HELPERS = ["defaultLedgerPath", "isAccountDeclared", "trackerRepo",
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../../install/paths.ts", "../../lib/tick-completion.ts", "../config.ts", "../ledger/ledger.ts", "../placeholders.ts",
-    "../providers/plugin.ts", "./reply.ts", "../providers/secret.ts", "../ledger/state.ts", "../../plugins/contracts/code-host-rows.ts", "../../plugins/contracts/code-host-rows-facts.ts", "../../plugins/rows.ts"]);
+    "../providers/plugin.ts", "./reply.ts", "../providers/secret.ts", "../ledger/state.ts", "../../plugins/contracts/code-host-rows.ts", "../../plugins/contracts/code-host-rows-facts.ts", "../../plugins/rows.ts", "./reply-cli.types.ts", "./reply.types.ts"]);
 
   function scanProblems(source: string): string[] {
     const imports = source.matchAll(/^import .* from "([^"]+)";$/gm).map((match) => match[1]).toArray();
