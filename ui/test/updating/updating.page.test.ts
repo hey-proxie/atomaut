@@ -4,7 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import type { QueueView } from "../../src/api/types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
@@ -14,6 +14,8 @@ import { runsStand } from "../runs/runs-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { PageInContext } from "../index.types.ts";
+import type { Drained, Opened, Stage, UpdateLink } from "./updating.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -31,22 +33,19 @@ const NORMAL = { version: "v0.273.0", note: null, next: "v0.280.0" };
 const BREAKING = { version: "v0.273.0", note: NOTE, next: null };
 const BACK = { version: "v0.280.0", note: null, next: null };
 
-type Opened = Readonly<{ page: Page; context: BrowserContext; link: ReturnType<typeof linkOf> }>;
-
 /**
  * The Tickets page open on `update`, at `width`, with the clock the test drives, once its sidebar has the instance's counts.
  * The sidebar's count is in the page at every width; the top bar leaves it out at 1024px and below.
  * @param update the update the instance is on
  * @param width the viewport's width in pixels
- * @param path the page to open, Tickets by default
  */
-async function openOn(update: object, width: number, path = "/tickets"): Promise<Opened> {
+async function openOn(update: object, width: number): Promise<Opened> {
   const { link, stand } = instance(update);
   const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await serveInstance(context, { stand });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(2026, 9, 24, 14, 0) });
-  await page.goto(`${shared.site.origin}${path}`);
+  await page.goto(`${shared.site.origin}/tickets`);
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, link };
 }
@@ -71,7 +70,7 @@ function instance(update: object) {
  * The page's way to the instance, up on `update` at first: `stop` takes the service down, and `startOn` brings it back on another version.
  * @param update the update the service is on at first
  */
-function linkOf(update: object) {
+function linkOf(update: object): UpdateLink {
   const state = { down: false, update };
   return {
     stop: () => { state.down = true; },
@@ -120,7 +119,6 @@ async function comeBack({ page, link }: Opened): Promise<void> {
   await title(page).filter({ hasText: "Updated to v0.280" }).waitFor();
 }
 
-type Stage = Readonly<{ name: string; update: object; drive: (opened: Opened) => Promise<void>; heading: string }>;
 /**
  * The four Updating screens and how each is reached.
  * The page's clock is Playwright's, so the minute that makes the update Slow passes at once.
@@ -198,24 +196,24 @@ describe("the four Updating screens, in Chromium", () => {
   });
 });
 
+async function drainingOn(path: string, width: number): Promise<PageInContext> {
+  const stand = path === "/runs" ? runsStand() : (withWriter({ stand: ticketsBoardStand() }).stand as Stand);
+  const connection = Object.keys(stand.instances!)[0];
+  const answers = stand.instances![connection];
+  const queue = { ...answers.queue, update: BREAKING } as unknown as QueueView;
+  const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
+  await serveInstance(context, { stand: { ...stand, instances: { [connection]: { ...answers, queue } } } });
+  const page = await context.newPage();
+  await page.goto(`${shared.site.origin}${path}`);
+  return { page, context };
+}
+
 describe("the drain banner, in Chromium", () => {
   const PAGES = [
     { name: "tickets-draining", path: "/tickets", ready: (page: Page) => page.getByRole("heading", { level: 1, name: "Tickets" }).waitFor() },
     { name: "runs-draining", path: "/runs", ready: (page: Page) => page.locator(".run-row").first().waitFor() },
   ] as const;
-
-  async function drainingOn(path: string, width: number): Promise<{ page: Page; context: BrowserContext }> {
-    const stand = path === "/runs" ? runsStand() : (withWriter({ stand: ticketsBoardStand() }).stand as Stand);
-    const connection = Object.keys(stand.instances!)[0];
-    const answers = stand.instances![connection];
-    const queue = { ...answers.queue, update: BREAKING } as unknown as QueueView;
-    const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
-    await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
-    await serveInstance(context, { stand: { ...stand, instances: { [connection]: { ...answers, queue } } } });
-    const page = await context.newPage();
-    await page.goto(`${shared.site.origin}${path}`);
-    return { page, context };
-  }
 
   it.each(PAGES)("$name fits at 1440px and at 390px, with the amber banner above the header", async (drained) => {
     mkdirSync(CAPTURES, { recursive: true });
@@ -236,11 +234,9 @@ async function assertStageCardThenCapture(opened: Opened, { name, drive, heading
   const card = await opened.page.locator(".updating-card").boundingBox();
   expect(card?.width).toBe(Math.min(520, screen.width - 48));
   expect(overflowProblem({ route: `/tickets (${name})`, width: screen.width, ...(await fits(opened.page)) })).toBeNull();
-  await opened.page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await opened.page.evaluate(async () => { await document.fonts.ready; });
   writeFileSync(join(CAPTURES, `${name}-${screen.width}x${screen.height}.png`), await opened.page.screenshot({ fullPage: true }));
 }
-
-type Drained = Readonly<{ name: string; path: string; ready: (page: Page) => Promise<void> }>;
 
 async function assertDrainBannerThenCapture(page: Page, { name, path, ready }: Drained, screen: (typeof SCREENS)[number]): Promise<void> {
   await ready(page);
@@ -251,6 +247,6 @@ async function assertDrainBannerThenCapture(page: Page, { name, path, ready }: D
   const [bannerBox, headingBox] = await Promise.all([banner.boundingBox(), page.getByRole("heading", { level: 1 }).boundingBox()]);
   expect(bannerBox!.y).toBeLessThan(headingBox!.y);
   expect(overflowProblem({ route: `${path} (${name})`, width: screen.width, ...(await fits(page)) })).toBeNull();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => { await document.fonts.ready; });
   writeFileSync(join(CAPTURES, `${name}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));
 }

@@ -1,14 +1,15 @@
 import type { BrowserContext } from "playwright-core";
 import type { QueueView } from "../../src/api/types.ts";
-import type { Suggestion } from "../../src/tickets/use-suggestion.types.ts";
 import { HERE, PERSONAL } from "../fixtures.ts";
 import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { RUNS, writingStand } from "../new-ticket/new-ticket-stand.ts";
 import type { Run } from "../new-ticket/new-ticket-stand.types.ts";
 import { answerOf, BOARD_HOST, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
-import { boardRuns, queueWith, type RunFields } from "../runs/runs-stand.ts";
+import { boardRuns, queueWith } from "../runs/runs-stand.ts";
+import type { RunFields } from "../runs/runs-stand.types.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
+import type { Link, Options } from "./responsive-stand.types.ts";
 
 const MINUTE = 60_000;
 
@@ -47,12 +48,6 @@ const notified = (): readonly Run[] => [
   finished({ id: "n2", request: "Follow-up to A11-199: its after-merge check failed." }, 60),
   { ...RUNS.failed, id: "n3", failure: "A11-314 could not be read from the tracker: fetch failed", finishedAt: Date.now() - 120 * MINUTE } as Run,
 ];
-
-/** The SSH link to the instance: while `down`, its queue read cannot reach it, which the Unreachable page draws. */
-export type Link = { down: boolean };
-
-/** Options of the stand: workers `paused`, an SSH `link` that a check can take down, and the `suggestion` the queue bar is answered with. */
-export type Options = Readonly<{ paused?: boolean; link?: Link; suggestion?: Suggestion }>;
 
 /** The plugins of the Plugins board's host: Slack publishes, so Uninstall has something to confirm. */
 const PUBLISHING_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...BOARD_HOST.tickets.providers, publish: { provider: "slack", enabled: true } } } };

@@ -4,7 +4,7 @@
  */
 
 import { launchBrowser, startSite } from "../site.ts";
-import { boxOf, drawn, openAt, PHONE } from "./layout.ts";
+import { boxOf, isDrawn, openAt, PHONE } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, tabBar } from "./screens.ts";
 import type { SharedSite } from "../site.types.ts";
 
@@ -95,7 +95,7 @@ describe("the Tickets rows and bars at 390px", () => {
     expect(PHONE.height - (box.y + box.height)).toBe(OVER_TAB_BAR);
     await bar.getByRole("button", { name: "Run options" }).click();
     await expectBottomSheet(page.getByRole("dialog", { name: "Run options" }));
-    expect(await drawn(tabBar(page))).toBe(false);
+    expect(await isDrawn(tabBar(page))).toBe(false);
     await context.close();
   });
 

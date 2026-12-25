@@ -1,6 +1,7 @@
 import type { PostHandler, TicketKeyField } from "./runs-actions.types.ts";
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { completed, queuedRun, queueWith, ready, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
+import { completed, queuedRun, queueWith, ready, runsStand, working } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import { ACTION_NAME, TALK_TITLE } from "./run-actions.ts";
 import { buttonsOf, fireEvent, pageOn, posts, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 import { standInTab } from "../../test/fixtures.ts";

@@ -1,7 +1,8 @@
 import type { QueueView, SettingsView } from "../../src/api/types.ts";
 import { boardSizedStand, HERE, PERSONAL, queueingConfig, ticket } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
-import { boardRuns, queueWith, type RunFields } from "../runs/runs-stand.ts";
+import { boardRuns, queueWith } from "../runs/runs-stand.ts";
+import type { RunFields } from "../runs/runs-stand.types.ts";
 import { viewOf } from "../settings/settings-stand.ts";
 
 const MINUTE = 60_000;

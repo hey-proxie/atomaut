@@ -1,10 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { PERSONAL } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import type { Serving } from "../instance-routes.types.ts";
+import type { BoardCase, OpenedRuns } from "./runs.page.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { boardRuns, queueWith, runsStand } from "./runs-stand.ts";
@@ -25,7 +26,7 @@ const CAPTURES = join(UI_ROOT, "captures", "runs");
 const RUNS = "/runs";
 
 /** The Runs page in a new context at `width`, its instance calls answered by `serving`. */
-async function open(serving: Serving, width = 1440): Promise<{ page: Page; asked: Awaited<ReturnType<typeof serveInstance>>; context: BrowserContext }> {
+async function open(serving: Serving, width = 1440): Promise<OpenedRuns> {
   const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   const asked = await serveInstance(context, serving);
   const page = await context.newPage();
@@ -97,10 +98,10 @@ describe("the list, over a stand-in instance in Chromium", () => {
   });
 });
 
+const refusing = (): Stand => runsStand({ post: () => ({ status: 409, error: "A11-179 is not a run the board can dismiss right now" }) });
+
 describe("no horizontal overflow, and the captures of the four boards", () => {
-  type State = Readonly<{ name: string; serving: () => Serving; ready: (page: Page) => Promise<void>; drive?: (page: Page) => Promise<void> }>;
-  const refusing = (): Stand => runsStand({ post: () => ({ status: 409, error: "A11-179 is not a run the board can dismiss right now" }) });
-  const STATES: readonly State[] = [
+  const STATES: readonly BoardCase[] = [
     { name: "ready", serving: () => ({ stand: runsStand() }), ready: (page) => page.locator(".run-row").first().waitFor() },
     { name: "loading", serving: () => ({ stand: { ...runsStand(), holdInstance: true } }), ready: (page) => page.getByRole("status", { name: "Loading runs" }).waitFor() },
     { name: "empty", serving: () => ({ stand: runsStand({ runs: [] }) }), ready: (page) => page.getByText("No runs yet").waitFor() },
@@ -114,7 +115,7 @@ describe("no horizontal overflow, and the captures of the four boards", () => {
     },
   ];
 
-  async function assertFitsThenCapture(state: State, screen: (typeof SCREENS)[number]): Promise<void> {
+  async function assertFitsThenCapture(state: BoardCase, screen: (typeof SCREENS)[number]): Promise<void> {
     const { page, context } = await open(state.serving(), screen.width);
     try {
       await driveThenAssertFitsAndCapture(page, state, screen);
@@ -123,11 +124,11 @@ describe("no horizontal overflow, and the captures of the four boards", () => {
     }
   }
 
-  async function driveThenAssertFitsAndCapture(page: Page, { name, ready, drive }: State, screen: (typeof SCREENS)[number]): Promise<void> {
+  async function driveThenAssertFitsAndCapture(page: Page, { name, ready, drive }: BoardCase, screen: (typeof SCREENS)[number]): Promise<void> {
     await page.setViewportSize(screen);
     await ready(page);
     await drive?.(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.evaluate(async () => { await document.fonts.ready; });
     expect(overflowProblem({ route: `${RUNS}-${name}`, width: screen.width, ...(await widthOf(page)) })).toBeNull();
     mkdirSync(CAPTURES, { recursive: true });
     writeFileSync(join(CAPTURES, `runs-${name}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));

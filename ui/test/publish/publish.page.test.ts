@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import type { Stand } from "../fixtures.types.ts";
 import { answeredAfter, serveInstance } from "../instance-routes.ts";
 import type { Asked } from "../instance-routes.types.ts";
@@ -8,6 +8,7 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { detailAddress, detailOf, MESSAGE, PUBLISHER_REASON, REFUSAL, selectOf, TICKABLE, type Board } from "./publish-stand.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { Opened } from "./publish.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -25,7 +26,39 @@ const RUNS = "/runs";
 /** How long the late stand-in holds a call before it records it: far longer than the page takes to send it. */
 const LATE_MS = 300;
 
-type Opened = Readonly<{ page: Page; context: BrowserContext; asked: Asked }>;
+async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
+  const isRuns = board === "select";
+  const failedPost = board === "failed" ? { post: () => ({ status: 409, error: REFUSAL }) } : {};
+  const { page, context } = await open(isRuns ? selectOf() : detailOf(board, failedPost), isRuns ? RUNS : detailAddress, screen.width);
+  try {
+    await drawBoard(page, board, screen);
+    await assertDrawnBoardFitsThenCapture(page, board, screen);
+  } finally {
+    await context.close();
+  }
+}
+
+async function drawBoard(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
+  await page.setViewportSize(screen);
+  if (board === "select") await tickRunsToPublish(page, screen.width);
+  else await drawn(page);
+  await page.evaluate(async () => { await document.fonts.ready; });
+}
+
+async function tickRunsToPublish(page: Page, width: number): Promise<void> {
+  await page.locator(".run-row").first().waitFor();
+  for (const key of ["A11-180", "A11-29"]) await page.getByRole("checkbox", { name: `Select ${key} to publish` }).check();
+  await page.getByRole("region", { name: "Selected runs" }).waitFor();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.setViewportSize({ width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
+}
+
+async function assertDrawnBoardFitsThenCapture(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
+  const route = `${board === "select" ? RUNS : detailAddress} (${board})`;
+  expect(overflowProblem({ route, width: screen.width, ...(await widthOf(page)) })).toBeNull();
+  mkdirSync(CAPTURES, { recursive: true });
+  writeFileSync(join(CAPTURES, `publish-${board}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));
+}
 
 async function open(stand: Stand, address: string, width = 1440): Promise<Opened> {
   const context = await shared.browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
@@ -44,40 +77,6 @@ const drawn = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" 
 const posted = (asked: Asked) => asked.requests.filter(({ method, path }) => method === "POST" && path.endsWith("/api/publish")).map(({ body }) => body);
 
 describe("the five Publish boards in Chromium", () => {
-  async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
-    const runs = board === "select";
-    const failedPost = board === "failed" ? { post: () => ({ status: 409, error: REFUSAL }) } : {};
-    const { page, context } = await open(runs ? selectOf() : detailOf(board, failedPost), runs ? RUNS : detailAddress, screen.width);
-    try {
-      await drawBoard(page, board, screen);
-      await assertDrawnBoardFitsThenCapture(page, board, screen);
-    } finally {
-      await context.close();
-    }
-  }
-
-  async function drawBoard(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
-    await page.setViewportSize(screen);
-    if (board === "select") await tickRunsToPublish(page, screen.width);
-    else await drawn(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  }
-
-  async function tickRunsToPublish(page: Page, width: number): Promise<void> {
-    await page.locator(".run-row").first().waitFor();
-    for (const key of ["A11-180", "A11-29"]) await page.getByRole("checkbox", { name: `Select ${key} to publish` }).check();
-    await page.getByRole("region", { name: "Selected runs" }).waitFor();
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.setViewportSize({ width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
-  }
-
-  async function assertDrawnBoardFitsThenCapture(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
-    const route = `${board === "select" ? RUNS : detailAddress} (${board})`;
-    expect(overflowProblem({ route, width: screen.width, ...(await widthOf(page)) })).toBeNull();
-    mkdirSync(CAPTURES, { recursive: true });
-    writeFileSync(join(CAPTURES, `publish-${board}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));
-  }
-
   it.each(["ready", "publishing", "published", "failed", "select"] as const)("%s fits at 1440px and at 390px", async (board) => {
     for (const screen of SCREENS) await assertFitsThenCapture(board, screen);
   });

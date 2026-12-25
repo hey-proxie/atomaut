@@ -1,7 +1,8 @@
 import type { MutableInstance, PostFunction } from "./after-merge-list.types.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
-import { completed, queueWith, type RunFields } from "../../test/runs/runs-stand.ts";
+import { completed, queueWith } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import type { AfterMergeCheck, QueueView } from "../api/types.ts";
 import { fireEvent, pageOn, posts, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 

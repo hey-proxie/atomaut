@@ -1,6 +1,7 @@
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
-import { completed, queueWith, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
+import { completed, queueWith, runsStand, working } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import { fireEvent, pageOn, rail, screen, textOf, within } from "./runs-harness.tsx";
 
 const MINUTE = 60_000;

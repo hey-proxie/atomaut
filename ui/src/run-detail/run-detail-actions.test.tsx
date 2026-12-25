@@ -1,7 +1,8 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { PERSONAL, queueingConfig, standFetch, standInTab } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
-import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
+import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL } from "../../test/run-detail/run-detail-stand.ts";
+import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { headerButtons, pageFor, posts, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "./use-talk.ts";

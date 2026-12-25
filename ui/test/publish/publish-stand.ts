@@ -2,19 +2,16 @@
  * These build on `run-detail-stand.ts` and `runs-stand.ts` and put `publish` in the config and the publish run in the queue, the two things the Publish boards read.
  * THE OTHER PAGES' STANDS ARE NOT EDITED.
  */
-import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import type { PublishWhen } from "../../../src/ticket-mode/board-view/publish-when.ts";
 import type { QueueView } from "../../src/api/types.ts";
 import { PERSONAL, queueingConfig } from "../fixtures.ts";
-import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
-import { queueOf as detailQueue, RUNS_OF, runLogOf, TERMINAL, type RunFields } from "../run-detail/run-detail-stand.ts";
+import type { Stand } from "../fixtures.types.ts";
+import { queueOf as detailQueue, RUNS_OF, runLogOf, TERMINAL } from "../run-detail/run-detail-stand.ts";
+import type { RunFields } from "../run-detail/run-detail-stand.types.ts";
 import { completed, planning, queueWith, ready, working } from "../runs/runs-stand.ts";
+import type { DetailParts, Machine, PublishRun, ReadyRunFields } from "./publish-stand.types.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-
-/** The publish run as the queue holds it: its keys, its phase, and the workspace and pane it runs in. */
-export type PublishRun = ViewPublish;
 
 /** The reason a publisher gives for a publish run that ended without posting. */
 export const PUBLISHER_REASON = "the publisher could not post to its channel: the channel does not exist";
@@ -28,7 +25,7 @@ export const POSTED_AT = new Date().setHours(9, 12, 0, 0);
 /** The Slack message a publish run recorded. */
 export const MESSAGE = "https://example.slack.com/archives/C0123/p1700000000";
 
-const pullUrl = (repo: string, number: number): string => `https://github.com/${repo}/pull/${number}`;
+const pullUrl = (repository: string, number: number): string => `https://github.com/${repository}/pull/${number}`;
 const underway = (keys: readonly string[]): PublishRun => ({ keys, phase: "running", workspace: "ws-publish", pane: "p-publish" });
 
 /** The five boards: the four Run detail boards of a run, and the Runs page with runs to tick. */
@@ -40,18 +37,12 @@ export const RUN_KEY = "A11-180";
 const READY_RUN = RUNS_OF.ready.runs[0];
 
 /** What each Run detail board has beside the Ready run: the publish run under way, the message it posted, or the publish run that failed. */
-const DETAIL: Readonly<Record<Exclude<Board, "select">, Readonly<{ run?: RunFields; publish?: PublishRun }>>> = {
+const DETAIL: Readonly<Record<Exclude<Board, "select">, DetailParts>> = {
   ready: {},
   publishing: { publish: underway([RUN_KEY]) },
   published: { run: { published: { link: MESSAGE, at: POSTED_AT } }, publish: { keys: [RUN_KEY], phase: "finished" } },
   failed: { publish: { keys: [RUN_KEY], phase: "finished", failure: PUBLISHER_REASON } },
 };
-
-/**
- * What a stand's config and posts are: `publisher` false is a machine with no `tickets.publish`, `post` answers a press, and `publishWhen` is the queue's `tickets.providers.publish.when` (absent, as an
- * older instance sends it, is Ready to merge).
- */
-export type Machine = Readonly<{ publisher?: boolean; post?: InstanceAnswers["post"]; queueFails?: InstanceAnswers["queueFails"]; publishWhen?: PublishWhen }>;
 
 /**
  * A queue with `publish` as the publish run the board shows.
@@ -130,9 +121,9 @@ function postedRun(): RunFields {
  * @param fields.startedAgo how long ago the run started, in milliseconds
  * @param fields.more the other run fields, such as a published link
  */
-function readyRun({ key, title, repo, number, startedAgo, ...more }: Readonly<{ key: string; title: string; repo: string; number: number; startedAgo: number }> & RunFields): RunFields {
+function readyRun({ key, title, repo, number, startedAgo, ...more }: ReadyRunFields): RunFields {
   const url = pullUrl(repo, number);
-  return ready({ key, title, startedAgo, repos: [repo.split("/")[1]], outcome: { kind: "reviewed", prs: [{ repo, url }] }, pullHeads: { [url]: { head: "9c2e1b4a3d70", approved: true, review: "approved", red: [], pending: [] } }, ...more });
+  return ready({ key, title, startedAgo, repos: [repo.split("/", 2)[1]], outcome: { kind: "reviewed", prs: [{ repo, url }] }, pullHeads: { [url]: { head: "9c2e1b4a3d70", approved: true, review: "approved", red: [], pending: [] } }, ...more });
 }
 
 /** The run out of draft whose pull request waits on its review alone, read at its head with its checks green: what a machine that publishes before review lets a person tick. */

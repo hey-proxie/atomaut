@@ -8,11 +8,11 @@ const HOST = `{ "clones": { "nbl-ui-netbox": "/r/netbox" }, "stateDir": "STATE",
 
 describe("the conflict sentence", () => {
   it("is the sentence saveEdit refuses a save with when the file changed since the page read it", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "settings-conflict-"));
+    const directory = mkdtempSync(join(tmpdir(), "settings-conflict-"));
     try {
-      await assertStaleSaveSaysConflict(dir);
+      await assertStaleSaveSaysConflict(directory);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 
@@ -23,17 +23,26 @@ describe("the conflict sentence", () => {
 });
 
 /**
- * A save to a host file in `dir` that changed since its preview is refused with the page's sentence. The page tells a changed file from other refusals by that sentence, because the backend refuses both the same way, so if the backend's words change, this fails and the page is changed with them.
+ * A save to a host file in `directory` that changed since its preview is refused with the page's sentence. The page tells a changed file from other refusals by that sentence, because the backend refuses both the same way, so if the backend's words change, this fails and the page is changed with them.
  */
-async function assertStaleSaveSaysConflict(dir: string): Promise<void> {
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, HOST.replace("STATE", join(dir, "state")), { mode: 0o600 });
-  const options = { hostPath, projectPath: join(dir, "project.json"), queuePath: join(dir, "queue.json") };
+async function assertStaleSaveSaysConflict(directory: string): Promise<void> {
+  const hostPath = join(directory, "host.json");
+  writeFileSync(hostPath, HOST.replace("STATE", () => join(directory, "state")), { mode: 0o600 });
+  const options = { hostPath, projectPath: join(directory, "project.json"), queuePath: join(directory, "queue.json") };
   const changes = [{ key: "tickets.drafts", value: false }];
   const preview = await previewEdit(options, "host.json", changes);
-  writeFileSync(hostPath, HOST.replace("STATE", join(dir, "state")).replace("4747", "4749"), { mode: 0o600 });
-  const refusal = await saveEdit(options, "host.json", { changes, answer: { base: preview.base, confirmed: ["tickets.drafts"] } }).catch((error: unknown) => error);
+  writeFileSync(hostPath, HOST.replace("STATE", () => join(directory, "state")).replace("4747", "4749"), { mode: 0o600 });
+  const refusal = await outcomeOf(saveEdit(options, "host.json", { changes, answer: { base: preview.base, confirmed: ["tickets.drafts"] } }));
   expect(refusal).toBeInstanceOf(SettingsEditRefusal);
   expect((refusal as Error).message).toBe(CONFLICT_SENTENCE);
   expect(isConflict((refusal as Error).message)).toBe(true);
+}
+
+/** What `save` answers: the value it resolves to, or the error it rejects with. */
+async function outcomeOf(save: Promise<unknown>): Promise<unknown> {
+  try {
+    return await save;
+  } catch (error) {
+    return error;
+  }
 }

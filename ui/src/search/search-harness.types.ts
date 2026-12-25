@@ -1,6 +1,6 @@
 import type { TicketView } from "../api/types.ts";
 import type { Failure, InstanceAnswers } from "../../test/fixtures.types.ts";
-import type { RunFields } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 
 /** What the search answers for the words asked: the tickets it found, or the failure it refused with. */
 export type SearchAnswer = (text: string) => readonly TicketView[] | Failure;

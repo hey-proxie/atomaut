@@ -1,7 +1,8 @@
 import type { UpdateLink } from "./runs-draining.types.ts";
 import { act } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
-import { queueWith, queuedRun, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
+import { queueWith, queuedRun, runsStand, working } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import { HERE, queueingConfig } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
 import { pageOn, rowOf, screen, textOf, waitFor } from "./runs-harness.tsx";

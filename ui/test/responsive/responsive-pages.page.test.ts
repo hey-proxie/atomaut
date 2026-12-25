@@ -1,6 +1,6 @@
 import { overflowProblem } from "../screenshots.ts";
 import { launchBrowser, startSite } from "../site.ts";
-import { boxOf, drawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
+import { boxOf, isDrawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, expectFullScreen, expectStuckUnderBar, HIT_TARGET, openScreen, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, searchButton, tabBar, TOP_BAR, topBar } from "./screens.ts";
 import type { SharedSite } from "../site.types.ts";
 
@@ -41,7 +41,7 @@ describe("notifications", () => {
     const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "notifications", size: TABLET });
     const box = await boxOf(page.getByRole("dialog", { name: "Notifications" }));
     expect([box.width, box.y, box.x + box.width]).toEqual([NOTIFICATIONS_WIDTH, NOTIFICATIONS_TOP, TABLET.width - NOTIFICATIONS_INSET]);
-    expect(await drawn(page.getByRole("button", { name: "Close notifications" }))).toBe(false);
+    expect(await isDrawn(page.getByRole("button", { name: "Close notifications" }))).toBe(false);
     await context.close();
   });
 });
@@ -52,7 +52,7 @@ describe("the search palette at 390px on a touch screen", () => {
     const palette = page.getByRole("dialog", { name: "Search tickets" });
     await expectFullScreen(palette);
     expect(await palette.getByRole("button", { name: "Close search" }).innerText()).toBe("Close");
-    expect(await drawn(palette.locator(".search-foot"))).toBe(false);
+    expect(await isDrawn(palette.locator(".search-foot"))).toBe(false);
     const input = palette.getByRole("combobox");
     const first = await input.getAttribute("aria-activedescendant");
     await page.keyboard.press("ArrowDown");
@@ -124,7 +124,7 @@ describe("Runs and a run's detail at 390px", () => {
       expect(Math.abs(action.middle - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
     }
     expect(Math.abs(time.y + time.height / 2 - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
-    expect(Math.round(actions[actions.length - 1].right)).toBe(rowBox.x + rowBox.width - 12);
+    expect(Math.round(actions.at(-1)!.right)).toBe(rowBox.x + rowBox.width - 12);
     await context.close();
   });
 
@@ -146,9 +146,11 @@ describe("Settings at 390px", () => {
     const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "settings" });
     const strip = page.getByRole("navigation", { name: "Settings sections" });
     expect(await strip.getByRole("link").allTextContents()).toEqual(["Models", "Workers", "Machine", "Plugins"]);
-    expect((await boxOf(strip)).y).toBe(TOP_BAR);
+    const stripBox = await boxOf(strip);
+    expect(stripBox.y).toBe(TOP_BAR);
     expect(await strip.evaluate((element) => getComputedStyle(element).overflowX)).toBe("auto");
-    for (const height of await strip.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().height)))) expect(height).toBe(36);
+    const linkHeights = await strip.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().height)));
+    for (const height of linkHeights) expect(height).toBe(36);
     expect(await hitProblems(page, "nav[aria-label='Settings sections']")).toEqual([]);
     const heights = await page.locator(".settings :is(select, button, input:not([type=checkbox]))").evaluateAll((all) => all.filter((element) => element.checkVisibility()).map((element) => Math.round(element.getBoundingClientRect().height)));
     expect(heights.length).toBeGreaterThan(3);
@@ -186,9 +188,10 @@ describe("the Unreachable page at 390px", () => {
     link.down = true;
     await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "Check now" }).waitFor();
-    expect(await drawn(topBar(page))).toBe(true);
-    expect(await drawn(tabBar(page))).toBe(true);
-    expect((await boxOf(page.getByRole("button", { name: "Check now" }))).height).toBe(HIT_TARGET);
+    expect(await isDrawn(topBar(page))).toBe(true);
+    expect(await isDrawn(tabBar(page))).toBe(true);
+    const checkNow = await boxOf(page.getByRole("button", { name: "Check now" }));
+    expect(checkNow.height).toBe(HIT_TARGET);
     const check = await boxOf(page.locator(".row-check").first());
     expect([check.width, check.height]).toEqual([CHECK_BOX, CHECK_BOX]);
     expect(await hitProblems(page)).toEqual([]);

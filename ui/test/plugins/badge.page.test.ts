@@ -8,7 +8,8 @@ import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf, type PluginsStand } from "./plugins-stand.ts";
+import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { PathAndWidth } from "./badge.page.types.ts";
 

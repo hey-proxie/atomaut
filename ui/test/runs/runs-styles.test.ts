@@ -8,14 +8,14 @@ const RUNS_CSS = join(UI_ROOT, "src", "runs", "runs.css");
 const read = (path: string): string => readFileSync(path, "utf8");
 
 /** The stylesheets the Runs page imports itself, with theirs. Each stylesheet the Runs page loads beside `runs.css` must leave the run rows' `run-*` classes to it. */
-const pageSheets = (): string[] => [...read(PAGE).matchAll(/^import "(\.{1,2}\/[^"]+\.css)";$/gm)].flatMap(([, to]) => withImports(join(dirname(PAGE), to!)));
+const pageSheets = (): string[] => read(PAGE).matchAll(/^import "(\.{1,2}\/[^"]+\.css)";$/gm).toArray().flatMap(([, to]) => withImports(join(dirname(PAGE), to!)));
 
 /**
  * The stylesheet `path` and every local one it `@import`s, in order.
  * @param path the stylesheet to start from
  */
 function withImports(path: string): string[] {
-  const local = [...read(path).matchAll(/@import "(\.{1,2}\/[^"]+)"/g)].map(([, to]) => join(dirname(path), to!));
+  const local = read(path).matchAll(/@import "(\.{1,2}\/[^"]+)"/g).map(([, to]) => join(dirname(path), to!)).toArray();
   return [path, ...local.flatMap(withImports)];
 }
 
@@ -23,7 +23,7 @@ function withImports(path: string): string[] {
  * The `run-*` classes a stylesheet's selectors name, comments left out.
  * @param path the stylesheet to read
  */
-const runClasses = (path: string): Set<string> => new Set([...read(path).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.(run-[\w-]+)/g)].map(([, name]) => name!));
+const runClasses = (path: string): Set<string> => new Set(read(path).replaceAll(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.(run-[\w-]+)/g).map(([, name]) => name!));
 
 describe("the Runs page's stylesheets", () => {
   it("leave the run rows' classes to runs.css", () => {

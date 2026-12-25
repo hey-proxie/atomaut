@@ -8,8 +8,10 @@ import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf, type SettingsStand } from "./settings-stand.ts";
+import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "./settings-stand.ts";
+import type { SettingsStand } from "./settings-stand.types.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { Board, StandOnOptions } from "./settings.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -29,18 +31,6 @@ const WORKERS = "/settings/workers";
 const MACHINE = "/settings/machine";
 
 const RUNNING = queueOf("running", "running", "running", "queued").entries;
-
-/** What the page does after it has opened, to reach a board's state; and the instance it opens against. */
-type Board = Readonly<{
-  name: string;
-  /** What the screenshot is called: `settings-<file>-<W>x<H>.png`. */
-  file: string;
-  path: string;
-  connection?: ViewConnection;
-  hold?: boolean;
-  state?: () => SettingsStand;
-  drive?: (page: Page, state: SettingsStand) => Promise<void>;
-}>;
 
 const stateOf = (fields: Partial<SettingsStand> = {}): SettingsStand => settingsOf({ entries: RUNNING, ...fields });
 const READY = (page: Page) => page.getByText("Host file", { exact: false }).first().waitFor();
@@ -142,13 +132,9 @@ const BOARDS: readonly Board[] = [
  */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   const state = board.state?.() ?? stateOf();
-  const context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-  try {
-    const page = await openAndDrive(context, board, state);
-    await assertFitsThenCaptureBoard(page, board, screen);
-  } finally {
-    await context.close();
-  }
+  await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+  const page = await openAndDrive(context, board, state);
+  await assertFitsThenCaptureBoard(page, board, screen);
 }
 
 /**
@@ -170,7 +156,7 @@ async function openAndDrive(context: BrowserContext, board: Board, state: Settin
 }
 
 async function assertFitsThenCaptureBoard(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => { await document.fonts.ready; });
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(overflowProblem({ route: `${board.path} (${board.name})`, width: screen.width, scrollWidth, clientWidth })).toBeNull();
   mkdirSync(CAPTURES, { recursive: true });
@@ -190,7 +176,7 @@ const EVENT_SOURCES = [
  * @param hold the options of the instance
  * @param hold.hold whether the instance leaves every call unanswered
  */
-function standOn(connection: ViewConnection, { hold = false }: { hold?: boolean } = {}): Stand {
+function standOn(connection: ViewConnection, { hold = false }: StandOnOptions = {}): Stand {
   const sized = boardSizedStand(connection);
   const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never, health: { eventSources: EVENT_SOURCES } };
   return { connections: [connection], instances: { [connection.name]: instance }, ...(hold ? { holdInstance: true } : {}) };
@@ -202,16 +188,17 @@ describe("each of the ten boards' states, at 1440px and at 390px, with no horizo
   });
 });
 
-describe("the page in Chromium, over the built site", () => {
-  async function open(path: string, { state = stateOf(), connection = HERE }: Readonly<{ state?: SettingsStand; connection?: ViewConnection }> = {}) {
-    const context = await shared.browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const asked = await serveInstance(context, { stand: standOn(connection) });
-    const settingsAsked = await routeSettings(context, state);
-    const page = await context.newPage();
-    await opened(page, path);
-    return { page, context, asked, settingsAsked, state };
-  }
+async function open(path: string) {
+  const state = stateOf();
+  const context = await shared.browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const asked = await serveInstance(context, { stand: standOn(HERE) });
+  const settingsAsked = await routeSettings(context, state);
+  const page = await context.newPage();
+  await opened(page, path);
+  return { page, context, asked, settingsAsked, state };
+}
 
+describe("the page in Chromium, over the built site", () => {
   it("saves a model on change with one /api/choice call carrying only that part, and says Saved beside it", async () => {
     const { page, context, settingsAsked } = await open(MODELS);
     await page.locator("#new-runs-model").selectOption("sonnet");

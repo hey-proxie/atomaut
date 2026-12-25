@@ -2,21 +2,17 @@ import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-a
 import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
 import type { QueueView } from "../../src/api/types.ts";
 import { PERSONAL, queueingConfig } from "../fixtures.ts";
-import type { Failure, Stand } from "../fixtures.types.ts";
+import type { Stand } from "../fixtures.types.ts";
+import type { DetailStandOptions, FinishedRunSeed, LogOfRun, RunFields, RunSeed, StateRuns, TicketRef } from "./run-detail-stand.types.ts";
 
 const MINUTE = 60_000;
-
-/** A run as the queue sends it: the board's functions read these fields, so the page's words are the backend's own, which the shell's stand-in of bare phases cannot show. */
-export type RunFields = Readonly<Record<string, unknown>>;
 
 /** The twelve boards. */
 export const STATES = ["running", "loading", "missing", "queued", "blocked", "needs", "handback", "awaiting", "ready", "done", "failed", "cancelled"] as const;
 export type State = (typeof STATES)[number];
 
-const pullUrl = (repo: string, number: number): string => `https://github.com/${repo}/pull/${number}`;
+const pullUrl = (repository: string, number: number): string => `https://github.com/${repository}/pull/${number}`;
 const ticketOf = (key: string, title: string) => ({ key, title, url: `https://linear.app/a11ign/issue/${key}` });
-
-type Base = Readonly<{ key: string; title: string; startedAgo?: number; repos?: readonly string[] }> & RunFields;
 
 /**
  * A run at work: running, with the repositories it works in and its place on the machine that runs it.
@@ -27,7 +23,7 @@ type Base = Readonly<{ key: string; title: string; startedAgo?: number; repos?: 
  * @param run.repos the repositories it works in
  * @param run.more the other fields the run carries
  */
-function atWork({ key, title, startedAgo = 5 * MINUTE, repos = ["agent-org"], ...more }: Base): RunFields {
+function atWork({ key, title, startedAgo = 5 * MINUTE, repos = ["agent-org"], ...more }: RunSeed): RunFields {
   return { ticket: ticketOf(key, title), phase: "running", model: "sonnet", effort: "high", planned: true, repos, queuedAt: Date.now() - startedAgo - MINUTE, startedAt: Date.now() - startedAgo, worker: { instance: "agents", host: "a11y-worker-11" }, ...more };
 }
 
@@ -41,7 +37,7 @@ function atWork({ key, title, startedAgo = 5 * MINUTE, repos = ["agent-org"], ..
  * @param run.repos the repositories it works in
  * @param run.more the other fields the run carries
  */
-function finishedRun({ key, title, startedAgo = 20 * MINUTE, tookMinutes = 14, repos = ["agent-org"], ...more }: Base & Readonly<{ tookMinutes?: number }>): RunFields {
+function finishedRun({ key, title, startedAgo = 20 * MINUTE, tookMinutes = 14, repos = ["agent-org"], ...more }: FinishedRunSeed): RunFields {
   const startedAt = Date.now() - startedAgo;
   return { ticket: ticketOf(key, title), phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE, ...more };
 }
@@ -51,9 +47,6 @@ const queuedRun = (key: string, title: string, more: RunFields = {}): RunFields 
 
 const LAB_PULL = { repo: "a11ign/lab", url: pullUrl("a11ign/lab", 150) };
 const A11IGN_PULL = { repo: "a11ign/a11ign", url: pullUrl("a11ign/a11ign", 5801) };
-
-/** What the stand holds under each board's key: the run the page opens, and the other runs on the queue. */
-export type StateRuns = Readonly<{ key: string; runs: readonly RunFields[] }>;
 
 const STEPS = [
   { n: 1, title: "fleet:patch --apply" }, { n: 2, title: "Read back CurrentBuild" }, { n: 3, title: "fleet:deploy and fleet:provision" }, { n: 4, title: "Quote fleet:status" }, { n: 5, title: "Open the control pull request" },
@@ -92,7 +85,7 @@ const QUEUED_PLAN_FIRST = (run: RunFields): RunEvent => ({ at: run.queuedAt as n
 const QUEUED = (run: RunFields): RunEvent => ({ at: run.queuedAt as number, kind: "queued", model: "sonnet", effort: "high", planFirst: false });
 
 /** What the board recorded of each state's run, as `Queue.runLog` holds it: oldest first, the events each Run detail board's Timeline draws. */
-const LOG_OF: Readonly<Partial<Record<State, (run: RunFields) => readonly RunEvent[]>>> = {
+const LOG_OF: Readonly<Partial<Record<State, LogOfRun>>> = {
   running: (run) => [STARTED(run)],
   queued: (run) => [QUEUED_PLAN_FIRST(run)],
   blocked: (run) => [QUEUED(run)],
@@ -117,7 +110,7 @@ export const TERMINAL = "https://worker.example/{workspace}/{pane}";
  * @param options.post answers a pressed verb
  * @param options.queueFails the failure the queue read gives
  */
-export function detailStand(state: State, { runs, terminal = null, post, queueFails }: Readonly<{ runs?: readonly RunFields[]; terminal?: string | null; post?: (path: string, body: unknown) => unknown; queueFails?: Failure }> = {}): Stand {
+export function detailStand(state: State, { runs, terminal = null, post, queueFails }: DetailStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
     ...(state === "loading" ? { holdInstance: true } : {}),
@@ -140,7 +133,7 @@ export function queueOf(runs: readonly RunFields[], runLog?: Readonly<Record<str
  */
 export function runLogOf(state: State): Readonly<Record<string, readonly RunEvent[]>> | undefined {
   const { key, runs } = RUNS_OF[state];
-  const run = runs.find((candidate) => (candidate.ticket as { key: string }).key === key);
+  const run = runs.find((candidate) => (candidate.ticket as TicketRef).key === key);
   const log = run === undefined ? undefined : LOG_OF[state]?.(run);
   return log === undefined ? undefined : { [key]: log };
 }

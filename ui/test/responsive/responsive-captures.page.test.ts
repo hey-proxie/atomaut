@@ -6,6 +6,7 @@ import { compareWithBaseline } from "./baselines.ts";
 import { fitOf, FRAMES, hitProblems } from "./layout.ts";
 import { openScreenOf, SCREENS } from "./screens.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { FramedScreen } from "./responsive-captures.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -36,7 +37,7 @@ describe("every screen at 390x844, 820x1180 and 1180x820", () => {
   });
 });
 
-async function assertFitsAndMatchesBaseline(page: Page, screen: Readonly<{ name: string; size: (typeof FRAMES)[number] }>): Promise<void> {
+async function assertFitsAndMatchesBaseline(page: Page, screen: FramedScreen): Promise<void> {
   expect(overflowProblem({ route: screen.name, width: screen.size.width, ...(await fitOf(page)) })).toBeNull();
   const png = await page.screenshot({ animations: "disabled", caret: "hide" });
   compareWithBaseline(captureName(`/${screen.name}`, screen.size), png);

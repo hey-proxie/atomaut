@@ -1,5 +1,6 @@
 import type { RunEvent, TicketProcessStep } from "../../../src/ticket-mode/queue/run-log.ts";
-import { detailStand, RUNS_OF, STATES, type RunFields, type State } from "../../test/run-detail/run-detail-stand.ts";
+import { detailStand, RUNS_OF, STATES, type State } from "../../test/run-detail/run-detail-stand.ts";
+import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
 import type { RunEntry } from "../runs/index.types.ts";
