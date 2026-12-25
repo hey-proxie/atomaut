@@ -79,6 +79,13 @@ test("HEY-369: a rerun of a job the list does not name is another red, however l
   assert.equal(rerunning(passed("test-titles", "20:41:30")), "waiting", "a listed one, beside jobs carried over");
 });
 
+test("HEY-369: a fork's pull request is never watched: edited, it is not-rerun at once, and a rerun under way is another red", () => {
+  const fork = { failures: [failure("test-titles")], failedAt: RUN_END, bodyEditedAt: EDITED, fromFork: true };
+  assert.equal(bodyRedOf({ list, feedback: fork, run: runOf([TITLES]), now: RUN_END }).state, "not-rerun");
+  const rerunning = runOf([job("test-titles", null), job("gate", null)], "in_progress");
+  assert.equal(bodyRedOf({ list, feedback: { ...fork, failures: [failure("gate")] }, run: rerunning, now: RUN_END }).state, "other");
+});
+
 test("HEY-369: with no rerun started within the limit of the run's end it is not-rerun, on both sides of the limit", () => {
   assert.equal(stateOf({ now: RUN_END + BODY_RERUN_START_MS - 1 }), "waiting");
   assert.equal(stateOf({ now: RUN_END + BODY_RERUN_START_MS }), "not-rerun");

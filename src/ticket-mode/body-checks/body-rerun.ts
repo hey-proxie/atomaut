@@ -51,7 +51,7 @@ export function bodyRedOf(facts: BodyFacts): BodyRed {
   if (feedback.bodyEditedAt === undefined || !namesOnlyListed(list, feedback.failures)) return OTHER_RED;
   const jobs = bodyJobsOf(list, run.jobList ?? []);
   if (jobs === null) return OTHER_RED;
-  if (jobs.length === 0) return isRerunUnderWay(facts) ? { state: "waiting", checks: [] } : OTHER_RED;
+  if (jobs.length === 0) return feedback.fromFork !== true && isRerunUnderWay(facts) ? { state: "waiting", checks: [] } : OTHER_RED;
   const red = editedRedOf(facts, jobs, feedback.bodyEditedAt);
   return feedback.fromFork === true ? ofFork(red) : red;
 }
