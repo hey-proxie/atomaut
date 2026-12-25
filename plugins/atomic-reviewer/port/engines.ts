@@ -2,17 +2,22 @@
  * The port's side of the second engine (HEY-397): the engine a start runs on, the hold a limit message puts on one, what each seat's reviewer is told of its engine, and what it was started with.
  */
 import { join } from "node:path";
-import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS, type Engine } from "../engine/engine-choice.ts";
-import { holdEngine, keepSeat, readEngines, seatEngineAt, type SeatEngine } from "../engine/engine-state.ts";
+import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS } from "../engine/engine-choice.ts";
+import type { EngineChoice } from "../engine/engine-choice.types.ts";
+import type { Engine } from "../engine/index.types.ts";
+import { holdEngine, keepSeat, readEngines, seatEngineAt } from "../engine/engine-state.ts";
+import type { SeatEngine } from "../engine/engine-state.types.ts";
 import { engineLine, engineWords } from "../engine/engine-words.ts";
+import type { SeatLabelHead } from "../index.types.ts";
 import { nowOf } from "./port-context.ts";
 import type { Context } from "./port-context.types.ts";
+import type { EngineOrder, ModelFacts, ModelOrder } from "./engines.types.ts";
 
 /**
  * The engine a start runs on now, or why none may: Codex where the port has no second engine.
  * @param context the port's state
  */
-export async function engineForStart(context: Context): Promise<Readonly<{ engine: Engine }> | Readonly<{ refusal: string }>> {
+export async function engineForStart(context: Context): Promise<EngineChoice> {
   const { engines } = context.seams;
   if (engines === undefined) return { engine: "codex" };
   const limits = await engines.readLimits();
@@ -27,7 +32,7 @@ export async function engineForStart(context: Context): Promise<Readonly<{ engin
  * @param models.authorModels the models that wrote the change, the run's first
  * @param models.fallbackModel the Codex model of a replacement
  */
-export const modelOrderOf = (engine: Engine, { authorModels, fallbackModel }: { authorModels?: readonly string[]; fallbackModel?: string }): { model?: string } => {
+export const modelOrderOf = (engine: Engine, { authorModels, fallbackModel }: ModelFacts): ModelOrder => {
   if (engine === "claude") return { model: claudeModelFor(authorModels) };
   return fallbackModel === undefined ? {} : { model: fallbackModel };
 };
@@ -37,7 +42,7 @@ export const modelOrderOf = (engine: Engine, { authorModels, fallbackModel }: { 
  * @param context the port's state
  * @param engine the engine the start runs on
  */
-export function engineOrderOf(context: Context, engine: Engine): { engine?: "claude"; hidden?: string } {
+export function engineOrderOf(context: Context, engine: Engine): EngineOrder {
   const { engines } = context.seams;
   return engine === "claude" && engines !== undefined ? { engine, hidden: join(engines.file.stateDir, "tickets") } : {};
 }
@@ -48,7 +53,7 @@ export function engineOrderOf(context: Context, engine: Engine): { engine?: "cla
  * @param seat the reviewer's engine and model, when known
  */
 export const promptEngineWords = (context: Context, seat: Pick<SeatEngine, "engine" | "model"> | null): string =>
-  (context.seams.engines === undefined || seat === null ? "" : engineWords(seat.engine, seat.model));
+  (seat === null || context.seams.engines === undefined ? "" : engineWords(seat.engine, seat.model));
 
 /**
  * Keeps what the reviewer of the seat `label` was started with.
@@ -88,7 +93,7 @@ export function engineLineOf(context: Context, label: string, head: string): str
  * @param seat.label its seat's label
  * @param seat.head the head it reviews
  */
-export async function holdSpentEngine(context: Context, engine: Engine, seat: { label: string; head: string }): Promise<boolean> {
+export async function holdSpentEngine(context: Context, engine: Engine, seat: SeatLabelHead): Promise<boolean> {
   const { engines } = context.seams;
   if (engines === undefined) return false;
   const now = nowOf(context);

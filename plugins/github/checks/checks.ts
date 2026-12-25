@@ -109,7 +109,7 @@ function availabilityOf(repos: readonly string[], readings: readonly (readonly [
 
 /** What the `readings` could not read, each with why. A rate limit is named only when it is all that happened (HEY-75): beside another reason, the row is a failure and not a warning. */
 function unreadOf(readings: Parameters<typeof availabilityOf>[1]): string[] {
-  const unread = readings.flatMap(([repository, reading]) => (reading.kind === "unknown" ? [`${repository}: ${reading.reason}`] : []));
+  const unread = readings.flatMap(([repository, reading]) => (reading.kind === "unknown" ? `${repository}: ${reading.reason}` : []));
   const others = unread.filter((said) => rateLimitedUntilIn(said) === null);
   return others.length === 0 ? unread : others;
 }

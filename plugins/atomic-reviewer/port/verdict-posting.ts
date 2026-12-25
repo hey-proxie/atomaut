@@ -8,6 +8,7 @@ import { verdictWordOf } from "./verdict-files.ts";
 import { engineLineOf } from "./engines.ts";
 import { withEngineLine } from "../engine/engine-words.ts";
 import type { Context, Seat } from "./port-context.types.ts";
+import type { SeatLabelHead } from "../index.types.ts";
 import type { DoorFailure, DoorPost } from "./verdict-posting.types.ts";
 import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 
@@ -31,7 +32,7 @@ export async function repostReviewerVerdict(context: Context, { pr, head }: Revi
 }
 
 /** A verdict `file` that does not say which engine wrote it gets the line `context` kept for the reviewer of the seat `label` at `head` (HEY-397). */
-function addEngineLine(context: Context, file: string, { label, head }: { label: string; head: string }): void {
+function addEngineLine(context: Context, file: string, { label, head }: SeatLabelHead): void {
   const line = engineLineOf(context, label, head);
   if (line === null) return;
   const added = withEngineLine(readFileSync(file, "utf8"), line);

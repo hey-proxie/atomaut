@@ -1,7 +1,8 @@
 /**
  * What the reviewer's prompt and verdict say of the engine it runs on (HEY-397).
  */
-import { ENGINE_NAMES, type Engine } from "./engine-choice.ts";
+import { ENGINE_NAMES } from "./engine-choice.ts";
+import type { Engine } from "./index.types.ts";
 
 const ENGINE_LINE_START = "Reviewed by: ";
 

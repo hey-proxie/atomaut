@@ -274,7 +274,7 @@ const isRateLimited = (reply: Reply, body: string): boolean =>
 
 /** When a rate-limited `reply` says to ask again, in epoch ms: after its `retry-after` seconds, else at its `x-ratelimit-reset`, else in {@link UNTIMED_WAIT_MS}. */
 function retryTime(reply: Reply): number {
-  const [after, reset] = ["retry-after", "x-ratelimit-reset"].map((name) => Number(reply.headers?.get(name) ?? Number.NaN) * 1000);
+  const [after, reset] = ["retry-after", "x-ratelimit-reset"].map((name) => Number(reply.headers?.get(name) ?? NaN) * 1000);
   if (Number.isFinite(after)) return Date.now() + after;
   return Number.isFinite(reset) ? reset : Date.now() + UNTIMED_WAIT_MS;
 }

@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
-import { doctorGhDeps, rateLimitsAsWarnings } from "./doctor-gh.ts";
+import { doctorGhDependencies, rateLimitsAsWarnings } from "./doctor-gh.ts";
+import type { GhAnswer } from "./doctor-gh.types.ts";
 
 const done = (stdout = ""): ExecResult => ({ status: 0, stdout, stderr: "" });
 const refused = (stderr: string): ExecResult => ({ status: 1, stdout: "", stderr });
@@ -27,17 +28,18 @@ async function assertNotAsked(token: ExecResult): Promise<void> {
   const inTurn = [deps.exec("gh", ["repo", "list"], options), deps.exec("gh", ["repo", "list"], options)];
   assert.deepEqual([...together, ...inTurn].map(({ status, stderr }) => [status, stderr]), Array.from({ length: 4 }, () => [1, SIGNED_OUT]));
   assert.deepEqual(asked, ["gh auth token", "gh auth token"], "once for each environment, of the two ways of running");
-  assert.match((await deps.execAsync("gh", ["api", "user"])).stderr, /^the gh account in \/own is not signed in/);
+  const { stderr } = await deps.execAsync("gh", ["api", "user"]);
+  assert.match(stderr, /^the gh account in \/own is not signed in/);
 }
 
 /** The guarded deps over a `gh` that answers `answer`, and each call it was really asked, sync and async alike. */
-function guarded(answer: (said: string, options: ExecOptions) => ExecResult) {
+function guarded(answer: GhAnswer) {
   const asked: string[] = [];
-  const exec = (file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => {
-    asked.push(`${file} ${args.join(" ")}`);
-    return answer(args.join(" "), options);
+  const exec = (file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult => {
+    asked.push(`${file} ${commandArguments.join(" ")}`);
+    return answer(commandArguments.join(" "), options);
   };
-  return { asked, deps: doctorGhDeps(fakePluginDependencies({ exec, execAsync: async (...call) => exec(...call), env: { GH_CONFIG_DIR: "/own" } })) };
+  return { asked, deps: doctorGhDependencies(fakePluginDependencies({ exec, execAsync: async (...call) => exec(...call), env: { GH_CONFIG_DIR: "/own" } })) };
 }
 
 test("a wrapper's refusal and a gh that cannot start keep their own words, and the call is not made", async () => {
@@ -47,7 +49,8 @@ test("a wrapper's refusal and a gh that cannot start keep their own words, and t
 
 async function assertKeptWords(token: ExecResult): Promise<void> {
   const { asked, deps } = guarded(() => token);
-  assert.equal((await deps.execAsync("gh", ["api", "user"])).stderr, token.stderr);
+  const { stderr } = await deps.execAsync("gh", ["api", "user"]);
+  assert.equal(stderr, token.stderr);
   assert.equal(deps.exec("gh", ["api", "user"]).stderr, token.stderr);
   assert.deepEqual(asked, ["gh auth token", "gh auth token"]);
 }
@@ -74,7 +77,8 @@ test("a secondary limit, with no pool empty or no answer about them, says a minu
 
 async function assertAMinute(pools: ExecResult): Promise<void> {
   const before = Date.now();
-  const waits = (await limited(pools)).map((said) => Date.parse(rateLimitedUntilIn(said) ?? "") - before);
+  const said = await limited(pools);
+  const waits = said.map((line) => Date.parse(rateLimitedUntilIn(line) ?? "") - before);
   assert.ok(waits.every((wait) => wait >= 59_000 && wait <= 61_000), String(waits));
 }
 
@@ -84,13 +88,17 @@ async function limited(pools: ExecResult): Promise<string[]> {
     if (said === "auth token") return done("ghs_x");
     return said === "api rate_limit" ? pools : RATE_LIMIT;
   });
-  return [deps.exec("gh", ["api", "user"]).stderr, (await deps.execAsync("gh", ["api", "user"])).stderr];
+  const syncStderr = deps.exec("gh", ["api", "user"]).stderr;
+  const { stderr } = await deps.execAsync("gh", ["api", "user"]);
+  return [syncStderr, stderr];
 }
 
 test("a call that succeeds is never a rate limit, and another refusal keeps its words", async () => {
-  const { asked, deps } = guarded((said) => (said === "api user" ? done("rate limit") : said === "auth token" ? done("t") : refused("HTTP 404")));
-  assert.equal((await deps.execAsync("gh", ["api", "user"])).stdout, "rate limit");
-  assert.equal((await deps.execAsync("gh", ["api", "repos/a/b"])).stderr, "HTTP 404");
+  const { asked, deps } = guarded((said) => (said === "api user" ? done("rate limit") : (said === "auth token" ? done("t") : refused("HTTP 404"))));
+  const { stdout } = await deps.execAsync("gh", ["api", "user"]);
+  assert.equal(stdout, "rate limit");
+  const { stderr } = await deps.execAsync("gh", ["api", "repos/a/b"]);
+  assert.equal(stderr, "HTTP 404");
   assert.ok(!asked.includes("gh api rate_limit"));
 });
 
@@ -104,7 +112,8 @@ test("a failing row whose detail says it was rate limited is a warning with no r
 test("a write the routing wrapper holds for a rate limit keeps the wrapper's own words, so nobody makes it twice", async () => {
   const held: ExecResult = { status: 75, stdout: "", stderr: "gh: API rate limit exceeded\ngh: QUEUED, NOT SENT: GitHub refused this call for a primary rate limit; do not repeat the command." };
   const { asked, deps } = guarded((said) => (said === "auth token" ? done("t") : held));
-  assert.equal((await deps.execAsync("gh", ["api", "graphql"])).stderr, held.stderr);
+  const { stderr } = await deps.execAsync("gh", ["api", "graphql"]);
+  assert.equal(stderr, held.stderr);
   assert.equal(deps.exec("gh", ["api", "graphql"]).stderr, held.stderr);
   assert.ok(!asked.includes("gh api rate_limit"));
 });

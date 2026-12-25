@@ -5,8 +5,8 @@
  * herdr reports a Codex that is retrying a provider error as `working`, so its status says nothing. The pane does, but its status row carries an elapsed timer and a retry count, which would read as output for ever: both are left out.
  */
 import { createHash } from "node:crypto";
-import type { Engine } from "./engine/engine-choice.ts";
-import type { PaneProgress } from "./progress.types.ts";
+import type { Engine } from "./engine/index.types.ts";
+import type { EngineReads, PaneProgress } from "./progress.types.ts";
 
 /** How many non-blank lines from the end of a pane the composer is looked for in: it sits above its footer and nothing else. */
 const COMPOSER_WINDOW = 8;
@@ -49,7 +49,7 @@ const CLAUDE_LIMIT_WORDS = String.raw`You(?:'|’)ve (?:hit|reached) your (?:[\w
 const CLAUDE_ERRORS: readonly RegExp[] = [new RegExp(`^${CLAUDE_LIMIT_WORDS}`, "i"), /^API Error: (?:429|5\d\d|Overloaded)/i];
 
 /** What is an error and what changes by itself in each engine's pane. */
-const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfChanging: readonly RegExp[] }>>> = {
+const READS: Readonly<Record<Engine, EngineReads>> = {
   codex: { errors: PROVIDER_ERRORS, selfChanging: SELF_CHANGING },
   claude: { errors: [...PROVIDER_ERRORS, ...CLAUDE_ERRORS], selfChanging: [...SELF_CHANGING, ...CLAUDE_SELF_CHANGING] },
 };

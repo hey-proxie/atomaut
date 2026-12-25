@@ -9,7 +9,6 @@ import { seatOf } from "./seats.ts";
 import { boardOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { DialogAnswerOptions } from "./reviewer-unstick.types.ts";
-import type { PaneDialog } from "../reviewer-dialog.types.ts";
 import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 
@@ -39,7 +38,7 @@ export async function unblockReviewer(context: Context, { pr, head }: ReviewerRe
 }
 
 /** What becomes of the dialog that `dialog` names: a Claude reviewer's is `stuck` and nothing is pressed, and another is answered as {@link answerSeenDialog} does, through `context`. */
-async function judgeDialog(context: Context, dialog: { board: ReviewerBoard; label: string; head: string; seen: PaneDialog }): Promise<ReviewerDialog> {
+async function judgeDialog(context: Context, dialog: DialogAnswerOptions): Promise<ReviewerDialog> {
   const { label, head, seen } = dialog;
   if (seatEngineOf(context, label, head)?.engine !== "claude") return answerSeenDialog(context, dialog);
   return { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };
