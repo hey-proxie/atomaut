@@ -6,8 +6,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHostConfig } from "../host/host-config.ts";
-import { depthLine, fullByCode, raiseDepth, reviewDepth, type DepthState } from "./review-depth.ts";
+import { depthLine, fullByCode, raiseDepth, reviewDepth } from "./review-depth.ts";
+import type { CountedFetch, DepthState, RecordedCall, ReviewDepthTestOptions, ScriptedAnswers } from "./review-depth.types.ts";
 import { freshState } from "../routes/triage-provider.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
 
 const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
@@ -17,28 +19,37 @@ const hostWith = (triage?: unknown) => parseHostConfig(triage === undefined ? HO
 const JEV = { provider: "jev", keyPath: "/fake/key", minConfidence: 0.9 };
 const state = (paths: string[], extra: Partial<DepthState> = {}): DepthState => ({ paths, added: 10, removed: 2, title: "a change", ...extra });
 
-type Answers = { docsOrTestsOnly: string; changesBehaviour: string; deletesCode: string };
-function provider(scripted: Answers, confidence = 0.95) {
-  const calls: { body: any }[] = [];
-  const fn = (async (_url: string, init: any) => {
+/**
+ * The depth the reviewer is told when the provider gives these answers about these paths.
+ * @param answers the provider's answers to the three questions
+ * @param paths the changed paths
+ */
+const depthWithAnswers = async (answers: ScriptedAnswers, paths: string[]) => {
+  const out = await reviewDepth(state(paths), dependencies({ fetch: provider(answers).fn }));
+  return out.depth;
+};
+
+function provider(scripted: ScriptedAnswers, confidence = 0.95) {
+  const calls: RecordedCall[] = [];
+  const function_ = (async (_url: string, init: any) => {
     calls.push({ body: JSON.parse(init.body) });
     const answers = Object.fromEntries(Object.entries(scripted).map(([k, choice]) => [k, { type: "choice", choice, probabilities: {}, confidence }]));
     return { ok: true, status: 200, json: async () => ({ answers }) };
   }) as unknown as typeof fetch;
-  return { fn, calls };
+  return { fn: function_, calls };
 }
-const deps = (fn?: typeof fetch, triage: unknown = JEV, { enabled = true }: { enabled?: boolean } = {}) => ({
-  host: hostWith(triage), fetch: fn, readKey: () => "k", state: freshState(), diagnostic: () => {}, switches: { "review-depth": enabled } as const,
+const dependencies = ({ fetch: fetchStub, triage = JEV, enabled = true }: ReviewDepthTestOptions = {}) => ({
+  host: hostWith(triage), fetch: fetchStub, readKey: () => "k", state: freshState(), diagnostic: () => {}, switches: { "review-depth": enabled } as const,
 });
-const unasked = (): { fn: typeof fetch; calls: number } => { const o = { calls: 0, fn: (async () => { o.calls++; throw new Error("asked"); }) as unknown as typeof fetch }; return o; };
+const unasked = (): CountedFetch => { const o = { calls: 0, fn: (async () => { o.calls++; throw new Error("asked"); }) as unknown as typeof fetch }; return o; };
 
 async function assertRiskyPathIsFull(path: string): Promise<void> {
   const net = unasked();
-  const out = await reviewDepth(state([path, "README.md"]), deps(net.fn));
+  const out = await reviewDepth(state([path, "README.md"]), dependencies({ fetch: net.fn }));
   assert.deepEqual([path, out.depth, out.by, net.calls], [path, "full", "code", 0]);
 }
 
-async function assertNormalAndAsksNobody(name: string, make: (fn: typeof fetch) => ReturnType<typeof deps>): Promise<void> {
+async function assertNormalAndAsksNobody(name: string, make: (fetchStub: typeof fetch) => ReturnType<typeof dependencies>): Promise<void> {
   const net = unasked();
   const out = await reviewDepth(state(["README.md"]), make(net.fn));
   assert.deepEqual([name, out.depth, out.by, net.calls], [name, "normal", "none", 0]);
@@ -54,17 +65,17 @@ test("code decides first: each risky path is full and nobody is asked, with a ne
 
 test("a Closes with a gate-bearing path is full, and one without is not", async () => {
   const net = unasked();
-  const out = await reviewDepth(state(["README.md"], { closesPaths: [".github/workflows/ci.yml"] }), deps(net.fn));
+  const out = await reviewDepth(state(["README.md"], { closesPaths: [".github/workflows/ci.yml"] }), dependencies({ fetch: net.fn }));
   assert.deepEqual([out.depth, out.by, net.calls], ["full", "code", 0]);
   assert.equal(fullByCode(state(["README.md"], { closesPaths: ["src/wake.ts"] })), undefined);
 });
 
 test("provider-absent, key-missing and use-switched-off are normal, and ask nobody", async () => {
-  const cases: [string, (fn: typeof fetch) => ReturnType<typeof deps>][] = [
-    ["no triage block", (fn) => ({ ...deps(fn), host: hostWith() })],
-    ["provider none", (fn) => deps(fn, { provider: "none" })],
-    ["switched off", (fn) => deps(fn, JEV, { enabled: false })],
-    ["key missing", (fn) => ({ ...deps(fn), readKey: () => { throw new Error("ENOENT /fake/key"); } })],
+  const cases: [string, (fetchStub: typeof fetch) => ReturnType<typeof dependencies>][] = [
+    ["no triage block", (fetchStub) => ({ ...dependencies({ fetch: fetchStub }), host: hostWith() })],
+    ["provider none", (fetchStub) => dependencies({ fetch: fetchStub, triage: { provider: "none" } })],
+    ["switched off", (fetchStub) => dependencies({ fetch: fetchStub, enabled: false })],
+    ["key missing", (fetchStub) => ({ ...dependencies({ fetch: fetchStub }), readKey: () => { throw new Error("ENOENT /fake/key"); } })],
   ];
   for (const [name, make] of cases) {
     await assertNormalAndAsksNobody(name, make);
@@ -72,36 +83,39 @@ test("provider-absent, key-missing and use-switched-off are normal, and ask nobo
 });
 
 test("provider-on: docs or tests only is light, a behaviour change is normal, a behaviour-changing deletion is full", async () => {
-  const run = async (a: Answers, paths: string[]) => (await reviewDepth(state(paths), deps(provider(a).fn))).depth;
-  assert.equal(await run({ docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" }, ["docs/a.md", "src/x.test.ts"]), "light");
-  assert.equal(await run({ docsOrTestsOnly: "no", changesBehaviour: "yes", deletesCode: "no" }, ["src/x.ts"]), "normal");
-  assert.equal(await run({ docsOrTestsOnly: "no", changesBehaviour: "yes", deletesCode: "yes" }, ["src/x.ts"]), "full");
-  assert.equal(await run({ docsOrTestsOnly: "no", changesBehaviour: "no", deletesCode: "yes" }, ["src/x.ts"]), "normal");
+  assert.equal(await depthWithAnswers({ docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" }, ["docs/a.md", "src/x.test.ts"]), "light");
+  assert.equal(await depthWithAnswers({ docsOrTestsOnly: "no", changesBehaviour: "yes", deletesCode: "no" }, ["src/x.ts"]), "normal");
+  assert.equal(await depthWithAnswers({ docsOrTestsOnly: "no", changesBehaviour: "yes", deletesCode: "yes" }, ["src/x.ts"]), "full");
+  assert.equal(await depthWithAnswers({ docsOrTestsOnly: "no", changesBehaviour: "no", deletesCode: "yes" }, ["src/x.ts"]), "normal");
 });
 
 test("the provider cannot lighten a diff that holds code: a docs-only claim over src/x.ts is normal", async () => {
-  const out = await reviewDepth(state(["docs/a.md", "src/x.ts"]), deps(provider({ docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" }).fn));
+  const out = await reviewDepth(state(["docs/a.md", "src/x.ts"]), dependencies({ fetch: provider({ docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" }).fn }));
   assert.deepEqual([out.depth, out.by], ["normal", "none"]);
 });
 
 test("low confidence, a refusal, a timeout and a throw are normal, never light", async () => {
-  const light: Answers = { docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" };
+  const light: ScriptedAnswers = { docsOrTestsOnly: "yes", changesBehaviour: "no", deletesCode: "no" };
   const runs: [string, typeof fetch][] = [
     ["under the floor", provider(light, 0.5).fn],
     ["HTTP 503", (async () => ({ ok: false, status: 503 })) as unknown as typeof fetch],
     ["throws", (async () => { throw new Error("down"); }) as unknown as typeof fetch],
   ];
-  for (const [name, fn] of runs) assert.equal((await reviewDepth(state(["docs/a.md"]), deps(fn))).depth, "normal", name);
+  for (const [name, fetchStub] of runs) {
+    const out = await reviewDepth(state(["docs/a.md"]), dependencies({ fetch: fetchStub }));
+    assert.equal(out.depth, "normal", name);
+  }
   const hang = (async () => new Promise(() => {})) as unknown as typeof fetch;
-  assert.equal((await reviewDepth(state(["docs/a.md"]), { ...deps(hang), timeoutMs: 20 })).depth, "normal");
+  const hung = await reviewDepth(state(["docs/a.md"]), { ...dependencies({ fetch: hang }), timeoutMs: 20 });
+  assert.equal(hung.depth, "normal");
 });
 
 test("the request carries a trimmed state: no body, at most 40 paths, a clipped title", async () => {
   const net = provider({ docsOrTestsOnly: "no", changesBehaviour: "yes", deletesCode: "no" });
   const paths = Array.from({ length: 60 }, (_, i) => `src/f${i}.ts`);
-  await reviewDepth(state(paths, { title: "t".repeat(500), closesPaths: ["src/row-region.ts"] }), deps(net.fn));
+  await reviewDepth(state(paths, { title: "t".repeat(500), closesPaths: ["src/row-region.ts"] }), dependencies({ fetch: net.fn }));
   const sent = net.calls[0].body.state;
-  assert.deepEqual(Object.keys(sent).sort(), ["added", "pathCount", "paths", "removed", "title"]);
+  assert.deepEqual(Object.keys(sent).toSorted(compareCodeUnits), ["added", "pathCount", "paths", "removed", "title"]);
   assert.deepEqual([sent.paths.length, sent.pathCount, sent.title.length], [40, 60, 120]);
 });
 

@@ -5,7 +5,9 @@ import { labelsToStrip } from "../close-rows-for-merged-pr.ts";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { fetchAllIssues, fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue } from "./tracker-walk.ts";
+import type { StatedIssue } from "./tracker-walk.types.ts";
+import type { LabelledIssue } from "./index.types.ts";
+import type { ClosedDebrisRow } from "./reachability-and-debris.types.ts";
 
 /**
  * Reports open rows that carry neither `backlog` nor `ready`, which the gate cannot reach at all.
@@ -39,7 +41,7 @@ function reportAllRowsReachable(checked: number, reportedCount: number): void {
  * One `UNREACHABLE` line per row that no cause can reach.
  * @param rows the rows no cause can reach
  */
-function reportUnreachableRows(rows: { number: number; title: string; labels: string[]; }[]): void {
+function reportUnreachableRows(rows: LabelledIssue[]): void {
   for (const { number, title, labels } of rows) {
     process.stdout.write(`UNREACHABLE  ${rowName(number)} "${title}" -- [${labels.join(", ")}] -- UNCLAIMED, and `
       + `carries neither \`${BACKLOG_LABEL}\` nor \`${READY_LABEL}\`, and \`work-gate\` reads both SERVER-SIDE by label, so no `
@@ -54,7 +56,7 @@ function reportUnreachableRows(rows: { number: number; title: string; labels: st
  * The labels that make an unclaimed row visible to a gate cause: `backlog` and `ready` are read by the work gate, `epic` by `readEpics`, and a `meta` row is a process thread nobody is meant to promote.
  * `parked` is listed because `ceo` schedules a row parked on purpose, so it is not forgotten. `blocked` is not listed, because whether a blocked-only row is reached is a ruling this list does not make.
  */
-const REACHED_BY_A_CAUSE = [BACKLOG_LABEL, READY_LABEL, "epic", "meta", "parked"];
+const REACHED_BY_A_CAUSE = new Set([BACKLOG_LABEL, READY_LABEL, "epic", "meta", "parked"]);
 
 /**
  * Pure: the open rows no cause can reach.
@@ -63,13 +65,13 @@ const REACHED_BY_A_CAUSE = [BACKLOG_LABEL, READY_LABEL, "epic", "meta", "parked"
  * A row with no labels at all is `reportLabelless`'s finding and is left out here.
  * @param issues the open issues, with labels already normalised to strings
  */
-export function invisibleRows(issues: LabelledIssue[]) {
-  return (issues ?? [])
+export function invisibleRows(issues: LabelledIssue[] = []) {
+  return issues
     .map((i) => ({ number: Number(i.number), title: String(i.title ?? ""),
       labels: (i.labels ?? []).map(String) }))
     .filter((r) => r.labels.length > 0)
     .filter((r) => !r.labels.includes(CLAIM_LABEL))
-    .filter((r) => !r.labels.some((n) => REACHED_BY_A_CAUSE.includes(n)));
+    .filter((r) => r.labels.every((n) => !REACHED_BY_A_CAUSE.has(n)));
 }
 
 /**
@@ -159,7 +161,7 @@ function reportDebrisSummary(debris: ReturnType<typeof closedDebris>): void {
  * This is a separate population from `mutexViolations`, because collapsing the two would bury the real open-row contradictions under stale bookkeeping on closed rows.
  * @param issues the open and closed issues, with their states
  */
-function closedDebris(issues: (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[]): Array<{ number: number; title: string; debris: string[]; }> {
+function closedDebris(issues: StatedIssue[]): ClosedDebrisRow[] {
   const found = [];
   for (const issue of issues) {
     const debris = closedDebrisLabels(issue);
@@ -172,7 +174,7 @@ function closedDebris(issues: (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[]
  * The debris labels of one issue: none unless the issue is closed.
  * @param issue the issue, with its labels and state
  */
-function closedDebrisLabels(issue: LabelledIssue & { state?: "OPEN" | "CLOSED"; }): string[] {
+function closedDebrisLabels(issue: StatedIssue): string[] {
   if (issue.state !== "CLOSED") return [];
   return issue.labels.filter(isClosedDebrisLabel);
 }

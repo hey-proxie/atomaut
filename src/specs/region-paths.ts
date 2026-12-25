@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
-import type { TreeRoot } from "../region-paths/tree-root.ts";
+import type { TreeRoot } from "../region-paths/tree-root.types.ts";
 import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
 
 export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
@@ -138,7 +138,7 @@ function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
   return [...declared].some((d) => d.endsWith("/") && token.startsWith(d));
 }
 
-export type { RootFileReading } from "../region-paths/root-file-reading.ts";
+export type { RootFileReading } from "../region-paths/root-file-reading.types.ts";
 
 const REGION_HEADING = /^\s*#{1,6}\s*Region\s*:?\s*(.*)$/i;
 const REGION_INLINE = /^\s*(?:\*\*|__)?Region:(?:\*\*|__)?\s*(.*)$/i;

@@ -4,7 +4,8 @@
 import { openBlockersOf } from "../pulls/arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
-import { type RepoKey, subjectRef } from "../review/review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
+import type { RepositoryKey } from "../review/review-attribution.types.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */
@@ -32,7 +33,7 @@ export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }:
   return stampWaits(prs, { dir, openRows, rowsRepo });
 }
 
-type StampedPr = { repoKey?: RepoKey; number: number | string; headRefOid?: string | null; };
+type StampedPr = { repoKey?: RepositoryKey; number: number | string; headRefOid?: string | null; };
 
 function stampWaits(prs: Parameters<typeof withWaitingEdges>[0], { dir, openRows, rowsRepo }: { dir: string; openRows: Parameters<typeof withWaitingEdges>[1]; rowsRepo?: string; }): ReturnType<typeof withWaitingEdges> {
   const { path, before, after } = memoryOf(dir);

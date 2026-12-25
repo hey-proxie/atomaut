@@ -8,13 +8,12 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { OUT_OF_RELEASE_LABEL } from "../board/board-data.ts";
 import { OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepo } from "./tracker-walk.ts";
-import type { ClosedIssue } from "./tracker-walk.ts";
+import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepository } from "./tracker-walk.ts";
+import type { ClosedIssue } from "./index.types.ts";
+import type { CoverageDisagreement, DriftRows, GuidanceDrift, NumberedRow, ReleaseDriftRead } from "./coverage-and-filing-checks.types.ts";
 
 const CRITERION_COVERAGE_PATH =
   fileURLToPath(new URL("../../../judge/src/criterion-coverage.ts", import.meta.url));
-
-type CoverageDisagreement = { criterion: string, status: string, row: ClosedIssue };
 
 /**
  * A floor sized below today's count, so a new `reachable` criterion does not fail the check. The failure it guards against is the scan matching nothing, which would report an empty disagreement list as clean.
@@ -108,7 +107,7 @@ function reachableCriteriaWithoutRow(statuses: Map<string, string>, closedIssues
  * @param closedIssues the closed issues to match titles against
  */
 function criterionOwningRow(criterion: string, closedIssues: ClosedIssue[]): ClosedIssue | undefined {
-  const prefix = new RegExp(`^${criterion.replace(/\./g, "\\.")}(?:\\s|$)`);
+  const prefix = new RegExp(String.raw`^${criterion.replaceAll(".", String.raw`\.`)}(?:\s|$)`);
   return closedIssues.find((i) => prefix.test(i.title));
 }
 
@@ -172,13 +171,19 @@ export function reportReleaseDrift() {
 /**
  * Reads the rows that carry the out-of-release label and the rows in the out-of-release milestone, and compares them.
  */
-function readReleaseDrift(): { labelledCount: number; milestonedCount: number; labelOnly: number[]; milestoneOnly: number[]; } {
-  const inMilestone = (milestone: string) => listUntilShort({ what: `out-of-release rows`, list: issuePages({ state: "open", fields: ["number"], milestone }) }) as { number: number }[];
-  const labelled: { number: number; }[] = readLabelledRows({ what: "out-of-release rows", label: OUT_OF_RELEASE_LABEL, select: "number" });
-  const milestoned = inMilestone(OUT_OF_RELEASE_MILESTONE);
+function readReleaseDrift(): ReleaseDriftRead {
+  const labelled: NumberedRow[] = readLabelledRows({ what: "out-of-release rows", label: OUT_OF_RELEASE_LABEL, select: "number" });
+  const milestoned = rowsInMilestone(OUT_OF_RELEASE_MILESTONE);
   const { labelOnly, milestoneOnly } = releaseDeclarationDrift(labelled, milestoned);
   return { labelledCount: labelled.length, milestonedCount: milestoned.length, labelOnly, milestoneOnly };
 }
+
+/**
+ * The open rows in the milestone named, read through the walk, since a hand-set cap goes stale silently once the population passes it.
+ * @param milestone the milestone's title
+ */
+const rowsInMilestone = (milestone: string): NumberedRow[] =>
+  listUntilShort({ what: `out-of-release rows`, list: issuePages({ state: "open", fields: ["number"], milestone }) }) as NumberedRow[];
 
 /**
  * The `OK` line for a read in which the label and the milestone name the same rows.
@@ -226,12 +231,12 @@ function reportMilestoneOnlyRows(rowNumbers: number[]): void {
  * @param labelled open rows carrying the label
  * @param milestoned open rows in the milestone
  */
-function releaseDeclarationDrift(labelled: { number: number; }[], milestoned: { number: number; }[]): { labelOnly: number[]; milestoneOnly: number[]; } {
+function releaseDeclarationDrift(labelled: NumberedRow[], milestoned: NumberedRow[]): DriftRows {
   const inMilestone = new Set(milestoned.map((row) => row.number));
-  const hasLabel = new Set(labelled.map((row) => row.number));
+  const labelledNumbers = new Set(labelled.map((row) => row.number));
   return {
-    labelOnly: labelled.map((r) => r.number).filter((n) => !inMilestone.has(n)).sort((a, b) => a - b),
-    milestoneOnly: milestoned.map((r) => r.number).filter((n) => !hasLabel.has(n)).sort((a, b) => a - b),
+    labelOnly: labelled.map((r) => r.number).filter((n) => !inMilestone.has(n)).toSorted((a, b) => a - b),
+    milestoneOnly: milestoned.map((r) => r.number).filter((n) => !labelledNumbers.has(n)).toSorted((a, b) => a - b),
   };
 }
 
@@ -250,12 +255,10 @@ const GUIDANCE_CLAIMS: [string, RegExp][] = [
 
 const ROW_FILING_DOC = "docs/row-filing.md";
 
-type GuidanceDrift = { readable: boolean; missingFromDoc: string[]; missingFromMilestone: string[]; };
-
 /** Reads both copies, compares them through `guidanceDrift`, and prints what drifted. */
 export function reportGuidanceDrift() {
-  const doc = readRowFilingDoc();
-  const drift = guidanceDrift(doc, milestoneDescriptionOrNull());
+  const document = readRowFilingDoc();
+  const drift = guidanceDrift(document, milestoneDescriptionOrNull());
   if (!drift.readable) {
     reportUnreadableMilestone();
     return 1;
@@ -269,9 +272,9 @@ export function reportGuidanceDrift() {
  */
 function milestoneDescriptionOrNull(): string | null {
   try {
-    return hostRows().milestoneDescriptionOf({ repo: trackerRepo(), title: OUT_OF_RELEASE_MILESTONE, run: ghRun() });
-  } catch (cause) {
-    void cause;
+    return hostRows().milestoneDescriptionOf({ repo: trackerRepository(), title: OUT_OF_RELEASE_MILESTONE, run: ghRun() });
+  } catch (error) {
+    void error;
     return null;
   }
 }
@@ -305,22 +308,27 @@ export function readRowFilingDoc() {
 }
 
 /**
+ * Collapses every run of whitespace to one space, so a claim wrapped across lines still matches.
+ * @param text the text to collapse
+ */
+const flattenWhitespace = (text: string): string => text.replaceAll(/\s+/g, " ");
+
+/**
  * Which claims each copy of the rule is missing. This is a deletion detector, not a drift detector: a rule deleted from one copy is caught, but a rule reworded is reported as deleted, and a rule inverted is not caught at all.
  * Only comparing meaning would fix both, and that is not available, so the name is the fix. A false red is a real cost, since it reddens the nightly audit until the copies are re-synced; the remedy is to re-sync the copies, never to loosen a pattern.
  * The spelling claim is the least fragile, because both copies quote it and the pattern matches inside the quotes. A red on it means somebody edited the literal a filer is meant to type, so it is acted on first.
  * A null description is unknown, reported as unreadable rather than as drift, because a missing scope or a renamed milestone is a different fault with a different fix.
  * Whitespace is collapsed before matching, because Markdown wraps lines and the milestone description does not. An empty description counts as absent, so it reads as unreadable, not as dropping every claim.
- * @param doc `docs/row-filing.md`'s text
+ * @param document `docs/row-filing.md`'s text
  * @param description the `Out of release` milestone's description
  */
-function guidanceDrift(doc: string, description: string | null): GuidanceDrift {
-  const flat = (text: string) => text.replace(/\s+/g, " ");
+function guidanceDrift(document: string, description: string | null): GuidanceDrift {
   const missing = (text: string) =>
-    GUIDANCE_CLAIMS.filter(([, pattern]) => !pattern.test(flat(text))).map(([name]) => String(name));
-  const present = typeof description === "string" && description.trim() !== "";
+    GUIDANCE_CLAIMS.filter(([, pattern]) => !pattern.test(flattenWhitespace(text))).map(([name]) => String(name));
+  const isPresent = typeof description === "string" && description.trim() !== "";
   return {
-    readable: present,
-    missingFromDoc: missing(doc),
-    missingFromMilestone: present ? missing(String(description)) : [],
+    readable: isPresent,
+    missingFromDoc: missing(document),
+    missingFromMilestone: isPresent ? missing(String(description)) : [],
   };
 }

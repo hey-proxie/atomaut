@@ -2,8 +2,7 @@
  * The root of the tree a pull request is in (HEY-393): its files and folders, which say what in a Region is a path of THAT repository. Without it a Region was read against the folders of the board's own project.
  */
 
-/** The names at a tree's root, as the one Region reader takes them. */
-export type TreeRoot = Readonly<{ rootFiles: Set<string>; rootDirs: readonly string[] }>;
+import type { GitRun, TreeRoot } from "./tree-root.types.ts";
 
 /** One entry of `git ls-tree -z`: `<mode> <type> <object>\t<name>`. */
 const ENTRY = /^\d+ (blob|tree) [0-9a-f]+\t(.+)$/;
@@ -14,7 +13,7 @@ const ENTRY = /^\d+ (blob|tree) [0-9a-f]+\t(.+)$/;
  * @param refs the refs to list
  * @param rootFiles the files at the root, when the caller has listed them
  */
-export function readTreeRoot(git: (args: string[]) => string, refs: readonly string[], rootFiles?: Set<string>): Partial<TreeRoot> {
+export function readTreeRoot(git: GitRun, refs: readonly string[], rootFiles?: Set<string>): Partial<TreeRoot> {
   const read = treeRootOf(refs.map((ref) => listingOf(git, ref)));
   const root = read.rootFiles.size === 0 && read.rootDirs.length === 0 ? {} : read;
   return rootFiles ? { ...root, rootFiles } : root;
@@ -30,7 +29,7 @@ export function treeRootOf(listings: readonly string[]): TreeRoot {
   return { rootFiles: new Set(named("blob")), rootDirs: named("tree") };
 }
 
-function listingOf(git: (args: string[]) => string, ref: string): string {
+function listingOf(git: GitRun, ref: string): string {
   try {
     return git(["ls-tree", "-z", ref]);
   } catch {

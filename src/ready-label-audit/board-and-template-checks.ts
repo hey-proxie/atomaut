@@ -6,7 +6,7 @@ import { REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason } from "..
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { fetchOpenIssuesChecked, fetchReadyRowsWithBodies, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue, ReadyRowWithBody } from "./tracker-walk.ts";
+import type { LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
 import type { BoardItemStatus, StatusLabelDisagreement, UnclaimableReadyRow } from "./board-and-template-checks.types.ts";
 
 /**

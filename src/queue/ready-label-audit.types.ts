@@ -1,4 +1,4 @@
-import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 
 /** One audit check: its label, and the function that runs it and returns its finding count. */
 export type AuditCheck = [string, () => number];

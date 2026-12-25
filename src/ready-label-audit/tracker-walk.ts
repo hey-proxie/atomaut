@@ -3,15 +3,13 @@
  */
 import { REPO } from "../project/project-identity.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import type { ListedIssue, ListedIssueField, ListedPullField } from "../plugins/contracts/code-host-rows-audit.ts";
+import type { ListedIssue } from "../plugins/contracts/code-host-rows-audit.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
-
-export type LabelledIssue = { number: number, title: string, labels: string[] };
-
-type OpenIssueSetSummary = { agree: boolean; onlyExamined: number[]; onlyReported: number[]; };
+import type { ClosedIssue, LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
+import type { ActiveScopeBox, AuditScope, CheckedRowEntry, EndlessWalkFacts, IssueListRequest, IssuePageRequest, LabelledRowsRead, ListWalk, LowerBoundFacts, NamedLabelEntry, OpenIssueRead, OpenIssueSetSummary, PullPageRequest, RefusableRead, ReadAnswer, ScopedRead, StatedIssue, UncheckedRowEntry, WalkStep } from "./tracker-walk.types.ts";
 
 /** The code host's runner for every GitHub read of this file, built when a read is made. */
 export const ghRun = (): RowsRun => hostRows().runnerWith({ withoutGitEnv: true });
@@ -20,21 +18,20 @@ export const ghRun = (): RowsRun => hostRows().runnerWith({ withoutGitEnv: true 
  * The tracker the checks are about, and the code repository its pull requests are read from.
  * A module-level scope and not a parameter on every reader, because the checks are zero-argument closures in `CHECKS`; with no scope set, the readers use `REPO`.
  */
-export type AuditScope = { key: string, repo: string, codeRepo: string };
-let activeScope: AuditScope | null = null;
+const activeScope: ActiveScopeBox = { current: null };
 
 /** The repository the active tracker's issues are read from. */
-export const trackerRepo = (): string => activeScope?.repo ?? REPO;
+export const trackerRepository = (): string => activeScope.current?.repo ?? REPO;
 
 /** The repository the active tracker's pull requests are read from. */
-export const codeRepo = (): string => activeScope?.codeRepo ?? REPO;
+export const codeRepository = (): string => activeScope.current?.codeRepo ?? REPO;
 
 /**
  * A row as a reader of two trackers must name it: `#7` for the primary project's, `agent-org#7` for a keyed tracker's, because both trackers have a row 7.
  * @param number the row's issue number
  * @returns the row's name for the active tracker
  */
-export const rowName = (number: number): string => (activeScope === null || activeScope.key === "" ? `#${number}` : `${activeScope.key}#${number}`);
+export const rowName = (number: number): string => (activeScope.current === null || activeScope.current.key === "" ? `#${number}` : `${activeScope.current.key}#${number}`);
 
 /**
  * The most this walk will ask for before refusing to call a full page a total. A ceiling rather than a cap: reaching it is reported as a lower bound, never as an answer.
@@ -53,8 +50,8 @@ const FIRST_ASK = 500;
  * @param given.fields the fields of each issue
  * @param given.milestone when named, the rows of that milestone alone
  */
-export const issuePages = ({ state, fields, milestone }: { state: "open" | "closed" | "all"; fields: readonly ListedIssueField[]; milestone?: string; }) =>
-  (limit: number, what: string) => hostRows().issueListingOf({ repo: trackerRepo(), state, limit, fields, what, ...(milestone === undefined ? {} : { milestone }), run: ghRun() });
+export const issuePages = ({ state, fields, milestone }: IssuePageRequest) =>
+  (limit: number, what: string) => hostRows().issueListingOf({ repo: trackerRepository(), state, limit, fields, what, ...(milestone === undefined ? {} : { milestone }), run: ghRun() });
 
 /**
  * One page of the code repository's pull requests, as `listUntilShort` asks for it.
@@ -62,15 +59,15 @@ export const issuePages = ({ state, fields, milestone }: { state: "open" | "clos
  * @param given.state the pull request state to read
  * @param given.fields the fields of each pull request
  */
-export const pullPages = ({ state, fields }: { state: "open" | "closed"; fields: readonly ListedPullField[]; }) =>
-  (limit: number, what: string) => hostRows().pullListingOf({ repo: codeRepo(), state, limit, fields, what, run: ghRun() });
+export const pullPages = ({ state, fields }: PullPageRequest) =>
+  (limit: number, what: string) => hostRows().pullListingOf({ repo: codeRepository(), state, limit, fields, what, run: ghRun() });
 
 /**
  * Reads the open issues and checks them against GitHub's own search index, refusing the whole read as partial when the two differ.
  * A query-based population must be checked against the search as well as its result, because an audit that counts only what its query could see reports a clean result regardless.
  * A mismatch is re-read once, since a live tracker moves between reads; the retry's result is named on stderr, and a second disagreement still refuses.
  */
-export function fetchOpenIssuesChecked(): { issues: LabelledIssue[]; reportedCount: number; } {
+export function fetchOpenIssuesChecked(): OpenIssueRead {
   const issues = fetchOpenIssues();
   const reportedNumbers = fetchReportedOpenIssueNumbers();
   const first = openIssueSetSummary(issues.map((i) => i.number), reportedNumbers);
@@ -82,7 +79,7 @@ export function fetchOpenIssuesChecked(): { issues: LabelledIssue[]; reportedCou
  * The second read after a disagreement: it is accepted only when it agrees with the search index, and then the first read's disagreement is named on stderr.
  * @param first the summary of the disagreeing first read
  */
-function fetchOpenIssuesAgain(first: OpenIssueSetSummary): { issues: LabelledIssue[]; reportedCount: number; } {
+function fetchOpenIssuesAgain(first: OpenIssueSetSummary): OpenIssueRead {
   const retryIssues = fetchOpenIssues();
   const retryReportedNumbers = fetchReportedOpenIssueNumbers();
   const second = openIssueSetSummary(retryIssues.map((i) => i.number), retryReportedNumbers);
@@ -119,25 +116,25 @@ export function fetchOpenIssues(): LabelledIssue[] {
  * @param given.state the issue state to read
  * @param given.limit how many issues the first ask requests
  */
-function fetchIssues({ state, limit = FIRST_ASK }: { state: "open" | "all"; limit?: number; }): (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[] {
+function fetchIssues({ state, limit = FIRST_ASK }: IssueListRequest): StatedIssue[] {
   const listed = listUntilShort({ first: limit, what: `${state} issues`, list: issuePages({ state, fields: ["number", "title", "labels", "state"] }) });
-  return listed.map((obj: ListedIssue, index: number) => labelledIssueOf(obj, index));
+  return listed.map((object: ListedIssue, index: number) => labelledIssueOf(object, index));
 }
 
 /**
  * One listed issue as a checked row: a malformed entry is refused by its index, never guessed at.
- * @param obj the listed issue
+ * @param object the listed issue
  * @param index the entry's position in the listing
  */
-function labelledIssueOf(obj: ListedIssue, index: number): LabelledIssue & { state?: "OPEN" | "CLOSED"; } {
-  if (typeof obj.number !== "number" || typeof obj.title !== "string" || !Array.isArray(obj.labels)) {
-    throw new Error(`ready-label-audit: entry ${index} is missing number/title/labels -- refusing to guess. `
-      + `Got: ${JSON.stringify(obj).slice(0, 300)}`);
+function labelledIssueOf(object: ListedIssue, index: number): StatedIssue {
+  if (typeof object.number !== "number" || typeof object.title !== "string" || !Array.isArray(object.labels)) {
+    throw new TypeError(`ready-label-audit: entry ${index} is missing number/title/labels -- refusing to guess. `
+      + `Got: ${JSON.stringify(object).slice(0, 300)}`);
   }
-  const state = obj.state === "OPEN" || obj.state === "CLOSED" ? obj.state : undefined;
+  const state = object.state === "OPEN" || object.state === "CLOSED" ? object.state : undefined;
   return state === undefined
-    ? { number: obj.number, title: obj.title, labels: obj.labels }
-    : { number: obj.number, title: obj.title, labels: obj.labels, state };
+    ? { number: object.number, title: object.title, labels: object.labels }
+    : { number: object.number, title: object.title, labels: object.labels, state };
 }
 
 /**
@@ -147,15 +144,12 @@ function labelledIssueOf(obj: ListedIssue, index: number): LabelledIssue & { sta
  * @param given.list asks for one page of `limit` rows, and is told `what`
  * @param given.what names the list in a refusal
  * @param given.first the size of the first page asked for
- * @param given.repo the repository a refusal names, the tracker's by default
+ * @param given.repository the repository a refusal names, the tracker's by default
  */
-export function listUntilShort<Row>({ list, what, first = FIRST_ASK, repo = trackerRepo() }: {
-        list: (limit: number, what: string) => { rows: Row[] } | { unreadable: string }; what: string;
-        first?: number; repo?: string;
-    }): Row[] {
+export function listUntilShort<Row>({ list, what, first = FIRST_ASK, repository = trackerRepository() }: ListWalk<Row>): Row[] {
   const maxAsks = asksToCeiling(first);
   for (let limit = first, asks = 1; ; limit = Math.min(limit * 2, MAX_ISSUE_FETCH), asks++) {
-    const page = walkPage({ list, limit, asks, maxAsks, what, repo });
+    const page = walkPage({ list, limit, asks, maxAsks, what, repository });
     if (page !== null) return page;
   }
 }
@@ -168,13 +162,11 @@ export function listUntilShort<Row>({ list, what, first = FIRST_ASK, repo = trac
  * @param given.asks how many asks have been made, this one included
  * @param given.maxAsks the most asks the walk may make
  * @param given.what names the list in a refusal
- * @param given.repo the repository a refusal names
+ * @param given.repository the repository a refusal names
  */
-function walkPage<Row>({ list, limit, asks, maxAsks, what, repo }: {
-        list: (limit: number, what: string) => { rows: Row[] } | { unreadable: string }; limit: number; asks: number; maxAsks: number; what: string; repo: string;
-    }): Row[] | null {
+function walkPage<Row>({ list, limit, asks, maxAsks, what, repository }: WalkStep<Row>): Row[] | null {
   if (asks > maxAsks) throw endlessWalkError({ what, asks });
-  const { rows: page } = readRefusing(() => list(limit, what), `could not list ${what} from ${repo} -- refusing to guess.`);
+  const { rows: page } = readRefusing(() => list(limit, what), `could not list ${what} from ${repository} -- refusing to guess.`);
   if (page.length < limit) return page;
   if (limit >= MAX_ISSUE_FETCH) throw lowerBoundError({ limit, what });
   return null;
@@ -186,7 +178,7 @@ function walkPage<Row>({ list, limit, asks, maxAsks, what, repo }: {
  * @param given.what names the list in the refusal
  * @param given.asks how many asks have been made, this one included
  */
-function endlessWalkError({ what, asks }: { what: string; asks: number; }): Error {
+function endlessWalkError({ what, asks }: EndlessWalkFacts): Error {
   return new Error(`ready-label-audit: asked gh for ${what} ${asks - 1} times without `
     + `reaching either a short page or the ${MAX_ISSUE_FETCH} ceiling. That cannot happen `
     + `while the doubling and the ceiling check agree, so one of them has been changed -- `
@@ -199,7 +191,7 @@ function endlessWalkError({ what, asks }: { what: string; asks: number; }): Erro
  * @param given.limit the size of the full page
  * @param given.what names the list in the refusal
  */
-function lowerBoundError({ limit, what }: { limit: number; what: string; }): Error {
+function lowerBoundError({ limit, what }: LowerBoundFacts): Error {
   return new Error(`ready-label-audit: gh returned exactly ${limit} ${what}, the ceiling this walk `
     + `will ask for. That is indistinguishable from a truncated result and the count is a LOWER `
     + `BOUND, not a total -- refusing to report it as one.`);
@@ -211,7 +203,7 @@ function lowerBoundError({ limit, what }: { limit: number; what: string; }): Err
  * @param read the read to make
  * @param refusal the sentence that opens the error when the read fails
  */
-export function readRefusing<Answer extends object>(read: () => Answer | { unreadable: string; }, refusal: string): Answer {
+export function readRefusing<Answer extends object>(read: RefusableRead<Answer>, refusal: string): Answer {
   const answer = readOrRefuse(read, refusal);
   if ("unreadable" in answer) throw new Error(`ready-label-audit: ${answer.unreadable}`);
   return answer;
@@ -223,11 +215,11 @@ export function readRefusing<Answer extends object>(read: () => Answer | { unrea
  * @param read the read to make
  * @param refusal the sentence that opens the error when the read fails
  */
-function readOrRefuse<Answer extends object>(read: () => Answer | { unreadable: string; }, refusal: string): Answer | { unreadable: string; } {
+function readOrRefuse<Answer extends object>(read: RefusableRead<Answer>, refusal: string): ReadAnswer<Answer> {
   try {
     return read();
-  } catch (cause) {
-    throw new Error(`ready-label-audit: ${refusal} ${(cause as Error).message}`, { cause });
+  } catch (error) {
+    throw new Error(`ready-label-audit: ${refusal} ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -246,7 +238,7 @@ function asksToCeiling(first: number): number {
  * It returns the numbers, not a count, so a disagreement can name the row. It throws on any failure: an empty list would read as no issues being open.
  */
 export function fetchReportedOpenIssueNumbers(): number[] {
-  return readRefusing(() => hostRows().reportedOpenIssueNumbersOf({ repo: trackerRepo(), run: ghRun() }),
+  return readRefusing(() => hostRows().reportedOpenIssueNumbersOf({ repo: trackerRepository(), run: ghRun() }),
     `could not read GitHub's reported open-issue numbers -- refusing to guess whether the examined population is complete.`).numbers;
 }
 
@@ -263,8 +255,6 @@ function openIssueSetSummary(examined: number[], reported: number[]): OpenIssueS
   const onlyReported = reported.filter((n) => !examinedSet.has(n));
   return { agree: onlyExamined.length === 0 && onlyReported.length === 0, onlyExamined, onlyReported };
 }
-
-export type ReadyRowWithBody = { number: number, title: string, labels: string[], body: string };
 
 /**
  * Every open row carrying `ready`, with its body, which `fetchIssues` does not carry.
@@ -283,16 +273,16 @@ export function fetchReadyRowsWithBodies(): ReadyRowWithBody[] {
  * @param index the entry's position in the read
  */
 function readyRowWithBodyOf(entry: unknown, index: number): ReadyRowWithBody {
-  const obj = (entry as { number?: unknown, title?: unknown, labels?: unknown, body?: unknown });
-  if (!isReadyRowEntry(obj)) {
+  const object = (entry as UncheckedRowEntry);
+  if (!isReadyRowEntry(object)) {
     throw new Error(`ready-label-audit: ready row entry ${index} is missing number/title/labels/body -- `
       + `refusing to guess. Got: ${JSON.stringify(entry).slice(0, 300)}`);
   }
-  const labels = labelNamesOf(obj.number, obj.labels);
-  return { number: obj.number, title: obj.title, labels, body: obj.body };
+  const labels = labelNamesOf(object.number, object.labels);
+  return { number: object.number, title: object.title, labels, body: object.body };
 }
 
-function isReadyRowEntry(candidate: { number?: unknown, title?: unknown, labels?: unknown, body?: unknown }): candidate is { number: number; title: string; labels: unknown[]; body: string } {
+function isReadyRowEntry(candidate: UncheckedRowEntry): candidate is CheckedRowEntry {
   return typeof candidate.number === "number"
     && typeof candidate.title === "string" && Array.isArray(candidate.labels) && typeof candidate.body === "string";
 }
@@ -304,9 +294,9 @@ function isReadyRowEntry(candidate: { number?: unknown, title?: unknown, labels?
  */
 function labelNamesOf(number: number, labels: unknown[]): string[] {
   return labels.map((label: unknown) => {
-    const name = (label as { name?: unknown })?.name;
+    const name = (label as NamedLabelEntry)?.name;
     if (typeof name !== "string") {
-      throw new Error(`ready-label-audit: issue #${number} has a label with no name -- refusing to `
+      throw new TypeError(`ready-label-audit: issue #${number} has a label with no name -- refusing to `
         + `guess. Got: ${JSON.stringify(label)}`);
     }
     return name;
@@ -320,20 +310,18 @@ function labelNamesOf(number: number, labels: unknown[]): string[] {
  * @param given.label the label the rows carry
  * @param given.select the GraphQL selection of each row
  */
-export function readLabelledRows({ what, label, select }: { what: string; label: string; select: string; }): any[] {
+export function readLabelledRows({ what, label, select }: LabelledRowsRead): any[] {
   try {
-    return readRowsByLabel({ label, state: "OPEN", select, repo: trackerRepo(), run: ghRun() });
-  } catch (cause) {
-    throw new Error(`ready-label-audit: could not list ${what} from ${trackerRepo()} -- refusing to guess. ${(cause as Error).message}`, { cause });
+    return readRowsByLabel({ label, state: "OPEN", select, repo: trackerRepository(), run: ghRun() });
+  } catch (error) {
+    throw new Error(`ready-label-audit: could not list ${what} from ${trackerRepository()} -- refusing to guess. ${(error as Error).message}`, { cause: error });
   }
 }
 
 /** Every issue, open and closed, in one call. `mutexViolations` keeps reading only the open ones. */
-export function fetchAllIssues(): (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[] {
+export function fetchAllIssues(): StatedIssue[] {
   return fetchIssues({ state: "all" });
 }
-
-export type ClosedIssue = { number: number, title: string, closedAt: string, stateReason: string | null };
 
 /**
  * Every issue closed `COMPLETED` -- `stateReason`, never bare `state`, because a row closed
@@ -352,12 +340,12 @@ export function fetchClosedCompletedIssues(): ClosedIssue[] {
  * @param read the read to run
  * @returns what `read` returns
  */
-export function inScope<T>(scope: AuditScope, read: () => T): T {
+export function inScope<T>(scope: AuditScope, read: ScopedRead<T>): T {
   const outer = swapActiveScope(scope);
   try {
     return read();
   } finally {
-    activeScope = outer;
+    activeScope.current = outer;
   }
 }
 
@@ -366,7 +354,7 @@ export function inScope<T>(scope: AuditScope, read: () => T): T {
  * @param scope the scope to make active
  */
 function swapActiveScope(scope: AuditScope): AuditScope | null {
-  const outer = activeScope;
-  activeScope = scope;
+  const outer = activeScope.current;
+  activeScope.current = scope;
   return outer;
 }

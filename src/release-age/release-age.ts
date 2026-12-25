@@ -11,6 +11,7 @@
  * SELF-CONTAINED ON PURPOSE. The CI job runs `release-age-cli.ts` after installing `yaml` alone, so this file imports `yaml` and nothing of this repository.
  */
 import { parse } from "yaml";
+import type { Answer, CauseCode, CheckReleaseAgeArguments, Clock, CodedError, Dated, ErrorCode, Excluded, Forget, JsonFetch, KeptPackument, LockEntry, LockfileShape, PackumentReader, PackumentTimes, PublishedAt, Unreadable, Verdict } from "./release-age.types.ts";
 
 /** pnpm 11+'s built-in `minimumReleaseAge`, in minutes. The hosts apply it, and this repository overrides it only through `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. */
 export const RELEASE_AGE_MINUTES = 1440;
@@ -23,48 +24,28 @@ const CONCURRENT_ASKS = 8;
 /** How long a packument is kept, so a sweep every ten minutes reads the registry afresh: a version published since is in it, and a failed read is not kept. */
 const PACKUMENT_TTL_MS = 5 * MINUTE_MS;
 
-/** One `packages:` entry of a lockfile: its key (`name@version`), its name and version, and whether the registry can date it. */
-export type LockEntry = Readonly<{ key: string; name: string; version: string; source: "registry" | "elsewhere" }>;
-
-/** An entry the registry dates, with its publish time and the time the window ends for it, as ISO strings. */
-export type Dated = Readonly<{ key: string; published: string; passesAt: string }>;
-
-/** A registry that could not answer: why, and the network code of the error under it when it had one. */
-export type Unreadable = Readonly<{ kind: "unreadable"; reason: string; code?: string }>;
-
-/** An entry `minimumReleaseAgeExclude` exempts: its key and the pattern that matched. pnpm does not date it, so the registry is not asked. */
-export type Excluded = Readonly<{ key: string; pattern: string }>;
-
-/** What the check found: the entries held, the ones old enough, the ones exempt, the ones the registry does not date, or that the registry could not be read. */
-export type Verdict = Unreadable | Readonly<{ kind: "clear" | "held"; held: readonly Dated[]; old: readonly Dated[]; excluded: readonly Excluded[]; notChecked: readonly string[] }>;
-
-/** The registry's answer for one version: its ISO publish time, or `null` when it names none. Rejects when the registry cannot be read. */
-export type PublishedAt = (name: string, version: string) => Promise<string | null>;
-
-type Answer = Readonly<{ kind: "answer"; key: string; when: string | null }>;
-
 /**
  * Check `head`'s lockfile against `base`'s at `now`: every new registry entry published less than `windowMinutes` ago is held. `base` and `head` are the lockfiles' texts, and `published` answers for the registry.
  * An entry the registry names no time for is not checked and never held, as pnpm reads no publish time for it either.
  * A new entry that `exclude` matches (see {@link isExcluded}) is not asked about and never held: pnpm does not date it either. It is reported under `excluded`.
- * @param args the lockfile texts, the registry, the clock in milliseconds, the exclude list, and the window in minutes (the hosts' rule when absent)
- * @param args.base the base lockfile's text
- * @param args.head the head lockfile's text
- * @param args.published the registry
- * @param args.now the clock, in milliseconds
- * @param args.exclude the patterns of `minimumReleaseAgeExclude`, none when absent
- * @param args.windowMinutes the window, in minutes
+ * @param arguments_ the lockfile texts, the registry, the clock in milliseconds, the exclude list, and the window in minutes (the hosts' rule when absent)
+ * @param arguments_.base the base lockfile's text
+ * @param arguments_.head the head lockfile's text
+ * @param arguments_.published the registry
+ * @param arguments_.now the clock, in milliseconds
+ * @param arguments_.exclude the patterns of `minimumReleaseAgeExclude`, none when absent
+ * @param arguments_.windowMinutes the window, in minutes
  * @returns the verdict
  */
-export async function checkReleaseAge(args: { base: string; head: string; published: PublishedAt; now: number; exclude?: readonly string[]; windowMinutes?: number }): Promise<Verdict> {
-  const { base, head, published, now, exclude = [], windowMinutes = RELEASE_AGE_MINUTES } = args;
+export async function checkReleaseAge(arguments_: CheckReleaseAgeArguments): Promise<Verdict> {
+  const { base, head, published, now, exclude = [], windowMinutes = RELEASE_AGE_MINUTES } = arguments_;
   const added = newEntries(lockEntriesOf(base), lockEntriesOf(head));
   const excluded = added.flatMap((entry) => excludedOf(entry, exclude));
-  const answers = await askAll(added.filter((entry) => entry.source === "registry" && !excluded.some(({ key }) => key === entry.key)), published);
+  const answers = await askAll(added.filter((entry) => entry.source === "registry" && excluded.every(({ key }) => key !== entry.key)), published);
   if ("kind" in answers) return answers;
   const dated = answers.flatMap(({ key, when }) => datedOf(key, when, windowMinutes));
   const held = dated.filter((entry) => Date.parse(entry.passesAt) > now);
-  const undated = answers.filter(({ when }) => Number.isNaN(Date.parse(when ?? ""))).map(({ key }) => key);
+  const undated = answers.filter(({ when }) => when === null || Number.isNaN(Date.parse(when))).map(({ key }) => key);
   const elsewhere = added.filter((entry) => entry.source === "elsewhere").map((entry) => entry.key);
   return { kind: held.length > 0 ? "held" : "clear", held, old: dated.filter((entry) => !held.includes(entry)), excluded, notChecked: [...elsewhere, ...undated] };
 }
@@ -80,15 +61,15 @@ function excludedOf(entry: LockEntry, exclude: readonly string[]): Excluded[] {
  * @param workspaceYaml the file's text, or none when the revision has no such file
  * @returns the patterns
  */
-export function excludeListOf(workspaceYaml: string | null | undefined): readonly string[] {
-  const list = parsedOrNull(workspaceYaml ?? "")?.minimumReleaseAgeExclude;
+export function excludeListOf(workspaceYaml: string | null = null): readonly string[] {
+  const list = parsedOrNull(workspaceYaml)?.minimumReleaseAgeExclude;
   return Array.isArray(list) && list.every((item) => typeof item === "string") ? (list as string[]) : [];
 }
 
 /** The top-level map of the YAML `text`, or `null` when it is not one or does not parse. */
-function parsedOrNull(text: string): Record<string, unknown> | null {
+function parsedOrNull(text: string | null): Record<string, unknown> | null {
   try {
-    const value: unknown = parse(text);
+    const value: unknown = text === null ? null : parse(text);
     return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -101,21 +82,22 @@ function parsedOrNull(text: string): Record<string, unknown> | null {
  * @param entry the lockfile entry
  * @param patterns the `minimumReleaseAgeExclude` patterns
  */
+// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is exported and the tests are titled with it; it returns the matching pattern, not a boolean
 export function isExcluded(entry: LockEntry, patterns: readonly string[]): string | undefined {
-  return patterns.find((pattern) => matchesPattern(entry, pattern));
+  return patterns.find((pattern) => isExemptedBy(entry, pattern));
 }
 
 /** Whether `pattern` exempts `entry`: a name or name glob alone, or a name with `||`-separated exact versions. */
-function matchesPattern(entry: LockEntry, pattern: string): boolean {
+function isExemptedBy(entry: LockEntry, pattern: string): boolean {
   const at = pattern.indexOf("@", 1);
   const name = at === -1 ? pattern : pattern.slice(0, at);
-  if (!/^(@[\w.*-]+\/)?[\w.*-]+$/.test(name) || !globMatches(name, entry.name)) return false;
+  if (!/^(@[\w.*-]+\/)?[\w.*-]+$/.test(name) || !isGlobMatch(name, entry.name)) return false;
   return at === -1 || pattern.slice(at + 1).split("||").map((version) => version.trim()).includes(entry.version);
 }
 
 /** Whether `name` matches `glob`, in which only `*` is special and stands for any run of characters. */
-function globMatches(glob: string, name: string): boolean {
-  const escaped = glob.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+function isGlobMatch(glob: string, name: string): boolean {
+  const escaped = glob.split("*").map((part) => RegExp.escape(part));
   return new RegExp(`^${escaped.join(".*")}$`).test(name);
 }
 
@@ -170,16 +152,16 @@ export function newEntries(base: readonly LockEntry[], head: readonly LockEntry[
  */
 export function lockEntriesOf(text: string): readonly LockEntry[] {
   const lock: unknown = parse(text);
-  const packages = (lock as { packages?: Record<string, { resolution?: Record<string, unknown> }> } | null)?.packages ?? {};
+  const packages = (lock as LockfileShape)?.packages ?? {};
   return Object.entries(packages).map(([key, value]) => entryOf(key, value?.resolution ?? {}));
 }
 
 /** The entry for the `packages:` `key` whose `resolution` is given. */
 function entryOf(key: string, resolution: Record<string, unknown>): LockEntry {
   const at = key.lastIndexOf("@");
-  const notRegistry = ["tarball", "directory", "repo"].some((field) => resolution[field] !== undefined) || /^@jsr\/|@(file|link|https?):/.test(key);
-  const fromRegistry = typeof resolution.integrity === "string" && !notRegistry;
-  return { key, name: key.slice(0, at), version: key.slice(at + 1), source: fromRegistry ? "registry" : "elsewhere" };
+  const isNotRegistry = ["tarball", "directory", "repo"].some((field) => resolution[field] !== undefined) || /^@jsr\/|@(file|link|https?):/.test(key);
+  const isFromRegistry = typeof resolution.integrity === "string" && !isNotRegistry;
+  return { key, name: key.slice(0, at), version: key.slice(at + 1), source: isFromRegistry ? "registry" : "elsewhere" };
 }
 
 /**
@@ -191,7 +173,8 @@ function entryOf(key: string, resolution: Record<string, unknown>): LockEntry {
 export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_AGE_MINUTES): readonly string[] {
   if (verdict.kind === "unreadable") return [`could not read the registry (${verdict.code ?? "no code"}): ${verdict.reason}`];
   const lines = verdict.held.map((entry) => `held: ${entry.key} was published ${entry.published}, inside the ${windowMinutes}-minute release-age window; it passes at ${entry.passesAt}`);
-  const rerun = verdict.held.map((entry) => entry.passesAt).sort().at(-1);
+  let rerun: string | undefined;
+  for (const { passesAt } of verdict.held) if (rerun === undefined || passesAt > rerun) rerun = passesAt;
   const unchecked = verdict.notChecked.map((key) => `not checked: ${key} does not come from registry.npmjs.org, or the registry names no publish time for it`);
   const exempt = verdict.excluded.map((entry) => `excluded: ${entry.key} matches minimumReleaseAgeExclude "${entry.pattern}"`);
   const count = `${verdict.held.length} held, ${verdict.old.length} old enough, ${verdict.excluded.length} excluded, ${verdict.notChecked.length} not checked`;
@@ -206,10 +189,10 @@ export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_A
  * @param now the clock, in milliseconds
  * @returns the lookup
  */
-export function registryPublishedAt(fetchJson: (url: string) => Promise<unknown> = fetchRegistryJson, registry = "https://registry.npmjs.org", now: () => number = Date.now): PublishedAt {
+export function registryPublishedAt(fetchJson: JsonFetch = fetchRegistryJson, registry = "https://registry.npmjs.org", now: Clock = Date.now): PublishedAt {
   const read = packumentReader(fetchJson, registry, now);
   return async (name, version) => {
-    const published = ((await read(name)) as { time?: Record<string, string> } | null)?.time?.[version];
+    const published = ((await read(name)) as PackumentTimes)?.time?.[version];
     if (published === undefined) throw new Error(`the registry names no publish time for ${name}@${version}`);
     return published;
   };
@@ -221,16 +204,31 @@ export function registryPublishedAt(fetchJson: (url: string) => Promise<unknown>
  * @param registry the registry's address
  * @param now the clock, in milliseconds
  */
-function packumentReader(fetchJson: (url: string) => Promise<unknown>, registry: string, now: () => number): (name: string) => Promise<unknown> {
-  const kept = new Map<string, { at: number; read: Promise<unknown> }>();
+function packumentReader(fetchJson: JsonFetch, registry: string, now: Clock): PackumentReader {
+  const kept = new Map<string, KeptPackument>();
   return (name) => {
     const held = kept.get(name);
     if (held !== undefined && now() - held.at < PACKUMENT_TTL_MS) return held.read;
     const read = fetchJson(`${registry}/${name.replace("/", "%2F")}`);
     kept.set(name, { at: now(), read });
-    read.catch(() => kept.delete(name));
+    forgetWhenFailed(read, () => kept.delete(name));
     return read;
   };
+}
+
+/**
+ * Calls `forget` when `read` fails, so that a read that failed is asked again. The failure is handled here, and `read` itself is left to its caller.
+ * @param read the read to watch
+ * @param forget what to do when it fails
+ */
+function forgetWhenFailed(read: Promise<unknown>, forget: Forget): void {
+  void (async () => {
+    try {
+      await read;
+    } catch {
+      forget();
+    }
+  })();
 }
 
 /** The JSON at `url`, rejecting on a status that is not 2xx or after 30 seconds. */
@@ -242,7 +240,7 @@ async function fetchRegistryJson(url: string): Promise<unknown> {
 
 /** The message of `error`, whatever was thrown. */
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
 }
 
 /**
@@ -250,7 +248,7 @@ function errorText(error: unknown): string {
  * @param error what a registry read threw
  * @returns the code, or none
  */
-function codeOf(error: unknown): { code?: string } {
-  const code = (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+function codeOf(error: unknown): ErrorCode {
+  const code = (error as CodedError)?.code ?? (error as CauseCode)?.cause?.code;
   return typeof code === "string" ? { code } : {};
 }

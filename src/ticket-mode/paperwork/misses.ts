@@ -5,7 +5,7 @@
 import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
-import type { TreeRoot } from "../../region-paths/tree-root.ts";
+import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import { declaredRegionFiles, extractRegionSection, splitRegionEntry, type UnreadRegionItem, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { Title } from "../../test-titles/read-titles.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";

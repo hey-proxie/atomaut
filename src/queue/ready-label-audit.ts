@@ -23,9 +23,9 @@ import { inScope, fetchOpenIssuesChecked,   } from "../ready-label-audit/tracker
 export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
 export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
 export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
-import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
-import type { StaleClaim } from "../ready-label-audit/dead-claims.ts";
+import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
 import type {
   AuditCheck, AuditCheckInput, AuditResult, AuditTrackerInput, BranchAgeLine, CommandRunner, CredentialGapInput, FailedCheck,
   AuditOptions, PartialAudit, RefusalInput, RunCheckInput, SkippedCheckInput, TrackerDeclaration, CheckGaps,
