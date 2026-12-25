@@ -22,7 +22,8 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers/pool-reviewers.ts";
+import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
@@ -77,6 +78,7 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   if (feedback.state !== "open") return endFollowing(ctx, pull.url, `it is ${feedback.state}`);
   const state = await ctx.codeHost.readReviewState(pull.url);
   if (state === null || ctx.reviewer === undefined) return;
+  recordSendBacks(ctx, pull.url, state.reviews);
   if (feedback.head !== null && feedback.head !== state.head) return;
   await lookAtHead(ctx, pull, { state, feedback, isApprovalRed: await onlyApprovalRed(ctx, state) });
 }
@@ -129,7 +131,8 @@ function askedBefore({ look }: FollowedPull, head: string): Asked {
 function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): boolean {
   if (!(state.settled || isApprovalRed) || reviewPostedAt(state.reviews, state.head)) return false;
   const { asked, refused } = askedBefore(pull, state.head);
-  return asked !== state.head && !(refused?.head === state.head && ctx.now() < refused.retryAt);
+  const edited = refused?.body !== undefined && refused.body !== bodyDigest(bodyOf(state));
+  return asked !== state.head && !(refused?.head === state.head && ctx.now() < refused.retryAt && !edited);
 }
 
 /**
@@ -142,7 +145,7 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed
  */
 function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): string | null {
   const isBlocked = (state.settled || isApprovalRed) && reviewVerdict(state.reviews, state.head) === "not-convinced";
-  if (!isBlocked || isReviewBlocked(ctx, pull.url, state.head) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
+  if (!isBlocked || stillBlockedAt(ctx, pull.url, state) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
 }
@@ -161,15 +164,22 @@ async function askReview(ctx: PoolContext, url: string, { head, before, body }: 
     await askSaying(ctx, url, { head, restart: body !== undefined });
     return body === undefined ? { asked: head, refused: null } : { asked: before.asked, askedBody: body, refused: null };
   } catch (err) {
-    return refusalOf(ctx, err, { head, before, body });
+    return refusalOf(ctx, err, { url, head, before, body });
   }
 }
 
-/** What to record of a start the reviewer refused with `err` on `ctx`, of the ask for `head` and `body` beside what was asked `before`. THROWS `err` when it is anything but a refusal. */
-function refusalOf(ctx: PoolContext, err: unknown, { head, before, body }: Readonly<{ head: string; before: Asked; body: string | undefined }>): Asked {
+/** What to record of a start the reviewer refused with `err` on `ctx`, of the ask for `head` and `body` of `url` beside what was asked `before`. THROWS `err` when it is anything but a refusal. */
+function refusalOf(ctx: PoolContext, err: unknown, { url, head, before, body }: Readonly<{ url: string; head: string; before: Asked; body: string | undefined }>): Asked {
   if (!(err instanceof HandReviewRefusal)) throw err;
   const refused = { head, words: err.message, retryAt: ctx.now() + RETRY_MS };
-  return body === undefined ? { asked: null, refused } : { ...before, refused: { ...refused, body } };
+  if (body !== undefined) return { ...before, refused: { ...refused, body } };
+  return { asked: null, refused: { ...refused, ...heldBodyOf(ctx, url, head) } };
+}
+
+/** The digest of the body that `ctx` held `head` of `url` back for its paperwork with (HEY-375), so an edit asks again at once; nothing for a head held for anything else. */
+function heldBodyOf(ctx: PoolContext, url: string, head: string): Readonly<{ body?: string }> {
+  const body = ctx.reviewerReposts.get(`${url}@${head}`)?.blocked?.body;
+  return body === undefined ? {} : { body };
 }
 
 /** Ask for the review as `review` does on `ctx`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log. THROWS {@link HandReviewRefusal} as it does. */

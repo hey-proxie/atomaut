@@ -1,6 +1,7 @@
 /**
  * What `ticket:serve` makes before it starts anything: the plugins, the pressure guard and the board.
  */
+import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
 import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
@@ -135,7 +136,7 @@ function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugin
   return {
     git: defaultGit,
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
-    ...hostSeams(),
+    paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),
   };
 }
