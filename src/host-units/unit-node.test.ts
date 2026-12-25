@@ -115,7 +115,7 @@ test("HEY-35: a person's install whose node cannot be linked still installs the 
   mkdirSync(staged.node, { recursive: true });
   const said: string[] = [];
   const { units, failed } = hostUnitsInstallWithNode({ ...staged.deps, err: (line: string) => { said.push(line); } });
-  assert.ok(units.includes(SERVICE) && existsSync(join(staged.deps.installedDir, SERVICE)), units.join());
+  assert.ok(units.includes(SERVICE) && existsSync(join(staged.deps.installedDir, SERVICE)), units.join(','));
   assert.equal(failed.length, 1);
   assert.ok(failed[0].startsWith("COULD NOT INSTALL the units' node: "), failed[0]);
   assert.deepEqual(said, failed);

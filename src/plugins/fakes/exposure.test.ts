@@ -39,21 +39,21 @@ test("an exposure with no name that still answers origins fails by name", async 
   const fake = createFakeExposure();
   const leaking: Exposure = { ...fake, origins: () => ["https://elsewhere.example"] };
   await assert.rejects(runExposureConformance(leaking), (error: unknown) => error instanceof ContractError && error.concern === "exposure"
-    && error.failures.map(({ check }) => check).join() === "a loopback-only exposure answers no hosts, origins or terminal");
+    && error.failures.map(({ check }) => check).join(',') === "a loopback-only exposure answers no hosts, origins or terminal");
 });
 
 test("an exposure whose origins are not https fails by name", async () => {
   const fake = createFakeExposure("board.example.ts.net");
   const plain: Exposure = { ...fake, origins: ({ name }) => [`http://${name}`] };
   await assert.rejects(runExposureConformance(plain), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join() === "a named exposure answers hosts, https origins and a terminal address");
+    && error.failures.map(({ check }) => check).join(',') === "a named exposure answers hosts, https origins and a terminal address");
 });
 
 test("an exposure that names no ports, or the same port twice, fails the ports check by name", async () => {
   const fake = createFakeExposure("board.example.ts.net");
   for (const ports of [() => null, () => ({ ui: 9443, terminal: 9443 }), () => ({ ui: 0, terminal: 9444 })]) {
     await assert.rejects(runExposureConformance({ ...fake, ports }), (error: unknown) => error instanceof ContractError
-      && error.failures.map(({ check }) => check).join() === "ports names the two ports a named exposure serves on, and none for a loopback-only one");
+      && error.failures.map(({ check }) => check).join(',') === "ports names the two ports a named exposure serves on, and none for a loopback-only one");
   }
   await assert.rejects(runExposureConformance({ ...createFakeExposure(), ports: () => ({ ui: 1, terminal: 2 }) }), ContractError, "a loopback-only exposure names no ports");
 });
@@ -62,14 +62,14 @@ test("an exposure that does not serve a path open to the internet fails the path
   const fake = createFakeExposure("board.example.ts.net");
   const quiet: Exposure = { ...fake, serve: (port, local, options) => fake.serve(port, local, { ...options, funnel: false }) };
   await assert.rejects(runExposureConformance(quiet, { sandboxed: true }), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join() === "one path of a port is served open to the internet on its own, and unserve removes it");
+    && error.failures.map(({ check }) => check).join(',') === "one path of a port is served open to the internet on its own, and unserve removes it");
 });
 
 test("a claim that refuses a port nothing holds fails by name", async () => {
   const fake = createFakeExposure("board.example.ts.net");
   const timid: Exposure = { ...fake, claim: () => "no" };
   await assert.rejects(runExposureConformance(timid, { sandboxed: true }), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join() === "readiness, claim and served answer for the machine the exposure serves in");
+    && error.failures.map(({ check }) => check).join(',') === "readiness, claim and served answer for the machine the exposure serves in");
 });
 
 test("the fake's claim refuses a port open to the internet and a port another entry holds, and frees one the board holds", () => {

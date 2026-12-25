@@ -384,7 +384,7 @@ const TEN_SUB_ISSUES = Array.from({ length: 10 }, (_, index) => `A11-9${index}`)
 export function ticketsBoardStand({ paused = false, assigned = true }: Readonly<{ paused?: boolean; assigned?: boolean }> = {}): Stand {
   const owner = assigned ? VIEWER : OTHER;
   const first = boardRowTickets(owner);
-  const goals = [...Array<string>(12).fill("Clean boundaries"), ...Array<string>(6).fill("Fleet"), ...Array<string>(3).fill("Old org gate (review)"), ...Array<string>(2).fill("v3: outside adopter"), "Capture quality", "NVDA emulator"];
+  const goals = [...Array.from({ length: 12 }, () => "Clean boundaries"), ...Array.from({ length: 6 }, () => "Fleet"), ...Array.from({ length: 3 }, () => "Old org gate (review)"), ...Array.from({ length: 2 }, () => "v3: outside adopter"), "Capture quality", "NVDA emulator"];
   const filler = ({ count, status, statusOrder, from }: Readonly<{ count: number; status: string; statusOrder: number; from: number }>) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `Another ticket, ${from + index}`, status, statusOrder, assignee: owner, goals: [goals[(from === 100 ? 0 : 13) + index]] }));
   const others = (project: string, count: number, from: number) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `A ticket of ${project}`, project, assignee: owner }));
   const tickets = [...first, ...filler({ count: 13, status: "Backlog", statusOrder: 1, from: 100 }), ...filler({ count: 12, status: "Todo", statusOrder: 2, from: 200 }), ...others("agent-org", 8, 300), ...others("announcement-emulator", 1, 400), ...others("auth-capture-check", 1, 410)];

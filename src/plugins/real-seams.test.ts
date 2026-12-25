@@ -102,7 +102,7 @@ test("A11-436: a gh run counts in the board's github figure, but not a run the o
     realExec("gh", ["api", "user"], { env: shim.env });
     await realExecAsync("gh", ["api", "user"], { env: shim.env });
     assert.equal(calls(), before + 2);
-    assert.deepEqual(shim.calls(), Array(4).fill("gh api user"), "the stand-in gh ran each time");
+    assert.deepEqual(shim.calls(), Array.from({ length: 4 }, () => "gh api user"), "the stand-in gh ran each time");
   });
 });
 

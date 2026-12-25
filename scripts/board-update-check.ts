@@ -230,7 +230,7 @@ async function updateAppliedAndBack(layout: Layout, page: Page): Promise<void> {
   await page.getByRole("heading", { name: "Updated to v0.281" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("and Back, with the breaking release's Back words", await textOf(page, ".updating-runs"), (runs) => runs.startsWith("This was a breaking release, so no new runs started while it waited."));
   const reported = await reportedBy(layout, 2);
-  expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join() === "updating,back" && inOrder(held));
+  expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join(',') === "updating,back" && inOrder(held));
   await reloaded(page);
 }
 
@@ -280,7 +280,7 @@ async function normalUpdateBackAndReported(layout: Layout, page: Page): Promise<
   await page.getByRole("heading", { name: "Updated to v0.280" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("when the board answers on v0.280 the page shows Updated to v0.280 with Back to Tickets, and the pill is Connected", [await page.getByRole("link", { name: "Back to Tickets" }).getAttribute("href"), await textOf(page, ".pill")], ([href, pill]) => href === "/tickets" && pill === "Connected");
   const report = await reportedBy(layout, 1);
-  expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join() === "updating,slow,back" && inOrder(held));
+  expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join(',') === "updating,slow,back" && inOrder(held));
   await reloaded(page);
   expectThat("five seconds later the page reloads onto the new version, and shows the Runs page again", await page.locator(".updating-card").count(), (cards) => cards === 0);
   return report;

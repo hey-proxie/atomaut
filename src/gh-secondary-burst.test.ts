@@ -159,7 +159,7 @@ async function pacedRun(env: Record<string, string>) {
   });
   const codes = (await Promise.all(chains).finally(() => clearInterval(poll))).flat();
   const events = readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
-  const times = [...admitted].flatMap(([ms, copies]) => Array<number>(copies).fill(ms)).sort((a, b) => a - b);
+  const times = [...admitted].flatMap(([ms, copies]) => Array.from({ length: copies }, () => ms)).sort((a, b) => a - b);
   return { codes, events, admitted: times };
 }
 

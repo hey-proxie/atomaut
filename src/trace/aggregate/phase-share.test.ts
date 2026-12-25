@@ -73,7 +73,7 @@ test("PHASE SHARE POSITIVE CONTROL: a share that does not sum to the whole is RE
   const lostTurns = structuredClone(real);
   present(lostTurns[1].phases.find((phase) => phase.phase === "build")).spend.dollars = 0;
   assert.throws(() => phaseShares(lostTurns), /phase shares of dollars add up to .*not the whole/);
-  assert.deepEqual(phaseShares([]).shares.map((one) => one.wallShare), Array(9).fill(null), "with nothing held there is no share, which is not 0% and not an error");
+  assert.deepEqual(phaseShares([]).shares.map((one) => one.wallShare), Array.from({ length: 9 }, () => null), "with nothing held there is no share, which is not 0% and not an error");
 });
 
 test("DEAREST PHASE: each of the dearest rows names the phase that cost most and the phase with the most wall-clock to itself", () => {

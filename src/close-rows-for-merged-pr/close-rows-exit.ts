@@ -28,13 +28,13 @@ export const EXIT = { DONE: 0, COULD_NOT_CLOSE: 1, CANNOT_ASK: 2, STATUS_NOT_MOV
 export function closeRowsExit({ failed, unsettled }: { failed: number[]; unsettled: Refusal[]; }, prefix: string): { code: number; lines: string[]; } {
   const verdict = unsettledVerdict(unsettled);
   const lines = [...failedLines(failed, prefix), ...unsettledLines({ unsettled, verdict, prefix })];
-  if (failed.length) return { code: EXIT.COULD_NOT_CLOSE, lines };
-  if (verdict.other.length) return { code: EXIT.STATUS_NOT_MOVED, lines };
+  if (failed.length > 0) return { code: EXIT.COULD_NOT_CLOSE, lines };
+  if (verdict.other.length > 0) return { code: EXIT.STATUS_NOT_MOVED, lines };
   return { code: EXIT.DONE, lines };
 }
 
 function failedLines(failed: number[], prefix: string): string[] {
-  return failed.length ? [`${prefix}: could not close ${failed.length}: ${failed.join(" ")}`] : [];
+  return failed.length > 0 ? [`${prefix}: could not close ${failed.length}: ${failed.join(" ")}`] : [];
 }
 
 function unsettledLines({ unsettled, verdict, prefix }: { unsettled: Refusal[]; verdict: ReturnType<typeof unsettledVerdict>; prefix: string; }): string[] {
@@ -42,7 +42,7 @@ function unsettledLines({ unsettled, verdict, prefix }: { unsettled: Refusal[]; 
     return [`${prefix}: DEGRADED -- closed, but Status NOT moved for ${unsettled.length}: ${namedRows(unsettled)} `
       + "-- every refusal was project-unreadable (the token cannot read the Project, #546)"];
   }
-  if (unsettled.length) {
+  if (unsettled.length > 0) {
     return [`${prefix}: closed, but Status NOT moved for ${unsettled.length}: ${namedRows(unsettled)} `
       + `-- the board still shows them at a live Status (not project-unreadable: ${namedRows(verdict.other)})`];
   }

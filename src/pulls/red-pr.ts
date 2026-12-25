@@ -126,6 +126,6 @@ export function holdsOn(pr: { labels?: any[]; }): string[] {
  */
 export function withoutHold(pr: { labels?: any[]; statusCheckRollup?: any[]; }) {
   return { ...pr,
-    labels: (pr.labels ?? []).filter((label: any) => !holdersOf([String(label?.name ?? label)]).length),
+    labels: (pr.labels ?? []).filter((label: any) => holdersOf([String(label?.name ?? label)]).length === 0),
     statusCheckRollup: newestPerName(pr.statusCheckRollup ?? []).filter((c: any) => !HOLD_OWN_JOBS.includes(nameOf(c))) };
 }

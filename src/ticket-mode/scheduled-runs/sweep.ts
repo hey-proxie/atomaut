@@ -136,7 +136,7 @@ async function checkedStanding(read: RepositoryRead, path: string, red: RedWorkf
 async function withFailedRun(codeHost: CodeHost, red: RedWorkflow, failed: Extract<WorkflowStanding, { kind: "failed" }>): Promise<RedWorkflow> {
   const lines = await errorLinesOf(codeHost, failed.jobs[0]);
   if (lines === null && failed.runId === red.shownRun) return red;
-  return { ...red, shownRun: failed.runId, ...lines ?? { firstError: null, errorLines: [] } };
+  return { ...red, shownRun: failed.runId, ...(lines ?? { firstError: null, errorLines: [] }) };
 }
 
 /** How `workflow` (a file name) of `repository` stands, read through `codeHost`, or null when the host cannot say. */

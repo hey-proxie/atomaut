@@ -159,7 +159,7 @@ test("HEY-20: a file where the directory should be exits 2 and names it, with no
 test("HEY-20: no directory, a second one or an unknown flag exits 2 with the usage line", async () => {
   const machine = scratchMachine();
   const refused = await Promise.all([[], [machine.out, join(machine.root, "other")], ["--fast", machine.out]].map(mainFor));
-  assert.deepEqual(refused, Array(3).fill({ code: 2, said: [USAGE] }));
+  assert.deepEqual(refused, Array.from({ length: 3 }, () => ({ code: 2, said: [USAGE] })));
   assert.deepEqual(readdirSync(machine.root).sort(), ["home", "spies", "spy-calls.log", "tmp"]);
 });
 

@@ -317,7 +317,7 @@ function namedGroups(held: readonly HeldEntry[], body: Body, unheld: Unheld): Re
  * Whether `ids` is a list of as many ids as one action takes. PURE.
  * @param ids what the caller named
  */
-const isActionList = (ids: unknown): ids is readonly unknown[] => Array.isArray(ids) && ids.length >= 1 && ids.length <= ACTION_MAX;
+const isActionList = (ids: unknown): ids is readonly unknown[] => Array.isArray(ids) && ids.length > 0 && ids.length <= ACTION_MAX;
 
 /**
  * Whether `reason` is one line of text, not empty, and no longer than a dismissal takes.

@@ -33,7 +33,7 @@ test("HEY-339: with no board the ask is tried 10 more times, and the journal get
   const journal: string[] = [];
   const pauses: number[] = [];
   await main(["acquire", "--name=suite"], { ...deps, journal: (line) => void journal.push(line), pause: async (ms) => void pauses.push(ms) });
-  assert.deepEqual(pauses, Array<number>(10).fill(1000));
+  assert.deepEqual(pauses, Array.from({ length: 10 }, () => 1000));
   assert.equal(journal.length, 1);
   assert.match(journal[0]!, /^local estimate for suite: 3 jobs, 3\.0 GB; the board did not answer: connect ENOENT .+, after 11 attempts in 0 s$/);
   assert.ok(err[0]!.includes("after 11 attempts"));
@@ -51,8 +51,7 @@ test("HEY-339: a board that comes up during the retries gives an ordinary lease,
 });
 
 test("HEY-339: an ask that waits when the board restarts waits on the new one, however long it had waited", async () => {
-  const made = await command({ served: false });
-  const { deps, desk, path, err, ran } = made;
+  const { deps, desk, path, err, ran } = await command({ served: false });
   const first = await serveJobserver(path, desk);
   desk.acquire({ pid: 2, name: "other", jobs: 12 }, () => {});
   const clock = heldClock();

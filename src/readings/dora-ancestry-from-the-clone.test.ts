@@ -70,7 +70,7 @@ test("POSITIVE CONTROL: the same fixture with no clone declared CALLS the reader
     const [from, to] = [chain.indexOf(base), chain.indexOf(head)];
     return { status: "ahead", commits: chain.slice(from + 1, to + 1) };
   });
-  assert.ok(calls.length >= 1, "the control: the reader was really asked");
+  assert.ok(calls.length > 0, "the control: the reader was really asked");
   assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.equal(reading.ancestry, "github compare (no clone is declared for frequent)");
   assert.ok(renderDora({ date: "2026-10-07", now: NOW, repositories: [reading] }).some((line) => line.includes("Ancestry read from github compare (no clone is declared")));

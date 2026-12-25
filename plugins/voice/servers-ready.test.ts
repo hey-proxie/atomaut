@@ -52,7 +52,7 @@ test("HEY-296: the servers are asked every 2 s for the first minute, then every 
   const askedAt: number[] = [];
   await waitForServers(SERVERS, { ...waiting, fetch: (async (url: string) => { if (url.includes(":8880")) askedAt.push(at()); return waiting.fetch(url); }) as typeof fetch });
   const gaps = askedAt.slice(1).map((time, index) => time - askedAt[index]);
-  assert.deepEqual(gaps, [...Array<number>(PATIENCE_MS / PROBE_EVERY_MS).fill(PROBE_EVERY_MS), SLOW_PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS]);
+  assert.deepEqual(gaps, [...Array.from({ length: PATIENCE_MS / PROBE_EVERY_MS }, () => PROBE_EVERY_MS), SLOW_PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS]);
 });
 
 test("HEY-296: a stop in the middle of a 30 s pause ends the wait within a second", async () => {

@@ -206,7 +206,7 @@ function skippedMissingDeclaration(): { exit: 0; lines: string[]; } {
  */
 function earlierDirectionsOf({ declaration, prNumber, prRepo, facts }: { declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration; prNumber: number; prRepo: string; facts: ClosesFacts; }): { exit: 0 | 1; lines: string[]; heldNotes: string[]; } {
   const claimed = claimedBranchStep(declaration, { prNumber, prRepo }, facts.claimed);
-  const lines = [...claimed?.lines ?? []];
+  const lines = [...(claimed?.lines ?? [])];
   if (claimed?.exit === 1) return { exit: 1, lines, heldNotes: [] };
   const consumer = consumerDeclarationStep(declaration, facts.acceptance, facts.consumerFile);
   if (consumer?.exit === 1) return { exit: 1, lines: [...lines, ...consumer.lines], heldNotes: [] };

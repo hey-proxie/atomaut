@@ -241,7 +241,7 @@ export function pickChoice(screen: string, wanted: string): Picked | Readonly<{ 
   if (found.length !== 1) return { refusal: `has ${found.length === 0 ? "no choice" : `${found.length} choices`} matching "${wanted}": its dialog's choices are ${quoted(choices)}` };
   if (read.selected === null) return { refusal: `shows no selected choice, so the board cannot tell where to move from: send keys. Its dialog's choices are ${quoted(choices)}` };
   const moves = found[0] - read.selected;
-  return { choice: choices[found[0]], keys: [...Array<PaneKey>(Math.abs(moves)).fill(moves > 0 ? "down" : "up"), "enter"] };
+  return { choice: choices[found[0]], keys: [...Array.from({ length: Math.abs(moves) }, () => moves > 0 ? "down" : "up"), "enter"] };
 }
 
 /**

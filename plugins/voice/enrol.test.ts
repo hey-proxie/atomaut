@@ -67,7 +67,7 @@ test("--helper enrols from the voice helper in the state directory, and its fram
 test("the helper's frames are kept until there are enough, and then the recording is ended", async () => {
   const controller = new AbortController();
   async function* frames() { for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]); }
-  assert.deepEqual([...await framesFor(frames(), 5, controller)], [0, 0, 1, 1, 2]);
+  assert.deepEqual([...(await framesFor(frames(), 5, controller))], [0, 0, 1, 1, 2]);
   assert.equal(controller.signal.aborted, true);
 });
 

@@ -132,7 +132,7 @@ test("HEY-160: dismiss marks every filing of the group with the reason and the t
   assert.equal(status, 200);
   assert.match((answer as FilingActionView).sentence, /^dismissed ".*" and 3 more like it: it is never filed, and is listed under dismissed$/);
   assert.deepEqual(Object.keys(board.marks().dismissed).sort(), group.members.map(({ id }) => id).sort());
-  assert.deepEqual(Object.values(board.marks().dismissed), Array(4).fill({ at: NOW, reason: "pnpm 12 is fixed on the host" }));
+  assert.deepEqual(Object.values(board.marks().dismissed), Array.from({ length: 4 }, () => ({ at: NOW, reason: "pnpm 12 is fixed on the host" })));
   const dismissed = board.list("dismissed").groups;
   assert.deepEqual(dismissed.map(({ members, state, reason }) => ({ members: members.length, state, reason })), [{ members: 4, state: "dismissed", reason: "pnpm 12 is fixed on the host" }]);
   assert.equal(board.list("all").groups.length, 48 - 1 + 1, "all lists the 47 held and the 1 dismissed group");
@@ -170,7 +170,7 @@ test("HEY-160: merge into a ticket's key marks every id merged into the key, and
 testEach("a merge the board cannot take is refused and marks nothing", [
   { name: "one id", body: (first: string) => ({ ids: [first], into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
   { name: "the same id twice", body: (first: string) => ({ ids: [first, first], into: first }), status: 400, error: /2 to 20 different held filings/ },
-  { name: "21 ids", body: (first: string) => ({ ids: Array(21).fill(first), into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
+  { name: "21 ids", body: (first: string) => ({ ids: Array.from({ length: 21 }, () => first), into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
   { name: "ids that are no list", body: (first: string) => ({ ids: first, into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
   { name: "an into that is not one of the ids", body: (first: string, second: string, third: string) => ({ ids: [first, second], into: third }), status: 400, error: /into must be one of ids, or a ticket's key/ },
   { name: "an id that is not held", body: (first: string) => ({ ids: [first, "found:HEY-1:" + "0".repeat(64)], into: first }), status: 404, error: /is not a held filing/ },
@@ -235,7 +235,7 @@ testEach("several ids with one that is refused mark nothing", [
 });
 
 testEach("ids that are no list of 1 to 50, or are given beside an id, are a 400", [
-  { name: "both", body: { id: CAP_IDS[0], ids: [CAP_IDS[1]] } }, { name: "none", body: { ids: [] } }, { name: "51", body: { ids: Array(51).fill(CAP_IDS[0]) } }, { name: "no list", body: { ids: CAP_IDS[0] } },
+  { name: "both", body: { id: CAP_IDS[0], ids: [CAP_IDS[1]] } }, { name: "none", body: { ids: [] } }, { name: "51", body: { ids: Array.from({ length: 51 }, () => CAP_IDS[0]) } }, { name: "no list", body: { ids: CAP_IDS[0] } },
 ], ({ body }) => {
   const board = boardOf();
   assert.equal(board.call("POST", "/api/filings/release", body)[0], 400);

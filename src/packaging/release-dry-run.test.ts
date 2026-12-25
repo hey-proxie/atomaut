@@ -141,7 +141,7 @@ function commandProblems(workflow: Workflow): string[] {
 function versionStepProblems(version: string): string[] {
   const problems: string[] = [];
   const order = ["pnpm install --frozen-lockfile", "pnpm exec changeset version", "pnpm install --lockfile-only"].map((c) => version.indexOf(c));
-  if (order.some((i) => i < 0) || order.join() !== [...order].sort((a, b) => a - b).join()) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
+  if (order.some((i) => i < 0) || order.join(',') !== [...order].sort((a, b) => a - b).join(',')) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
   if (!/pnpm dlx "@changesets\/cli@\$CHANGESETS_VERSION" version/.test(version)) problems.push("the version step has no `pnpm dlx @changesets/cli@$CHANGESETS_VERSION version` path for a tree with no lockfile");
   if (!/git clone[^\n]*"file:\/\/\$GITHUB_WORKSPACE" "\$scratch"/.test(version)) problems.push("the version step does not run in a scratch clone of the checkout");
   if (/git clone[^\n]*--depth/.test(version)) problems.push("the version step's clone is shallow: `changeset version` deepens it and hangs");

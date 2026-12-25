@@ -303,8 +303,7 @@ const hostWith = (free: number): HostView => ({
 });
 
 test("HEY-145: a fresh re-review the host has no room for closes the ended reviewer, and is started once it fits", async () => {
-  const run = await rereviewing();
-  const { reviewer, fixture, host, ended } = run;
+  const { reviewer, fixture, host, ended } = await rereviewing();
   let view = hostWith(8);
   const pool = fixture.restart({ codeHost: host, reviewer, hostView: () => view });
   const sweep = async () => { clock.ms += MINUTE; await pool.reviewNewHeads(); };

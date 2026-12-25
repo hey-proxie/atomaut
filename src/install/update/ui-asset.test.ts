@@ -1,13 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the downloads go to a static server on 127.0.0.1 that this file starts (`fixtures/release-server.ts`); nothing reaches GitHub
+// no-token: none -- the downloads and `tar` are answered in this process (`release-server-memory.ts`); no program is started and nothing reaches GitHub
+/** The stand-in's `curl` and `tar` are held to the real ones in `release-server-memory.e2e.test.ts`, and whole fetches with the real ones are in `ui-asset.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { assetName } from "../../../scripts/ui-asset.ts";
-import { bsdtarLikeExec, startReleaseServer, publishUiAsset, tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
+import { bsdtarLikeExec, tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
+import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { declaresUiBuild, declaresUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached, type UiSource } from "./ui-asset.ts";
 import { swapCurrent } from "../tool-copy/tool-install.ts";
 
@@ -24,9 +25,9 @@ function distOf(root: string, label: string): string {
   return dist;
 }
 
-const serve = (root: string): Promise<ReleaseServer> => startReleaseServer(join(root, "releases"));
+const serve = (root: string): Promise<ReleaseServer> => startMemoryReleaseServer(join(root, "releases"));
 
-const from = (server: ReleaseServer): UiSource => ({ releases: () => server.url, exec: execFileSync });
+const from = (server: ReleaseServer): UiSource => ({ releases: () => server.url, exec: memoryExec });
 
 /**
  * A temporary root, the stand-in for GitHub, and a version folder named `name` that does (or not) declare a UI build.
@@ -81,10 +82,10 @@ test("A11-284: a release's build is attached when its checksum answers 200, not 
   const { root, server } = await setUp("v0.5.0");
   assert.equal(uiBuildAttached(from(server), "v0.5.0"), "not-yet", "404");
   assert.deepEqual(server.requests(), ["/v0.5.0/atomaut-ui-v0.5.0.tar.gz.sha256"], "it asks for the checksum, which is uploaded second");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   assert.equal(uiBuildAttached(from(server), "v0.5.0"), "attached", "200");
   assert.equal(uiBuildAttached({ releases: () => "http://x", exec: () => "500" }, "v0.5.0"), "unknown", "HTTP 500");
-  assert.equal(uiBuildAttached({ releases: () => "http://127.0.0.1:1/dl", exec: execFileSync }, "v0.5.0"), "unknown", "no server");
+  assert.equal(uiBuildAttached({ releases: () => "http://127.0.0.1:1/dl", exec: memoryExec }, "v0.5.0"), "unknown", "no server");
   assert.equal(uiBuildAttached({ releases: () => null, exec: () => { throw new Error("must not run"); } }, "v0.5.0"), "unknown", "no releases address");
 });
 
@@ -105,7 +106,7 @@ test("the releases URL is the override, else the repository's GitHub releases; a
 
 test("a declared release with its asset gets ui-build/ unpacked whole, and the download leaves nothing beside it", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: from(server) });
   assert.deepEqual(step, { state: "ok", said: "✓ UI build for v0.5.0 installed (2 files)" });
   assert.equal(readFileSync(join(folder, "ui-build", "index.html"), "utf8"), "<title>five</title>\n");
@@ -134,7 +135,7 @@ test("a folder that has its build is left alone, with no request", async () => {
 
 test("a broken ui-build/ (no index.html) is replaced by the fetched build, and nothing is left beside it", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   mkdirSync(join(folder, "ui-build"));
   writeFileSync(join(folder, "ui-build", "stray.txt"), "half a build\n");
   assert.equal(ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }).state, "ok");
@@ -146,10 +147,10 @@ test("a broken ui-build/ (no index.html) is replaced by the fetched build, and n
 
 test("a whole build another fetch placed while this one was unpacking is kept, not deleted (two fetches racing leave a build, not none)", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  const racing: UiSource = { releases: () => server.url, exec: (file, args, options) => {
-    if (file !== "tar") return execFileSync("curl", args, options);
-    const out = execFileSync("tar", args, options);
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  const racing: UiSource = { releases: () => server.url, exec: (file, args) => {
+    if (file !== "tar") return memoryExec(file, args);
+    const out = memoryExec(file, args);
     mkdirSync(join(folder, "ui-build"), { recursive: true });
     writeFileSync(join(folder, "ui-build", "index.html"), "<title>the other fetch</title>\n");
     return out;
@@ -161,7 +162,7 @@ test("a whole build another fetch placed while this one was unpacking is kept, n
 
 test("each fetch stages under its own name, so a leftover at another fetch's path is never touched", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   const others = [join(root, "versions", "v0.5.0.ui.other-1.partial"), join(folder, "ui-build.other-1.partial")];
   for (const other of others) mkdirSync(other, { recursive: true });
   assert.equal(ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }).state, "ok");
@@ -179,7 +180,7 @@ test("a declared release whose asset is not attached yet fails and says CI attac
 
 test("a checksum that does not match the tarball fails, and nothing is unpacked", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  const { checksum } = publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  const { checksum } = publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.5.0.tar.gz\n`);
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: from(server) });
   assert.deepEqual(step, { state: "failed", reason: "UI build checksum failed: atomaut-ui-v0.5.0.tar.gz did not match its checksum, so it was not installed" });
@@ -189,10 +190,10 @@ test("a checksum that does not match the tarball fails, and nothing is unpacked"
 
 test("a checksum file that holds no digest is a mismatch, and so is a tarball changed after it was packed", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  const { tarball, checksum } = publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  const { tarball, checksum } = publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   writeFileSync(checksum, "<html>not a checksum</html>\n");
   assert.match(String((ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }) as { reason?: string }).reason), /did not match its checksum/);
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   writeFileSync(tarball, Buffer.concat([readFileSync(tarball), Buffer.from("tampered")]));
   assert.match(String((ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }) as { reason?: string }).reason), /did not match its checksum/);
   assert.equal(existsSync(join(folder, "ui-build")), false);
@@ -201,7 +202,7 @@ test("a checksum file that holds no digest is a mismatch, and so is a tarball ch
 test("a server error, and no server at all, fail naming the status or curl's own words", () => {
   const root = tmpDir("ui-asset-");
   const folder = versionFolder(root, "v0.5.0", { shipsUiBuild: true });
-  const failing: UiSource = { releases: () => "http://127.0.0.1:1/dl", exec: execFileSync };
+  const failing: UiSource = { releases: () => "http://127.0.0.1:1/dl", exec: memoryExec };
   const refused = ensureUiBuild({ folder, name: "v0.5.0", source: failing });
   assert.equal(refused.state, "failed");
   assert.match(refused.state === "failed" ? refused.reason : "", /^UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.5\.0\/atomaut-ui-v0\.5\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/);
@@ -213,15 +214,10 @@ test("a server error, and no server at all, fail naming the status or curl's own
 
 test("a tarball with no index.html is refused even when its checksum is right", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  const out = join(server.root, "v0.5.0");
-  mkdirSync(out, { recursive: true });
   const stray = join(root, "stray");
   mkdirSync(stray);
   writeFileSync(join(stray, "readme.txt"), "not a build\n");
-  const tarball = join(out, "atomaut-ui-v0.5.0.tar.gz");
-  execFileSync("tar", ["-czf", tarball, "-C", stray, "."]);
-  const digest = execFileSync("sha256sum", [tarball], { encoding: "utf8" }).split(" ")[0];
-  writeFileSync(`${tarball}.sha256`, `${digest}  atomaut-ui-v0.5.0.tar.gz\n`);
+  publishMemoryUiAsset(server.root, "v0.5.0", stray);
   assert.deepEqual(ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }), { state: "failed", reason: "UI build unpack failed: the tarball holds no index.html, so it is not a build of the board UI" });
   assert.equal(existsSync(join(folder, "ui-build")), false);
 });
@@ -244,9 +240,9 @@ test("the main channel's folder has no Release: it asks for nothing and says so"
 
 test("A11-266: the build unpacks through a tar that behaves like macOS's bsdtar, which takes the short options only", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   const calls: string[][] = [];
-  const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => server.url, exec: bsdtarLikeExec(calls) } });
+  const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => server.url, exec: bsdtarLikeExec(calls, memoryExec) } });
   assert.deepEqual(step, { state: "ok", said: "✓ UI build for v0.5.0 installed (2 files)" });
   assert.equal(readFileSync(join(folder, "ui-build", "_astro", "app.abc123.js"), "utf8"), "console.log(\"five\");\n");
   assert.equal(calls.length, 1);
@@ -261,9 +257,9 @@ test("A11-266: the stand-in refuses what bsdtar refuses, so the test above holds
 
 test("A11-266: a tar that fails is a failed unpack that carries its own words, and nothing is left in the folder", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  const refusing: UiSource["exec"] = (file, args, options) => {
-    if (file === "curl") return execFileSync("curl", args, options);
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  const refusing: UiSource["exec"] = (file, args) => {
+    if (file === "curl") return memoryExec(file, args);
     throw tarFailure("tar: Error opening archive: Unrecognized archive format\ntar: Error exit delayed from previous errors.\n");
   };
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => server.url, exec: refusing } });
@@ -274,10 +270,10 @@ test("A11-266: a tar that fails is a failed unpack that carries its own words, a
 
 test("A11-266: a build that cannot be moved into place is a failed rename that names the place", { skip: process.getuid?.() === 0 && "root is not refused by a read-only folder" }, async () => {
   const { root, server, folder } = await setUp("v0.5.0");
-  publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  const sealing: UiSource["exec"] = (file, args, options) => {
-    if (file === "curl") return execFileSync("curl", args, options);
-    const done = execFileSync("tar", args, options);
+  publishMemoryUiAsset(server.root, "v0.5.0", distOf(root, "five"));
+  const sealing: UiSource["exec"] = (file, args) => {
+    if (file === "curl") return memoryExec(file, args);
+    const done = memoryExec(file, args);
     chmodSync(folder, 0o555);
     return done;
   };

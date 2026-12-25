@@ -110,7 +110,7 @@ function guardsVerdict({ head, short, cwd, seams }: { head: string; short: strin
   if ("error" in prepared) return notRun(head, `tree-wide guards not run: the checkout at ${short} could not be prepared (${failureReason(prepared.error)})`);
   const listed = valueOrError(() => discover(cwd));
   if ("error" in listed) return notRun(head, `tree-wide guards not run: the guards could not be listed at ${short} (${failureReason(listed.error)})`);
-  if (listed.value.length < 1) return notRun(head, `tree-wide guards not run: no test file at ${short} declares itself one (the floor is 1), so a pass here would be over nothing`);
+  if (listed.value.length === 0) return notRun(head, `tree-wide guards not run: no test file at ${short} declares itself one (the floor is 1), so a pass here would be over nothing`);
   return ranVerdict({ head, short, files: listed.value, cwd, run });
 }
 

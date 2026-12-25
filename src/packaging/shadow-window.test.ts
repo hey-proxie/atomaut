@@ -123,7 +123,7 @@ test("POSITIVE CONTROL: a candidate identical to the live gate records an EMPTY 
     writeTick(fixture.live, T1, ["a", "b", "c"]);
     shadowTick({ liveDir: fixture.live, copyDir: fixture.copy, recordPath: fixture.record, candidate: fixture.candidate("identical") });
     const [record] = lines(fixture.record);
-    assert.ok(record.live.length >= 1 && record.candidate.length === record.live.length, "the empty diff is over real orders");
+    assert.ok(record.live.length > 0 && record.candidate.length === record.live.length, "the empty diff is over real orders");
     assert.deepEqual(record.differences, []);
   });
 });

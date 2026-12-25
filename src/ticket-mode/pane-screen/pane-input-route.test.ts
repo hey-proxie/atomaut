@@ -150,7 +150,7 @@ testEach("a body that names no one input a person may type is a 400 that says wh
   { name: "a choice that is no string", body: { choice: 2 }, error: /^choice must be a non-empty string$/ },
   { name: "an unknown key", body: { keys: ["ctrl+c"] }, error: /^keys must be a list of 1 to 10 of esc, enter/ },
   { name: "no key", body: { keys: [] }, error: /^keys must be a list/ },
-  { name: "eleven keys", body: { keys: Array(11).fill("down") }, error: /^keys must be a list/ },
+  { name: "eleven keys", body: { keys: Array.from({ length: 11 }, () => "down") }, error: /^keys must be a list/ },
 ], async ({ body, error }) => {
   const run = await liveRun();
   const { status, answer } = await ask(run, body);

@@ -244,9 +244,9 @@ export function testsFirstEditReasons(number: number | string, facts: TestsFirst
   const moved = facts.paths.filter((path) => !absent.includes(path) && facts.changedSinceFirst.includes(path));
   const way = "A reviewer who agrees posts an approving review whose body carries the line `Tests-first: change approved`.";
   return [
-    ...absent.length > 0 ? [`TESTS-FIRST: the FIRST commit of #${number} does not carry ${absent.join(", ")}.\n`
-      + "  The row named these tests so the worker starts from them, failing; they land in the first commit, unchanged.\n  " + way] : [],
-    ...moved.length > 0 ? [`TESTS-FIRST: #${number} changes ${moved.join(", ")} after its first commit.\n`
-      + "  The row's tests are its acceptance, and the worker may not move them.\n  " + way] : [],
+    ...(absent.length > 0 ? [`TESTS-FIRST: the FIRST commit of #${number} does not carry ${absent.join(", ")}.\n`
+      + "  The row named these tests so the worker starts from them, failing; they land in the first commit, unchanged.\n  " + way] : []),
+    ...(moved.length > 0 ? [`TESTS-FIRST: #${number} changes ${moved.join(", ")} after its first commit.\n`
+      + "  The row's tests are its acceptance, and the worker may not move them.\n  " + way] : []),
   ];
 }

@@ -167,7 +167,7 @@ test("only a batch's run is watched: its tickets without an agent are never cras
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => entry(key).phase), ["running", "running"], "one listing without it is one miss, counted once for the run");
   await pool.tick();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => entry(key).outcome), Array(2).fill({ kind: "crashed", reason: "its herdr workspace is gone" }));
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => entry(key).outcome), Array.from({ length: 2 }, () => ({ kind: "crashed", reason: "its herdr workspace is gone" })));
   assert.deepEqual([entry("NBF-1").tokens, entry("NBF-2").tokens], [undefined, undefined], "the run's transcript was never written, so its tokens are unknown on every ticket, not 0");
 });
 
@@ -274,7 +274,7 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   const failing = { ...batchTracker().tracker, download: async (t: Ticket) => { if (t.key === "NBF-2") throw new Error("Linear answered 500\nmore"); return []; } };
   const broken = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: failing, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await broken.pool.tick();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array(2).fill({ kind: "crashed", reason: "Linear answered 500" }));
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array.from({ length: 2 }, () => ({ kind: "crashed", reason: "Linear answered 500" })));
   const root = tmpDir("ticket-batch-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root, tickets: BATCH_PLANNER });
   const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true } })), "NBF-2", {
