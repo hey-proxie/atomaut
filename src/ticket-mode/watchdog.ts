@@ -8,6 +8,7 @@ import { uptime } from "node:os";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
+import { levelLine } from "../lib/level-line.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import type { TicketSettings } from "./settings/settings.ts";
@@ -269,7 +270,7 @@ export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: O
 }
 
 function unansweredVerdict(probe: Extract<Probe, { kind: "unanswered" }>, { probedAt, now, unansweredSince, activeForMs }: Pick<Observation, "probedAt" | "now" | "unansweredSince"> & { activeForMs: number }): Verdict {
-  if (activeForMs < ACTIVE_GRACE_MS) return leave(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`);
+  if (activeForMs < ACTIVE_GRACE_MS) return leave(levelLine(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`, "info"));
   const since = unansweredSince ?? probedAt;
   if (now - since < NO_ANSWER_MS) return leave(`/api/health did not answer (${probe.why}); asked again next time`, since);
   return { act: "restart", reason: "no-answer", detail: `/api/health has not answered for ${seconds(now - since)} (${probe.why})` };

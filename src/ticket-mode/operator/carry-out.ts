@@ -13,6 +13,7 @@
  * `leave` takes no action. `deciding-agent` and `filer` are recorded and logged only: the deciding agent is started by the board's own stand-off triggers (A11-553) and the filer by A11-554's detectors, each with its own dedupe and
  * guards, so the operator opens no second path into either.
  */
+import { levelLine } from "../../lib/level-line.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
 import type { BoardClient } from "../../mcp/board-client.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.ts";
@@ -134,7 +135,7 @@ type Taking = Readonly<{ ref: ItemRef; entry: Entry; answers: readonly ToolAnswe
 function take(done: Carried, taking: Taking): void {
   const { ref, entry, answers } = taking;
   done.actions.push({ ...ref, do: entry.do });
-  done.lines.push(`operator: ${nameOf(ref)}: ${entry.do}: ${oneLine(entry.why)}: ${sentenceOf(answers)}`);
+  done.lines.push(levelLine(`operator: ${nameOf(ref)}: ${entry.do}: ${oneLine(entry.why)}: ${sentenceOf(answers)}`, "info"));
 }
 
 /** The call of a comment `entry` on ticket `key`, or why not: a body within {@link BODY_CHARS}. The comment says it is the operator's, since the tracker's comment has no author of its own to name. PURE. */

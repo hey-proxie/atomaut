@@ -3,6 +3,7 @@ import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-ho
 import { readBodyRed } from "../body-checks/read.ts";
 import type { Flake } from "../pull-reading/flakes.ts";
 import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
@@ -222,7 +223,7 @@ async function readChecksNotOutside(ctx: PoolContext, answered: readonly Failing
  */
 function finish({ entry, url, outside, step, previous }: { entry: Entry; url: string; outside: readonly FailingCheck[]; step: CheckStep; previous?: CheckHead; }): PullAnswer {
   if (step.do === "rerun" || step.do === "name") {
-    log(`${entry.ticket.key}: ${step.record.note}`);
+    logAnswer(entry, step);
     return { lines: [], answer: step.record };
   }
   if (step.do !== "round") return UNANSWERED;
@@ -336,6 +337,12 @@ async function replyingAccounts(self: string): Promise<string[]> {
   return workers === null ? [self] : [self, workers];
 }
 
+/** Logs the note of `step`, the board's answer for the run `entry`: a rerun is the board's own work and no error, a name for a person keeps its words' level. */
+function logAnswer(entry: Entry, step: Extract<CheckStep, { do: "rerun" | "name" }>): void {
+  const said = `${entry.ticket.key}: ${step.record.note}`;
+  log(step.do === "rerun" ? levelLine(said, "info") : said);
+}
+
 type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Extract<CheckStep, { do: "record-pass" }>; };
 
 /**
@@ -348,7 +355,7 @@ type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Extract<C
  */
 function wroteFlakes(given: FlakeWrite): boolean {
   const recorded = recordFlakes(given);
-  if (recorded) log(`${given.entry.ticket.key}: ${given.step.record.note}`);
+  if (recorded) log(levelLine(`${given.entry.ticket.key}: ${given.step.record.note}`, "info"));
   return recorded;
 }
 
