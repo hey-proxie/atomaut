@@ -9,6 +9,13 @@ import { sayingOnStderrSync } from "../server/board-fixture.ts";
 import { duringBoardStop } from "./board-stop.ts";
 import { log } from "./pool-state.ts";
 
+/** A message with `secret`, made for the pattern `name`, on a line of its own loses that line alone. */
+function assertWithheld(name: string, secret: string): void {
+  const line = written(`the pane could not be read:\n${lineWith(name, secret)}\nthe run waits`);
+  assert.equal(line, "ticket:serve: the pane could not be read: [withheld: a line holding a secret] the run waits\n", name);
+  assert.equal(holdsSecret(line), false, name);
+}
+
 /** What `log` writes to standard error for `message`, as one string. */
 function written(message: string): string {
   const said: string[] = [];
@@ -38,13 +45,6 @@ test("HEY-413: while the board stops, a message of several lines is one line tha
 });
 
 const holdsSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
-
-/** A message with `secret`, made for the pattern `name`, on a line of its own loses that line alone. */
-function assertWithheld(name: string, secret: string): void {
-  const line = written(`the pane could not be read:\n${lineWith(name, secret)}\nthe run waits`);
-  assert.equal(line, "ticket:serve: the pane could not be read: [withheld: a line holding a secret] the run waits\n", name);
-  assert.equal(holdsSecret(line), false, name);
-}
 
 test("HEY-413: a line of a message that holds a secret is withheld, so joining neither sends it nor loses the rest", () => {
   for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assertWithheld(name, secret);
