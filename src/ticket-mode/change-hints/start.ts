@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { hostFilePath } from "../jobserver/ticket-state-dir.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { POLL_SOURCE, type ChangeHintSource } from "./hint.ts";
 import { LISTEN_LOOK_MS, listenSource, type ListenSource } from "./listen-source.ts";
 import type { PoolReads } from "./pool-reads.ts";

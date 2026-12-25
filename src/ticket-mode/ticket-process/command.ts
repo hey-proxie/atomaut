@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
-import { ticketStateDirOf } from "../jobserver/ticket-state-dir.ts";
+import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
 import { liveMachine, type Lock, type ProcessMachine } from "./machine.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { type Owned, ownedBy } from "./owner.ts";
@@ -87,7 +87,7 @@ export async function main(argv: readonly string[], deps: ProcessDeps = liveDeps
 /** The machine this is typed on. */
 function liveDeps(): ProcessDeps {
   const { env } = process;
-  return { env, cwd: process.cwd(), stateDir: ticketStateDirOf(env), machine: liveMachine(), out: (line) => void process.stdout.write(`${line}\n`), err: (line) => void process.stderr.write(`${line}\n`) };
+  return { env, cwd: process.cwd(), stateDir: ticketStateDirectoryOf(env), machine: liveMachine(), out: (line) => void process.stdout.write(`${line}\n`), err: (line) => void process.stderr.write(`${line}\n`) };
 }
 
 /** Do what `verb` says with `argv` over `deps`, for the ticket the caller acts for. THROWS {@link Refusal}. */

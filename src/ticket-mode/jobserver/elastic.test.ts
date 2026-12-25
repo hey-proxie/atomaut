@@ -4,13 +4,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Look } from "./budget.ts";
-import { smallLeases, type SmallSeen } from "./elastic.ts";
-import type { Lease } from "./ledger.ts";
+import type { Look } from "./index.types.ts";
+import { smallLeases } from "./elastic.ts";
+import type { SmallSeen } from "./elastic.types.ts";
+import type { Lease } from "./index.types.ts";
 
 const LEASE: Lease = { id: "a", unit: "agent-org-run-HEY_1", name: "replay", jobs: 3, memoryBytes: 3 * GB, pid: 1, at: 0, baselineBytes: 0 };
 const CALM = { state: "calm", why: "", quiet: 0 } as const;
 
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the lease, the look and the settled figures are each one optional override at the call, which reads better positionally than as one options object repeated at every call
 const seen = (lease: Partial<Lease> = {}, over: Partial<SmallSeen> = {}, look: Partial<Look> = {}): SmallSeen => ({
   look: { sample: hostSample(), state: CALM, ledger: [{ ...LEASE, ...lease }], runs: 2, ...look },
   settled: true,

@@ -4,7 +4,7 @@
 // command: ticket:worktree -- a ticket-mode worker makes its worktree in the repository it chose: `ticket:worktree <repo> [--from <branch> [--step <n>]]`
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
+import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";

@@ -1,37 +1,19 @@
 // @ts-check
 /** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
 import { createConnection, type Socket } from "node:net";
-import type { Budget } from "./budget.ts";
-import type { Answer, Ask, HoldAsk, ShareAnswer, ShareAsk } from "./desk.ts";
-import type { SmallLease } from "./elastic.ts";
-import { type Message, readLines, sendLine } from "./lines.ts";
-import type { WaitingAsk } from "./waiting.ts";
+import type { Answer, ShareAnswer } from "./index.types.ts";
+import type { SmallLease } from "./index.types.ts";
+import type { Budget, BudgetAnswer, JobserverClient, Released } from "./index.types.ts";
+import { readLines, sendLine } from "./lines.ts";
+import type { Message } from "./index.types.ts";
+import type { WaitingAsk } from "./index.types.ts";
+import type { Outcome, Send, Taking, Waiting } from "./client.types.ts";
 
 /** The jobserver did not answer. */
 export class JobserverUnreachable extends Error {}
 
-export type Released = Readonly<{ ok: boolean; reason?: string }>;
-
-/** A budget, with the leases that hold too little (HEY-291) and the asks that wait (HEY-306) when there are any. */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; waiting?: readonly WaitingAsk[] }>;
-
-/** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
-export type JobserverClient = Readonly<{
-  budget: (pid: number) => Promise<BudgetAnswer>;
-  share: (ask: ShareAsk) => Promise<ShareAnswer>;
-  acquire: (ask: Ask, onWaiting: (reason: string) => void) => Promise<Answer>;
-  release: (lease: string) => Promise<Released>;
-  hold: (ask: HoldAsk) => Promise<Released>;
-  /** Resolves when the connection has closed, from either end. */
-  closed: Promise<void>;
-  close: () => void;
-}>;
-
 /** How long a first answer is waited for. A request that waits for its turn is not timed. */
 const ANSWER_MS = 10_000;
-
-/** Send one request and resolve with its final answer, telling `onWaiting` of one that says it waits. */
-type Send = (request: Message, onWaiting?: (reason: string) => void) => Promise<Message>;
 
 /** Connect to the jobserver on `path`, giving each first answer `answerMs`. */
 export async function connectJobserver(path: string, answerMs: number = ANSWER_MS): Promise<JobserverClient> {
@@ -61,11 +43,8 @@ const budgetOf = ({ budget, small, waiting }: Message): BudgetAnswer =>
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {
   const socket = createConnection(path);
   socket.once("connect", () => done(socket));
-  socket.once("error", (err) => failed(new JobserverUnreachable(err.message)));
+  socket.once("error", (error) => failed(new JobserverUnreachable(error.message)));
 });
-
-/** The request that is out: what takes its answer, and what gives up on it. */
-type Waiting = Readonly<{ take: (message: Message | null) => void; fail: (why: string) => void }>;
 
 /** A {@link Send} over `socket`, giving each first answer `answerMs`. One request at a time. */
 function sender(socket: Socket, answerMs: number): Send {
@@ -80,8 +59,6 @@ function sender(socket: Socket, answerMs: number): Send {
   });
 }
 
-type Outcome = Readonly<{ done: (message: Message) => void; failed: (err: Error) => void; onWaiting?: (reason: string) => void }>;
-
 /** The wait for one answer, which calls `done` or `failed` once, after `answerMs` at the latest unless the jobserver says the request waits, which `onWaiting` is told. */
 function waitingFor({ done, failed, onWaiting }: Outcome, answerMs: number): Waiting {
   const fail = (why: string): void => {
@@ -91,8 +68,6 @@ function waitingFor({ done, failed, onWaiting }: Outcome, answerMs: number): Wai
   const timer = setTimeout(() => fail(`no answer within ${answerMs / 1000} s`), answerMs);
   return { take: (message) => take(message, { done, fail, onWaiting, timer }), fail };
 }
-
-type Taking = Readonly<{ done: (message: Message) => void; fail: (why: string) => void; onWaiting?: (reason: string) => void; timer: NodeJS.Timeout }>;
 
 /** Take the `message` of the request that waits: it is `done` with it or it may `fail`, `onWaiting` is told that it waits, and either way its `timer` ends. */
 function take(message: Message | null, { done, fail, onWaiting, timer }: Taking): void {

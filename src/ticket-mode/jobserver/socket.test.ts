@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { refreshCopy } from "../../shadow-window.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { asked, closedAfter, madeUpDesk, socketPath, socketStateDir, UNIT_A, until } from "./desk.test.support.ts";
-import type { Answer } from "./desk.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, socketStateDirectory, UNIT_A, until } from "./desk.test.support.ts";
+import type { Answer } from "./index.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 
 async function served() {
@@ -40,7 +40,8 @@ test("HEY-143: the socket is the owner's alone, and answers the four ops", async
   assert.equal(statSync(path).mode & 0o777, 0o600);
   const client = await connectJobserver(path);
   closedAfter(() => client.close());
-  assert.equal((await client.budget(1)).jobs, 12);
+  const budget = await client.budget(1);
+  assert.equal(budget.jobs, 12);
   const lease = leaseOf(await client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("it fits")));
   assert.equal(lease.unit, UNIT_A);
   assert.deepEqual(await client.release(lease.id), { ok: true });
@@ -64,7 +65,7 @@ test("HEY-143: an acquire that waits says why, and is answered when it fits", as
   const client = await connectJobserver(path, 200);
   closedAfter(() => client.close());
   const said: string[] = [];
-  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, (reason) => said.push(reason));
+  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, (reason) => { said.push(reason); });
   await until(() => said.length === 1);
   await new Promise((done) => setTimeout(done, 250));
   assert.ok(first.answers[0]!.ok);
@@ -77,9 +78,9 @@ test("HEY-143: a connection that closes while it waits is given nothing", async 
   const { desk, path } = await served();
   const first = asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
   const client = await connectJobserver(path);
-  let waiting = false;
-  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { waiting = true; });
-  await until(() => waiting);
+  let isWaiting = false;
+  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { isWaiting = true; });
+  await until(() => isWaiting);
   client.close();
   await assert.rejects(pending, JobserverUnreachable);
   assert.ok(first.answers[0]!.ok);
@@ -99,24 +100,27 @@ test("HEY-143: a request that is none is refused, saying why", async () => {
 test("HEY-143: an op or a lease that is no text is refused, and the jobserver goes on answering", async () => {
   const { path } = await served();
   for (const op of ["__proto__", "valueOf", "hasOwnProperty", "constructor", { toString: 1, valueOf: 1 }]) assert.match(await raw(path, `${JSON.stringify({ op })}\n`), /a request is one JSON object a line/);
-  for (const op of ["release", "heartbeat"]) assert.equal(JSON.parse(await raw(path, `${JSON.stringify({ op, lease: { toString: 1, valueOf: 1 } })}\n`)).ok, false);
+  for (const op of ["release", "heartbeat"]) {
+    const line = JSON.stringify({ op, lease: { toString: 1, valueOf: 1 } });
+    assert.equal(JSON.parse(await raw(path, `${line}\n`)).ok, false);
+  }
   assert.match(await raw(path, `${JSON.stringify({ op: "budget", pid: 1 })}\n`), /"ok":true/);
 });
 
 test("HEY-143: an error of the listening socket is told, not thrown", async () => {
   const told: string[] = [];
-  const server = await serveJobserver(socketPath(), madeUpDesk().desk, { onError: (err) => told.push(err.message) });
+  const server = await serveJobserver(socketPath(), madeUpDesk().desk, { onError: (error) => { told.push(error.message); } });
   closedAfter(() => server.close());
   server.listener.emit("error", new Error("accept EMFILE"));
   assert.deepEqual(told, ["accept EMFILE"]);
 });
 
 test("HEY-143: the socket in the state directory does not stop shadow-window copying it", async () => {
-  const live = socketStateDir();
+  const live = socketStateDirectory();
   writeFileSync(join(live, "queue.json"), "{}");
   const server = await serveJobserver(jobserverSocket(live), madeUpDesk().desk);
   closedAfter(() => server.close());
-  const copy = join(socketStateDir(), "copy");
+  const copy = join(socketStateDirectory(), "copy");
   refreshCopy({ liveDir: live, copyDir: copy });
   assert.deepEqual([existsSync(join(copy, "queue.json")), existsSync(jobserverSocket(copy))], [true, false]);
 });
@@ -144,7 +148,8 @@ test("HEY-339: a hold with a field not of its kind is refused, and one that is t
   assert.deepEqual(await client.hold({ ...hold, jobs: 0 }), { ok: false, reason: "jobs is not of its kind" });
   assert.deepEqual(await client.hold({ ...hold, elastic: { startedJobs: 1, perJobBytes: 0 } }), { ok: false, reason: "elastic is not of its kind" });
   assert.equal(desk.leases().length, 0);
-  assert.equal((await client.hold(hold)).ok, true);
+  const holding = await client.hold(hold);
+  assert.equal(holding.ok, true);
   assert.equal(desk.leases().length, 1);
   client.close();
   await until(() => desk.leases().length === 0);
@@ -160,12 +165,14 @@ test("HEY-339: an ask without --wait in the settling time is answered once it pa
   closedAfter(() => holder.close());
   closedAfter(() => client.close());
   const answered: string[] = [];
-  const pending = client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("no --wait")).then((answer) => {
+  const pending = (async () => {
+    const answer = await client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("no --wait"));
     answered.push("acquire");
     return answer;
-  });
+  })();
   await holder.hold({ pid: 2, name: "live", jobs: 12, memoryBytes: 10, at: 0 });
   answered.push("hold");
-  assert.equal((await pending).ok, false, "the held cores are not given out");
+  const acquired = await pending;
+  assert.equal(acquired.ok, false, "the held cores are not given out");
   assert.deepEqual(answered, ["hold", "acquire"]);
 });

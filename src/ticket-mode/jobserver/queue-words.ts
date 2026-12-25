@@ -5,18 +5,15 @@
  * IT IS TOLD, NOT REFUSED: runs end, and an ask may be meant to wait. These words change nothing about who is given cores.
  */
 import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
-import { type Asker, type Look, type ReadLook, reserveOf, tokensFor } from "./budget.ts";
-import { type LeastOf, leastOf, PASSED_OVER_MS } from "./reservation.ts";
+import { reserveOf, tokensFor } from "./budget.ts";
+import type { Asker, Look, ReadLook } from "./index.types.ts";
+import { leastOf, PASSED_OVER_MS } from "./reservation.ts";
 import { minutesWords } from "./waiting.ts";
+import type { QueuedAsk, Figures } from "./queue-words.types.ts";
+import type { QueueWords } from "./index.types.ts";
 
-/** What of an ask words its wait. `detached` is an `acquire`, which has no `--elastic`. `memoryJobs` is how many of its jobs the free memory holds now: an ask with no `--min-jobs` is granted on those (HEY-246). */
-export type QueuedAsk = LeastOf & Readonly<{ detached?: boolean; memoryJobs?: number }>;
 
-/** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
-export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-/** The fewest jobs an ask starts with when it is made (`need`), the fewest it ever will (`leastEver`), what can start now (`free`), and what could once every lease had ended (`capacity`); `byMemory` says memory cut `need`. */
-type Figures = Readonly<{ need: number; leastEver: number; free: number; capacity: number; byMemory: boolean }>;
 
 /** Whether the cores are why a `reason` says to wait. PURE. */
 export const isShortOfCpu = (reason: string): boolean => reason.startsWith("waits for CPU");

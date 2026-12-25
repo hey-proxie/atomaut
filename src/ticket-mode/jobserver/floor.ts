@@ -22,10 +22,10 @@ const LOW_SWAP_FACTOR = 1.5;
 export const ordinaryFloor = ({ totalBytes }: Pick<HostSample, "totalBytes">): number => Math.min(FLOOR_BYTES, Math.floor(totalBytes / FLOOR_HOST_SHARE));
 
 /** Whether `swapFreeBytes` is under a quarter of the host's `swapTotalBytes`. A host with no swap is not short of it. PURE. */
-const swapLow = ({ swapTotalBytes, swapFreeBytes }: HostSample): boolean => swapFreeBytes < swapTotalBytes / LOW_SWAP_SHARE;
+const isSwapLow = ({ swapTotalBytes, swapFreeBytes }: HostSample): boolean => swapFreeBytes < swapTotalBytes / LOW_SWAP_SHARE;
 
 /** The floor the host of `sample` keeps now. PURE. */
-export const floorOf = (sample: HostSample): number => Math.floor(ordinaryFloor(sample) * (swapLow(sample) ? LOW_SWAP_FACTOR : 1));
+export const floorOf = (sample: HostSample): number => Math.floor(ordinaryFloor(sample) * (isSwapLow(sample) ? LOW_SWAP_FACTOR : 1));
 
 const figure = (bytes: number): string => (bytes / BYTES_PER_GB).toFixed(1);
 
@@ -33,6 +33,6 @@ const figure = (bytes: number): string => (bytes / BYTES_PER_GB).toFixed(1);
 export function shortReason(sample: HostSample): string | null {
   const floor = floorOf(sample);
   if (sample.availableBytes >= floor) return null;
-  const swap = swapLow(sample) ? `, swap ${figure(sample.swapTotalBytes - sample.swapFreeBytes)} of ${figure(sample.swapTotalBytes)} GB used` : "";
+  const swap = isSwapLow(sample) ? `, swap ${figure(sample.swapTotalBytes - sample.swapFreeBytes)} of ${figure(sample.swapTotalBytes)} GB used` : "";
   return `waits for memory: the host has ${figure(sample.availableBytes)} GB available and keeps ${figure(floor)} GB free${swap}`;
 }

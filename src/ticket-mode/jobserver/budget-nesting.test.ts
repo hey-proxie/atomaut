@@ -8,19 +8,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
+import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "./budget-arguments.ts";
+import type { GroupEnding } from "./budget-nesting.types.ts";
 
 const COMMAND = new URL("./budget-command.ts", import.meta.url).pathname;
 const BOUND_MS = 30_000;
 
-type Ended = Readonly<{ code: number | null; stderr: string; pid: number }>;
 
-/** Run `script` in its own process group, bounded, with no budget variable and `dir` for a home; answers how it ended. */
-function runGroup(script: string, dir: string): Promise<Ended> {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, XDG_STATE_HOME: dir, XDG_CACHE_HOME: dir };
-  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) delete env[name];
-  env[RUN_UNIT_ENV] = "";
-  const child = spawn("sh", [script], { detached: true, env, stdio: ["ignore", "ignore", "pipe"] });
+/** Run `script` in its own process group, bounded, with no budget variable and `directory` for a home; answers how it ended. */
+function runGroup(script: string, directory: string): Promise<GroupEnding> {
+  const environment: NodeJS.ProcessEnv = { ...process.env, HOME: directory, XDG_STATE_HOME: directory, XDG_CACHE_HOME: directory };
+  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) delete environment[name];
+  environment[RUN_UNIT_ENV] = "";
+  const child = spawn("sh", [script], { detached: true, env: environment, stdio: ["ignore", "ignore", "pipe"] });
   const pid = child.pid!;
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
@@ -43,15 +43,15 @@ function killGroup(pgid: number): void {
 }
 
 /** Assert that the refusal said what it must exactly once and that the group of `ended` is gone. */
-function assertRefusedAlone(ended: Ended): void {
+function assertRefusedAlone(ended: GroupEnding): void {
   const refusal = `budget run: already inside budget run replay (pid ${ended.pid}); the child must not re-launch itself`;
   assert.equal(ended.code, 1);
   assert.equal(ended.stderr.split(refusal).length - 1, 1);
-  assert.equal(groupLives(ended.pid), false);
+  assert.equal(isGroupAlive(ended.pid), false);
 }
 
 /** Whether any process of the group `pgid` is left. */
-function groupLives(pgid: number): boolean {
+function isGroupAlive(pgid: number): boolean {
   try {
     process.kill(-pgid, 0);
     return true;
@@ -61,20 +61,20 @@ function groupLives(pgid: number): boolean {
   }
 }
 
-/** `relaunch.sh` in `dir`: the incident's script, with a check that never sees the variable. */
-function relaunchScript(dir: string): string {
-  const script = join(dir, "relaunch.sh");
+/** `relaunch.sh` in `directory`: the incident's script, with a check that never sees the variable. */
+function relaunchScript(directory: string): string {
+  const script = join(directory, "relaunch.sh");
   writeFileSync(script, `exec node ${COMMAND} run --name=replay -- sh "$0"\n`);
   return script;
 }
 
 test("HEY-223: a child that re-runs budget run fails at depth 2 with the message, and no process is left", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "budget-nesting-"));
-  const ended = await runGroup(relaunchScript(dir), dir);
+  const directory = mkdtempSync(join(tmpdir(), "budget-nesting-"));
+  const ended = await runGroup(relaunchScript(directory), directory);
   try {
     assertRefusedAlone(ended);
   } finally {
     killGroup(ended.pid);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

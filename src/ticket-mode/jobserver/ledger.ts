@@ -6,6 +6,8 @@
  *
  * ONE TOKEN A CORE, AND EVERY LIVE RUN HOLDS ONE, as does every heavy service outside the runs (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
+import type { Ledger, Lease } from "./index.types.ts";
+import type { Lent } from "./ledger.types.ts";
 import { groupBy } from "../../lib/group-by.ts";
 import type { HostSample } from "../host-pressure/sample.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
@@ -18,12 +20,8 @@ import { floorOf } from "./floor.ts";
  * `recalled` says an elastic lease was put back by `hold` with what it started with, which its holder's next `share` corrects (HEY-339).
  * `coreCut` says the free cores and not memory cut its jobs, and `passed` that it was given past the cores kept for an ask that waits (HEY-306).
  */
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; jobs: number; memoryBytes: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true }>;
 
-/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
-export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; most?: number }>;
 
-export type Ledger = readonly Lease[];
 
 /** The memory of `sample` that no lease of `ledger` and no heavy service has a claim on, over the floor the host keeps. PURE. */
 export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
@@ -43,12 +41,10 @@ export const heldFirm = (ledger: Ledger): Ledger => ledger.map((lease) => (lease
 export const loansReturned = (ledger: Ledger): Ledger =>
   ledger.map((lease) => (lease.elastic === undefined || lease.jobs <= lease.elastic.startedJobs ? lease : { ...lease, jobs: lease.elastic.startedJobs, memoryBytes: Math.round(lease.elastic.startedJobs * lease.elastic.perJobBytes) }));
 
-/** What elastic leases hold above what they started with: the jobs, their memory, and the least one of those jobs takes. */
-export type Lent = Readonly<{ jobs: number; memoryBytes: number; leastPerJobBytes: number }>;
 
 /** What the leases of `ledger` have on loan. PURE. */
 export function lentBy(ledger: Ledger): Lent {
-  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : [{ jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes }]));
+  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes }));
   return {
     jobs: loans.reduce((sum, loan) => sum + loan.jobs, 0),
     memoryBytes: loans.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),
@@ -65,7 +61,7 @@ function unusedInScopes(ledger: Ledger, { scopes }: HostSample): number {
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */
 function unusedByHolders(ledger: Ledger, sample: HostSample): number {
   const holders = groupBy(ledger.filter((lease) => lease.scope === undefined), (lease) => lease.service ?? holderOf(lease));
-  return [...holders.values()].reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0]!)), 0);
+  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0]!)), 0);
 }
 
 /** What the holder of a lease of `ledger` uses now, by `sample`: the memory of its `service`, else the scopes of its run `unit`. PURE. */

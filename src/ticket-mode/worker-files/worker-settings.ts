@@ -5,7 +5,7 @@
  */
 
 import { join } from "node:path";
-import { HOST_FILE_ENV } from "../jobserver/ticket-state-dir.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { trackerRenamedTools } from "../../plugins/registry.ts";
 import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";

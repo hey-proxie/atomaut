@@ -6,6 +6,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
+import type { UnitControl } from "./index.types.ts";
+import type { Capped, PeakAndCap } from "./command-cap.types.ts";
 
 const LEAST_HEADROOM = 2 * BYTES_PER_GB;
 const MOST_HEADROOM = 4 * BYTES_PER_GB;
@@ -16,8 +18,6 @@ const REACHED = 0.95;
 const SETTLE_TRY_MS = 100;
 const SETTLE_TRIES = 20;
 
-/** What reads and changes a unit on the machine: `systemctl --user` with `args`, answering its stdout and rejecting with what it said, and a wait. */
-export type UnitControl = Readonly<{ systemctl: (args: readonly string[]) => Promise<string>; pause?: (ms: number) => Promise<unknown> }>;
 
 /** What a lease of `leaseBytes` may grow past itself: half of it, but at least 2 GB and at most 4 GB. PURE. */
 const headroomOf = (leaseBytes: number): number => Math.min(Math.max(Math.round(leaseBytes / 2), LEAST_HEADROOM), MOST_HEADROOM);
@@ -32,15 +32,14 @@ export const capArguments = (capBytes: number): string[] => [`MemoryMax=${capByt
 export async function raiseCap(control: UnitControl, scope: string, leaseBytes: number): Promise<string | null> {
   const raised = await attemptAsync(async () => {
     const wanted = capOf(leaseBytes);
-    const present = (await shown(control, scope, ["MemoryMax"])).MemoryMax;
+    const shownNow = await shown(control, scope, ["MemoryMax"]);
+  const present = shownNow.MemoryMax;
     if (present === "infinity" || Number(present) >= wanted) return;
     await control.systemctl(["set-property", "--runtime", scope, `MemoryMax=${wanted}`]);
   });
   return raised.ok ? null : messageOf(raised.error);
 }
 
-/** The command `budget run` started: its name, its scope, and what it leased, which is null for an elastic one, whose lease may have changed. */
-export type Capped = Readonly<{ name: string; scope: string; leasedBytes: number | null }>;
 
 /** Why the command of `capped`, which ended killed, was stopped, read from its scope through `control`, which then forgets a failed scope; null when memory did not stop it or the scope cannot be read. */
 export async function stoppedWords(control: UnitControl, capped: Capped): Promise<string | null> {
@@ -56,6 +55,7 @@ async function settled(control: UnitControl, scope: string, tries = 0): Promise<
   const unit = await shown(control, scope, ["ActiveState", "Result", "MemoryPeak", "MemoryMax"]);
   if (unit.ActiveState === "failed" || unit.ActiveState === "inactive" || tries >= SETTLE_TRIES) return unit;
   await (control.pause ?? sleep)(SETTLE_TRY_MS);
+  // eslint-disable-next-line unicorn/no-useless-recursion -- each try looks again at the scope, and reads clearer as this chain than as a loop
   return settled(control, scope, tries + 1);
 }
 
@@ -66,7 +66,7 @@ async function shown(control: UnitControl, scope: string, properties: readonly s
 }
 
 /** What an `oom-kill` of a command says, given its `name` and what it `leasedBytes`, with the `peak` it reached and the `cap` it had; null when either is not a number. PURE. */
-function oomWords({ name, leasedBytes }: Capped, { peak, cap }: Readonly<{ peak: number; cap: number }>): string | null {
+function oomWords({ name, leasedBytes }: Capped, { peak, cap }: PeakAndCap): string | null {
   if (!Number.isFinite(peak) || !Number.isFinite(cap)) return null;
   if (peak < cap * REACHED) return `budget: ${name} was stopped by the kernel at ${gigabytes(peak)}: the host was out of memory`;
   const lease = leasedBytes === null ? ", its lease and headroom" : ` (${gigabytes(leasedBytes)} leased and ${gigabytes(cap - leasedBytes)} of headroom)`;

@@ -1,18 +1,14 @@
 /** The dependencies of `atomaut budget` over a made-up desk on a real socket, on a host a test describes. */
 import { createServer, type Socket } from "node:net";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import type { CommandDeps } from "./budget-host.ts";
-import type { ShareSeams } from "./budget-share.ts";
+import type { CommandDependencies } from "./index.types.ts";
+import type { Host, Run, Seen, SilentBoard } from "./budget-command.test.support.types.ts";
+import type { ShareSeams } from "./index.types.ts";
 import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, UNIT_A } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
 
 export const GB = 1024 ** 3;
-
-export type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: number }>;
-
-/** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. `cgroup` is this process's own, and `systemctl` the user manager. */
-export type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number; cgroup?: string; systemctl?: CommandDeps["systemctl"] }>;
 
 /** The command's dependencies over a made-up desk on a real socket, on the host `over` describes. */
 export async function command(over: Host = {}) {
@@ -20,7 +16,7 @@ export async function command(over: Host = {}) {
   const made = madeUpDesk();
   if (over.served !== false) await serveOn(path, made);
   const said = { out: [] as string[], err: [] as string[], ran: [] as Run[] };
-  return { ...made, ...said, path, deps: depsOf(over, { ...said, path, held: () => made.desk.leases().length }) };
+  return { ...made, ...said, path, deps: dependenciesOf(over, { ...said, path, held: () => made.desk.leases().length }) };
 }
 
 /** Serve the desk of `made` on `path` until the test ends. */
@@ -29,27 +25,24 @@ export async function serveOn(path: string, made: ReturnType<typeof madeUpDesk>)
   closedAfter(() => server.close());
 }
 
-/** What the command writes to and reads from, in one test. */
-type Seen = Readonly<{ out: string[]; err: string[]; ran: Run[]; path: string; held: () => number }>;
-
-/** The dependencies of the command on a host with `env`, whether it makes `scopes`, the `exit` its command ends with, its own `cgroup` and the user manager's `systemctl`, writing to `seen`. */
-function depsOf({ env = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): CommandDeps {
-  return {
-    ...seamsOf(seen),
-    env: { [RUN_UNIT_ENV]: UNIT_A, ...env },
-    out: (line) => seen.out.push(line),
-    canScope: async () => scopes,
-    cgroup: () => cgroup ?? null,
-    systemctl,
-    run: runOf(seen, exit),
-    ...{ pid: 1, now: () => 77 },
+/** The dependencies of the command on the `host`, with its `environment`, whether it makes `scopes`, the `exit` its command ends with, its own `cgroup` and the user manager's `systemctl`, writing to `seen`. */
+function dependenciesOf(host: Host, seen: Seen): CommandDependencies {
+  const out = (line: string): void => {
+    seen.out.push(line);
   };
+  return { ...seamsOf(seen), ...machineOf(host, seen), out, pid: 1, now: () => 77 };
+}
+
+/** The machine part of the dependencies of the command on `host`: its environment, scopes, exit, cgroup, `systemctl` and what it runs, which is noted in `seen`. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- the host fields keep their defaults on undefined only, and the rule points at this signature
+function machineOf({ env: environment = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): Pick<CommandDependencies, "env" | "canScope" | "cgroup" | "systemctl" | "run"> {
+  return { env: { [RUN_UNIT_ENV]: UNIT_A, ...environment }, canScope: async () => scopes, cgroup: () => cgroup ?? null, systemctl, run: runOf(seen, exit) };
 }
 
 /** A command that ends with `exit`, noted in `seen` with what it was started with. */
-function runOf(seen: Seen, exit: number): CommandDeps["run"] {
-  return async (argv, env) => {
-    seen.ran.push({ argv, env, held: seen.held() });
+function runOf(seen: Seen, exit: number): CommandDependencies["run"] {
+  return async (argv, environment) => {
+    seen.ran.push({ argv, env: environment, held: seen.held() });
     return exit;
   };
 }
@@ -57,7 +50,9 @@ function runOf(seen: Seen, exit: number): CommandDeps["run"] {
 /** How the command of one test comes by a share: the board on the path of `seen`, or an estimate of 4 jobs and 3 GB, pausing not at all. */
 function seamsOf(seen: Seen): ShareSeams {
   return {
-    err: (line) => seen.err.push(line),
+    err: (line) => {
+      seen.err.push(line);
+    },
     connect: () => connectJobserver(seen.path),
     local: async () => ({ jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" }),
     pause: async () => {},
@@ -65,7 +60,7 @@ function seamsOf(seen: Seen): ShareSeams {
 }
 
 /** A board that takes each connection and never answers, until the test ends: its `path`, and the connections still `open`. */
-export async function silentBoard(): Promise<Readonly<{ path: string; open: ReadonlySet<Socket> }>> {
+export async function silentBoard(): Promise<SilentBoard> {
   const path = socketPath();
   const open = new Set<Socket>();
   const server = createServer((socket) => void open.add(socket.on("close", () => open.delete(socket)).resume()));

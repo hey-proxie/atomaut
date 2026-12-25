@@ -1,7 +1,7 @@
 /**
  * `ATOMAUT_HOST` as a service manager would set it from a unit's text. A leaf, apart from `unit-host-variable.ts`, so `install/paths.ts` reads a unit without loading anything that reads the project configuration.
  */
-import { HOST_FILE_ENV as HOST_ENV } from "../ticket-mode/jobserver/ticket-state-dir.ts";
+import { HOST_FILE_ENV as HOST_ENV } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 
 /**
  * The value `ATOMAUT_HOST` has when a service manager starts the unit, or `null` when it has none: the unit's own `Environment=` lines

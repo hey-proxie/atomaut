@@ -4,7 +4,7 @@ import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
-import type { WaitingAsk } from "./jobserver/waiting.ts";
+import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
 import type { HealthView } from "./health-route.ts";

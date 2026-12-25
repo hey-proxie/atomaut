@@ -11,11 +11,12 @@ import { totalmem } from "node:os";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-args.ts";
-import { LOCAL_LEASE, type Share, type ShareSeams, shareOf } from "../ticket-mode/jobserver/budget-share.ts";
+import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { LOCAL_LEASE, shareOf } from "../ticket-mode/jobserver/budget-share.ts";
+import type { Share, ShareSeams } from "../ticket-mode/jobserver/index.types.ts";
 import { BYTES_PER_GB, gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import { liveShareSeams } from "../ticket-mode/jobserver/share-seams.ts";
-import { ticketStateDirOf } from "../ticket-mode/jobserver/ticket-state-dir.ts";
+import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 
 /** What is measured: the ingest, the process map, and one row's page. */
 export type TraceJob = "ingest" | "map" | "row";
@@ -74,7 +75,7 @@ async function unfitLocally(share: Share, memoryBytes: number, { seams }: TraceS
 
 /** This machine's jobserver, clock, memory and history, for this process with `env`. */
 export function liveTraceShare(env: NodeJS.ProcessEnv = process.env): TraceShareDeps {
-  return { seams: liveShareSeams(env, () => ticketStateDirOf(env)), env, pid: process.pid, now: Date.now, totalBytes: totalmem(), file: traceMemoryFile() };
+  return { seams: liveShareSeams(env, () => ticketStateDirectoryOf(env)), env, pid: process.pid, now: Date.now, totalBytes: totalmem(), file: traceMemoryFile() };
 }
 
 /** What the lease `name` asks for: the largest peak of its jobs in `file` that is recent by `now`, with a margin, or a figure for no history; never more than half the `totalBytes` of the host, so it can always be given. */

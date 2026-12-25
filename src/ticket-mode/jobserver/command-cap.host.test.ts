@@ -12,10 +12,12 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/session-bus.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile as temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, main, RUN_ENV } from "./budget-command.ts";
-import { type CommandDeps, liveDeps } from "./budget-host.ts";
+import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
+import { main } from "./budget-command.ts";
+import type { CommandDependencies } from "./index.types.ts";
+import { liveDependencies } from "./budget-host.ts";
 import { capArguments, capOf, raiseCap } from "./command-cap.ts";
 
 const MIB = 1024 ** 2;
@@ -33,7 +35,7 @@ function whyNot(): string | false {
 }
 
 const skip = whyNot();
-const dir = skip === false ? tmpDirForFile("command-cap-host-") : "";
+const directory = skip === false ? temporaryDirectoryForFile("command-cap-host-") : "";
 const started: ChildProcess[] = [];
 
 after(() => {
@@ -42,29 +44,29 @@ after(() => {
 
 /** Run a script that asks for a scope, with `bus` for its address, under a real `budget run`, and answer the cgroup it wrote into `into`. */
 async function cgroupAfter(into: string, bus: string): Promise<string> {
-  await main(["run", "--name=heytest-escape", "--jobs=1", "--memory=64M", "--", "sh", asksForScope(into, bus)], liveDeps(runShell()));
-  return readFileSync(join(dir, into), "utf8").trim();
+  await main(["run", "--name=heytest-escape", "--jobs=1", "--memory=64M", "--", "sh", asksForScope(into, bus)], liveDependencies(runShell()));
+  return readFileSync(join(directory, into), "utf8").trim();
 }
 
 /** The environment of a run's shell: its unit, no board, and the real session bus, as a pane opened before this release has. */
 function runShell(): NodeJS.ProcessEnv {
-  writeFileSync(join(dir, "host.json"), JSON.stringify({ stateDir: join(dir, "state") }));
-  const env: NodeJS.ProcessEnv = { ...withSessionBus(process.env), [RUN_UNIT_ENV]: UNIT, ATOMAUT_HOST: join(dir, "host.json"), ATOMAUT_TICKET_HOST: join(dir, "host.json") };
-  delete env[RUN_ENV];
-  delete env[JOBS_ENV];
-  return env;
+  writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: join(directory, "state") }));
+  const environment: NodeJS.ProcessEnv = { ...withSessionBus(process.env), [RUN_UNIT_ENV]: UNIT, ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: join(directory, "host.json") };
+  delete environment[RUN_ENV];
+  delete environment[JOBS_ENV];
+  return environment;
 }
 
 /** A script that asks the user manager for a scope of its own, with `bus` for the address when given, then writes the cgroup it is in to `into`. */
 function asksForScope(into: string, bus: string): string {
-  const script = join(dir, `${into}.sh`);
+  const script = join(directory, `${into}.sh`);
   const ask = `busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "heytest-own-$$.scope" fail 1 PIDs au 1 $$ 0`;
-  writeFileSync(script, `${bus} ${ask}\nsleep 1\ncat /proc/$$/cgroup > "${join(dir, into)}"\n`);
+  writeFileSync(script, `${bus} ${ask}\nsleep 1\ncat /proc/$$/cgroup > "${join(directory, into)}"\n`);
   return script;
 }
 
 test("HEY-294: a child of budget run that asks for a scope of its own stays in the command's scope", { skip }, async () => {
-  assert.match(await cgroupAfter("kept", ""), new RegExp(`/${UNIT}-cmd-\\d+\\.scope$`));
+  assert.match(await cgroupAfter("kept", ""), new RegExp(String.raw`/${UNIT}-cmd-\d+\.scope$`));
 });
 
 test("HEY-294: the control: with the bus given back, the same child leaves the command's scope", { skip }, async () => {
@@ -72,17 +74,17 @@ test("HEY-294: the control: with the bus given back, the same child leaves the c
 });
 
 /** The live dependencies with the command's cap cut to {@link SMALL_CAP}, what is said kept in `said`. */
-function smallCapped(said: string[]): CommandDeps {
-  const live = liveDeps(runShell());
-  const run: CommandDeps["run"] = (argv, env) => live.run(argv.map((arg) => (arg.startsWith("MemoryMax=") ? `MemoryMax=${SMALL_CAP}` : arg)), env);
+function smallCapped(said: string[]): CommandDependencies {
+  const live = liveDependencies(runShell());
+  const run: CommandDependencies["run"] = (argv, environment) => live.run(argv.map((argument) => (argument.startsWith("MemoryMax=") ? `MemoryMax=${SMALL_CAP}` : argument)), environment);
   return { ...live, run, err: (line) => void said.push(line) };
 }
 
 /** A shell script whose child takes memory without end, up to {@link GROWTH_END_MIB}. */
 function growing(): string {
-  writeFileSync(join(dir, "grow.py"), `held = []\nwhile len(held) < ${GROWTH_END_MIB / 16}:\n    held.append(b"x" * (16 << 20))\n`);
-  writeFileSync(join(dir, "grow.sh"), `python3 "${join(dir, "grow.py")}"\necho the grower was stopped and its shell lived > "${join(dir, "shell-lived")}"\n`);
-  return join(dir, "grow.sh");
+  writeFileSync(join(directory, "grow.py"), `held = []\nwhile len(held) < ${GROWTH_END_MIB / 16}:\n    held.append(b"x" * (16 << 20))\n`);
+  writeFileSync(join(directory, "grow.sh"), `python3 "${join(directory, "grow.py")}"\necho the grower was stopped and its shell lived > "${join(directory, "shell-lived")}"\n`);
+  return join(directory, "grow.sh");
 }
 
 test("HEY-294: a command that grows past its cap is stopped with 137 and told why, while the rest of the run lives", { skip }, async () => {
@@ -93,7 +95,7 @@ test("HEY-294: a command that grows past its cap is stopped with 137 and told wh
   console.log(said.join("\n"));
   assert.equal(code, 137);
   assert.match(said.at(-1)!, /^budget: heytest-grow was stopped: it grew past 0\.3 GB, its lease and headroom\./);
-  assert.equal(attempt(() => readFileSync(join(dir, "shell-lived"), "utf8")).ok, false, "the whole command ended, not its grower alone");
+  assert.equal(attempt(() => readFileSync(join(directory, "shell-lived"), "utf8")).ok, false, "the whole command ended, not its grower alone");
   assert.equal(sibling.exitCode, null);
   assert.equal(sibling.signalCode, null);
 });
@@ -104,6 +106,7 @@ async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string
   if (group.endsWith(`/${scope}`)) return join("/sys/fs/cgroup", group);
   if (tries === 0) throw new Error(`${pid} did not enter ${scope}`);
   await sleep(100);
+  // eslint-disable-next-line unicorn/no-useless-recursion -- each try looks again at the cgroup the scope has, and reads clearer as this chain than as a loop
   return cgroupIn(pid, scope, tries - 1);
 }
 
@@ -115,6 +118,6 @@ test("HEY-294: a live scope's cap rises with the session bus off", { skip }, asy
   const group = await cgroupIn(child.pid!, scope);
   const max = (): number => Number(readFileSync(join(group, "memory.max"), "utf8"));
   assert.equal(max(), SMALL_CAP);
-  assert.equal(await raiseCap(liveDeps(), scope, 1024 * MIB), null);
+  assert.equal(await raiseCap(liveDependencies(), scope, 1024 * MIB), null);
   assert.equal(max(), capOf(1024 * MIB));
 });

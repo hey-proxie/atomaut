@@ -14,33 +14,18 @@ import type { BudgetView } from "../board-routes/budget-route.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { commandKey, loadPeaks, type Peak, peakLearner, type Peaks, savePeaks, withPeak } from "../host-pressure/peaks.ts";
-import { type KeySource, runKeysOf } from "../host-pressure/run-keys.ts";
-import { type HostSample, liveSampleSeams, type Sample, SAMPLE_MS, type SampleSeams, takeSample } from "../host-pressure/sample.ts";
+import { runKeysOf } from "../host-pressure/run-keys.ts";
+import { liveSampleSeams, type Sample, SAMPLE_MS, type SampleSeams, takeSample } from "../host-pressure/sample.ts";
 import { serviceWatch } from "../host-pressure/services.ts";
 import { type PressureState, pressureState } from "../host-pressure/state.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { Desk } from "./desk.ts";
-import type { SmallLease } from "./elastic.ts";
-import type { Lease } from "./ledger.ts";
-import { type JobserverSocket, jobserverSocket, serveJobserver } from "./socket.ts";
-import type { WaitingAsk } from "./waiting.ts";
-
-/** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
-export type JobserverOptions = Readonly<{
-  stateDir: string;
-  keys: () => KeySource;
-  log: (line: string) => void;
-  seams?: SampleSeams;
-  unitOf?: (pid: number) => string | null;
-  serviceOf?: (pid: number) => string | null;
-  isAlive?: (pid: number) => boolean;
-  /** What the board is the main cause of, asked at each look (HEY-274). Never rejects. Absent, nothing is set aside as the board's own. */
-  own?: () => Promise<readonly OwnResource[]>;
-  /** How long after its socket starts to listen no lease is given, so the live commands are back first (HEY-339): {@link SETTLE_MS} when absent. */
-  settleMs?: number;
-  /** Told of each look, after it is judged. */
-  onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
-}>;
+import type { SmallLease } from "./index.types.ts";
+import type { Lease } from "./index.types.ts";
+import { jobserverSocket, serveJobserver } from "./socket.ts";
+import type { JobserverSocket, Serving } from "./socket.types.ts";
+import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
+import type { WaitingAsk } from "./index.types.ts";
 
 /** A holder tries again every 2 s, so each has at least two chances in this long. */
 export const SETTLE_MS = 5_000;
@@ -49,7 +34,7 @@ export class Jobserver {
   readonly #options: JobserverOptions;
   readonly #seams: SampleSeams;
   readonly #desk: Desk;
-  readonly #learn: (sample: HostSample) => void;
+  readonly #learn: Learner;
   #sample: Sample;
   #pressure: PressureState | null = null;
   #peaks: Peaks;
@@ -80,8 +65,8 @@ export class Jobserver {
     this.#timer.unref();
   }
 
-  #serving(): Readonly<{ onError: (err: Error) => void; settleMs: number }> {
-    return { onError: (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`), settleMs: this.#options.settleMs ?? SETTLE_MS };
+  #serving(): Serving {
+    return { onError: (error) => this.#options.log(`jobserver: its socket failed: ${firstLine(error)}`), settleMs: this.#options.settleMs ?? SETTLE_MS };
   }
 
   /** One look, never two at once: the state, the learning and the leases brought up to date. Never rejects, so the timer that runs it cannot end the instance. */
@@ -149,37 +134,37 @@ export class Jobserver {
       peaks: () => this.#peaks,
       unitOf: this.#options.unitOf ?? ((pid) => unitOfProcess(pid)),
       serviceOf: this.#options.serviceOf ?? ((pid) => serviceOfProcess(pid)),
-      isAlive: this.#options.isAlive ?? processLives,
+      isAlive: this.#options.isAlive ?? isProcessLive,
       now: this.#seams.now,
       newId: () => randomBytes(4).toString("hex"),
       log: this.#options.log,
     });
   }
 
-  #newLearner(): (sample: HostSample) => void {
+  #newLearner(): Learner {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
     const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
-    const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
     const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
     return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
   }
 
   /** Add `peak` under each of `keys`, and write the file. A refused write is said once while it lasts. */
   #keep(keys: readonly string[], peak: Peak): void {
-    this.#peaks = keys.reduce((peaks, key) => withPeak(peaks, key, peak), this.#peaks);
+    for (const key of keys) this.#peaks = withPeak(this.#peaks, key, peak);
     const saved = attempt(() => savePeaks(this.#options.stateDir, this.#peaks));
     if (!saved.ok && !this.#unsavedSaid) this.#options.log(`jobserver: the learnt peaks cannot be written: ${firstLine(saved.error)}`);
     this.#unsavedSaid = !saved.ok;
   }
 }
 
+/** The jobs the `lease` holds at most, or what it holds now, or null for none. PURE. */
+const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+
 /** What the view adds to a lease that is `small`. PURE. */
-const tooSmall = (small: SmallLease | undefined): Readonly<{ heldMinutes?: number; couldHold?: number }> => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
+const tooSmall = (small: SmallLease | undefined): SmallView => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
 
-/** The first line of what `err` says. PURE. */
-const firstLine = (err: unknown): string => messageOf(err).split("\n")[0]!;
-
-type ReadFile = (path: string) => string;
+/** The first line of what `error` says. PURE. */
+const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0]!;
 
 const readText: ReadFile = (path) => readFileSync(path, "utf8");
 
@@ -195,16 +180,16 @@ function cgroupNameOf(pid: number, read: ReadFile): string {
 }
 
 /** The board's own services, which no lease is matched to: each holds far more than what a lease from it reserves, and herdr's holds people's shells. */
-const BOARD_SERVICES: readonly string[] = [HERDR_UNIT.systemd, "atomaut-instance.service", "atomaut-ui.service"];
+const BOARD_SERVICES: ReadonlySet<string> = new Set([HERDR_UNIT.systemd, "atomaut-instance.service", "atomaut-ui.service"]);
 
 /** The service the process `pid` is in, as `read` reads `/proc`, or null for one in none and for the board's own (HEY-249). */
 export function serviceOfProcess(pid: number, read: ReadFile = readText): string | null {
   const name = cgroupNameOf(pid, read);
-  return name.endsWith(".service") && !BOARD_SERVICES.includes(name) ? name : null;
+  return name.endsWith(".service") && !BOARD_SERVICES.has(name) ? name : null;
 }
 
 /** Whether the process `pid` lives. */
-export function processLives(pid: number): boolean {
+export function isProcessLive(pid: number): boolean {
   const signalled = attempt(() => process.kill(pid, 0));
   return signalled.ok || (signalled.error as NodeJS.ErrnoException).code === "EPERM";
 }

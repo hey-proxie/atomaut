@@ -5,7 +5,7 @@ import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filt
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
-import type { WaitingAsk } from "../../ticket-mode/jobserver/waiting.ts";
+import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { type AttentionLane, countsOf } from "../attention/lanes.ts";
 import { liveRuns, type QueueRead } from "../board-reads.ts";

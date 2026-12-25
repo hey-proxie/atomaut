@@ -1,0 +1,23 @@
+import type { Lent } from "./ledger.types.ts";
+import type { Lease, Look, ReadLook } from "./index.types.ts";
+
+/** A lease whose holder asks again. */
+export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;
+
+/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). */
+export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean }>;
+
+/** The jobs a lease may have under way now, and why. */
+export type ShareNow = Readonly<{ jobs: number; reason: string }>;
+
+/** The host as `look` reads it, whether its calm has settled, and the time `now`. */
+export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number }>;
+
+/** Where a lease is held: by its `unit` run, or by its `service` outside the runs. */
+export type HolderNames = Readonly<{ unit: string | null; service?: string }>;
+
+/** What the asks that wait are owed of the cores: the jobs owed, and the memory they take. */
+export type Owed = Readonly<{ jobs: number; bytes: number }>;
+
+/** What the owing of jobs is worked out on: the host, its loans, the cores that cover them, and the room for memory. */
+export type OwedContext = Readonly<{ look: ReadLook; lent: Lent; cover: number; spare: number }>;

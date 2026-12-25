@@ -6,9 +6,13 @@
  *
  * IT GROWS ONLY ON A HOST CALM FOR {@link CALM_BEFORE_GROWTH_MS}, since the load is a 1-minute average and a shorter wait would swing between growing and shrinking. Shrinking has no wait.
  */
-import { type Look, memoryRoom, type ReadLook, reserveOf, type Wanted } from "./budget.ts";
+import { memoryRoom, reserveOf } from "./budget.ts";
+import type { ReadLook, Wanted } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
-import { holderOf, type Lease, lentBy, tokensLeft } from "./ledger.ts";
+import { holderOf, lentBy, tokensLeft } from "./ledger.ts";
+import type { Lease } from "./index.types.ts";
+import type { ElasticLease, HolderNames, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
+import type { SmallLease } from "./index.types.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;
 
@@ -24,14 +28,6 @@ const BUSY_SHARERS = 2;
 
 const MS_PER_MINUTE = 60_000;
 
-/** A lease whose holder asks again. */
-export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;
-
-/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). */
-export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean }>;
-
-/** The jobs a lease may have under way now, and why. */
-export type ShareNow = Readonly<{ jobs: number; reason: string }>;
 
 /** Whether `lease` is one whose holder asks again. PURE. */
 export const isElastic = (lease: Lease): lease is ElasticLease => lease.elastic !== undefined;
@@ -43,12 +39,12 @@ export function shareNow(state: ShareState): ShareNow {
 }
 
 /** The most jobs a lease can use, by its `elastic` record. PURE. */
-const mostOf = ({ elastic }: ElasticLease): number => elastic.most ?? Number.POSITIVE_INFINITY;
+const mostOf = ({ elastic }: ElasticLease): number => elastic.most ?? Infinity;
 
 /** {@link shareNow} of `state` before its bounds. PURE. */
 function unbounded(state: ShareState): ShareNow {
   const { sample, state: pressure } = state.look;
-  if ("unavailable" in sample || pressure === null) return { jobs: state.lease.jobs, reason: "the host cannot be read: keep what you have" };
+  if (pressure === null || "unavailable" in sample) return { jobs: state.lease.jobs, reason: "the host cannot be read: keep what you have" };
   if (pressure.state === "pressure") return { jobs: 1, reason: `the host is under pressure (${pressure.why})` };
   const short = shortReason(sample);
   if (short !== null) return { jobs: 1, reason: short };
@@ -85,14 +81,14 @@ const memoryJobs = (look: ReadLook, perJobBytes: number): number => Math.floor(m
 
 /** The part of `lease` when the cores left on `look` and those of every elastic lease, less the `owed` jobs, are shared evenly: one that can use less leaves the rest, and a remainder goes to the oldest. PURE. */
 function fairPart({ lease, owed }: ShareState, look: ReadLook): number {
-  const sharing = look.ledger.filter(isElastic).sort((a, b) => a.at - b.at);
+  const sharing = look.ledger.filter(isElastic).toSorted((a, b) => a.at - b.at);
   const pool = coresLeft(look) + sharing.reduce((sum, each) => sum + each.jobs, 0) - owed;
   return evenParts(sharing, Math.max(0, pool)).get(lease.id) ?? 0;
 }
 
 /** `pool` cores shared among `leases`, oldest first, each to the most it can use. PURE. */
 function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<string, number> {
-  const smallestFirst = [...leases].sort((a, b) => mostOf(a) - mostOf(b));
+  const smallestFirst = leases.toSorted((a, b) => mostOf(a) - mostOf(b));
   const parts = new Map<string, number>();
   let left = pool;
   for (const [index, each] of smallestFirst.entries()) {
@@ -108,22 +104,21 @@ function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<s
  */
 export function owedJobs(waiting: readonly Wanted[], look: ReadLook): number {
   const lent = lentBy(look.ledger);
-  const cover = coresLeft(look) + lent.jobs;
-  const spare = memoryRoom(look);
-  return waiting.reduce((owed, { jobs, memoryBytes }) => {
-    const short = Math.max(0, owed.bytes + memoryBytes - spare);
-    if (short > lent.memoryBytes) return owed;
-    const freeing = short === 0 ? 0 : Math.max(0, coresLeft(look)) + Math.ceil(short / lent.leastPerJobBytes);
-    const total = Math.max(owed.jobs + jobs, freeing);
-    return total > cover ? owed : { jobs: total, bytes: owed.bytes + memoryBytes };
-  }, { jobs: 0, bytes: 0 }).jobs;
+  const context: OwedContext = { look, lent, cover: coresLeft(look) + lent.jobs, spare: memoryRoom(look) };
+  let owed: Owed = { jobs: 0, bytes: 0 };
+  for (const wanted of waiting) owed = owedWith(owed, wanted, context);
+  return owed.jobs;
 }
 
-/** A lease that holds far less than the host could give, with how long it has been held. */
-export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
+/** What `owed` becomes once the ask `wanted` is added, with its `jobs` and `memoryBytes`, in the context of the host (`look`, `lent`, `cover` and `spare`), or `owed` again when the ask is passed over. PURE. */
+function owedWith(owed: Owed, { jobs, memoryBytes }: Wanted, { look, lent, cover, spare }: OwedContext): Owed {
+  const short = Math.max(0, owed.bytes + memoryBytes - spare);
+  if (short > lent.memoryBytes) return owed;
+  const freeing = short === 0 ? 0 : Math.max(0, coresLeft(look)) + Math.ceil(short / lent.leastPerJobBytes);
+  const total = Math.max(owed.jobs + jobs, freeing);
+  return total > cover ? owed : { jobs: total, bytes: owed.bytes + memoryBytes };
+}
 
-/** The host as `look` reads it, whether its calm has settled, and the time `now`. */
-export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number }>;
 
 /** The leases of `look` that hold far less than they could at `now`: none unless the host has been calm for a while (`settled`). PURE. */
 export function smallLeases({ look, settled, now }: SmallSeen): SmallLease[] {
@@ -142,10 +137,10 @@ function smallOne(lease: Lease, look: ReadLook, now: number): SmallLease[] {
 }
 
 /** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. PURE. */
-function couldHoldOf({ jobs, memoryBytes, asked, elastic }: Lease, look: ReadLook): number {
+function couldHoldOf({ jobs, memoryBytes, asked = Infinity, elastic }: Lease, look: ReadLook): number {
   const perJob = elastic?.perJobBytes ?? memoryBytes / jobs;
   const more = Math.max(0, Math.min(coresLeft(look), memoryJobs(look, perJob)));
-  return Math.min(jobs + more, asked ?? Number.POSITIVE_INFINITY, elastic?.most ?? Number.POSITIVE_INFINITY);
+  return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
 }
 
 /** What says a lease of `jobs`, held for `heldMinutes`, is too small beside what it `couldHold`, after its name and holder. PURE. */
@@ -153,7 +148,7 @@ export const smallWords = ({ jobs, heldMinutes, couldHold }: Pick<SmallLease, "j
   `has held ${jobs} job${jobs === 1 ? "" : "s"} for ${heldMinutes} min and could hold ${couldHold}`;
 
 /** Who holds a lease, for a person to read: its run's `unit`, else its `service`, else a shell. PURE. */
-export const holderWords = ({ unit, service }: Readonly<{ unit: string | null; service?: string }>): string => unit ?? service ?? "a person's shell";
+export const holderWords = ({ unit, service }: Readonly<HolderNames>): string => unit ?? service ?? "a person's shell";
 
 /** `lease` with the most it can use from now on set by `jobs`, when named: never over the `--jobs` it asked for. PURE. */
 export function withMost(lease: ElasticLease, jobs: number | undefined): ElasticLease {

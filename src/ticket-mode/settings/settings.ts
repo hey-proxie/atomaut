@@ -1,10 +1,10 @@
 // @ts-check
-import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-dir.ts";
+import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 export { TicketSettingsRefusal };
 
-/** The host file's variable and path, which `jobserver/ticket-state-dir.ts` declares for the trace jobs too (HEY-249). */
+/** The host file's variable and path, which `jobserver/ticket-state-directory.ts` declares for the trace jobs too (HEY-249). */
 export { HOST_FILE_ENV, hostFilePath };
 
 export type { AutoAnswerSettings, DenyRule, FilingSettings, IdleFillSettings, OperatorSettings, Planner, PickScope, Publisher, StallTimeoutHours, TicketSettings, Writer } from "./settings-types.ts";
