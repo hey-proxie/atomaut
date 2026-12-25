@@ -190,6 +190,9 @@ const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath 
 const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
 const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
 
+/** The program the tracked-file case names, held apart so that the case's text is not read as a start of git by this file (`git-spawn-classification.test.ts`). */
+const TRACKING_PROGRAM = '"git"';
+
 /** Does a test file at `path` with this `body` count as one that reads the repository's tree? */
 const reads = (body: string, path = "src/x.test.ts"): boolean => {
   const raw = `${IMPORTS}${body}`;
@@ -218,7 +221,7 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "what a function of the file answers", body: `function root() { return fileURLToPath(new URL("..", import.meta.url)); }\nreaddirSync(root());\n` },
   { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = tmpDir("x-");\nat = HERE;\nreaddirSync(at);\n` },
   { name: "a listing on the line of a URL in a string", body: `${HERE}const url = "https://example.invalid/x"; readdirSync(HERE);\n` },
-  { name: "the tracked-file list", body: 'execFileSync("git", ["ls-files"]);\n' },
+  { name: "the tracked-file list", body: `execFileSync(${TRACKING_PROGRAM}, ["ls-files"]);\n` },
   { name: "a literal handed to a walker's parameter", body: 'const walk = (dir: string) => readdirSync(dir);\nwalk("src");\n' },
   { name: "a literal handed to a declared walker", body: 'function walk(dir: string) { return readdirSync(dir); }\nwalk("plugins");\n' },
   { name: "the literals a callback runs over", body: '["src", "plugins"].flatMap((dir) => readdirSync(dir));\n' },
