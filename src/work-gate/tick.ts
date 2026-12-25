@@ -34,7 +34,6 @@ import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.t
 import type { ClaimStallsWithFactsInput, ClaimStallsWithFactsResult, ClosedClaimsRead, ClosedRowsOfTracker, DecidedOrderRef, KeyedTrackerRows, OfferHierarchyOptions, OverdueListWrite, OverdueListWriteOrKeep, OverdueSettleOptions, QueueTick, RedPrOptions, RefusedOverdueOrder, SplitClosedClaims, TrackerMember, UnreadTrackerInput, WriteChangedListsInput } from "./tick.types.ts";
 export { CITE_MIN_CHARS, CITE_PREFIX_CHARS, CITE_VERIFY_MAX, REPEATING_LINE_SWITCH_ENV, citeNeedle, isCountMilestone, settleCitedRepeatingLines } from "./repeating-line-citations.ts";
 export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./off-board-row-boarding.ts";
-// eslint-disable-next-line unicorn/name-replacements -- the name `repositoryNow` is asserted by the held test src/packaging/closed-row-ends-instance.test.ts
 
 /**
  * EACH TICK IS ITS OWN PROCESS, so import time is the start of the tick and `exit` is its end (`process.exit` paths included). Held at import and not in
