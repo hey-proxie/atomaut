@@ -5,7 +5,7 @@ import type { AsyncGh } from "../index.types.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync, readRepositoryFlowsAsync } from "./merge-flow.ts";
 import type { RepositoryFlow } from "./merge-flow.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
-import type { Readings, Shortfall } from "./merge-flow-checks.types.ts";
+import type { RateLimitNoting, Readings, Shortfall } from "./merge-flow-checks.types.ts";
 import type { PluginSettings, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
 import { couldNotCheck } from "../checks/doctor-gh.ts";
@@ -61,12 +61,16 @@ const NOT_AN_ORGANISATION = /could not resolve to an organization/i;
 /**
  * `run`, with the latest time a rate-limited call of its said to ask again, or null where none was or a call failed for another reason: the readings drop why a call failed.
  */
-function notingRateLimits(run: AsyncGh): Readonly<{ run: AsyncGh; until: () => string | null }> {
+function notingRateLimits(run: AsyncGh): RateLimitNoting {
   const failures: (string | null)[] = [];
-  const noting: AsyncGh = (args) => run(args).catch((error: unknown) => {
-    failures.push(...timeSaidBy(error));
-    throw error;
-  });
+  const noting: AsyncGh = async (arguments_) => {
+    try {
+      return await run(arguments_);
+    } catch (error) {
+      failures.push(...timeSaidBy(error));
+      throw error;
+    }
+  };
   return { run: noting, until: () => latestIfAllLimited(failures) };
 }
 
@@ -77,14 +81,17 @@ function timeSaidBy(error: unknown): (string | null)[] {
 }
 
 /** The latest of `failures`' times, or null where there is none or one of them is no rate limit. */
-const latestIfAllLimited = (failures: readonly (string | null)[]): string | null =>
-  (failures.includes(null) ? null : (failures as string[]).toSorted().at(-1) ?? null);
+const latestIfAllLimited = (failures: readonly (string | null)[]): string | null => {
+  if (failures.includes(null)) return null;
+  return (failures as string[]).toSorted((a, b) => (a < b ? -1 : Number(a > b))).at(-1) ?? null;
+};
 
 /** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what a rate limit left unread `until` a time: a repository found without a flow, or a call that failed for another reason, still fails it. */
 function rowUnderLimit(readings: Readings, until: string | null): PluginCheck {
   const row = mergeFlowRow(readings);
   const lacks = readings.repositories.some(({ flow }) => flow !== null && !hasMergeFlow(flow));
-  return row.ok || lacks || until === null ? row : couldNotCheck(NAME, until);
+  if (until === null || lacks || row.ok) return row;
+  return couldNotCheck(NAME, until);
 }
 
 /**

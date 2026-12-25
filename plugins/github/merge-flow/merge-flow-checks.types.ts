@@ -1,8 +1,12 @@
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import type { RepositoryFlow } from "./merge-flow.types.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** One repository the row judges, with its flow, or null where it could not be read. */
 export type Reading = Readonly<{ repository: string; flow: RepositoryFlow | null }>;
+
+/** A `gh` runner that notes the times its rate-limited calls say to ask again, and reads the latest of them back. */
+export type RateLimitNoting = Readonly<{ run: AsyncGh; until: () => string | null }>;
 
 /** What the row read: each repository, and each owner whose repositories could not be listed. */
 export type Readings = Readonly<{ repositories: readonly Reading[]; unlisted: readonly string[] }>;

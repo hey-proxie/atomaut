@@ -8,7 +8,7 @@ import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
 import { repositoryCloneArguments } from "./repository-arguments.ts";
-import type { ListedRepository } from "./repositories.types.ts";
+import type { GhFactory, ListedRepository } from "./repositories.types.ts";
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { RepositoryListing } from "../../../src/plugins/contracts/code-host.types.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
@@ -55,13 +55,13 @@ const listArguments = (owner: RepositoryOwner): string[] =>
 /**
  * The `repositories` group of the GitHub code host. A caller that gives no asynchronous exec (a CLI command's) gets no asynchronous read, and its caller reads through the synchronous one.
  * @param dependencies the plugin's dependencies: its exec, an asynchronous exec when the caller has one, and the environment
- * @param listingDir the `gh` folder `listRepositories` runs as, absent for the environment's own
+ * @param listingDirectory the `gh` folder `listRepositories` runs as, absent for the environment's own
  */
-export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync" | "env">>, listingDir?: string): CodeHostRepositories {
+export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync" | "env">>, listingDirectory?: string): CodeHostRepositories {
   const gh = ghRunner(dependencies);
   const cloning = ghRunner(dependencies, {}, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
-    ...listingsOf(gh, () => listingGh(dependencies, listingDir)),
+    ...listingsOf(gh, () => listingGh(dependencies, listingDirectory)),
     ...asyncReadingOf(dependencies.execAsync),
     repositoryOfRemote,
     cloneCommand,
@@ -70,15 +70,15 @@ export function createRepositories(dependencies: Pick<PluginDependencies, "exec"
 }
 
 /** The reads of owners and their repositories through `gh`; `listRepositories` makes its own with `listing`, for each call. */
-const listingsOf = (gh: Gh, listing: () => Gh): Pick<CodeHostRepositories, "readOwners" | "readRepositories" | "listRepositories"> => ({
+const listingsOf = (gh: Gh, listing: GhFactory): Pick<CodeHostRepositories, "readOwners" | "readRepositories" | "listRepositories"> => ({
   readOwners: () => readOwners(gh),
   readRepositories: (owner) => readRepositories(owner, gh),
   listRepositories: (owner) => listRepositories(owner, listing()),
 });
 
-/** The `gh` of one listing over `dependencies`: guarded, so a sign-in made since the last one is seen, and as the account in `dir` where one is named. */
-const listingGh = (dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "env">>, dir: string | undefined): Gh =>
-  ghRunner({ exec: guardedExec({ exec: dependencies.exec, env: dependencies.env ?? {} }) }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
+/** The `gh` of one listing over `dependencies`: guarded, so a sign-in made since the last one is seen, and as the account in `directory` where one is named. */
+const listingGh = (dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "env">>, directory: string | undefined): Gh =>
+  ghRunner({ exec: guardedExec({ exec: dependencies.exec, env: dependencies.env ?? {} }) }, directory === undefined ? {} : { GH_CONFIG_DIR: directory });
 
 function asyncReadingOf(execAsync: PluginDependencies["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
   if (execAsync === undefined) return {};

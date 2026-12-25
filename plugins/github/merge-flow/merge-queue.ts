@@ -176,14 +176,19 @@ async function failureOfRunsAsync(repository: string, runs: GroupRun[] | null, g
  * @param gh runs a `gh` call and resolves to its text
  */
 export async function readQueuedHead(url: string, groupCommit: string, gh: AsyncGh): Promise<string | null> {
-  const repo = groupOf(url, groupCommit);
-  return repo === null ? null : secondParentOf(repo, groupCommit, gh);
+  const repository = groupOf(url, groupCommit);
+  return repository === null ? null : secondParentOf(repository, groupCommit, gh);
 }
 
-/** The second parent of `commit` of `repo`, read with `gh`, or null when the read is refused or the commit has one parent. */
-async function secondParentOf(repo: string, commit: string, gh: AsyncGh): Promise<string | null> {
+/**
+ * The second parent of `commit` of `repository`, read with `gh`, or null when the read is refused or the commit has one parent.
+ * @param repository the repository, as `owner/name`
+ * @param commit the commit whose second parent is read
+ * @param gh runs a `gh` call and resolves to its text
+ */
+async function secondParentOf(repository: string, commit: string, gh: AsyncGh): Promise<string | null> {
   try {
-    const head: unknown = JSON.parse(await gh(["api", `repos/${repo}/commits/${commit}`])).parents?.[1]?.sha;
+    const head: unknown = JSON.parse(await gh(["api", `repos/${repository}/commits/${commit}`])).parents?.[1]?.sha;
     return typeof head === "string" ? head : null;
   } catch {
     return null;

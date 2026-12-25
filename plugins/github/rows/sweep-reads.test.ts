@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
-import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArgs, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
+import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { recording } from "./recording-run.test.support.ts";
 import assert from "node:assert/strict";
 
@@ -11,7 +11,7 @@ const refusingRun = () => recording(new Error("HTTP 502")).run;
 const REPO = "a11ign/agent-org";
 
 test("#2004: the candidate read is one GraphQL list of the open pull requests against main, 100 at most, with every field the armed rule decides on", () => {
-  const arguments_ = openPullRequestsQueryArgs(REPO);
+  const arguments_ = openPullRequestsQueryArguments(REPO);
   assert.deepEqual(arguments_.slice(0, 2), ["api", "graphql"]);
   assert.ok(arguments_.includes("o=a11ign") && arguments_.includes("r=agent-org") && arguments_.includes("b=main") && arguments_.includes("limit=100"), arguments_.join(" "));
   assert.match(arguments_.find((argument) => argument.startsWith("query="))!, /states:OPEN,baseRefName:\$b,first:\$limit\)\{nodes\{number isDraft merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}\}/,
@@ -22,7 +22,7 @@ test("#2004: the candidate read is one GraphQL list of the open pull requests ag
 test("the candidates are read through the run the caller hands, and a refused or unparseable read THROWS", () => {
   const read = recording([{ number: 4, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: null }]);
   assert.deepEqual(readOpenPullNodes({ repo: REPO, run: read.run }), [{ number: 4, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: null }]);
-  assert.deepEqual(read.asked, [openPullRequestsQueryArgs(REPO)]);
+  assert.deepEqual(read.asked, [openPullRequestsQueryArguments(REPO)]);
   assert.throws(() => readOpenPullNodes({ repo: REPO, run: refusingRun() }), /HTTP 502/);
   assert.throws(() => readOpenPullNodes({ repo: REPO, run: recording("<html>").run }));
 });

@@ -6,7 +6,7 @@ import { HOLD_WINDOW, rollupOf } from "./pull-snapshot.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
 import { lastRemovalOf } from "./unqueued/removal.ts";
 import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
-import type { CheckWithTimes, LabelList, LabelsLike, NodesLike, PullReadRequest, QueueEntryLike, RecordLogin } from "./pull-record.types.ts";
+import type { CheckWithTimes, CommitsConnection, LabelList, LabelsLike, NodesLike, PullReadRequest, QueueEntryLike, RecordLogin } from "./pull-record.types.ts";
 
 /** The contract's cap on `overlapping` (`MAX_OVERLAPPING` in `code-host-pull-record.ts`), held here because a plugin imports core's types only. */
 const MAX_OVERLAPPING = 10;
@@ -195,16 +195,17 @@ function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
 function uncheckedOf(node: PullNode): Pick<PullRecord, "uncheckedSince"> {
   if (node.state !== "OPEN" || node.mergeQueueEntry !== null || !isApproved(node.reviewDecision, node.headRefOid, latestVerdictsOf(node))) return {};
   const forcePush = nodesOf(node.holdEvents).findLast((event) => event.__typename === "HeadRefForcePushedEvent");
-  const since = uncheckedSinceOf(node.headRefOid, (node.commits as { nodes?: { commit?: Record<string, any> }[] } | undefined)?.nodes?.[0]?.commit, forcePush?.createdAt);
+  const since = uncheckedSinceOf(node.headRefOid, (node.commits as CommitsConnection | undefined)?.nodes?.[0]?.commit, forcePush?.createdAt);
   return since === null ? {} : { uncheckedSince: since };
 }
 
 /** Each reviewer's latest approval or request for changes of `node`. PURE. */
 function latestVerdictsOf(node: PullNode): Record<string, any>[] {
   const latest = new Map<string, Record<string, any>>();
-  const verdicts = nodesOf(node.reviews).filter((review) => review.state === "APPROVED" || review.state === "CHANGES_REQUESTED" || review.state === "DISMISSED");
-  for (const review of verdicts.sort((a, b) => text(a.submittedAt).localeCompare(text(b.submittedAt)))) latest.set(loginOf(review.author), review);
-  return [...latest.values()];
+  const verdicts = nodesOf(node.reviews).filter((review) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state));
+  const oldestFirst = verdicts.toSorted((a, b) => text(a.submittedAt).localeCompare(text(b.submittedAt)));
+  for (const review of oldestFirst) latest.set(loginOf(review.author), review);
+  return latest.values().toArray();
 }
 
 /**
