@@ -1,6 +1,6 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow/merge-flow.ts";
+import { MERGE_BOT_FILE, MERGE_BOT_GATE, hasHeadMergeBotAsync } from "../merge-flow/merge-flow.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
@@ -105,7 +105,7 @@ const FILES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $curs
 /** One pull request as GitHub's query answers it (`PULL_SELECTION`), with every page of its check list in its rollup, `isRequired` set on each check from the names its base requires, and `rollupCut` saying why when the list could not be read whole. */
 export type PullNode = Record<string, any>;
 
-/** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`runsMergeBot`). */
+/** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`isMergeBotFlow`). */
 export type RepoFlow = Readonly<{ private: boolean; mergeBot: boolean }>;
 
 /** A pull request and the flow of its repository. */
@@ -285,7 +285,7 @@ function headBotReader(gh: AsyncGh, now: () => number): PullSnapshots["headHolds
     const key = `${repository}#${number}@${head}`;
     const kept = heads.get(key);
     if (kept !== undefined && now() < kept.until) return kept.holds;
-    const holdsBot = await readHeadHoldsMergeBotAsync(repository, number, gh);
+    const holdsBot = await hasHeadMergeBotAsync(repository, number, gh);
     remember(heads, key, { holds: holdsBot, until: holdsBot ? Number.POSITIVE_INFINITY : now() + SNAPSHOT_TTL_MS });
     return holdsBot;
   };

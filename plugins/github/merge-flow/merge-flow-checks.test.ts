@@ -2,20 +2,12 @@
 // no-token: none -- `gh` and `git` are a fake `execAsync`: no GitHub CLI runs, and no remote is asked of the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { mergeFlowChecks } from "./merge-flow-checks.ts";
+import type { Answers, AskedCall, Flow, Flows, MachineOptions } from "./merge-flow-checks.types.ts";
 
 const WORKERS = { workers: "/home/agent/workers" };
-
-/** One repository's answer: its `autoMergeAllowed`, whether its head holds the arm workflow, and whether an active ruleset gives it a merge queue and requires `gate`. */
-type Flow = Readonly<{ autoMerge: boolean; workflow: boolean; queue?: boolean; gate?: boolean; enforcement?: string; isPrivate?: boolean; bot?: boolean; archived?: boolean }>;
-
-/** What each repository (by `owner/name`) answers, or `null` for a repository whose answer says nothing. */
-type Flows = Readonly<Record<string, Flow | null>>;
-
-/** Who answers how, besides `flows`: the owners that are a user's account, the organisations whose listing fails, and the repositories a listing does not hold (moved to another owner). */
-type Answers = Readonly<{ people: ReadonlySet<string>; unlistable: ReadonlySet<string>; moved: ReadonlySet<string> }>;
 
 /**
  * A machine whose clones (name to `owner/name` remote) answer `flows`, the owners in `people` being user accounts, those in `unlistable` failing to list, and those in `moved` not listed; and the calls it was asked.
@@ -28,24 +20,22 @@ type Answers = Readonly<{ people: ReadonlySet<string>; unlistable: ReadonlySet<s
  * @param options.unlistable the organisations whose listing fails
  * @param options.moved the repositories that a listing does not hold
  */
-function machine(flows: Flows, { clones = Object.fromEntries(Object.keys(flows).map((repo) => [repo.split("/")[1], repo])), refusal, people = [], unlistable = [], moved = [] }: Readonly<{
-  clones?: Readonly<Record<string, string>>; refusal?: ExecResult; people?: readonly string[]; unlistable?: readonly string[]; moved?: readonly string[];
-}> = {}) {
-  const asked: { file: string; args: readonly string[]; options: ExecOptions | undefined }[] = [];
+function machine(flows: Flows, { clones = Object.fromEntries(Object.keys(flows).map((repository) => [repository.split("/", 2)[1], repository])), refusal, people = [], unlistable = [], moved = [] }: MachineOptions = {}) {
+  const asked: AskedCall[] = [];
   const synchronous: string[][] = [];
-  const execAsync = (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
-    asked.push({ file, args, options });
-    return Promise.resolve(answer(file, args));
+  const execAsync = (file: string, arguments_: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
+    asked.push({ file, args: arguments_, options });
+    return Promise.resolve(answer(file, arguments_));
   };
-  const answer = (file: string, args: readonly string[]): ExecResult => {
-    if (file === "git") return { status: 0, stdout: `git@github.com:${clones[args[1].split("/").pop() ?? ""] ?? "a11ign/unknown"}.git\n`, stderr: "" };
-    return refusal ?? answerOf(args.find((arg) => arg.startsWith("query=")) ?? "", flows, { people: new Set(people), unlistable: new Set(unlistable), moved: new Set(moved) });
+  const answer = (file: string, arguments_: readonly string[]): ExecResult => {
+    if (file === "git") return { status: 0, stdout: `git@github.com:${clones[arguments_[1].split("/").pop() ?? ""] ?? "a11ign/unknown"}.git\n`, stderr: "" };
+    return refusal ?? answerOf(arguments_.find((argument) => argument.startsWith("query=")) ?? "", flows, { people: new Set(people), unlistable: new Set(unlistable), moved: new Set(moved) });
   };
-  const exec =(file: string, args: readonly string[]): ExecResult => {
-    synchronous.push([file, ...args]);
+  const exec =(file: string, arguments_: readonly string[]): ExecResult => {
+    synchronous.push([file, ...arguments_]);
     return { status: 1, stdout: "", stderr: "stand-in: deps.exec is not for the row" };
   };
-  return { asked, synchronous, deps: fakePluginDeps({ exec, execAsync, clones: Object.fromEntries(Object.keys(clones).map((name) => [name, `/src/${name}`])) }) };
+  return { asked, synchronous, deps: fakePluginDependencies({ exec, execAsync, clones: Object.fromEntries(Object.keys(clones).map((name) => [name, `/src/${name}`])) }) };
 }
 
 /**
@@ -60,15 +50,15 @@ function machine(flows: Flows, { clones = Object.fromEntries(Object.keys(flows).
 function answerOf(query: string, flows: Flows, { people, unlistable, moved }: Answers): ExecResult {
   const organisation = /organization\(login: "([^"]+)"\)/.exec(query)?.[1];
   if (organisation !== undefined) return listingOf(organisation, flows, { people, unlistable, moved });
-  const asked = [...query.matchAll(/repository\(owner: "([^"]+)", name: "([^"]+)"\)/g)].map(([, owner, name]) => `${owner}/${name}`);
-  return { status: 0, stdout: JSON.stringify({ data: Object.fromEntries(asked.map((repo, n) => [`r${n}`, nodeOf(repo.split("/")[1], flows[repo] ?? null)])) }), stderr: "" };
+  const asked = query.matchAll(/repository\(owner: "([^"]+)", name: "([^"]+)"\)/g).map(([, owner, name]) => `${owner}/${name}`).toArray();
+  return { status: 0, stdout: JSON.stringify({ data: Object.fromEntries(asked.map((repository, n) => [`r${n}`, nodeOf(repository.split("/", 2)[1], flows[repository] ?? null)])) }), stderr: "" };
 }
 
 /** GitHub's answer to the listing of `organisation`'s repositories from `flows`: a refusal for an owner in `people` or `unlistable`, else every repository of it that has not `moved`. */
 function listingOf(organisation: string, flows: Flows, { people, unlistable, moved }: Answers): ExecResult {
   if (people.has(organisation)) return { status: 1, stdout: JSON.stringify({ data: { organization: null }, errors: [{ type: "NOT_FOUND" }] }), stderr: "gh: Could not resolve to an Organization" };
   if (unlistable.has(organisation)) return { status: 1, stdout: "", stderr: "gh: HTTP 502" };
-  const nodes = Object.entries(flows).filter(([repo]) => repo.startsWith(`${organisation}/`) && !moved.has(repo)).map(([repo, flow]) => nodeOf(repo.split("/")[1], flow));
+  const nodes = Object.entries(flows).filter(([repository]) => repository.startsWith(`${organisation}/`) && !moved.has(repository)).map(([repository, flow]) => nodeOf(repository.split("/", 2)[1], flow));
   return { status: 0, stdout: JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }), stderr: "" };
 }
 
@@ -155,7 +145,7 @@ test("A11-291: every failing repository is named, and each says only what it lac
 test("A11-291: the row passes, naming the repositories, when every one has the flow; and it adds no row on a host with no GitHub clone", async () => {
   const [row] = await mergeFlowChecks({}, machine({ "a11ign/plugin": WITH_FLOW, "a11ign/lab": WITH_FLOW }).deps);
   assert.deepEqual([row.ok, row.detail, row.fix], [true, "a11ign/plugin, a11ign/lab have a merge flow (auto-merge, the merge queue ruleset requiring `gate` and .github/workflows/auto-arm.yml, or, for a private repository, .github/workflows/merge-bot.yml)", null]);
-  assert.deepEqual(await mergeFlowChecks({}, fakePluginDeps()), []);
+  assert.deepEqual(await mergeFlowChecks({}, fakePluginDependencies()), []);
 });
 
 test("A11-274: a repository of the organisation that no clone names, a new one, fails the row until it is set up", async () => {
@@ -163,7 +153,8 @@ test("A11-274: a repository of the organisation that no clone names, a new one, 
   const [row] = await mergeFlowChecks({}, machine(flows, { clones: { lab: "a11ign/lab" } }).deps);
   assert.equal(row.ok, false);
   assert.match(row.detail, /^1 of 2 repositories have no merge flow.*: a11ign\/new-repository: auto-merge is not allowed/);
-  assert.equal((await mergeFlowChecks({}, machine({ ...flows, "a11ign/new-repository": WITH_FLOW }, { clones: { lab: "a11ign/lab" } }).deps))[0].ok, true, "and passes once it has the flow");
+  const [passing] = await mergeFlowChecks({}, machine({ ...flows, "a11ign/new-repository": WITH_FLOW }, { clones: { lab: "a11ign/lab" } }).deps);
+  assert.equal(passing.ok, true, "and passes once it has the flow");
 });
 
 test("A11-274: an archived repository takes no pull request, so it is passed over", async () => {
@@ -176,7 +167,7 @@ test("A11-274: an owner that is a user's account is never listed: only the repos
   const [row] = await mergeFlowChecks({}, deps);
   assert.match(row.detail, /^1 of 2 repositories have no merge flow.*: someone\/tool: auto-merge is not allowed/);
   assert.doesNotMatch(row.detail, /someone\/other/, "a repository of the person's that no clone names is not read");
-  const queries = asked.filter(({ file }) => file === "gh").map(({ args }) => args.find((arg) => arg.startsWith("query=")) ?? "");
+  const queries = asked.filter(({ file }) => file === "gh").map(({ args }) => args.find((argument) => argument.startsWith("query=")) ?? "");
   assert.ok(queries.some((query) => /repository\(owner: "someone", name: "tool"\)/.test(query)));
 });
 
@@ -188,7 +179,7 @@ test("A11-291: a repository the row cannot read fails it, saying so, and is neve
 });
 
 test("A11-274: an organisation whose listing GitHub refuses fails the row, naming it and its cloned repositories, and is never a pass", async () => {
-  const refused = await (await mergeFlowChecks({}, machine({ "a11ign/plugin": WITH_FLOW }, { refusal: { status: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)" } }).deps))[0];
+  const [refused] = await mergeFlowChecks({}, machine({ "a11ign/plugin": WITH_FLOW }, { refusal: { status: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)" } }).deps);
   assert.deepEqual([refused.ok, refused.detail], [false, "1 of 1 could not be read; 1 organisation could not be listed: a11ign/plugin: could not be read; a11ign: its repositories could not be listed"]);
   assert.match(refused.fix ?? "", /a11ign: run `gh api orgs\/a11ign\/repos --jq '\.\[\]\.name'` with the workers' GH_CONFIG_DIR to see why$/);
 });
@@ -208,7 +199,8 @@ const PRIVATE_WITHOUT: Flow = { autoMerge: false, workflow: false, isPrivate: tr
 test("A11-291: a private repository on a plan with no rulesets has a merge flow when it holds the merge bot, and the row says so", async () => {
   const [row] = await mergeFlowChecks({}, machine({ "a11ign/plugin": PRIVATE_WITH_BOT, "a11ign/lab": WITH_FLOW }).deps);
   assert.deepEqual([row.ok, row.fix], [true, null]);
-  assert.equal((await mergeFlowChecks({}, machine({ "a11ign/plugin": { ...WITH_FLOW, isPrivate: true } }).deps))[0].ok, true, "a private repository that does have the ruleset flow passes by it");
+  const [privateRow] = await mergeFlowChecks({}, machine({ "a11ign/plugin": { ...WITH_FLOW, isPrivate: true } }).deps);
+  assert.equal(privateRow.ok, true, "a private repository that does have the ruleset flow passes by it");
 });
 
 test("A11-291: a private repository with no merge bot fails the row, which asks for the bot and not the ruleset or the setting", async () => {
@@ -234,7 +226,7 @@ test("A11-274: a cloned repository the organisation's listing does not hold (mov
   const { asked, deps } = machine({ "a11ign/lab": WITH_FLOW, "a11ign/moved": WITHOUT_FLOW }, { moved: ["a11ign/moved"] });
   const [row] = await mergeFlowChecks({}, deps);
   assert.match(row.detail, /^1 of 2 repositories have no merge flow.*: a11ign\/moved: auto-merge is not allowed/);
-  const queries = asked.filter(({ file }) => file === "gh").map(({ args }) => args.find((arg) => arg.startsWith("query=")) ?? "");
+  const queries = asked.filter(({ file }) => file === "gh").map(({ args }) => args.find((argument) => argument.startsWith("query=")) ?? "");
   assert.equal(queries.length, 2, "the listing, then one read of the repositories it did not hold");
   assert.doesNotMatch(queries[1], /name: "lab"/, "a repository the listing held is not read again");
 });

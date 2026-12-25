@@ -9,7 +9,7 @@ import { readOwnLoginAsync, readPullFeedback } from "../pulls/pull-feedback.ts";
 import { readClosedWorkAsync, readOpenWorkAsync } from "../closed-work.ts";
 import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
-import { readRepoPathAsync } from "../repository/repo-file.ts";
+import { readRepoPathAsync as readRepositoryPathAsync } from "../repository/repo-file.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
 import { readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
 import { readMergedFindings } from "../pulls/merged-findings.ts";
@@ -81,7 +81,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
-    readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
+    readRepoPath: (repository, path, ref) => readRepositoryPathAsync({ repository, path, ref }, ghAsync),
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
