@@ -168,15 +168,20 @@ async function approvedWithBothCancelled(feedback: object) {
   return run;
 }
 
+/** The reruns asked for after two looks at such a head. */
+async function rerunsWithBothCancelled(feedback: object) {
+  const run = await approvedWithBothCancelled(feedback);
+  await run.pool.reviewNewHeads();
+  await run.pool.reviewNewHeads();
+  return run.reruns();
+}
+
 /** What the cancelled-gate rerun acts on: armed, and BLOCKED behind the cancelled `gate` of `run`. */
 const blockedBehind = (run: number) => ({ armed: true, blocked: true, cancelledRequired: [{ name: "gate", detailsUrl: jobOf(run, 52) }] });
 
 test("HEY-391: a deliberateRefusals cancelled with its gate is rerun after the approval when the cancelled-gate rerun does not reach it", async () => {
   for (const feedback of [{}, { ...blockedBehind(CODE_RUN), armed: false }, blockedBehind(META_RUN)]) {
-    const run = await approvedWithBothCancelled(feedback);
-    await run.pool.reviewNewHeads();
-    await run.pool.reviewNewHeads();
-    assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)]], JSON.stringify(feedback));
+    assert.deepEqual(await rerunsWithBothCancelled(feedback), [[jobOf(CODE_RUN)]], JSON.stringify(feedback));
   }
 });
 
