@@ -5,7 +5,7 @@
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
 import { homeHostConfig } from "./host/host-config.ts";
-import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
+import { carriedKeys, isDigestDue, digestPathFrom, flushOrders, isRedMainOrder, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -141,7 +141,7 @@ async function routeTick({ paths, digestFile, fyis, withStalls, ordersCount }: {
   const routed = await routedTodo({
     candidates: undelivered(withStalls, delivered).map((o) => (voided.has(o.causeKey) ? { ...o, resume: true } : o)),
     own: new Set(withStalls.slice(ordersCount).map((o) => o.causeKey)), heldFyis: fyis.held, digestFile,
-    facts: { mainRed: withStalls.some(namesRedMain), deliveries: readLedgerDeliveries(paths.ledgerPath) },
+    facts: { mainRed: withStalls.some(isRedMainOrder), deliveries: readLedgerDeliveries(paths.ledgerPath) },
   });
   markEndedRuns(withStalls.map((o) => o.causeKey), paths.emittedPath, paths.ledgerPath);
   return { todo: routed.todo, record: deliveryRecorder({ ...paths, digestFile, rides: routed.rides, digestRides: routed.digestRides }) };
@@ -280,7 +280,7 @@ function queuedWorkOf(handoffs: ReturnType<typeof readHandoffs>, agents: NonNull
  * @param paths.digestFile the held digest's path
  */
 function exitIfNothingToDeliver(gateOrders: ReturnType<typeof parseOrders>, early: ReturnType<typeof foldFyis>, { ledgerPath, digestFile }: { ledgerPath: string; digestFile: string; }) {
-  if (nothingToDeliver(gateOrders, [...early.deliver, ...early.expired]) && !digestDue(readDigest(digestFile), Date.now())) {
+  if (nothingToDeliver(gateOrders, [...early.deliver, ...early.expired]) && !isDigestDue(readDigest(digestFile), Date.now())) {
     deferralAges(`${dirname(ledgerPath)}/wake-deferred`, { keys: [], now: Date.now() }, { ledgerPath });
     process.exit(EXIT.QUIET);
   }
