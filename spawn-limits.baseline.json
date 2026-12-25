@@ -14,7 +14,6 @@
     "src/install/install-sh-ui-build.test.ts": 496,
     "src/install/install-sh.test.ts": 770,
     "src/install/update/update-from-own-unit.test.ts": 92,
-    "src/packaging/gh-call-ledger.test.ts": 69,
     "src/packaging/installed-layout.test.ts": 56,
     "src/packaging/named-project-tree.test.ts": 127,
     "src/packaging/outcome-clock-feed.test.ts": 108,

@@ -94,7 +94,6 @@
     "src/packaging/fyi-does-not-wake-a-seat.test.ts",
     "src/packaging/gh-author-fallback.test.ts",
     "src/packaging/gh-call-inventory.test.ts",
-    "src/packaging/gh-call-ledger.test.ts",
     "src/packaging/gh-comment-attribution.test.ts",
     "src/packaging/gh-identity-declared.test.ts",
     "src/packaging/gh-ledger-per-hour.test.ts",
