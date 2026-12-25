@@ -66,7 +66,6 @@
     "src/install/host/ticket-only-host-readers.test.ts": 9,
     "src/install/host/ticket-only-shape-readers.test.ts": 2,
     "src/install/migration/folder-move.test.ts": 7,
-    "src/install/onboard/onboard-demo.test.ts": 14,
     "src/install/onboard/onboard-transcript.test.ts": 20,
     "src/install/onboard/profile-answers.test.ts": 2,
     "src/install/onboard/tracker-offers.test.ts": 18,
