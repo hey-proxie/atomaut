@@ -1,7 +1,8 @@
 /**
  * The gate's lane reads for the other repositories and the primary's tracker, asked in one wave and paced by one pool per process.
  */
-import { type Pacing, pacingNow, pacingOn, unpacedNow } from "./pacing.ts";
+import type { Pacing } from "./pacing.types.ts";
+import { pacingNow, pacingOn, unpacedNow } from "./pacing.ts";
 import { defaultRun, readWithFirstWaveTogether, runBatch } from "./reads/read-memo-and-exit.ts";
 import { otherScopesForTick, primaryLanes } from "./reads.ts";
 import { readTrackerLanes } from "./tick.ts";

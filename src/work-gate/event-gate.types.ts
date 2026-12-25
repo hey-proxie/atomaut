@@ -1,5 +1,5 @@
 import type { Scope as TickScope } from "../events/event-queue.ts";
-import type { Pacing } from "./pacing.ts";
+import type { Pacing } from "./pacing.types.ts";
 import type { Scope } from "./vocabulary.ts";
 
 /** The facts an event gate is decided from: the flag, the host's declaration, the event queue's named scopes (`null`: none, so read all), the memory and the clock. */

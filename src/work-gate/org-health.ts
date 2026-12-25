@@ -16,6 +16,8 @@ import { type BoardTruthInput, boardTruthEffect, readBoardGh } from "./org-healt
 import { readMilestoneMoves } from "./org-health/milestone-clock.ts";
 import { readRefFacts } from "./org-health/wait-reads-and-hold-lifts.ts";
 import { type OrgHealthIo, ioSeamsOf, type OrgHealthTickInput, ordersOfTick } from "./org-health/tick-facts-and-seams.ts";
+import type { RunCommand } from "../org-health/index.types.ts";
+import type { FirstWaveSeams, RulingReads, RulingSeams, TogetherSeams } from "./org-health.types.ts";
 
 export { FLEET_CAPTURES_LEDGER, readFleetCaptures, fleetWaitingFacts, engineerSeats } from "./org-health/fleet-and-idle-facts.ts";
 export { OVERDUE_IDLE_CLAIM_MINUTES, IDLE_CLAIM_REASON, claimedRowFacts, overdueFacts, stalledPrFacts, needsHolderAgents } from "./org-health/outcome-clock-facts.ts";
@@ -43,16 +45,16 @@ export { adopterFacingDeclared, milestoneClockFact, adopterRowKind } from "./org
  * @param opts.run runs a `gh` command
  * @param opts.log writes a line for the caller
  */
-export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }, { stateDir = REVIEWER_STATE_DIR, run = defaultRun, log = (line) => process.stderr.write(`${line}\n`) }: { stateDir?: string; run?: (commandArguments: string[]) => string; log?: (line: string) => void; } = {}) {
-  const record = readRulings(stateDir);
-  if (record.status === "unreadable") { log(unreadableLine(stateDir)); return []; }
+export function rulingOrdersNow({ prsRead, openRowsRead, now }: RulingReads, { stateDir: stateDirectory = REVIEWER_STATE_DIR, run = defaultRun, log = (line) => process.stderr.write(`${line}\n`) }: RulingSeams = {}) {
+  const record = readRulings(stateDirectory);
+  if (record.status === "unreadable") { log(unreadableLine(stateDirectory)); return []; }
   const pending = record.rulings.filter((r) => !r.resolved);
   if (pending.length === 0) return [];
   const refs = pending.flatMap((r) => r.checks.flatMap((text) => parseWaits(`Waiting-for: ${text}`)))
     .filter(isItemWait).map((w) => ({ key: w.key, repo: w.repo, number: w.number }));
   const facts = readRefFacts({ refs, open: [...(prsRead ?? []), ...(openRowsRead ?? [])], run });
   const world = { rows: openRowsRead && openRowsRead.map((row) => waitItemOf(row, "row")), prs: prsRead && prsRead.map((pr) => waitItemOf(pr, "pr")), facts };
-  return rulingTick({ stateDir, world, now, log, comment: (issue, line) => { rows().commentOnRow({ number: issue, body: line, run }); } });
+  return rulingTick({ stateDir: stateDirectory, world, now, log, comment: (issue, line) => { rows().commentOnRow({ number: issue, body: line, run }); } });
 }
 
 /**
@@ -61,7 +63,7 @@ export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[]
  * post. Class repeat is an effect (it files rows), so it stays out of the wave. `releaseFailures` takes the project's runs the wave just read (`known`), as it always did.
  * `onReleaseRuns` hands the project's runs to the canary, which costs no second call.
  * The herdr listing is read once, outside the rehearsal, because `readBoardFacts` would list the herdr agents again inside it.
- * @param args what `orgHealthNow` takes first
+ * @param orgHealthArguments what `orgHealthNow` takes first
  * @param io the seams `orgHealthNow` takes second
  * @param gh the repository, the open rows, the claimed rows' comments, the clock and the hooks the release and board reads report to
  * @param gh.repo the repository the reads are for
@@ -71,12 +73,12 @@ export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[]
  * @param gh.onReleaseRuns hears the project's release runs
  * @param gh.onBoardTruthOffers hears the board offers the tick made
  */
-export function orgHealthTogether(args: Parameters<typeof orgHealthNow>[0], io: Parameters<typeof orgHealthNow>[1], gh: { repo: string; openRowsRead: any[] | null | undefined; claimedComments?: any[] | null; now: number; onReleaseRuns?: (runs: import("../org-health/release-run-readings.types.ts").ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; }) {
+export function orgHealthTogether(orgHealthArguments: Parameters<typeof orgHealthNow>[0], io: Parameters<typeof orgHealthNow>[1], gh: TogetherSeams) {
   const openRowsRead = gh.openRowsRead ?? null;
   const herdr = openRowsRead === null ? null : readAgents();
   const reads = readWithFirstWaveTogether((run) => readFirstWave(run, { gh, openRowsRead, herdr }));
   gh.onReleaseRuns?.(reads.releaseRuns);
-  return orgHealthNow(args, { ...io, ...togetherSeams(reads, gh) });
+  return orgHealthNow(orgHealthArguments, { ...io, ...togetherSeams(reads, gh) });
 }
 
 /**
@@ -113,7 +115,7 @@ type TogetherGh = Parameters<typeof orgHealthTogether>[2];
 
 type FirstWaveReads = ReturnType<typeof readFirstWave>;
 
-function readFirstWave(run: (commandArguments: string[]) => string, { gh, openRowsRead, herdr }: { gh: TogetherGh; openRowsRead: Parameters<typeof readBoardGh>[0]["openRowsRead"] | null; herdr: ReturnType<typeof readAgents> | null; }) {
+function readFirstWave(run: RunCommand, { gh, openRowsRead, herdr }: FirstWaveSeams) {
   const releaseRuns = readReleaseRuns(run, gh.repo);
   const releaseFailures = readReleaseFailures(run, releaseRepositories(), { known: { [gh.repo]: releaseRuns } });
   const fleetBuild = readFleetBuildIncidents(run, gh.repo);

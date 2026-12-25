@@ -10,7 +10,7 @@ import { recordTickFailures as recordFailuresOf } from "../../../failures/failur
 import { requiredWhenNeeded, ownerOfPr } from "../../pr-orders/pr-gate-readings.ts";
 import { withWaitingEdges } from "../../pr-waits.ts";
 import { withScopedPrOwners, resolverDefectsOf } from "../../pr-owners.ts";
-import type { ResolverDefect } from "../../pr-owners.ts";
+import type { ResolverDefect } from "../../pr-owners.types.ts";
 import { baseTipWhenRed } from "../../causes/pr-checks.ts";
 import { withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "../../causes/pr-reviews.ts";
 import { conditionalFor, defaultRun, inRepo, isGhRun, readPrs, readWithFirstWaveTogether, standingFor } from "../../reads/read-memo-and-exit.ts";

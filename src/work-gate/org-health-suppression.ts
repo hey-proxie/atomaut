@@ -6,6 +6,9 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFil
 import { dirname, join } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { LogLine } from "../org-health/index.types.ts";
+import type { ClassRule, DecideDigestSeams, DecisionResult, DeliverOrderSeams, DigestWhere, OrderIdentity, Pending, PersistOptions, QuietOrgHealthSeams, RidingDigestSeams, RiddenOrders, SightedSeams, State, SuppressionDecision, SuppressionPaths, SuppressOrderSeams, Suppression, UnreadStateSeams } from "./org-health-suppression.types.ts";
 
 const HOUR_MS = 3_600_000;
 /** How long a (class, key) that was let through is not let through again. */
@@ -36,7 +39,7 @@ const DIGEST = Object.freeze({ severity: "digest", bound: CHURN_BOUND });
  * Why some of them wait for the digest: `tick-record-unwritten`, because the tick retries by itself; `tick-wall-high`, because it is a trend read daily; `flag-without-a-switch`, because `product-manager` reads it first and files each row;
  * `queue-entry-no-run` and `queue-head-age`, because a queue that stays stuck also pages `no-merge-while-work-exists`; `required-red-on-5xx` and `manual-reruns`, because they are counts and not something to act on.
  */
-export const ORG_HEALTH_CLASSES: Readonly<Record<string, { severity: "page"; } | { severity: "digest"; bound: number; }>> = Object.freeze({
+export const ORG_HEALTH_CLASSES: Readonly<Record<string, ClassRule>> = Object.freeze({
   "no-merge-while-work-exists": PAGE,
   "red-pr-unattended": PAGE,
   "review-gated-unasked": PAGE,
@@ -84,11 +87,6 @@ export const ORG_HEALTH_CLASSES: Readonly<Record<string, { severity: "page"; } |
   "manual-reruns": DIGEST,
 });
 
-type Suppression = { at: number, class: string, key: string, count: number, why: string };
-type Pending = { class: string, key: string, count: number, lastAt: number };
-type State = { delivered: Record<string, number>, counts: Record<string, number>, seen: Record<string, Record<string, number>>, crossed: Record<string, boolean>,
-           pending: Record<string, Pending>, digestRodeAt: number | null };
-
 export const emptyState = (): State => ({ delivered: {}, counts: {}, seen: {}, crossed: {}, pending: {}, digestRodeAt: null });
 
 /**
@@ -101,7 +99,7 @@ const isQuieted = (order: any): boolean => order?.cause === "org-health" && orde
  * @param causeKey the order's causeKey
  * @returns `null` for a causeKey that is not an `org-health` one
  */
-export function classAndKeyOf(causeKey: string): { class: string; key: string; } | null {
+export function classAndKeyOf(causeKey: string): OrderIdentity | null {
   const rest = /\/org-health\/(.*)$/s.exec(causeKey)?.[1];
   if (rest === undefined) return null;
   const cut = rest.search(/[@/:]/);
@@ -114,7 +112,7 @@ export function classAndKeyOf(causeKey: string): { class: string; key: string; }
  */
 export function normalisedKey(raw: string): string {
   const members = raw.replaceAll(/\d{4}-\d{2}-\d{2}T[\d:.]*Z?/g, "").split(",").map((m) => m.replace(/[@/:]+$/, "")).filter((m) => m !== "");
-  return members.sort().join(",");
+  return members.toSorted(compareCodeUnits).join(",");
 }
 
 /**
@@ -122,13 +120,13 @@ export function normalisedKey(raw: string): string {
  * @param now the time the tick runs at
  * @returns does a digest with content ride now
  */
-const digestDue = (state: State, now: number): boolean => Object.keys(state.pending).length > 0 && (state.digestRodeAt === null || now - state.digestRodeAt >= DIGEST_EVERY_MS);
+const isDigestDue = (state: State, now: number): boolean => Object.keys(state.pending).length > 0 && (state.digestRodeAt === null || now - state.digestRodeAt >= DIGEST_EVERY_MS);
 
 /**
- * @param dir the host's state directory
+ * @param directory the host's state directory
  * @returns the three entries, in the host's state directory
  */
-export const suppressionPaths = (dir: string): { state: string; log: string; digest: string; } => ({ state: join(dir, "org-health-suppression.json"), log: join(dir, "org-health-suppressed.ndjson"), digest: join(dir, "org-health-digest.md") });
+export const suppressionPaths = (directory: string): SuppressionPaths => ({ state: join(directory, "org-health-suppression.json"), log: join(directory, "org-health-suppressed.ndjson"), digest: join(directory, "org-health-digest.md") });
 
 /**
  * The tick's one call: quiet the `org-health` orders to `ceo`, ride the digest on the first order `ceo` still receives, and write what was kept. Returns the orders to deliver.
@@ -140,9 +138,9 @@ export const suppressionPaths = (dir: string): { state: string; log: string; dig
  * @param options.log where a failure is said; stderr by default
  * @param options.env the environment, read for the switch that turns suppression off
  */
-export function quietOrgHealth(orders: any[], { now = Date.now(), dir = stateEntryPath(""), log = (line) => process.stderr.write(line), env = process.env }: { now?: number; dir?: string; log?: (line: string) => void; env?: Record<string, string | undefined>; } = {}): any[] {
-  if (env[SWITCH_ENV] === "off") return orders;
-  return quietedOrdersOrAll({ orders, now, dir, log });
+export function quietOrgHealth(orders: any[], { now = Date.now(), dir: directory = stateEntryPath(""), log = (line) => process.stderr.write(line), env: environment = process.env }: QuietOrgHealthSeams = {}): any[] {
+  if (environment[SWITCH_ENV] === "off") return orders;
+  return quietedOrdersOrAll({ orders, now, dir: directory, log });
 }
 
 function quietedOrdersOrAll({ orders, now, dir, log }: { orders: Parameters<typeof quietOrgHealth>[0]; now: number; dir: string; log: (line: string) => void; }): ReturnType<typeof quietOrgHealth> {
@@ -174,7 +172,7 @@ function suppressAndRide({ orders, now, dir, log }: { orders: Parameters<typeof 
  * @param options.digest the digest this tick rode, or `null` to build one from the state
  * @param options.now the time the tick runs at
  */
-function persist(paths: { state: string; log: string; digest: string; }, state: State, { suppressed, digest, now }: { suppressed: Suppression[]; digest: string | null; now: number; }) {
+function persist(paths: SuppressionPaths, state: State, { suppressed, digest, now }: PersistOptions) {
   mkdirSync(dirname(paths.state), { recursive: true });
   if (suppressed.length > 0) {
     appendFileSync(paths.log, suppressed.map((s) => JSON.stringify({ ...s, at: new Date(s.at).toISOString() })).join("\n") + "\n");
@@ -193,17 +191,27 @@ function persist(paths: { state: string; log: string; digest: string; }, state: 
  * @param where the log the full lines are in
  * @param where.log the path of the suppression log
  */
-export function digestText(state: State, now: number, where: { log: string; }): string | null {
+export function digestText(state: State, now: number, where: DigestWhere): string | null {
   const entries = Object.values(state.pending);
   if (entries.length === 0) return null;
   const byClass: Map<string, Pending[]> = new Map();
-  for (const e of entries) byClass.set(e.class, [...(byClass.get(e.class) ?? []), e]);
-  const lines = [...byClass].sort(([a], [b]) => a.localeCompare(b)).map(([cls, es]) => {
-    const latest = es.reduce((a, b) => (b.lastAt > a.lastAt ? b : a));
+  for (const entry of entries) byClass.set(entry.class, [...(byClass.get(entry.class) ?? []), entry]);
+  const lines = byClass.entries().toArray().toSorted(([a], [b]) => a.localeCompare(b)).map(([cls, es]) => {
+    const latest = newestPending(es);
     const shown = latest.key.length > KEY_SHOWN_CHARS ? `${latest.key.slice(0, KEY_SHOWN_CHARS)}...` : latest.key;
-    return `- \`${cls}\` (${ORG_HEALTH_CLASSES[cls]?.severity ?? "page"}): ${es.reduce((n, e) => n + e.count, 0)} ticks suppressed over ${es.length} key(s); newest \`${shown || "(whole class)"}\` at ${new Date(latest.lastAt).toISOString()}`;
+    return `- \`${cls}\` (${ORG_HEALTH_CLASSES[cls]?.severity ?? "page"}): ${es.reduce((n, entry) => n + entry.count, 0)} ticks suppressed over ${es.length} key(s); newest \`${shown || "(whole class)"}\` at ${new Date(latest.lastAt).toISOString()}`;
   });
   return `ORG-HEALTH DIGEST (${new Date(now).toISOString()}): signals that did NOT wake you since the last one. Each line is a class, its suppressed ticks and its newest key; the full lines (class, key, count, time, why) are in \`${where.log}\`.\n${lines.join("\n")}`;
+}
+
+/**
+ * The pending entry of one class seen last: the first of them when two were seen at the same time.
+ * @param entries the pending entries of one class, never empty
+ */
+function newestPending(entries: Pending[]): Pending {
+  let newest = entries[0];
+  for (const entry of entries) if (entry.lastAt > newest.lastAt) newest = entry;
+  return newest;
 }
 
 /**
@@ -221,12 +229,12 @@ function capLog(path: string) {
  * @param log where a reason the file could not be read is said
  * @returns the state read, or an empty one when the file is missing or unreadable; an unreadable file is SAID, and the next tick writes a fresh one
  */
-function readState(path: string, log: (line: string) => void): State {
+function readState(path: string, log: LogLine): State {
   const text = readStateText(path, log);
   return text === null ? emptyState() : stateOfText(text, path, log);
 }
 
-function readStateText(path: string, log: (line: string) => void): string | null {
+function readStateText(path: string, log: LogLine): string | null {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
@@ -234,12 +242,12 @@ function readStateText(path: string, log: (line: string) => void): string | null
   }
 }
 
-function unreadStateText({ err, path, log }: { err: unknown; path: string; log: (line: string) => void; }): null {
+function unreadStateText({ err, path, log }: UnreadStateSeams): null {
   if ((err as any)?.code !== "ENOENT") log(`org-health-suppression: cannot read ${path} (${String((err as any)?.message).split("\n", 1)[0]}) -- starting empty.\n`);
   return null;
 }
 
-function stateOfText(text: string, path: string, log: (line: string) => void): State {
+function stateOfText(text: string, path: string, log: LogLine): State {
   try {
     return { ...emptyState(), ...JSON.parse(text) };
   } catch (error) {
@@ -257,13 +265,12 @@ function stateOfText(text: string, path: string, log: (line: string) => void): S
  * @param options.orders the orders this tick delivers
  * @param options.now the time the tick runs at
  * @param options.where the log the digest points to
- * @param options.where.log the path of the suppression log
  * @returns `digest` is the text that rode (or `null`)
  */
-export function ridingDigest({ state, orders, now, where }: { state: State; orders: any[]; now: number; where: { log: string; }; }): { orders: any[]; digest: string | null; state: State; } {
+export function ridingDigest({ state, orders, now, where }: RidingDigestSeams): RiddenOrders {
   const at = orders.findIndex((o) => o?.session === QUIETED_SESSION);
   const text = digestText(state, now, where);
-  if (at === -1 || text === null || !digestDue(state, now)) return { orders, digest: null, state };
+  if (at === -1 || text === null || !isDigestDue(state, now)) return { orders, digest: null, state };
   return { orders: orders.map((o, i) => (i === at ? { ...o, prompt: `${o.prompt}\n\n${text}\n` } : o)), digest: text, state: { ...state, pending: {}, digestRodeAt: now } };
 }
 
@@ -276,7 +283,7 @@ export function ridingDigest({ state, orders, now, where }: { state: State; orde
  * @param now the time the tick runs at
  * @returns every order that is not an `org-health` order to `ceo` is delivered, untouched
  */
-export function applySuppression(before: State, orders: any[], now: number): { delivered: any[]; suppressed: Suppression[]; state: State; } {
+export function applySuppression(before: State, orders: any[], now: number): SuppressionDecision {
   const delivered: ReturnType<typeof applySuppression>["delivered"] = [], suppressed: Suppression[] = [];
   let state = withoutFallenClasses(before, now);
   for (const order of orders) {
@@ -296,13 +303,13 @@ function applyOrder({ order, state, now, delivered, suppressed }: { order: Param
   return suppressOrder({ id, now, state: decided.state, why: decided.verdict.why, suppressed });
 }
 
-function deliverOrder({ order, id, now, state, delivered }: { order: Parameters<typeof applySuppression>[1][number]; id: { class: string; key: string; }; now: number; state: State; delivered: ReturnType<typeof applySuppression>["delivered"]; }): State {
+function deliverOrder({ order, id, now, state, delivered }: DeliverOrderSeams): State {
   const ck = `${id.class}\t${id.key}`;
   delivered.push(order);
   return { ...state, delivered: withEntry(state.delivered, ck, now), counts: withEntry(state.counts, ck, 0) };
 }
 
-function suppressOrder({ id, now, state, why, suppressed }: { id: { class: string; key: string; }; now: number; state: State; why: string; suppressed: Suppression[]; }): State {
+function suppressOrder({ id, now, state, why, suppressed }: SuppressOrderSeams): State {
   const ck = `${id.class}\t${id.key}`;
   const count = (state.counts[ck] ?? 0) + 1;
   const next = { ...state, counts: withEntry(state.counts, ck, count), pending: withEntry(state.pending, ck, { class: id.class, key: id.key, count, lastAt: now }) };
@@ -330,9 +337,11 @@ function withEntry<T>(record: Record<string, T>, key: string, value: T): Record<
 function withoutFallenClasses(state: State, now: number): State {
   const digestClasses = [...new Set([...Object.keys(state.seen), ...Object.keys(state.crossed)])].flatMap((cls) => {
     const rule = ORG_HEALTH_CLASSES[cls];
-    return rule?.severity === "digest" ? [{ cls, bound: rule.bound }] : [];
+    return rule?.severity === "digest" ? { cls, bound: rule.bound } : [];
   });
-  return digestClasses.reduce((next, { cls, bound }) => withFallenUncrossed(withinWindow(next, cls, now), cls, bound), state);
+  let next = state;
+  for (const { cls, bound } of digestClasses) next = withFallenUncrossed(withinWindow(next, cls, now), cls, bound);
+  return next;
 }
 
 /**
@@ -373,7 +382,7 @@ function churnOf(state: State, cls: string): number {
  * @param options.key the key seen
  * @param options.now the time it was seen
  */
-function sighted({ state, cls, key, now }: { state: State; cls: string; key: string; now: number; }): State {
+function sighted({ state, cls, key, now }: SightedSeams): State {
   return { ...state, seen: { ...state.seen, [cls]: { ...state.seen[cls], [key]: now } } };
 }
 
@@ -385,19 +394,19 @@ function sighted({ state, cls, key, now }: { state: State; cls: string; key: str
  * @param now the time the tick runs at
  * @returns the decision for one order, and the state it leaves: a digest class's window is pruned, and a crossing is marked. `state` is not changed.
  */
-function decide(state: State, { class: cls, key }: { class: string; key: string; }, now: number): { verdict: "deliver" | { why: string; }; state: State; } {
+function decide(state: State, { class: cls, key }: OrderIdentity, now: number): DecisionResult {
   const rule = ORG_HEALTH_CLASSES[cls] ?? PAGE;
-  const ck = `${cls}\t${key}`;
   if (rule.severity === "digest") return decideDigest({ state, cls, now, bound: rule.bound as number });
+  const ck = `${cls}\t${key}`;
   const last = state.delivered[ck];
   return { verdict: last !== undefined && now - last < WINDOW_MS ? { why: "inside the window" } : "deliver", state };
 }
 
-function decideDigest({ state, cls, now, bound }: { state: State; cls: string; now: number; bound: number; }): { verdict: "deliver" | { why: string; }; state: State; } {
+function decideDigest({ state, cls, now, bound }: DecideDigestSeams): DecisionResult {
   const pruned = withinWindow(state, cls, now);
-  const isCrossing = churnOf(pruned, cls) > bound && !pruned.crossed[cls];
+  const isCrossing = churnOf(pruned, cls) > bound && pruned.crossed[cls] !== true;
   if (!isCrossing) {
-    return { verdict: { why: pruned.crossed[cls] ? "digest class, already crossed" : "digest class" }, state: pruned };
+    return { verdict: { why: pruned.crossed[cls] === true ? "digest class, already crossed" : "digest class" }, state: pruned };
   }
   return { verdict: "deliver", state: { ...pruned, crossed: { ...pruned.crossed, [cls]: true } } };
 }

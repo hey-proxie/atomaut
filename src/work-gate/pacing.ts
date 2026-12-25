@@ -19,9 +19,10 @@ import { readFileSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { poolFromHeaders } from "../gh/api-pool.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
-import { machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
-import type { Scope as TickScope } from "../events/event-queue.ts";
+import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
+import type { RunCommand } from "../org-health/index.types.ts";
 import type { Scope } from "./vocabulary.ts";
+import type { CanaryStateReader, PacedUnreadOptions, Pacing, PrimaryLanes, PrimaryReadOptions, RememberOtherScopesOptions, ReadAtMsFile, ScopesToReadOptions } from "./pacing.types.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
 
 export const PACING_FLAG = "gate.graphqlPacing";
@@ -49,7 +50,7 @@ const SWEEP_MS = GRAPHQL_SWEEP_MINUTES * 60_000;
  * Whether the flag is on, read from the canary state the readers read (`machinery-canary.json`). An unreadable state is OFF, which is the current
  * behaviour. `read` is the state; a test passes one, so the answer does not move with the host's state directory.
  */
-export function pacingOn(read: () => CanaryState = () => readReenqueueState()): boolean {
+export function pacingOn(read: CanaryStateReader = () => readReenqueueState()): boolean {
   try {
     return machineryFlagOn(read(), PACING_FLAG);
   } catch {
@@ -58,22 +59,16 @@ export function pacingOn(read: () => CanaryState = () => readReenqueueState()): 
 }
 
 /**
- * `paced`: below the reserve, `orgHealth` is skipped. `belowFloor`: below {@link GRAPHQL_FLOOR} as well, the other repositories' lanes are skipped
- * (so `belowFloor` implies `paced`). The two are separate because the chairman's order is `orgHealth` first and the other repositories only later.
- */
-export type Pacing = { paced: boolean; belowFloor: boolean; remaining: number | null; };
-
-/**
  * The pool this tick has left, and whether it is below the reserve and below the floor. A probe that
  * cannot be read gives `remaining: null` and is NOT paced, because the reads it would have skipped are then refused on their own and reported.
  * @param run runs one command and returns its output, which the pool reading is parsed from
  */
-export function pacingNow(run: (commandArguments: string[]) => string): Pacing {
+export function pacingNow(run: RunCommand): Pacing {
   const remaining = remainingPoolNow(run);
   return { paced: remaining !== null && remaining < GRAPHQL_RESERVE, belowFloor: remaining !== null && remaining < GRAPHQL_FLOOR, remaining };
 }
 
-function remainingPoolNow(run: (commandArguments: string[]) => string): number | null {
+function remainingPoolNow(run: RunCommand): number | null {
   try {
     return poolFromHeaders([...graphqlPoolProbe()], run)?.remaining ?? null;
   } catch {
@@ -94,7 +89,7 @@ export function unpacedNow(): Pacing {
  * @param options what the declaration has
  * @param options.others whether the declaration has other repositories at all
  */
-export function pacedUnread(pacing: Pacing, { others }: { others: boolean; }): string[] {
+export function pacedUnread(pacing: Pacing, { others }: PacedUnreadOptions): string[] {
   if (!pacing.paced) return [];
   return [...(others && pacing.belowFloor ? ["the other repositories' lanes"] : []), "the org-health reads"];
 }
@@ -106,7 +101,7 @@ export function pacedUnread(pacing: Pacing, { others }: { others: boolean; }): s
  * @param options what the tick read of the primary
  * @param options.primaryRead whether the primary's tracker lanes were read this tick
  */
-export function primaryUnread(pacing: Pacing, { primaryRead }: { primaryRead: boolean; }): string[] {
+export function primaryUnread(pacing: Pacing, { primaryRead }: PrimaryReadOptions): string[] {
   if (primaryRead) return [];
   return ["the primary's tracker lanes (promotable rows, chairman-blocked rows, open rows)", ...(pacing.paced ? [] : ["the org-health reads"])];
 }
@@ -121,7 +116,7 @@ export function primaryUnread(pacing: Pacing, { primaryRead }: { primaryRead: bo
  * @param options what the tick read of the primary
  * @param options.primaryRead whether the primary's tracker lanes were read this tick
  */
-export function primaryRefusedLanes(lanes: { promotableRows: unknown; chairmanBlocked: unknown; openRowsRead: unknown; }, { primaryRead }: { primaryRead: boolean; }): string[] {
+export function primaryRefusedLanes(lanes: PrimaryLanes, { primaryRead }: PrimaryReadOptions): string[] {
   if (!primaryRead) return [];
   return [...(lanes.promotableRows === null ? ["the promotable rows"] : []), ...(lanes.chairmanBlocked === null ? ["the chairman-blocked rows"] : []),
     ...(lanes.openRowsRead === null ? ["the open rows"] : [])];
@@ -132,7 +127,7 @@ export function primaryRefusedLanes(lanes: { promotableRows: unknown; chairmanBl
  * @param options what the tick read of the primary
  * @param options.primaryRead whether the primary's tracker lanes were read this tick
  */
-export function orgHealthSkipped(pacing: Pacing, { primaryRead }: { primaryRead: boolean; }): boolean {
+export function orgHealthSkipped(pacing: Pacing, { primaryRead }: PrimaryReadOptions): boolean {
   return pacing.paced || !primaryRead;
 }
 
@@ -145,7 +140,7 @@ export function orgHealthSkipped(pacing: Pacing, { primaryRead }: { primaryRead:
  * @param options.lastReadAt each repository's last whole read in milliseconds, by key
  * @param options.nowMs the current time in milliseconds
  */
-export function scopesToRead({ scopes, named, lastReadAt, nowMs }: { scopes: readonly Scope[]; named: readonly TickScope[] | null; lastReadAt: Readonly<Record<string, number>>; nowMs: number; }): Scope[] {
+export function scopesToRead({ scopes, named, lastReadAt, nowMs }: ScopesToReadOptions): Scope[] {
   if (named === null) return [...scopes];
   const repos = new Set(named.map((scope) => scope.repo));
   return scopes.filter((scope) => {
@@ -164,7 +159,7 @@ export function scopesToRead({ scopes, named, lastReadAt, nowMs }: { scopes: rea
  * @param options.keys the keys of the repositories that were read
  * @param options.nowMs the time they were read, in milliseconds
  */
-export function rememberOtherScopes({ path, keys, nowMs }: { path: string; keys: readonly string[]; nowMs: number; }): void {
+export function rememberOtherScopes({ path, keys, nowMs }: RememberOtherScopesOptions): void {
   const readAtMs = { ...readOtherScopesMemory(path) };
   for (const key of keys) readAtMs[key] = nowMs;
   mkdirSync(dirname(path), { recursive: true });
@@ -185,7 +180,7 @@ export function readOtherScopesMemory(path: string): Record<string, number> {
   }
 }
 
-function readAtMsOf(parsed: { version?: unknown; readAtMs?: unknown } | null): Record<string, number> {
+function readAtMsOf(parsed: ReadAtMsFile | null): Record<string, number> {
   if (parsed?.version !== VERSION || typeof parsed.readAtMs !== "object" || parsed.readAtMs === null) return {};
   return Object.fromEntries(Object.entries(parsed.readAtMs as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])));
 }

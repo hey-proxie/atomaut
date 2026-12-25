@@ -22,15 +22,17 @@ afterEach(() => { for (const d of directories.splice(0)) rmSync(d, { recursive: 
 const order = (cls: string, key: string, session: string = "ceo") => ({ session, cause: "org-health", subject: cls, discriminator: key, prompt: `ORG HEALTH: ${cls}`, causeKey: `${session}/org-health/${cls}@${key}` });
 const other = (session = "ceo") => ({ session, cause: "pr-green", subject: "x", discriminator: "1", prompt: "a green PR", causeKey: `${session}/pr-green/1` });
 
+const keys = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+
 /** A temp state directory and a clock; `tick(orders, atMs)` is what the gate calls, with what it wrote on stderr kept. */
 function harness() {
-  const dir = mkdtempSync(join(tmpdir(), "org-health-suppression-"));
-  directories.push(dir);
+  const directory = mkdtempSync(join(tmpdir(), "org-health-suppression-"));
+  directories.push(directory);
   const said: string[] = [];
-  const paths = suppressionPaths(dir);
-  const tick = (orders: any[], now: number) => quietOrgHealth(orders, { now, dir, log: (line) => said.push(line) });
+  const paths = suppressionPaths(directory);
+  const tick = (orders: any[], now: number) => quietOrgHealth(orders, { now, dir: directory, log: (line) => { said.push(line); } });
   const logLines = () => (existsSync(paths.log) ? readFileSync(paths.log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
-  return { dir, said, paths, tick, logLines };
+  return { dir: directory, said, paths, tick, logLines };
 }
 
 test("a page class is delivered on first sight; the same (class, key) inside the window is not, and ONE suppression is logged with its count", () => {
@@ -101,7 +103,6 @@ test("the digest rides at most once per DIGEST_EVERY, and what is gathered meanw
 
 test("a digest class whose churn passes the bound is delivered ONCE at the crossing, and again only after it has fallen and crossed again", () => {
   const { tick } = harness();
-  const keys = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
   const woke = (key: string, at: number) => tick([order("overdue", key)], at).length;
   for (const [i, k] of keys(CHURN_BOUND, "a").entries()) assert.equal(woke(k, T0 + i * 1000), 0, `key ${i + 1} of ${CHURN_BOUND}: at the bound, not past it`);
   assert.equal(woke("a-cross", T0 + 20_000), 1, "POSITIVE: the key that takes the class past the bound wakes");
@@ -131,7 +132,7 @@ test("a class in no table is delivered (a new detector is loud), and the failure
   directories.push(blocked);
   mkdirSync(join(blocked, "org-health-suppression.json"));
   const orders = [order("overdue", "pr#1")];
-  assert.deepEqual(quietOrgHealth(orders, { now: T0, dir: blocked, log: (line) => said.push(line) }), orders, "FAIL OPEN: the order is delivered");
+  assert.deepEqual(quietOrgHealth(orders, { now: T0, dir: blocked, log: (line) => { said.push(line); } }), orders, "FAIL OPEN: the order is delivered");
   assert.match(said.join(""), /org-health-suppression: (cannot read|could not run)/);
 });
 
@@ -184,10 +185,10 @@ const literalClasses = () => {
   return found;
 };
 
-/** @param dir @returns {string[]} every non-test `.mjs` or `.ts` under `dir` */
-function sourcesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
+/** @param directory @returns {string[]} every non-test `.mjs` or `.ts` under `directory` */
+function sourcesUnder(directory: string): string[] {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name);
     if (statSync(path).isDirectory()) return name === "node_modules" || name === "fixtures" ? [] : sourcesUnder(path);
     return /\.(mjs|ts)$/.test(name) && !name.includes(".test.") ? [path] : [];
   });

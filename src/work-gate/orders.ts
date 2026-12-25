@@ -6,6 +6,8 @@ import { DRAIN_MARKER, defaultRun, repoNow } from "./reads/read-memo-and-exit.ts
 import { labelsOf } from "./vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { personHoldVerdict } from "../pulls/pr-armed-state.ts";
+import type { RunCommand, LogLine } from "../org-health/index.types.ts";
+import type { ActionsPerformed, AgentListing, BlockedWait, DateWaitGroup, ReadyFlipAction, SessionWaitGroup, WaitingBreakdown, WithheldReport } from "./orders.types.ts";
 
 /**
  * How many open rows COULD move, and what is stopping the rest -- derived from the rows THE TICK ALREADY
@@ -52,7 +54,7 @@ export function openRowState(rows: any[] | null | undefined, today: string = tod
  * @param agents herdr's listing, `null` when herdr could not be asked
  * @param [today] an ISO `YYYY-MM-DD`
  */
-export function workingClaims(rows: any[] | null | undefined, agents: { label: string; status: string; }[] | null | undefined, today: string = todayIso()): any[] {
+export function workingClaims(rows: any[] | null | undefined, agents: AgentListing[] | null | undefined, today: string = todayIso()): any[] {
   if (!Array.isArray(rows) || !Array.isArray(agents)) return [];
   const working = new Set(agents.filter((a) => a.status === "working").map((a) => a.label));
   return rows.filter((r) => waitingOn(r, today) === null
@@ -85,15 +87,12 @@ export function workingClaims(rows: any[] | null | undefined, agents: { label: s
  * @param rows the open rows whose waits are grouped
  *  @param today an ISO `YYYY-MM-DD`
  */
-export function waitingBreakdown(rows: any[], today: string = todayIso()): {
-    dates: { date: string; numbers: number[]; }[]; blocked: { number: number; on: number[]; }[];
-    answers: { session: string; numbers: number[]; }[]; total: number;
-} {
+export function waitingBreakdown(rows: any[], today: string = todayIso()): WaitingBreakdown {
   const groups = waitingGroupsOf(rows, today);
-  const dates = [...groups.byDate.entries()].sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, numbers]) => ({ date, numbers }));
-  const answers = [...groups.bySession.entries()].sort(([a], [b]) => a.localeCompare(b))
-    .map(([session, numbers]) => ({ session, numbers }));
+  const dates = groups.byDate.entries().toArray().toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([date, numbers]): DateWaitGroup => ({ date, numbers }));
+  const answers = groups.bySession.entries().toArray().toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([session, numbers]): SessionWaitGroup => ({ session, numbers }));
   return { dates, blocked: groups.blocked, answers, total: dates.reduce((n, d) => n + d.numbers.length, 0) + groups.blocked.length
     + answers.reduce((n, a) => n + a.numbers.length, 0) };
 }
@@ -101,8 +100,9 @@ export function waitingBreakdown(rows: any[], today: string = todayIso()): {
 function waitingGroupsOf(rows: Parameters<typeof waitingBreakdown>[0], today: string) {
   const byDate = new Map<string, number[]>();
   const bySession = new Map<string, number[]>();
-  const blocked: { number: number; on: number[]; }[] = [];
-  for (const row of rows ?? []) {
+  const blocked: BlockedWait[] = [];
+  const readRows = rows ?? [];
+  for (const row of readRows) {
     const waiting = waitingOn(row, today);
     if (waiting !== null) addWaitingRow({ row, waiting, byDate, bySession, blocked });
   }
@@ -111,7 +111,7 @@ function waitingGroupsOf(rows: Parameters<typeof waitingBreakdown>[0], today: st
 
 function addWaitingRow({ row, waiting, byDate, bySession, blocked }: {
   row: Parameters<typeof waitingBreakdown>[0][number]; waiting: NonNullable<ReturnType<typeof waitingOn>>;
-  byDate: Map<string, number[]>; bySession: Map<string, number[]>; blocked: { number: number; on: number[]; }[];
+  byDate: Map<string, number[]>; bySession: Map<string, number[]>; blocked: BlockedWait[];
 }): void {
   if (waiting.kind === "date") byDate.set(waiting.date, [...(byDate.get(waiting.date) ?? []), Number(row.number)]);
   else if (waiting.kind === "answer") bySession.set(waiting.session, [...(bySession.get(waiting.session) ?? []), Number(row.number)]);
@@ -179,7 +179,7 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
         orders: unknown[]; openRows: number | null;
         waiting?: ReturnType<typeof waitingBreakdown> | null; leftOut?: number;
     }) {
-  if ((orders.length > 0) || openRows === null || openRows === 0) return null;
+  if (openRows === null || openRows === 0 || orders.length > 0) return null;
   return stalledCause({ openRows, leftOut, waiting });
 }
 
@@ -320,7 +320,7 @@ function leftOutParagraph(leftOut: number) {
  * @param run how `gh` is run, `defaultRun` by default
  * @param log where each action's outcome is written, stderr by default
  */
-export function performActions(orders: any[], run: (commandArguments: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
+export function performActions(orders: any[], run: RunCommand = defaultRun, log: LogLine = (line) => process.stderr.write(line)): ActionsPerformed {
   const delivered: ReturnType<typeof performActions>["delivered"] = [];
   let performed = 0;
   for (const order of orders) {
@@ -339,7 +339,7 @@ function performOrder({ order, run, log, delivered }: { order: Parameters<typeof
   return markReadyOrReport({ action, order, rest, run, log, delivered });
 }
 
-function refuseHeldDraft({ action, order, run, log }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (commandArguments: string[]) => string; log: (line: string) => void; }): boolean {
+function refuseHeldDraft({ action, order, run, log }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: RunCommand; log: LogLine; }): boolean {
   const held = draftHeldBy(action, run);
   if (held === null) return false;
   log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
@@ -372,7 +372,7 @@ function markReadyAndSay({ action, order, run, log, counted }: { action: Paramet
 /**
  * HEY-305: why the draft the ready-flip `action` is for is a draft on purpose, or null when nothing holds it: a `hold:` label, or a person's draft or dequeue, read through `run`. A read that fails holds it too, and the next tick asks again.
  */
-function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly string[] }, run: (commandArguments: string[]) => string): string | null {
+function draftHeldBy(action: ReadyFlipAction, run: RunCommand): string | null {
   if (action.holders?.length) return `it carries ${action.holders.join(", ")}`;
   const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repoNow(), run });
   return hold.kind === "clear" ? null : hold.why;
@@ -394,7 +394,7 @@ function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly str
  * @param options.drain whether the drain marker file exists
  * @param options.blocked the rows shelved, each with the reason
  */
-export function reportWithheld({ drain, blocked }: { drain: boolean; blocked: { number: number; repoKey?: string; reason: string; }[]; }) {
+export function reportWithheld({ drain, blocked }: WithheldReport) {
   if (drain) {
     process.stderr.write(`DRAINING (${DRAIN_MARKER} exists): finishing work in flight, starting none. `
       + `Withheld: ${START_CAUSES.join(", ")}. Remove that file to reopen the queue.\n`);

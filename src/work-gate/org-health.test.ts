@@ -14,6 +14,8 @@ import { boardTruthNow } from "./org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CodeWorld, Fixture, IssueState } from "./org-health.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -21,7 +23,9 @@ const NOW = Date.parse("2026-10-09T23:00:00Z");
 const AT = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 const HANDOFF_AGE = 120;
 
-type Fixture = { state?: string; comments: { body: string; createdAt: string; login?: string }[]; labelEvents?: { label: string; createdAt: string; actor: string }[] };
+const failingRun = (commandArguments: string[]): string => { throw new Error(`every read here is the code host's, not a gh: ${commandArguments.join(" ")}`); };
+const postWithoutSpawning = ({ readProse, repo, run: r, now }: any) => { readProse({ repo, run: r, now }); return "posted"; };
+const orchestratorAgents = () => [{ label: "orchestrator", status: "idle" }];
 
 /**
  * The code host's rows hold each fixture row: its state, its comments with their authors (the org's comments of the day and each row's newest comment are READ off them), the label events it carries, and X names the rows whose state and newest comment cannot be read (the row is listed among the day's comments all the same), which the host answers as it answers a row it holds none of.
@@ -38,35 +42,29 @@ function world(rows: Record<number, Fixture>, { refuse = [] as number[], listsCl
   const readState = host.rows!.rowStateAndNewestComment;
   host.rows!.rowStateAndNewestComment = (request) => (refuse.includes(request.number) ? null : readState(request));
   const listed = host.rows!.issuesSinceOf;
-  if (!listsClosed) host.rows!.issuesSinceOf = (request) => listed(request).filter((issue: { state: string }) => issue.state !== "closed");
+  if (!listsClosed) host.rows!.issuesSinceOf = (request) => listed(request).filter((issue: IssueState) => issue.state !== "closed");
   substituteCodeHost(host);
-  const posts = (): string[] => [...code.rows.values()].flatMap((row) => row.labels.filter((label) => label.startsWith("answer:")).map((label) => `${row.number} labels[]=${label}`));
-  const run = (commandArguments: string[]): string => { throw new Error(`every read here is the code host's, not a gh: ${commandArguments.join(" ")}`); };
-  const post = ({ readProse, repo, run: r, now }: any) => { readProse({ repo, run: r, now }); return "posted"; };
-  const agents = () => [{ label: "orchestrator", status: "idle" }];
-  const read = () => boardTruthNow({ openRowsRead: [], waitFacts: { items: {} }, now: NOW } as any, { repo: code.repo, run, agents, post, log: (line: string) => log.push(line) } as any);
+  const posts = (): string[] => code.rows.values().toArray().flatMap((row) => row.labels.filter((label) => label.startsWith("answer:")).map((label) => `${row.number} labels[]=${label}`));
+  const read = () => boardTruthNow({ openRowsRead: [], waitFacts: { items: {} }, now: NOW } as any, { repo: code.repo, run: failingRun, agents: orchestratorAgents, post: postWithoutSpawning, log: (line: string) => { log.push(line); } } as any);
   return { posts, log, read };
 }
 
-type CodeWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
-
 function seedFixtureRow(code: CodeWorld, number: number, fixtureRow: Fixture): void {
-  const newest = fixtureRow.comments.map((c) => c.createdAt).sort().at(-1);
+  const newest = fixtureRow.comments.map((c) => c.createdAt).toSorted(compareCodeUnits).at(-1);
   code.rows.set(number, fakeRow(code, number, { state: fixtureRow.state === "closed" ? "CLOSED" : "OPEN", createdAt: newest, updatedAt: newest, closedAt: fixtureRow.state === "closed" ? newest : null,
     comments: fixtureRow.comments.map((c, id) => ({ id: id + 1, body: c.body, createdAt: c.createdAt, author: c.login ?? "a11ign-ai-leads" })) }));
-  if (fixtureRow.labelEvents) code.gate.events.set(number, fixtureRow.labelEvents.map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
+  if (fixtureRow.labelEvents) code.gate.events.set(number, fixtureRow.labelEvents.map((labelEvent) => ({ event: "labeled" as const, label: labelEvent.label, actor: labelEvent.actor, at: labelEvent.createdAt })));
 }
 
-const handoffEnding = (ending: string, minutesAgo: number) => ({
+const handoffEnding = (ending: string) => ({
   body: `product-manager, to orchestrator: the corpus read goes to orchestrator${ending}`,
-  createdAt: AT(minutesAgo),
+  createdAt: AT(HANDOFF_AGE),
 });
 /**
  * A comment of `product-manager`'s that hands off in prose (a finding after its 15-minute grace) and asks `orchestrator` something; `reportingHandoff` asks nothing.
- * @param minutesAgo how many minutes before the test's clock the comment was posted
  */
-const askingHandoff = (minutesAgo = HANDOFF_AGE) => handoffEnding("; does the lab corpus carry protocol 21 captures?", minutesAgo);
-const reportingHandoff = (minutesAgo = HANDOFF_AGE) => handoffEnding(".", minutesAgo);
+const askingHandoff = () => handoffEnding("; does the lab corpus carry protocol 21 captures?");
+const reportingHandoff = () => handoffEnding(".");
 
 const LABELLED = 7;
 const CLOSED = 8;

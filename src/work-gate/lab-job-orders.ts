@@ -48,9 +48,9 @@ function readRecordsIn({ dir, list, read, skipped }: RecordDirectoryRead): LabJo
   return records;
 }
 
-function listedFilesOf(dir: string, list: typeof readdirSync): string[] {
+function listedFilesOf(directory: string, list: typeof readdirSync): string[] {
   try {
-    return list(dir) as string[];
+    return list(directory) as string[];
   } catch (error) {
     if ((error as ErrnoLike | null | undefined)?.code === "ENOENT") return [];
     throw error;
