@@ -5,6 +5,7 @@ import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
 import { messageOf, flagAfter } from "./invocation-args.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { readTreeRoot, type TreeRoot } from "../region-paths/tree-root.ts";
 import { declaredRegionFiles, splitRegionEntry } from "../specs/region-paths.ts";
 import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
@@ -117,7 +118,8 @@ function checkClosedRows(body: string, rest: string[], deps: ClosedRowsDeps): Re
   const prRepo = flagAfter(rest, "--repo") ?? REPO;
   const rows = deps.references.map(referenceName).join(", ");
   const treeKey = treeKeyOf(rest, deps.code);
-  const read = readRegions(deps.references, { rowBody: deps.rowBody, rootFiles: deps.rootFiles, tree: { key: treeKey, repo: prRepo }, code: deps.code ?? homeProjectDeclaration().code });
+  const root = { ...readTreeRoot(deps.git, ["HEAD", `origin/${flagAfter(rest, "--base") ?? "main"}`]), ...(deps.rootFiles ? { rootFiles: deps.rootFiles } : {}) };
+  const read = readRegions(deps.references, { rowBody: deps.rowBody, root, tree: { key: treeKey, repo: prRepo }, code: deps.code ?? homeProjectDeclaration().code });
   if (read.kind !== "region") return unreadRegionVerdict(read, rows);
   const otherHalf = deps.openPulls ? otherHalfRefusal(read.rows, { prRepo, openPulls: deps.openPulls }) : null;
   if (otherHalf !== null) return { refusal: otherHalf, note: null };
@@ -251,24 +253,24 @@ function namesRow(pull: OpenPull, rowKey: string, pullRepo: string): boolean {
  * @param references the rows the body closes
  * @param deps the reader of a row's body, the tree the rows are read in, and the project's code repositories
  * @param deps.rowBody reads a row's body from GitHub
- * @param deps.rootFiles the repository's root files; an injected set spares a test the git call that `declaredRegionFiles` makes for origin/main
+ * @param deps.root the root files and folders of the tree the rows are read in (HEY-393)
  * @param deps.tree the repository this tree is, as its key and repository
  * @param deps.tree.key the key this tree's repository has in the project's declaration
  * @param deps.tree.repo the repository this tree is, as `owner/repo`
  * @param deps.code the project's code repositories
  * @returns the union of the Regions and the rows read, or why they could not be read
  */
-function readRegions(references: ClosesReference[], { rowBody, rootFiles, tree, code = homeProjectDeclaration().code }: { rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; tree: { key: string; repo: string | undefined; }; code?: readonly { key: string; repo: string; }[]; }): RegionRead {
+function readRegions(references: ClosesReference[], { rowBody, root, tree, code = homeProjectDeclaration().code }: { rowBody: (number: number, repo?: string) => string; root: Partial<TreeRoot>; tree: { key: string; repo: string | undefined; }; code?: readonly { key: string; repo: string; }[]; }): RegionRead {
   const union: Set<string> = new Set();
   const rows: RegionRow[] = [];
   for (const reference of references) {
-    const failure = readRowInto(reference, { rowBody, rootFiles, tree, code }, { union, rows });
+    const failure = readRowInto(reference, { rowBody, root, tree, code }, { union, rows });
     if (failure !== null) return failure;
   }
   return { kind: "region", region: [...union], rows };
 }
 
-function readRowInto(reference: ClosesReference, deps: { rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; tree: { key: string; repo: string | undefined; }; code: readonly { key: string; repo: string; }[]; }, { union, rows }: { union: Set<string>; rows: RegionRow[]; }): Exclude<RegionRead, { kind: "region"; }> | null {
+function readRowInto(reference: ClosesReference, deps: { rowBody: (number: number, repo?: string) => string; root: Partial<TreeRoot>; tree: { key: string; repo: string | undefined; }; code: readonly { key: string; repo: string; }[]; }, { union, rows }: { union: Set<string>; rows: RegionRow[]; }): Exclude<RegionRead, { kind: "region"; }> | null {
   const read = readRowOf(reference, deps);
   if (read.kind !== "row") return read;
   for (const path of read.paths) union.add(path);
@@ -276,11 +278,11 @@ function readRowInto(reference: ClosesReference, deps: { rowBody: (number: numbe
   return null;
 }
 
-function readRowOf(reference: ClosesReference, { rowBody, rootFiles, tree, code }: { rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; tree: { key: string; repo: string | undefined; }; code: readonly { key: string; repo: string; }[]; }): RowRead {
+function readRowOf(reference: ClosesReference, { rowBody, root, tree, code }: { rowBody: (number: number, repo?: string) => string; root: Partial<TreeRoot>; tree: { key: string; repo: string | undefined; }; code: readonly { key: string; repo: string; }[]; }): RowRead {
   const name = referenceName(reference);
   const read = rowBodyOrWhy(reference, rowBody);
   if ("why" in read) return { kind: "unread", why: `could not read row ${name}'s body (${read.why})` };
-  const declared = declaredRegionFiles(read.text, rootFiles ? { rootFiles } : undefined);
+  const declared = declaredRegionFiles(read.text, root);
   if (declared === null) return { kind: "no-section", row: name };
   return { kind: "row", row: { reference, name, repositories: repositoryOfEntries({ declared, text: read.text, code }) },
     paths: regionPathsOf({ declared, text: read.text, reference, tree }) };

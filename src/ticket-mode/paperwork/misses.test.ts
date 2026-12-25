@@ -18,7 +18,7 @@ const ticket = (...afterMerge: string[]) => ({ regionText: "## Region\n\n- `src/
 const title = (text: string) => ({ path: "src/a.test.ts", text, plain: true });
 
 const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): PaperworkFacts => ({
-  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], rootFiles: new Set(["package.json"]),
+  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"],
   ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
@@ -153,4 +153,33 @@ test("HEY-393: more negative lead-ins declare nothing, and the miss does not ask
       `docs/a.md is outside the Region and no line says why; the Region's words "${lead}: \`docs/\`" were not read, since they say no; if the path is this work's, write it alone on its line`,
     ], lead);
   }
+});
+
+/** The body of a11ign/announcement-emulator #308 as it was first opened (HEY-393): two files of a repository whose folders the board's project lacks. */
+const BODY_308 = `Closes: none -- found by the owner on 2026-12-25: a full pass of the development loop stood still in its build.
+
+**The cause.** \`middleware/bundle/build.sh\` downloaded with a plain \`curl -fsSL\`. On a poor network one connection to GitHub froze after it was made. curl has no limit of its own, so the build waited more than five minutes at no load, holding 8 cores and 10 GB of the host's budget, until it was stopped by hand.
+
+**The fix.** Both downloads go through one function: a connection that gives less than 1 KB a second for 20 s is dropped and made again, up to 8 times. git's fetches in the build have the same 20 s limit; they are not retried, so the build then ends with git's error instead of hanging. The Chromium sources are written to a file before they are decoded, since a retry into a pipe would give the first part twice.
+
+**Unchanged:** what is downloaded, and the refusal of a Python that is not the pinned build.
+
+**Checked:** a test runs the function against a server that never answers its first connection: the second one brings the file. With the limit taken out, the test fails. \`test_bundle.py\` passes (73). The build itself was not run with this change here; CI builds the bundle.
+
+no-release: a build script; the bundle holds the same files.
+
+## Region
+
+No ticket sets one, so this names it:
+
+- \`middleware/bundle/build.sh\`
+- \`middleware/bundle/test_bundle.py\`
+
+\u{1F916} Generated with [Claude Code](https://claude.com/claude-code)
+`;
+
+test("HEY-393: the two files a11ign/announcement-emulator #308 listed are read by the root folders of its own tree", () => {
+  const changed = [".acceptance/fix~build-download-limits.md", "middleware/bundle/build.sh", "middleware/bundle/test_bundle.py", "middleware/other.sh"];
+  const answer = paperworkOf(facts({ ticket: null, body: BODY_308, changed, rootDirs: [".acceptance", "middleware"] }));
+  assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region").map(({ what }) => what), ["middleware/other.sh is outside the Region and no line says why"]);
 });

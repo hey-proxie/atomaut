@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CI_BODY_REPORTS, type BodyReport, type DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { regionPassLine, regionRefusalText, regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
+import { readTreeRoot } from "../../region-paths/tree-root.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -344,7 +345,7 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
-  const declared = declaredRegionFiles(ticket.regionText, rootFiles ? { rootFiles } : undefined);
+  const declared = declaredRegionFiles(ticket.regionText, { ...readTreeRoot(git, ["HEAD", base]), ...(rootFiles ? { rootFiles } : {}) });
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
   const scope = regionScopeOf(ticket.treeKey ?? "", declared, body);
   const diff = readDiffNames(git, base);

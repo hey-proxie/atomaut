@@ -28,8 +28,9 @@ export type PaperworkFacts = Readonly<{
   /** The changed paths, and those among them the head adds. */
   changed: readonly string[];
   added: readonly string[];
-  /** The files at the root of the head's tree. */
+  /** The files and folders at the root of the pull request's tree, head and base. */
   rootFiles: ReadonlySet<string>;
+  rootDirs: readonly string[];
   /** What the run's ticket states, or null for a pull request no run holds, whose Region is its body's own. */
   ticket: TicketFacts | null;
   /** The titles of the test files that differ, on each side. */
@@ -59,16 +60,21 @@ export function paperworkOf(facts: PaperworkFacts): Paperwork {
 }
 
 function regionMisses(facts: PaperworkFacts): Paperwork {
-  const { body, ticket, rootFiles, tree, changed } = facts;
+  const { body, ticket, tree, changed } = facts;
   const regionText = ticket?.regionText ?? body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
-  const declared = declaredRegionFiles(regionText, { rootFiles: new Set(rootFiles) });
+  const declared = declaredRegionFiles(regionText, rootOf(facts));
   if (declared === null) return { misses: [], unchecked: ["no Region is declared, so no changed path was checked against one"] };
-  const unread = unreadRegionItems(regionText, { rootFiles: new Set(rootFiles) });
+  const unread = unreadRegionItems(regionText, rootOf(facts));
   if (declared.length === 0 && ticket === null) return { misses: [unreadableRegion(regionText, changed, unread)], unchecked: [] };
   const scope = regionScopeOf(tree, declared, body);
   const outside = changed.filter((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }) === "outside");
   const ignored = scope.malformed.length === 0 ? "" : ` (ignored, an em dash and a reason are required: ${scope.malformed.join("; ")})`;
   return { misses: outside.map((file) => outsideMiss(file, ignored, unread)), unchecked: [] };
+}
+
+/** The `rootFiles` and `rootDirs` of the pull request's tree, as the Region reader takes them. PURE. */
+function rootOf({ rootFiles, rootDirs }: PaperworkFacts): { rootFiles: Set<string>; rootDirs: readonly string[] } {
+  return { rootFiles: new Set(rootFiles), rootDirs };
 }
 
 /** The miss of a changed `file` outside the Region, with the `ignored` escape lines and the `unread` items it lies under. PURE. */
