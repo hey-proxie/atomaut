@@ -117,7 +117,7 @@ test("#3880/#3896/#4080: a tick that reaches its end makes EXACTLY the declared 
   const { ran, calls, record } = runTick({ gate: "process.exit(0);" });
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.ok(record !== null);
-  assert.ok(TRACKERS.length >= 1, "the project declares a tracker, or the expectation below is vacuous");
+  assert.ok(TRACKERS.length > 0, "the project declares a tracker, or the expectation below is vacuous");
   const expected = TRACKERS.flatMap((repo, index) => [
     ["api", "-X", "PATCH", variablePath(repo), "-f", `value=${record.at}`],
     ...(index === 0 ? [["api", "-X", "PATCH", commentPath, "-f", `body=${heartbeatCommentBody(record.at)}`]] : []),
