@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { WITHOUT_MESSAGING, staleWithIdentity, dirs, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
+import { WITHOUT_MESSAGING, staleWithIdentity, directories, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { type Finding, unitState, unitDrift, orphanedUnits, ghSpawnReachedFrom, identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
@@ -188,7 +188,7 @@ test("#1993: a unit that starts nothing at all is still not charged", () => {
 });
 
 test("#1993: the REMEDY LINE names the DELETION, because that is what silently stops something", () => {
-  const report = driftReport(orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE)));
+  const report = driftReport(orphanedUnits(directories([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE)));
   assert.match(report, /DO NOT RUN THE REMEDY YET/);
   assert.match(report, /a11ign-board-report\.timer would be DELETED/,
     "and names WHICH unit -- a reader with three findings has to know which one is the live wire");
@@ -197,7 +197,7 @@ test("#1993: the REMEDY LINE names the DELETION, because that is what silently s
 });
 
 test("#1993 POSITIVE CONTROL: a RETIRED orphan still gets the plain one-line remedy", () => {
-  const report = driftReport(orphanedUnits(dirs([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE)));
+  const report = driftReport(orphanedUnits(directories([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE)));
   assert.match(report, /Remedy for all of them: pnpm run host:install/);
   assert.doesNotMatch(report, /DO NOT RUN/);
 });

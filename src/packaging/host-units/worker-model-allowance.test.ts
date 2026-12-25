@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../host-units-project.ts";
-import { sessionsDir, answered, rosterSeats, keys, tierRows, settings, NO_SYSTEMD, inTemporaryDirectory } from "./host-units-fixture.ts";
+import { sessionsDirectory, answered, rosterSeats, keys, tierRows, settings, NO_SYSTEMD, inTemporaryDirectory } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { hostUnitDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
 import { sessionModelNotes, liveClaudeSessions } from "../../host-units/gh-wrapper-and-notes.ts";
@@ -19,7 +19,7 @@ testEach("agent-org#795: a worker on a model NEITHER the org nor the router name
   { name: "the router's Haiku", check: (detail: string) => assert.match(detail, new RegExp(`may also be on \`${HAIKU_MODEL_ID}\``), "and that the router's Haiku is not what it is reporting") },
   { name: "the in-place remedy", check: (detail: string) => assert.match(detail, /\/model <alias>/, "and keeps the in-place remedy") },
 ], (testCase) => {
-  inTemporaryDirectory(() => sessionsDir({ "-x/o.jsonl": `${answered("claude-sonnet-5")}\n` }), (projectsDir) => {
+  inTemporaryDirectory(() => sessionsDirectory({ "-x/o.jsonl": `${answered("claude-sonnet-5")}\n` }), (projectsDir) => {
     const assertSessionFinding = (name: string) => {
       const drift = sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "o" }], projectsDir, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"], ...keys });
       assert.deepEqual(drift.map((d) => d.unit), [`session ${name}`]);
@@ -30,7 +30,7 @@ testEach("agent-org#795: a worker on a model NEITHER the org nor the router name
 });
 
 test("#4457: a worker on an UNLABELLED row or one that cannot be read is judged on its start (agent-org#795), not on a label it does not carry", () => {
-  inTemporaryDirectory(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-wt-13/a.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-wt-14/b.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-wt-15/c.jsonl": `${answered("claude-sonnet-5-5")}\n`,
@@ -44,7 +44,7 @@ test("#4457: a worker on an UNLABELLED row or one that cannot be read is judged 
 });
 
 test("#4457: a session that is not a worker is never looked up, whatever the lookup would say", () => {
-  inTemporaryDirectory(() => sessionsDir({ "-x/ceo.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDir) => {
+  inTemporaryDirectory(() => sessionsDirectory({ "-x/ceo.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDir) => {
     const asked: number[] = [];
     const drift = sessionModelDrift({ sessions: [{ name: "ceo", cwd: "/x", sessionId: "ceo" }], projectsDir, seatModels: rosterSeats({}), ...keys,
       rowLabels: (row) => { asked.push(row); return [HAIKU_TIER_LABEL]; } });
@@ -60,7 +60,7 @@ testEach("#4762: a seat on the model its roster entry declares is clean; one on 
   { name: "no bare placeholder", check: (detail: string) => assert.doesNotMatch(detail, /\/model (<alias>|sonnet)/, "and never Sonnet or a bare placeholder") },
   { name: "not the org's table", check: (detail: string) => assert.doesNotMatch(detail, /the org declares/, "the org's table is not the source for this seat") },
 ], (testCase) => {
-  inTemporaryDirectory(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-x/lh.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-x/ls.jsonl": `${answered("claude-sonnet-5-5")}\n`,
   }), (projectsDir) => {
@@ -74,7 +74,7 @@ testEach("#4762: a seat on the model its roster entry declares is clean; one on 
 });
 
 test("#4762: a seat declaring nothing, a worker and an unreadable roster are judged as before", () => {
-  inTemporaryDirectory(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-x/c.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-x/w.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-x/o.jsonl": `${answered("claude-sonnet-5-5")}\n`,
@@ -91,7 +91,7 @@ test("#4762: a seat declaring nothing, a worker and an unreadable roster are jud
 });
 
 test("#4762: a declared ALIAS resolves to the id the org names for it, a context suffix is dropped, and one it cannot resolve is not a finding", () => {
-  inTemporaryDirectory(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-x/a.jsonl": `${answered("claude-sonnet-5-5")}\n`,
     "-x/b.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-x/c.jsonl": `${answered("claude-opus-5-5")}\n`,
@@ -107,7 +107,7 @@ test("#4762: a declared ALIAS resolves to the id the org names for it, a context
 });
 
 test("#2783: a session with no answer yet is a NOTE, never a finding and never silently clean", () => {
-  inTemporaryDirectory(() => sessionsDir({ "-home-agent-repos-a11y-witness/fresh.jsonl": '{"type":"mode"}\n' }), (projectsDir) => {
+  inTemporaryDirectory(() => sessionsDirectory({ "-home-agent-repos-a11y-witness/fresh.jsonl": '{"type":"mode"}\n' }), (projectsDir) => {
     const sessions = [{ name: "orchestrator", cwd: "/home/agent/repos/a11y-witness", sessionId: "fresh" },
       { name: "no-file", cwd: "/home/agent/repos/a11y-witness", sessionId: "missing" }];
     assert.deepEqual(sessionModelDrift({ sessions, projectsDir, seatModels: rosterSeats({}) }), [],
@@ -119,7 +119,7 @@ test("#2783: a session with no answer yet is a NOTE, never a finding and never s
 
 test("#2783: only the TAIL of a transcript is read, so a multi-megabyte one costs a bounded read", () => {
   const filler = `${JSON.stringify({ type: "user", pad: "x".repeat(1000) })}\n`.repeat(600);
-  inTemporaryDirectory(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-home-agent-repos-a11y-witness/big.jsonl": `${answered("claude-sonnet-5")}\n${filler}${answered("claude-sonnet-5-5")}\n`,
   }), (projectsDir) => {
     const sessions = [{ name: "ceo", cwd: "/home/agent/repos/a11y-witness", sessionId: "big" }];

@@ -47,8 +47,11 @@ testEach("#3515: installed as the tool, the trace pages' service runs publish.ts
   testCase.check(installedAsTool("trace-publish.service.in"));
 });
 
+const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
+
+const render = (text: string) => text.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
+
 test("agent-org#498: the trace store's ingest unit declares its account and compile cache, its timer fires every five minutes, and the tool form runs freshness.ts from the tool", () => {
-  const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("trace-ingest.service.in");
   const timer = read("trace-ingest.timer.in");
   const ACCOUNT = /^Environment=GH_CONFIG_DIR=@@workersDir@@\/gh$/m;
@@ -75,10 +78,8 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
 });
 
 test("a11ign#4879: the daily confidence reading's pair ships, its service names ATOMAUT_HOST and the lines every service needs, and its timer is daily and persistent", () => {
-  const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("confidence-post.service.in");
   const timer = read("confidence-post.timer.in");
-  const render = (text: string) => text.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
 
   assert.ok(TOOL_ENTRIES.includes("confidence-post.service.in") && TOOL_ENTRIES.includes("confidence-post.timer.in"));
   const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });

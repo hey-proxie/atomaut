@@ -15,6 +15,7 @@ import { unitState, unitDrift, windowEnd } from "../../host-units/host-drift-fin
 import { hostUnitsInstall } from "../../host-units.ts";
 import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { windowEndNotes } from "../../host-units/gh-wrapper-and-notes.ts";
+import type { WindowHostState } from "./shadow-window-timer-record.types.ts";
 
 const WINDOW_TIMER = "a11ign-shadow-window.timer";
 const STOP_ROW = '{"kind":"stop","cause":"cancelled-by-chairman-ruling","ticks":355,"at":"2026-10-02T06:52:12.000Z"}';
@@ -31,11 +32,11 @@ const FAKE_INSTALLED_DIR = temporaryDirectoryForFile("host-units-window-");
  * @param options.marker the marker's text, or null when the marker is absent
  * @param options.enabled whether the window timer is enabled
  */
-const windowHost = ({ record, marker, enabled }: { record: string | null; marker: string | null; enabled: "enabled" | "disabled" }) => {
+const windowHost = ({ record, marker, enabled }: WindowHostState) => {
   const read = ((path: string) => {
-    if (String(path).endsWith("diff-record.jsonl")) { if (record === null) throw new Error("ENOENT"); return record; }
+    if (path.endsWith("diff-record.jsonl")) { if (record === null) throw new Error("ENOENT"); return record; }
     if (path === MARKER_PATH) { if (marker === null) throw new Error("ENOENT"); return marker; }
-    if (String(path).startsWith(`${FAKE_INSTALLED_DIR}/`)) return shippedUnitText(basename(String(path))) ?? "";
+    if (path.startsWith(`${FAKE_INSTALLED_DIR}/`)) return shippedUnitText(basename(path)) ?? "";
     return readFileSync(path, "utf8");
   }) as never;
   return { read, markerPath: MARKER_PATH, installedDir: FAKE_INSTALLED_DIR, exists: (() => true) as never,
@@ -80,35 +81,35 @@ test("#2971: it is NAMED, not silent -- the ended window is a note with its caus
  * @param host.marker the marker's text, or null when the marker is absent
  * @param host.enabled whether the window timer is enabled
  */
-const installOver = (host: { record: string | null; marker: string | null; enabled: "enabled" | "disabled" }) => {
+const installOver = (host: WindowHostState) => {
   const base = windowHost(host);
   const calls: string[][] = [];
   const lines: string[] = [];
-  const systemctl = (args: string[]) => {
-    calls.push(args);
-    return ["is-enabled", "is-active"].includes(args[0]) ? base.systemctl(args) : "";
+  const systemctl = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    return ["is-enabled", "is-active"].includes(commandArguments[0]) ? base.systemctl(commandArguments) : "";
   };
   hostUnitsInstall({ ...base, systemctl: systemctl as never, declaredKeys: WITHOUT_MESSAGING, write: (() => undefined) as never,
     mkdir: (() => undefined) as never, out: (line: string) => { lines.push(line); } } as never);
   return { enables: calls.filter((c) => c[0] === "enable"), lines };
 };
-const enablesWindowTimer = (enables: string[][]) => enables.some((c) => c[2] === WINDOW_TIMER);
+const doesEnableWindowTimer = (enables: string[][]) => enables.some((c) => c[2] === WINDOW_TIMER);
 
 test("#3484: a disabled timer with a `stop` row gets NO enable and is SKIPPED with the cause; the same install without the row DOES enable it", () => {
   const ended = installOver({ record: `${TICK_ROW}\n${STOP_ROW}\n`, marker: null, enabled: "disabled" });
-  assert.equal(enablesWindowTimer(ended.enables), false, "the ended window is not restarted");
+  assert.equal(doesEnableWindowTimer(ended.enables), false, "the ended window is not restarted");
   assert.ok(ended.lines.some((line) => line.startsWith(`SKIPPED ${WINDOW_TIMER} -- its window ended (cancelled-by-chairman-ruling, 355 ticks, 2026-10-02T06:52:12.000Z)`)), ended.lines.join(""));
   assert.ok(ended.enables.length > 0, "CONTROL: it skips ONE timer and still enables the others");
   const control = installOver({ record: TICK_ROW, marker: null, enabled: "disabled" });
-  assert.equal(enablesWindowTimer(control.enables), true, "POSITIVE CONTROL: no stop row, the same timer is enabled --now");
-  assert.ok(!control.lines.some((line) => line.startsWith("SKIPPED")), "and nothing is reported skipped");
+  assert.equal(doesEnableWindowTimer(control.enables), true, "POSITIVE CONTROL: no stop row, the same timer is enabled --now");
+  assert.ok(control.lines.every((line) => !line.startsWith("SKIPPED")), "and nothing is reported skipped");
   assert.equal(control.enables.length, ended.enables.length + 1, "the skip declines exactly one timer");
 });
 
 test("#3484: the other two cases are enabled as before -- no record at all (a deliberate stop), and a stop that a LATER marker superseded", () => {
-  assert.equal(enablesWindowTimer(installOver({ record: null, marker: null, enabled: "disabled" }).enables), true, "no window record: not this installer's to decide, so enabled");
-  assert.equal(enablesWindowTimer(installOver({ record: `${STOP_ROW}\n`, marker: REARMED, enabled: "disabled" }).enables), true, "re-armed after the stop: enabled");
-  assert.equal(enablesWindowTimer(installOver({ record: `${STOP_ROW}\n`, marker: null, enabled: "enabled" }).enables), true,
+  assert.equal(doesEnableWindowTimer(installOver({ record: null, marker: null, enabled: "disabled" }).enables), true, "no window record: not this installer's to decide, so enabled");
+  assert.equal(doesEnableWindowTimer(installOver({ record: `${STOP_ROW}\n`, marker: REARMED, enabled: "disabled" }).enables), true, "re-armed after the stop: enabled");
+  assert.equal(doesEnableWindowTimer(installOver({ record: `${STOP_ROW}\n`, marker: null, enabled: "enabled" }).enables), true,
     "an enabled timer keeps its idempotent enable --now, which is what restarts one that is enabled but dead (#1858)");
 });
 
