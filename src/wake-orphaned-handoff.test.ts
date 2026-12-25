@@ -19,28 +19,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveEndedHandoffs } from "./wake/session-endings.ts";
 import { handoffId } from "./wake/seat-reset.ts";
+import type { HandoffReadings, HolderFacts } from "./wake-orphaned-handoff.types.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-01T08:00:00Z");
 const TORN_DOWN = Date.parse("2026-09-30T13:00:00Z");
 
-type Facts = { open: boolean; sessions: string[] } | null;
 const agents = (...labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
 
 /**
  * One resolution over a scratch queue; returns the result, every record appended and the lookups made.
  * @param queued the order to resolve, as `order` makes it
- * @param deps the live sessions, the ended ones with when they ended, and the rows GitHub reads
- * @param deps.live the labels of the live sessions
- * @param deps.ended the ended sessions, with when each ended
- * @param deps.rows the reading of each row, by number
+ * @param dependencies the live sessions, the ended ones with when they ended, and the rows GitHub reads
+ * @param dependencies.live the labels of the live sessions
+ * @param dependencies.ended the ended sessions, with when each ended
+ * @param dependencies.rows the reading of each row, by number
  */
-function resolve(queued: ReturnType<typeof order>, deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> }) {
-  const dir = mkdtempSync(join(tmpdir(), "orphaned-handoff-"));
-  return resolveInDirectory({ dir, queued, deps });
+function resolve(queued: ReturnType<typeof order>, dependencies: HandoffReadings) {
+  const directory = mkdtempSync(join(tmpdir(), "orphaned-handoff-"));
+  return resolveInDirectory({ dir: directory, queued, deps: dependencies });
 }
 
-function resolveInDirectory({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> } }) {
+function resolveInDirectory({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, HolderFacts> } }) {
   try {
     return resolveQueue({ dir, queued, deps });
   } finally {
@@ -48,11 +48,11 @@ function resolveInDirectory({ dir, queued, deps }: { dir: string; queued: Return
   }
 }
 
-function resolveQueue({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> } }) {
+function resolveQueue({ dir, queued, deps }: { dir: string; queued: ReturnType<typeof order>; deps: { live: string[]; ended?: [string, number][]; rows: Record<number, HolderFacts> } }) {
   const queuePath = join(dir, "prompt-session-handoffs");
   writeFileSync(queuePath, `${JSON.stringify(queued)}\n`);
   const asked: number[] = [];
-  const holder = (ref: number): Facts => { asked.push(ref); return ref in deps.rows ? deps.rows[ref] : null; };
+  const holder = (ref: number): HolderFacts => { asked.push(ref); return Object.hasOwn(deps.rows, ref) ? deps.rows[ref] : null; };
   const out = resolveEndedHandoffs([queued], { agents: agents(...deps.live), ended: new Map(deps.ended), holder,
     queuePath, now: NOW });
   const records = readFileSync(queuePath, "utf8").trim().split("\n").slice(1).map((line) => JSON.parse(line));

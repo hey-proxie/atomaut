@@ -21,29 +21,29 @@ const TICK_ENTRY = fileURLToPath(new URL("./work-tick.ts", import.meta.url));
 const DEAD = "reviewer-2453";
 const LISTED = `{"result":{"workspaces":[{"label":"ceo","workspace_id":"w0","agent_status":"idle"},{"label":"orchestrator","workspace_id":"w1","agent_status":"idle"}]}}`;
 
-function assertLastTickClears(dir: string): void {
-  stubs(dir);
-  const ledger = join(dir, "wake-ledger");
+function assertLastTickClears(directory: string): void {
+  stubs(directory);
+  const ledger = join(directory, "wake-ledger");
   const paths = reviewerPathsFrom(ledger);
   const absentTicks = REVIEWER_DEAD_AFTER_TICKS - 1;
   writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: 1, absentTicks, absentNoted: `seen-${absentTicks}` } }));
   const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the last tick; got ${ran.stderr}`);
   assert.match(ran.stderr, /CLEARED reviewer-2453/);
 }
 
-function stubs(dir: string): void {
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n  *'pulls/2453'*) printf '%s' 'open' ;;\n  *) exit 1 ;;\nesac\n");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${LISTED}' ;;\n  *) : ;;\nesac\n`);
-  for (const name of ["gh", "herdr"]) chmodSync(join(dir, name), STUB_MODE);
+function stubs(directory: string): void {
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n  *'pulls/2453'*) printf '%s' 'open' ;;\n  *) exit 1 ;;\nesac\n");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${LISTED}' ;;\n  *) : ;;\nesac\n`);
+  for (const name of ["gh", "herdr"]) chmodSync(join(directory, name), STUB_MODE);
 }
 
 test("#2465 the real tick on its last absence clears the reviewer and says so", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
   try {
-    assertLastTickClears(dir);
+    assertLastTickClears(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

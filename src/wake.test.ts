@@ -6,14 +6,15 @@ import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
 import { withOneShotLanes } from "./wake/release-line-and-seats.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
+import type { BriefedSeat } from "./wake.types.ts";
 
 /** Tests that are not about the clear's five-second settle skip it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) =>
-  settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle });
+const deliver: typeof settlingDeliver = (orders, { agents }, dependencies) =>
+  settlingDeliver(orders, { agents, roster: POOL }, { ...dependencies, sleep: noSettle });
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
-const reading = (load: number, cores = 16) => () => ({ load, cores });
+const reading = (load: number) => () => ({ load, cores: 16 });
 
 /** Every engineer in the pool has held a row, so none of them may take a row-less order. */
 const everyoneHeldARow = () => "has held #2131: one instance, one row (#2407)";
@@ -35,11 +36,11 @@ const otherRedPullRequest = {
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
+    if (arguments_.includes("workspace") && arguments_.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -107,6 +108,7 @@ const ORCHESTRATOR_ORDER = (row: number) => ({
 /** A row is a path row only when its Region declares a file, and this one declares README.md. */
 const PLAIN_ROW = { body: "## Region\n\nREADME.md\n\n## Acceptance\n\n```bash\nnpx rstest run src/x.test.ts\n```\n", labels: [] as string[] };
 const GATED_ROW = { ...PLAIN_ROW, labels: ["fleet-gated"] };
+const readOneShotRow = (row: number) => (row === 833 ? GATED_ROW : PLAIN_ROW);
 
 test("#1533 CONTROL: with the flag OFF, the tick's ready orders come back as the very array they were", () => {
   const orders = [ORCHESTRATOR_ORDER(832), ORCHESTRATOR_ORDER(833)];
@@ -114,11 +116,10 @@ test("#1533 CONTROL: with the flag OFF, the tick's ready orders come back as the
 });
 
 test("#1533: with the flag ON, a plain ready orchestrator row is converted, and a fleet-gated one keeps the gate's order", () => {
-  const readRow = (row: number) => (row === 833 ? GATED_ROW : PLAIN_ROW);
-  const [plain, gated] = withOneShotLanes([ORCHESTRATOR_ORDER(832), ORCHESTRATOR_ORDER(833)], { enabled: () => true, readRow });
+  const [plain, gated] = withOneShotLanes([ORCHESTRATOR_ORDER(832), ORCHESTRATOR_ORDER(833)], { enabled: () => true, readRow: readOneShotRow });
 
   assert.equal(plain.session, "engineers");
-  assert.equal((plain as { briefRole?: string }).briefRole, "orchestrator");
+  assert.equal((plain as BriefedSeat).briefRole, "orchestrator");
   assert.equal(plain.causeKey, ORCHESTRATOR_ORDER(832).causeKey, "the row the claim reads is the gate's own");
   assert.deepEqual(gated, ORCHESTRATOR_ORDER(833), "the gate's order stands");
 });

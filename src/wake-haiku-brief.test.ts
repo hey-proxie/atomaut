@@ -14,6 +14,7 @@ import { addressed, deliver } from "./wake/fyi-queue.ts";
 import { type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
 import { HAIKU_MODEL_ID, type TierProfile } from "./worker-profile.ts";
 import { testEach } from "./lib/test-each.ts";
+import type { HostBody } from "./wake-haiku-brief.types.ts";
 
 const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
@@ -37,12 +38,12 @@ after(() => {
 
 const flagOn = { ...HOST, workers: { haikuBrief: true } };
 const flagOff = { ...HOST, workers: { haikuBrief: false } };
-const carriesText = (text: string) => PUBLISHED.every((paragraph) => text.includes(paragraph));
-const carriesNone = (text: string) => PUBLISHED.every((paragraph) => !text.includes(paragraph)) && !text.includes("Haiku 5.5");
+const hasPublishedText = (text: string) => PUBLISHED.every((paragraph) => text.includes(paragraph));
+const hasNoPublishedText = (text: string) => PUBLISHED.every((paragraph) => !text.includes(paragraph)) && !text.includes("Haiku 5.5");
 
 test("POSITIVE CONTROL: a spawned Haiku seat with the flag on carries the text, after every other tail", () => {
   const text = withHost(flagOn, () => addressed(order, "worker-5113", { spawned, model: HAIKU, engineers: [] }));
-  assert.ok(carriesText(text), "the stop-early text, the verify text and the quote line are all in the first order");
+  assert.ok(hasPublishedText(text), "the stop-early text, the verify text and the quote line are all in the first order");
   assert.ok(text.endsWith(QUOTE_LINE), "the tail is last, so a tail added by an earlier row keeps its place");
   assert.equal(text.split(STOP_EARLY_TEXT).length, 2, "said once");
 });
@@ -52,19 +53,19 @@ test("the same seat with the flag off is byte-identical to today's order", () =>
   for (const declaration of [flagOff, HOST, undefined]) {
     assert.equal(withHost(declaration, () => addressed(order, "worker-5113", { spawned, model: HAIKU, engineers: [] })), today);
   }
-  assert.ok(carriesNone(today));
+  assert.ok(hasNoPublishedText(today));
 });
 
 test("NEGATIVE CONTROL: a spawned Sonnet seat with the flag on is byte-identical to today's order", () => {
   const today = addressed(order, "worker-5113", { spawned, engineers: [] });
   const text = withHost(flagOn, () => addressed(order, "worker-5113", { spawned, model: SONNET, engineers: [] }));
   assert.equal(text, today);
-  assert.ok(carriesNone(text));
+  assert.ok(hasNoPublishedText(text));
 });
 
 test("a spawned seat with no profile (a resume into its worktree) gets nothing", () => {
   const text = withHost(flagOn, () => addressed(order, "worker-5113", { spawned, engineers: [] }));
-  assert.ok(carriesNone(text));
+  assert.ok(hasNoPublishedText(text));
 });
 
 const HAIKU_SEATS = [
@@ -76,19 +77,19 @@ testEach("a seat on Haiku with the flag on is byte-identical to the flag off", H
   const off = withHost(flagOff, () => addressed(seat.order, seat.label, { model: HAIKU, engineers: [] }));
   const on = withHost(flagOn, () => addressed(seat.order, seat.label, { model: HAIKU, engineers: [] }));
   assert.equal(on, off);
-  assert.ok(carriesNone(on));
+  assert.ok(hasNoPublishedText(on));
 });
 
 test("a follow-up on Haiku with the flag on is byte-identical to the flag off, and never carries the text", () => {
   const off = withHost(flagOff, () => addressed(order, "worker-5113", { followUp: true, model: HAIKU, orderId: "w1" }));
   const on = withHost(flagOn, () => addressed(order, "worker-5113", { followUp: true, model: HAIKU, orderId: "w1" }));
   assert.equal(on, off);
-  assert.ok(carriesNone(on));
+  assert.ok(hasNoPublishedText(on));
 });
 
 test("the flag is exactly `true`: a string, a number and a malformed file are all off, and the unreadable ones are said once", () => {
   const lines: string[] = [];
-  const log = (line: string) => lines.push(line);
+  const log = (line: string) => { lines.push(line); };
   const read = (declaration: unknown) => withHost(declaration, () => haikuBriefEnabled({ log }));
   assert.equal(read({ ...HOST, workers: { haikuBrief: true } }), true);
   assert.equal(read({ ...HOST, workers: { haikuBrief: "true" } }), false);
@@ -108,7 +109,7 @@ test("the model is asked before the flag, so a Sonnet seat never reads the host 
   assert.equal(haikuBriefTail(SONNET, { enabled: () => (reads += 1, true) }), "");
   assert.equal(haikuBriefTail(null, { enabled: () => (reads += 1, true) }), "");
   assert.equal(reads, 0);
-  assert.ok(carriesText(haikuBriefTail(HAIKU, { enabled: () => true })));
+  assert.ok(hasPublishedText(haikuBriefTail(HAIKU, { enabled: () => true })));
 });
 
 test("a host declaration that carries `workers` still parses as a host (the flag is invisible to host-config.ts)", () => {
@@ -141,17 +142,17 @@ function firstOrder(tier: TierProfile | null, declaration: unknown) {
   const run = startRun(calls, pane);
   const claimer: SpawnClaimer = { claim: () => ({ row: 2131, branch: "agent/x-2131", worktree: "../wt-2131", launchDir: "/tmp/wt-2131" }), release: () => "", tier: () => tier };
   const got = withHost(declaration, () => deliver([ROW_ORDER], { agents: [{ label: "ceo", status: "working" }], roster: ["worker-capture"] }, { run, claimer, record: () => {}, sleep: () => {} }));
-  const prompts = calls.filter((args) => args.slice(2, 4).join(" ") === "agent prompt");
+  const prompts = calls.filter((arguments_) => arguments_.slice(2, 4).join(" ") === "agent prompt");
   assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
   return { sent: got.sent, text: prompts[0][5] };
 }
 
 function startRun(calls: string[][], pane: ReturnType<typeof startedPanes>) {
-  return (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  return (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    return args.join(" ").includes("workspace create") ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
+    return arguments_.join(" ").includes("workspace create") ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
 }
 
@@ -160,7 +161,7 @@ function startRun(calls: string[][], pane: ReturnType<typeof startedPanes>) {
  * @param declaration what the host file says, or `undefined` for a path with no file
  * @param body the function run while `$ATOMAUT_HOST` names the file
  */
-function withHost<T>(declaration: unknown, body: () => T): T {
+function withHost<T>(declaration: unknown, body: HostBody<T>): T {
   const previous = pointHostConfigAt(declaration);
   return runThenRestoreHostConfig(previous, body);
 }
@@ -173,7 +174,7 @@ function pointHostConfigAt(declaration: unknown) {
   return previous;
 }
 
-function runThenRestoreHostConfig<T>(previous: string | undefined, body: () => T): T {
+function runThenRestoreHostConfig<T>(previous: string | undefined, body: HostBody<T>): T {
   try {
     return body();
   } finally {
@@ -185,16 +186,16 @@ function runThenRestoreHostConfig<T>(previous: string | undefined, body: () => T
 test("deliver: a STARTED Haiku seat's first order carries the text with the flag on, and the same tick's Sonnet start does not", () => {
   const haiku = firstOrder(HAIKU_TIER, flagOn);
   assert.match(haiku.sent[0], new RegExp(`STARTED ${HAIKU_MODEL_ID}/high`), "the start really was a Haiku one");
-  assert.ok(carriesText(haiku.text), "POSITIVE CONTROL: the order herdr was told to deliver carries the three strings");
+  assert.ok(hasPublishedText(haiku.text), "POSITIVE CONTROL: the order herdr was told to deliver carries the three strings");
 
   const sonnet = firstOrder(null, flagOn);
   assert.match(sonnet.sent[0], /STARTED sonnet\//);
-  assert.ok(carriesNone(sonnet.text), "NEGATIVE CONTROL: the Sonnet start's order carries none of them");
+  assert.ok(hasNoPublishedText(sonnet.text), "NEGATIVE CONTROL: the Sonnet start's order carries none of them");
   assert.equal(haiku.text, `${sonnet.text}${haikuBriefTail(HAIKU, { enabled: () => true })}`, "the Haiku order is the Sonnet order plus the tail and nothing else");
 });
 
 test("deliver: a STARTED Haiku seat's first order with the flag off is byte-identical to the start before the flag existed", () => {
   const off = firstOrder(HAIKU_TIER, flagOff);
-  assert.ok(carriesNone(off.text));
+  assert.ok(hasNoPublishedText(off.text));
   assert.equal(off.text, firstOrder(HAIKU_TIER, HOST).text, "a declaration with no `workers` block is the same order");
 });

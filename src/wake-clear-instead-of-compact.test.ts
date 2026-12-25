@@ -9,6 +9,7 @@ import { prepareContext } from "./wake/fyi-queue.ts";
 import { stateFileVerdict, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, STATE_FILE_MAX_BYTES } from "./wake/fyi-delivery-and-limits.ts";
 import { orderClockIn } from "./wake/merge-queue-wait.ts";
 import { testEach } from "./lib/test-each.ts";
+import type { DecideOptions } from "./wake-clear-instead-of-compact.types.ts";
 
 const MINUTE = 60_000;
 const NOW = 20 * 60 * 60 * 1000;
@@ -16,8 +17,8 @@ const LEAD = "ceo";
 const scratch = mkdtempSync(join(tmpdir(), "wake-clear-instead-4072-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-let counter = 0;
-const fresh = (prefix: any) => { const dir = join(scratch, `${prefix}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };
+const counter = { next: 0 };
+const fresh = (prefix: any) => { const directory = join(scratch, `${prefix}-${counter.next++}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 function assertKeptUnderLine(stateBytes: number | null) {
   const got = decide({ agoMs: 10 * MINUTE, tokens: KEEP_FILL_TOKENS, stateBytes });
@@ -38,11 +39,11 @@ function assertClearedOldOrder(stateBytes: number | null) {
  * @param given.tokens the cache-read tokens of the lead's newest turn
  * @param given.stateBytes the size of the lead's state file, or null for no file
  */
-function decide({ agoMs, tokens, stateBytes }: { agoMs: any; tokens: any; stateBytes: any }) {
+function decide({ agoMs, tokens, stateBytes }: DecideOptions) {
   const calls: any[] = [];
-  const run = (args: any) => { calls.push(args); return "{}"; };
+  const run = (arguments_: any) => { calls.push(arguments_); return "{}"; };
   const result = prepareContext(run, LEAD, { sleep: () => {}, contextRoot: transcriptRoot(tokens), sessions: ROSTER,
-    clock: clockWith(agoMs, stateDirWith(stateBytes)) });
+    clock: clockWith(agoMs, stateDirectoryWith(stateBytes)) });
   const commands = calls.filter((c) => c[3] === "prompt").map((c) => String(c[5]));
   return { ...result, commands };
 }
@@ -50,10 +51,10 @@ function decide({ agoMs, tokens, stateBytes }: { agoMs: any; tokens: any; stateB
 /**
  * The real clock factory, at {@link NOW}, whose record says the previous order landed `agoMs` earlier.
  * @param agoMs how long before now the previous order landed, in ms
- * @param stateDir the directory holding the lead's state file
+ * @param stateDirectory the directory holding the lead's state file
  */
-function clockWith(agoMs: any, stateDir: any) {
-  const base = orderClockIn(fresh("clock"), () => NOW, stateDir);
+function clockWith(agoMs: any, stateDirectory: any) {
+  const base = orderClockIn(fresh("clock"), () => NOW, stateDirectory);
   return { ...base, lastOrderAt: () => NOW - agoMs };
 }
 
@@ -61,10 +62,10 @@ function clockWith(agoMs: any, stateDir: any) {
  * A state directory holding `bytes` bytes for `LEAD`, or no file at all when `bytes` is null.
  * @param bytes the size of the lead's state file, or null for no file
  */
-function stateDirWith(bytes: any) {
-  const dir = fresh("state");
-  if (bytes !== null) writeFileSync(join(dir, `${LEAD}.md`), "x".repeat(bytes));
-  return dir;
+function stateDirectoryWith(bytes: any) {
+  const directory = fresh("state");
+  if (bytes !== null) writeFileSync(join(directory, `${LEAD}.md`), "x".repeat(bytes));
+  return directory;
 }
 
 /**
@@ -72,13 +73,13 @@ function stateDirWith(bytes: any) {
  * @param cacheRead the cache-read tokens of the lead's newest turn
  */
 function transcriptRoot(cacheRead: any) {
-  const dir = fresh("t");
-  writeFileSync(join(dir, "t.jsonl"), `${[
+  const directory = fresh("t");
+  writeFileSync(join(directory, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${LEAD}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
-  return dir;
+  return directory;
 }
 
 const OVER = KEEP_FILL_TOKENS + 1;
@@ -122,10 +123,10 @@ test("the size cap: a file AT the cap is used, one byte over is refused with its
 });
 
 test("an oversized file is not truncated: its bytes on disk are the same after the verdict", () => {
-  const dir = stateDirWith(STATE_FILE_MAX_BYTES + 5);
-  const file = join(dir, `${LEAD}.md`);
+  const directory = stateDirectoryWith(STATE_FILE_MAX_BYTES + 5);
+  const file = join(directory, `${LEAD}.md`);
   const before = readFileSync(file);
-  const verdict = stateFileVerdict(LEAD, orderClockIn(fresh("clock"), () => NOW, dir));
+  const verdict = stateFileVerdict(LEAD, orderClockIn(fresh("clock"), () => NOW, directory));
   assert.equal(verdict.usable, false);
   assert.deepEqual(readFileSync(file), before);
 });
@@ -137,27 +138,27 @@ test("an EMPTY state file is not a state to rehydrate from: compacted, and it sa
 });
 
 test("a clock that names no state directory (a caller with no record) compacts, and its file in another directory is not read", () => {
-  const stray = stateDirWith(1_000);
+  const stray = stateDirectoryWith(1_000);
   assert.ok(stray);
   const calls = [];
   const clock = { now: () => NOW, lastOrderAt: () => NOW - 10 * MINUTE, recordOrder: () => {} };
-  const got = prepareContext((args) => { calls.push(args); return "{}"; }, LEAD,
+  const got = prepareContext((arguments_) => { calls.push(arguments_); return "{}"; }, LEAD,
     { sleep: () => {}, contextRoot: transcriptRoot(OVER), sessions: ROSTER, clock });
   assert.equal(got.action, CONTEXT_ACTION.COMPACTED);
 });
 
 test("the default state directory is `state/` beside the record directory, one file per label", () => {
-  const ledgerDir = fresh("ledger");
-  const clock = orderClockIn(join(ledgerDir, "last-order"));
-  assert.equal(clock.stateFile!(LEAD), join(ledgerDir, "state", `${LEAD}.md`));
+  const ledgerDirectory = fresh("ledger");
+  const clock = orderClockIn(join(ledgerDirectory, "last-order"));
+  assert.equal(clock.stateFile!(LEAD), join(ledgerDirectory, "state", `${LEAD}.md`));
 });
 
 test("a DIRECTORY at the state file's path is not a state: compacted, and it says it is not a regular file", () => {
-  const dir = fresh("state");
-  mkdirSync(join(dir, `${LEAD}.md`));
-  const clock = clockWith(10 * MINUTE, dir);
+  const directory = fresh("state");
+  mkdirSync(join(directory, `${LEAD}.md`));
+  const clock = clockWith(10 * MINUTE, directory);
   const calls: any[] = [];
-  const got = prepareContext((args) => { calls.push(args); return "{}"; }, LEAD,
+  const got = prepareContext((arguments_) => { calls.push(arguments_); return "{}"; }, LEAD,
     { sleep: () => {}, contextRoot: transcriptRoot(OVER), sessions: ROSTER, clock });
   assert.equal(got.action, CONTEXT_ACTION.COMPACTED);
   assert.deepEqual(calls.filter((c) => c[3] === "prompt").map((c) => String(c[5])), ["/compact"]);
@@ -165,9 +166,9 @@ test("a DIRECTORY at the state file's path is not a state: compacted, and it say
 });
 
 test("a file that cannot be opened is not a state either (skipped when the process can read anything, as root)", { skip: process.getuid?.() === 0 ? "running as root: mode 000 does not stop the read" : false }, () => {
-  const dir = stateDirWith(1_000);
-  chmodSync(join(dir, `${LEAD}.md`), 0o000);
-  const verdict = stateFileVerdict(LEAD, orderClockIn(fresh("clock"), () => NOW, dir));
+  const directory = stateDirectoryWith(1_000);
+  chmodSync(join(directory, `${LEAD}.md`), 0o000);
+  const verdict = stateFileVerdict(LEAD, orderClockIn(fresh("clock"), () => NOW, directory));
   assert.equal(verdict.usable, false);
   assert.match((verdict.refusal as any), /could not be read/);
 });

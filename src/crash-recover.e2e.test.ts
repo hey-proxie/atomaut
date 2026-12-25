@@ -8,16 +8,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover.ts";
+import type { ExitStatusError } from "./crash-recover.types.ts";
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
-const git = (cwd: string, args: string[]) => {
-  try { return { ok: true, out: execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }) }; } catch (e) { return { ok: false, out: String(e) }; }
+const git = (cwd: string, arguments_: string[]) => {
+  try { return { ok: true, out: execFileSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }) }; } catch (error) { return { ok: false, out: String(error) }; }
 };
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }) });
+const sh = (cwd: string, ...arguments_: string[]) => execFileSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }) });
 
 /** An `origin` and a clone of it, with `project.json` and `notes.md` committed non-empty. */
 function fixture() {
@@ -65,6 +66,7 @@ test("HEY-79: waking ceo with an order `prompt:session` queued is no failure, an
   const tool = toolExitingAsTold();
   wakeCeoThrough(tool, tool, "0");
   wakeCeoThrough(tool, tool, "2");
-  assert.deepEqual(JSON.parse(readFileSync(join(tool, "src/args"), "utf8")), ["prompt:session", "ceo", "2", "--needs-decision"]);
-  assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: { status?: number }) => error.status === 1);
+  const recorded = readFileSync(join(tool, "src/args"), "utf8");
+  assert.deepEqual(JSON.parse(recorded), ["prompt:session", "ceo", "2", "--needs-decision"]);
+  assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: ExitStatusError) => error.status === 1);
 });

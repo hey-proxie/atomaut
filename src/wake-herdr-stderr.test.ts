@@ -14,6 +14,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { ProbeOptions } from "./wake-herdr-stderr.types.ts";
 
 const HERDR_AGENTS = pathToFileURL(fileURLToPath(new URL("./agents/herdr-agents.ts", import.meta.url))).href;
 const HOST_UNITS = pathToFileURL(fileURLToPath(new URL("./host-units/gh-wrapper-and-notes.ts", import.meta.url))).href;
@@ -58,11 +59,11 @@ function refusedProbe(mode: string, code: string, message: string) {
  * @param driver the source of the child that runs, `DRIVER` by default
  */
 function probe(mode: string, body: string, driver: string = DRIVER) {
-  const dir = mkdtempSync(join(tmpdir(), "herdr-stderr-"));
-  return runProbeInDirectory({ dir, mode, body, driver });
+  const directory = mkdtempSync(join(tmpdir(), "herdr-stderr-"));
+  return runProbeInDirectory({ dir: directory, mode, body, driver });
 }
 
-function runProbeInDirectory({ dir, mode, body, driver }: { dir: string; mode: string; body: string; driver: string }) {
+function runProbeInDirectory({ dir, mode, body, driver }: ProbeOptions) {
   try {
     writeProbeScripts(dir, body, driver);
     return runProbeChild(dir, mode);
@@ -71,16 +72,16 @@ function runProbeInDirectory({ dir, mode, body, driver }: { dir: string; mode: s
   }
 }
 
-function writeProbeScripts(dir: string, body: string, driver: string) {
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s\\n' '${body}' >&2\nexit 1\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  writeFileSync(join(dir, "driver.mts"), driver);
+function writeProbeScripts(directory: string, body: string, driver: string) {
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\nprintf '%s\\n' '${body}' >&2\nexit 1\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
+  writeFileSync(join(directory, "driver.mts"), driver);
 }
 
-function runProbeChild(dir: string, mode: string) {
-  const child = spawnSync(process.execPath, [join(dir, "driver.mts"), mode], {
+function runProbeChild(directory: string, mode: string) {
+  const child = spawnSync(process.execPath, [join(directory, "driver.mts"), mode], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
+    env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` },
   });
   return { status: child.status, stdout: child.stdout, stderr: child.stderr };
 }
