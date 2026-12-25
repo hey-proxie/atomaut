@@ -8,21 +8,22 @@ import { ACKNOWLEDGEMENT } from "../../src/messaging/converse.ts";
 import { AUDIENCES } from "../../src/messaging/providers/provider-contract.ts";
 import { speaking, writtenFormProblems } from "../../src/messaging/answers/spoken.ts";
 import * as copies from "./contract-constants.ts";
-import { type FakeOptions, FakeProcesses } from "./fake-processes.ts";
+import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
-import { createVoiceProvider, type VoiceOptions } from "./index.ts";
-import { type Processes, realProcesses, realSleep } from "./seams.ts";
+import { createVoiceProvider } from "./index.ts";
+import type { Condition } from "./index.types.ts";
+import { realProcesses, realSleep } from "./seams.ts";
+import type { Processes } from "./seams.types.ts";
 import { firstSentenceOf, LEAD_IN_MS } from "./tts.ts";
 import { ACK_PHRASES, SLEEP_WORDS, Speaker, spokenWords, WAKE_PHRASES } from "./send.ts";
+import type { FrontSpeakerOptions, SignalInit, SpokenMessage, VoiceSetup } from "./send.types.ts";
 import { SpeechQueue } from "./queue.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-send-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let next = 0;
-
-type Setup = FakeOptions & { settings?: Record<string, unknown>; players?: string[]; over?: Partial<VoiceOptions> };
+const counter = { next: 0 };
 
 /**
  * A speaker with `ack` ("front" unless given) over the fakes of `setup`, telling `told` each reply it says, and hearing the person while `isHearing` says so.
@@ -32,35 +33,35 @@ type Setup = FakeOptions & { settings?: Record<string, unknown>; players?: strin
  * @param options.ack its `ack` setting
  * @param options.isHearing whether the person is talking
  */
-function frontSpeaker(setup: ReturnType<typeof voice>, told: string[], { ack = "front", isHearing = () => false }: { ack?: "front" | "spoken"; isHearing?: () => boolean } = {}): Speaker {
+function frontSpeaker(setup: ReturnType<typeof voice>, told: string[], { ack = "front", isHearing = () => false }: FrontSpeakerOptions = {}): Speaker {
   const settings = voiceSettings({ ack });
   const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: setup.servers.fetch, processes: setup.processes, findProgram: (name: string) => `/bin/${name}`, temporaryDirectory: setup.temporaryDirectory };
   const queue = new SpeechQueue({ directory: join(setup.stateDir, "voice"), now: Date.now, isAlive: setup.processes.isAlive });
-  return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing, told: (reply) => told.push(reply) });
+  return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing, told: (reply) => { told.push(reply); } });
 }
 
 /**
  * A voice over fake programs and servers, with a state and a temporary directory of its own, of the plugin's `settings`, the `players` on PATH and what a test puts
  * `over` the rest; `options` are the fake programs'. `another` is a second process of the same user.
  */
-function voice({ settings = {}, players = ["ffplay", "afplay"], over = {}, ...options }: Setup = {}) {
-  const stateDir = join(scratch, `state-${next}`);
-  const temporaryDirectory = mkdtempSync(join(scratch, `tmp-${next++}-`));
+function voice({ settings = {}, players = ["ffplay", "afplay"], over = {}, ...options }: VoiceSetup = {}) {
+  const stateDirectory = join(scratch, `state-${counter.next}`);
+  const temporaryDirectory = mkdtempSync(join(scratch, `tmp-${counter.next++}-`));
   const processes = new FakeProcesses(options);
   const servers = fakeServers();
   const logged: string[] = [];
   const another = () => createVoiceProvider({
-    settings: voiceSettings(settings), fetch: servers.fetch, processes, findProgram: (name) => (players.includes(name) ? `/bin/${name}` : null), stateDir,
-    temporaryDirectory, now: Date.now, sleep: realSleep, log: (line) => logged.push(line), program: { binary: "/opt/node", pid: process.pid }, ...over,
+    settings: voiceSettings(settings), fetch: servers.fetch, processes, findProgram: (name) => (players.includes(name) ? `/bin/${name}` : null), stateDir: stateDirectory,
+    temporaryDirectory, now: Date.now, sleep: realSleep, log: (line) => { logged.push(line); }, program: { binary: "/opt/node", pid: process.pid }, ...over,
   });
-  return { provider: another(), another, processes, servers, logged, stateDir, temporaryDirectory };
+  return { provider: another(), another, processes, servers, logged, stateDir: stateDirectory, temporaryDirectory };
 }
 
 /** The bytes of `LEAD_IN_MS` of Kokoro's 24 kHz 16-bit mono PCM. */
 const LEAD_IN_BYTES = (24_000 * LEAD_IN_MS / 1000) * 2;
 
-const until = async (condition: () => boolean) => {
-  for (let tries = 0; !condition(); tries += 1) {
+const until = async (isMet: Condition) => {
+  for (let tries = 0; !isMet(); tries += 1) {
     assert.ok(tries < 400, "the condition never held");
     await realSleep(5);
   }
@@ -74,11 +75,13 @@ test("the copies of core's values are core's values", () => {
 test("the copies of core's two patterns refuse exactly what core calls written form", async () => {
   const { provider } = voice({ settings: { speak: false } });
   const samples = [
-    "see https://example.com/x", "HTTP://EXAMPLE.COM.", "(http://a.b)", "https:// alone", "www.example.com", "done\nas of 10:00Z", "as of 10:00Z ", "done as of 10:00Z",
+    "see https://example.com/x", "HTTP://EXAMPLE.COM.",
+    // eslint-disable-next-line unicorn/prefer-https -- the copies of core's patterns are checked on plain http text too, which core refuses the same way
+    "(http://a.b)", "https:// alone", "www.example.com", "done\nas of 10:00Z", "as of 10:00Z ", "done as of 10:00Z",
     "as of 10:00Z and more", "done\nas of 10:00", "plain words",
   ];
   for (const text of samples) {
-    const isRefused = await provider.send({ text }).then(() => false, () => true);
+    const isRefused = await isRejected(provider.send({ text }));
     assert.equal(isRefused, writtenFormProblems(text).length > 0, JSON.stringify(text));
   }
 });
@@ -116,13 +119,34 @@ test("a reply that cannot be spoken rejects, so that it is not recorded as deliv
   await until(() => broken.processes.started.length === 1);
   broken.processes.started[0].end(1);
   await assert.rejects(sending, /ffplay exited with 1/);
-  assert.equal((await broken.another().send({ text: "" }).catch((error: Error) => error.message)), "voice: there is no text to say");
+  const emptyMessage = await messageOfRejection(broken.another().send({ text: "" }));
+  assert.equal(emptyMessage, "voice: there is no text to say");
 });
+
+/** Whether `promise` rejects. */
+async function isRejected(promise: Promise<unknown>): Promise<boolean> {
+  try {
+    await promise;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** The message of the error that `promise` rejects with: the empty string when it resolves. */
+async function messageOfRejection(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
 
 test("a reply with time stamps and links is spoken with neither read aloud", async () => {
   const { provider, servers } = voice();
   const written = "**HEY-70** is [ready](https://github.com/x/y/pull/1) since 14:05Z (https://linear.app/a/HEY-70).\nSee www.example.com and `snake_case` at 2026-12-14T09:00:00Z.\nas of 14:06Z";
-  await speaking(provider.capabilities, (message: { text: string }) => provider.send(message))({ text: written });
+  await speaking(provider.capabilities, (message: SpokenMessage) => provider.send(message))({ text: written });
   const said = servers.spoken().join(" ");
   assert.doesNotMatch(said, /http|www|\/\/|\d{1,2}:\d{2}|as of|[*`\[\]]/);
   assert.match(said, /HEY-70 is ready since/);
@@ -141,7 +165,8 @@ test("a send refuses what it cannot say: a link, a trailing stamp, too long a te
   await assert.rejects(provider.send({ text: "done\nas of 10:00Z" }), /holds a URL or a time stamp/);
   await assert.rejects(provider.send({ text: "a".repeat(601) }), /601 characters/);
   await assert.rejects(provider.send({ text: "hello", audience: "everybody" }), /"everybody" is not an audience/);
-  assert.equal((await provider.send({ text: "hello", audience: "announcement" })).audience, "announcement");
+  const announced = await provider.send({ text: "hello", audience: "announcement" });
+  assert.equal(announced.audience, "announcement");
   assert.equal(processes.started.length, 1);
 });
 
@@ -151,7 +176,8 @@ test("the listener's acknowledgement is a short sound and not a sentence, and no
   assert.deepEqual(on.processes.started.map(({ program, args }) => [program, args[0]]), [["afplay", "/System/Library/Sounds/Tink.aiff"]]);
   assert.deepEqual(on.servers.requests, []);
   const off = voice({ settings: { earcons: false } });
-  assert.match((await off.provider.send({ text: ACKNOWLEDGEMENT })).messageRef, /^voice-\d+-1$/);
+  const silentAck = await off.provider.send({ text: ACKNOWLEDGEMENT });
+  assert.match(silentAck.messageRef, /^voice-\d+-1$/);
   assert.equal(off.processes.started.length, 0);
 });
 
@@ -189,8 +215,15 @@ test("a sound never waits its turn: while something plays it is left out, so a m
   const { provider, processes } = voice({ playMs: () => Infinity });
   const reply = provider.send({ text: "a long reply" });
   await until(() => processes.started.length === 1);
-  const acknowledged = provider.send({ text: ACKNOWLEDGEMENT }).then(() => "sent");
-  assert.equal(await Promise.race([acknowledged, realSleep(500).then(() => "waiting")]), "sent");
+  const acknowledged = (async () => {
+    await provider.send({ text: ACKNOWLEDGEMENT });
+    return "sent";
+  })();
+  const waited = (async () => {
+    await realSleep(500);
+    return "waiting";
+  })();
+  assert.equal(await Promise.race([acknowledged, waited]), "sent");
   processes.started[0].end(0);
   await reply;
   await realSleep(150);
@@ -219,13 +252,15 @@ test("two processes never speak over each other: the second waits for the first"
 });
 
 test("an interrupt from another process kills the player and drops what was queued, within the contract's deadline", async () => {
-  const { provider, another, processes, servers, stateDir } = voice({ playMs: () => Infinity });
+  const { provider, another, processes, servers, stateDir: stateDirectory } = voice({ playMs: () => Infinity });
   const playing = provider.send({ text: "first" });
-  await until(() => processes.started.length === 1 && existsSync(join(stateDir, "voice", "player.json")));
+  await until(() => processes.started.length === 1 && existsSync(join(stateDirectory, "voice", "player.json")));
   const queued = provider.send({ text: "second" });
   const from = Date.now();
   await another().interrupt?.();
-  assert.deepEqual([(await playing).interrupted, (await queued).interrupted], [true, true]);
+  const playedOut = await playing;
+  const queuedOut = await queued;
+  assert.deepEqual([playedOut.interrupted, queuedOut.interrupted], [true, true]);
   assert.ok(Date.now() - from < 1000);
   assert.deepEqual(processes.signals, [[processes.started[0].pid, "SIGTERM"]]);
   assert.deepEqual([servers.spoken(), processes.started.length], [["first"], 1]);
@@ -245,12 +280,13 @@ test("the reply file of a player that another process stopped is removed by the 
 });
 
 test("an interrupt never removes a file this plugin did not make", async () => {
-  const { provider, stateDir } = voice();
+  const { provider, stateDir: stateDirectory } = voice();
   const bystander = join(scratch, "reply.wav");
   writeFileSync(bystander, "not ours");
   const sending = provider.send({ text: "hello" });
-  const queue = join(stateDir, "voice");
-  const { id } = JSON.parse(readFileSync(join(queue, readdirSync(queue)[0]), "utf8"));
+  const queue = join(stateDirectory, "voice");
+  const firstName = readdirSync(queue)[0];
+  const { id } = JSON.parse(readFileSync(join(queue, firstName), "utf8"));
   writeFileSync(join(queue, "player.json"), JSON.stringify({ ticket: id, pid: 1, file: bystander }));
   await provider.interrupt?.();
   await sending;
@@ -258,16 +294,17 @@ test("an interrupt never removes a file this plugin did not make", async () => {
 });
 
 test("an interrupt while Kokoro is still answering cancels the reply", async () => {
-  let requested = false;
-  const slow = (async (_url: string, init: { signal: AbortSignal }) => {
-    requested = true;
+  let isRequested = false;
+  const slow = (async (_url: string, init: SignalInit) => {
+    isRequested = true;
     return new Promise<Response>((_resolve, reject) => { init.signal.addEventListener("abort", () => reject(init.signal.reason)); });
   }) as unknown as typeof fetch;
   const { provider, processes } = voice({ over: { fetch: slow } });
   const sending = provider.send({ text: "slow" });
-  await until(() => requested);
+  await until(() => isRequested);
   await provider.interrupt?.();
-  assert.equal((await sending).interrupted, true);
+  const cutOut = await sending;
+  assert.equal(cutOut.interrupted, true);
   assert.equal(processes.started.length, 0);
 });
 
@@ -298,12 +335,13 @@ test("with the real programs: ffplay is fed the audio on its input, and an inter
   assert.equal(readFileSync(received, "latin1"), `${"\0".repeat(LEAD_IN_BYTES)}AAAAA`, "the lead-in's silence, then the speech");
   script("exec sleep 30");
   const sending = provider.send({ text: "cut off" });
-  const stateFile = join(scratch, `state-${next - 1}`, "voice", "player.json");
+  const stateFile = join(scratch, `state-${counter.next - 1}`, "voice", "player.json");
   await until(() => existsSync(stateFile));
   const { pid } = JSON.parse(readFileSync(stateFile, "utf8"));
   assert.equal(realProcesses.isAlive(pid), true);
   await provider.interrupt?.();
-  assert.equal((await sending).interrupted, true);
+  const finalOut = await sending;
+  assert.equal(finalOut.interrupted, true);
   assert.equal(realProcesses.isAlive(pid), false);
 });
 
@@ -352,12 +390,12 @@ test("ack front: the front's sentence is the acknowledgement, the plain phrase i
 
 test("a reply waits while the person is still talking, and is said once they stop", async () => {
   const setup = voice();
-  let talking = true;
-  const speaker = frontSpeaker(setup, [], { isHearing: () => talking });
+  let isTalking = true;
+  const speaker = frontSpeaker(setup, [], { isHearing: () => isTalking });
   const sent = speaker.send({ text: "The ticket is in the backlog." });
   await realSleep(300);
   assert.deepEqual(setup.servers.spoken(), [], "nothing is synthesised or played while they talk");
-  talking = false;
+  isTalking = false;
   await sent;
   assert.deepEqual(setup.servers.spoken().join(" ").includes("backlog"), true);
 });

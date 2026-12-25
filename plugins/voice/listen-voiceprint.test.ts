@@ -48,8 +48,10 @@ test("over a reply, the enrolled voice cuts it once it has talked long enough to
   }, { isEnrolledVoice, ...OVER_THE_REPLY });
 });
 
+/** Whether `words` are long enough to tell the enrolled voice by: six or more of them. */
+const isLongEnough = (words: string | null): boolean => words !== null && words.split(" ").length >= 6;
+
 test("over a reply, the enrolled voice that is not told on its first 700 ms is checked again as it goes on, and cuts the reply once it is", async () => {
-  const told = (words: string | null): boolean => words !== null && words.split(" ").length >= 6;
   await listen(async (room, did) => {
     room.playing(true);
     await room.talk("could you stop", VERIFIED_BARGE_IN_MS);
@@ -57,5 +59,5 @@ test("over a reply, the enrolled voice that is not told on its first 700 ms is c
     await room.talk("could you stop there and go back", VERIFIED_BARGE_IN_MS);
     assert.deepEqual(did, ["interrupt"], "checked again on more of the voice, and cut");
     await room.hush();
-  }, { isEnrolledVoice: told, ...OVER_THE_REPLY });
+  }, { isEnrolledVoice: isLongEnough, ...OVER_THE_REPLY });
 });

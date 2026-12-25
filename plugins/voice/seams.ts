@@ -4,24 +4,13 @@
  *
  * Every program is started without waiting on it, and its pid is held: an interrupt has to kill the player another process started.
  */
-import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
-import type { EventEmitter } from "node:events";
-
-/** What is used of a `ChildProcess`. */
-export type Child = Pick<ChildProcess, "pid" | "stdin" | "stdout" | "stderr" | "kill"> & Pick<EventEmitter, "once">;
-
-export type Processes = Readonly<{
-  spawn: (file: string, args: readonly string[], options: SpawnOptions) => Child;
-  isAlive: (pid: number) => boolean;
-  signal: (pid: number, signal: NodeJS.Signals) => void;
-}>;
-
-export type Sleep = (ms: number) => Promise<void>;
+import { type SpawnOptions, spawn } from "node:child_process";
+import type { Child, Processes, Release, Sleep } from "./seams.types.ts";
 
 export const realSleep: Sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const realProcesses: Processes = Object.freeze({
-  spawn: (file: string, args: readonly string[], options: SpawnOptions) => spawn(file, [...args], options),
+  spawn: (file: string, commandArguments: readonly string[], options: SpawnOptions) => spawn(file, [...commandArguments], options),
   isAlive: (pid: number) => pid === process.pid || isThere(pid),
   signal: signalProcess,
 });
@@ -61,7 +50,7 @@ export function exitOf(child: Child): Promise<number | null> {
 }
 
 /** Kills `child` when `signal` aborts. The returned release forgets the signal and kills a child that is still running. */
-export function killOnAbort(child: Child, signal: AbortSignal | undefined): () => void {
+export function killOnAbort(child: Child, signal: AbortSignal | undefined): Release {
   const stop = () => { child.kill(); };
   signal?.addEventListener("abort", stop, { once: true });
   if (signal?.aborted === true) stop();

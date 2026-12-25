@@ -3,9 +3,8 @@
  * module: a Whisper that hears and a Kokoro that speaks only what a test tells them, for the voice plugin's tests (HEY-70)
  */
 
-export type Heard = Readonly<{ url: string; redirect: RequestRedirect | undefined; speech?: { input: string; voice: string; response_format: string }; form?: FormData }>;
+import type { Heard, Servers } from "./fake-servers.types.ts";
 
-type Servers = Readonly<{ transcript?: () => string; bytesPerChar?: number }>;
 
 /** The two servers. `options` say what Whisper hears (`transcript`) and how many bytes Kokoro answers for each character (`bytesPerChar`). */
 export function fakeServers(options: Servers = {}) {

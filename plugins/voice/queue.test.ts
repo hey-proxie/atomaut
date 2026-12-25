@@ -8,10 +8,24 @@ import { SpeechQueue, STALE_AFTER_MS } from "./queue.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-queue-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let next = 0;
+const counter = { next: 0 };
 
-function queues({ dead = new Set<number>(), clock = { now: 1_000 } } = {}) {
-  const directory = join(scratch, `queue-${next++}`);
+/**
+ * A string order by code units, as `sort` orders strings, for `toSorted`.
+ * @param first the string that sorts first, if it does
+ * @param second the string it is compared with
+ */
+const byCodeUnits = (first: string, second: string): number => (first < second ? -1 : Number(first > second));
+
+/** The keys of the JSON object in the file at `path`, sorted. */
+function keysOf(path: string): string[] {
+  return Object.keys(JSON.parse(readFileSync(path, "utf8"))).toSorted(byCodeUnits);
+}
+
+function queues() {
+  const directory = join(scratch, `queue-${counter.next++}`);
+  const dead = new Set<number>();
+  const clock = { now: 1_000 };
   const open = (pid: number) => new SpeechQueue({ directory, pid, now: () => clock.now, isAlive: (other) => !dead.has(other) });
   return { directory, clock, dead, first: open(11), second: open(22) };
 }
@@ -35,7 +49,7 @@ test("the files are the user's alone and hold no text", () => {
   assert.equal(files.length, 2);
   for (const file of files) {
     assert.equal(statSync(join(directory, file)).mode & 0o777, 0o600);
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(directory, file), "utf8"))).sort(), file === "player.json" ? ["pid", "ticket"] : ["at", "id", "pid"]);
+    assert.deepEqual(keysOf(join(directory, file)), file === "player.json" ? ["pid", "ticket"] : ["at", "id", "pid"]);
   }
 });
 
@@ -104,7 +118,7 @@ test("HEY-72: a sound the voice helper plays is on record with its sender's pid 
   const { directory, first, second } = queues();
   first.claim().playingInHelper(77);
   const onRecord = JSON.parse(readFileSync(join(directory, "player.json"), "utf8")) as Record<string, unknown>;
-  assert.deepEqual([Object.keys(onRecord).sort(), onRecord.pid, onRecord.helper, second.isPlaying()], [["helper", "pid", "ticket"], 77, true, true]);
+  assert.deepEqual([Object.keys(onRecord).toSorted(byCodeUnits), onRecord.pid, onRecord.helper, second.isPlaying()], [["helper", "pid", "ticket"], 77, true, true]);
   const player = second.clear();
   assert.deepEqual([player?.helper, player?.pid, player?.file], [true, 77, undefined]);
   assert.equal(second.isPlaying(), false);

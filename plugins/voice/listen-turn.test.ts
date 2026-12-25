@@ -13,7 +13,7 @@ test("the model hears a finished turn: it ends after a short pause, long before 
     await room.talk("copy the command onto my clipboard", 900);
     await room.quiet(TURN_CHECK_MS + 200);
     assert.deepEqual(forwarded(seen), ["forward copy the command onto my clipboard"], "ended on the model's word");
-  }, { endSilenceMs: 3000, quickEndMs: 1400, finishedTurn: async (words) => words !== "hey claude" ? true : null });
+  }, { endSilenceMs: 3000, quickEndMs: 1400, finishedTurn: async (words) => words === "hey claude" ? null : true });
   assert.ok(did.includes("turn asked copy the command onto my clipboard"), did.join(", "));
   assert.equal(transcribed, 2, "hey claude once, the request once: no quick-end transcript");
 });

@@ -8,13 +8,12 @@
  */
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { MicrophoneState, ReadTextFile } from "./microphone-state.types.ts";
 import { PRIVATE_FILE } from "./queue-files.ts";
 import { reasonOf } from "./reason.ts";
 
 export const MICROPHONE_FILE = "microphone.json";
 const PRIVATE_DIRECTORY = 0o700;
-
-export type MicrophoneState = Readonly<{ state: "silent" | "hearing"; binary: string; pid: number; at: string }>;
 
 /** Records `state` in `directory`, renamed into place whole so that doctor never reads half of it. Answers why it could not, or null: the record is for doctor, and a listener that cannot write it still listens. */
 export function recordMicrophoneState(directory: string, state: MicrophoneState): string | null {
@@ -45,9 +44,10 @@ function writeWhole(directory: string, state: MicrophoneState): void {
 }
 
 /** What the listener last recorded in `directory`, read through `readFile`, which throws for a file that is not there; null when it never has, or the file is not a state. */
-export function readMicrophoneState(directory: string, readFile: (path: string) => string): MicrophoneState | null {
+export function readMicrophoneState(directory: string, readFile: ReadTextFile): MicrophoneState | null {
   try {
-    return stateOf(JSON.parse(readFile(join(directory, MICROPHONE_FILE))));
+    const text = readFile(join(directory, MICROPHONE_FILE));
+    return stateOf(JSON.parse(text));
   } catch {
     return null;
   }

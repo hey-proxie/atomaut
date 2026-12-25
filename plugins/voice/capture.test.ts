@@ -1,7 +1,9 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Capture, captureArgs, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
+import { captureArguments, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
+import type { Capture, CaptureOptions, WatchedOptions, WithLength } from "./capture.types.ts";
+import type { RefusalError } from "./index.types.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
@@ -17,19 +19,20 @@ const framesOf = (count: number, sample: number) => {
 };
 
 /** A capture of the program at `binary`, with what `extra` replaces, that tells what the microphone does, in order. */
-function watched(binary = "/opt/homebrew/opt/node/bin/node", extra: Partial<Capture> = {}) {
+function watched({ binary = "/opt/homebrew/opt/node/bin/node", extra = {} }: WatchedOptions = {}) {
   const told: string[] = [];
-  return { told, ...capture([], { binary, onSilence: () => told.push("silent"), onHearing: () => told.push("hearing"), ...extra }) };
+  return { told, ...capture({ extra: { binary, onSilence: () => { told.push("silent"); }, onHearing: () => { told.push("hearing"); }, ...extra } }) };
 }
 
-function capture(missing: string[] = [], extra: Partial<Capture> = {}) {
+function capture({ missing = [], extra = {} }: CaptureOptions = {}) {
   const processes = new FakeProcesses({ missing });
   const controller = new AbortController();
   const logged: string[] = [];
   const slept: number[] = [];
   const frames: Int16Array[] = [];
   const done = (async () => {
-    for await (const frame of captureFrames({ device: "0", processes, signal: controller.signal, log: (line) => logged.push(line), sleep: async (ms) => { slept.push(ms); }, ...extra })) frames.push(frame);
+    const chunks = captureFrames({ device: "0", processes, signal: controller.signal, log: (line) => { logged.push(line); }, sleep: async (ms) => { slept.push(ms); }, ...extra });
+    for await (const frame of chunks) { frames.push(frame); }
   })();
   return { processes, controller, logged, slept, frames, done };
 }
@@ -40,13 +43,13 @@ const running = async (started: Started[], count: number) => {
 };
 
 test("ffmpeg records 16 kHz mono PCM from the avfoundation audio device onto its output, never into a file", () => {
-  assert.deepEqual(captureArgs("2"), ["-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", ":2", "-ar", "16000", "-ac", "1", "-f", "s16le", "-"]);
+  assert.deepEqual(captureArguments("2"), ["-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", ":2", "-ar", "16000", "-ac", "1", "-f", "s16le", "-"]);
 });
 
 test("its output is read as frames of 30 ms however it is cut into chunks, and abort kills it", async () => {
   const { processes, controller, frames, done } = capture();
   const ffmpeg = await running(processes.started, 1);
-  assert.deepEqual([ffmpeg.program, ffmpeg.args], ["ffmpeg", captureArgs("0")]);
+  assert.deepEqual([ffmpeg.program, ffmpeg.args], ["ffmpeg", captureArguments("0")]);
   const audio = Buffer.alloc(FRAME_BYTES * 2 + 10);
   audio.writeInt16LE(1234, FRAME_BYTES);
   ffmpeg.stdout.write(audio.subarray(0, 7));
@@ -71,8 +74,8 @@ test("an ffmpeg that exits is started again after a second, with what it said", 
 });
 
 test("no ffmpeg is a refusal and not a loop", async () => {
-  const { done, slept } = capture(["ffmpeg"]);
-  await assert.rejects(done, (error: Error & { refusal?: boolean }) => error.refusal === true && /ffmpeg is not on PATH/.test(error.message));
+  const { done, slept } = capture({ missing: ["ffmpeg"] });
+  await assert.rejects(done, (error: RefusalError) => error.refusal === true && /ffmpeg is not on PATH/.test(error.message));
   assert.deepEqual(slept, []);
 });
 
@@ -93,7 +96,10 @@ test("100 frames of nothing but zeros, 3 s, end the run, say which device gave t
 
 test("the same silence in the next run says nothing new, and the process is never ended: it keeps trying every 30 s", async () => {
   const { processes, controller, told, logged, slept, done } = watched();
-  for (const run of [1, 2]) (await running(processes.started, run)).stdout.write(framesOf(SILENT_FRAMES, 0));
+  for (const run of [1, 2]) {
+    const ffmpeg = await running(processes.started, run);
+    ffmpeg.stdout.write(framesOf(SILENT_FRAMES, 0));
+  }
   await running(processes.started, 3);
   assert.deepEqual([told, logged.length, slept.reduce((sum, piece) => sum + piece, 0)], [["silent"], 1, 2 * SILENT_RETRY_MS]);
   controller.abort();
@@ -131,7 +137,8 @@ test("99 frames of zeros and then a sound are not silence: nothing is killed, sa
 
 test("it works as before with no one listening for silence or hearing", async () => {
   const { processes, controller, slept, done } = capture();
-  (await running(processes.started, 1)).stdout.write(framesOf(SILENT_FRAMES, 0));
+  const first = await running(processes.started, 1);
+  first.stdout.write(framesOf(SILENT_FRAMES, 0));
   await running(processes.started, 2);
   assert.equal(slept.reduce((sum, piece) => sum + piece, 0), SILENT_RETRY_MS);
   controller.abort();
@@ -143,9 +150,11 @@ test("a stop during the 30 s wait ends it at once, not after the whole of it", a
   const slept: number[] = [];
   const processes = new FakeProcesses();
   const done = (async () => {
-    for await (const frame of captureFrames({ device: "0", processes, signal: controller.signal, log: () => {}, sleep: async (ms) => { slept.push(ms); if (slept.length === 3) controller.abort(); } })) void frame;
+    const chunks = captureFrames({ device: "0", processes, signal: controller.signal, log: () => {}, sleep: async (ms) => { slept.push(ms); if (slept.length === 3) controller.abort(); } });
+    for await (const frame of chunks) void frame;
   })();
-  (await running(processes.started, 1)).stdout.write(framesOf(SILENT_FRAMES, 0));
+  const first = await running(processes.started, 1);
+  first.stdout.write(framesOf(SILENT_FRAMES, 0));
   await done;
   assert.deepEqual(slept, [1000, 1000, 1000], "three pieces of a second, and then the abort");
 });
@@ -158,7 +167,7 @@ test("digital silence is 3 s: the ticket's number, and not whatever the constant
 /** A capture from the voice helper at `/Users/me/…/VoiceHelper.app`, over a `FakeProcesses` that records any program started, with what `extra` replaces. */
 function helperCapture(extra: Partial<Capture> = {}) {
   const { helper, runs } = helperOf();
-  const world = capture([], { helper, binary: "/Users/me/Library/Application Support/agent-org/VoiceHelper.app", ...extra });
+  const world = capture({ extra: { helper, binary: "/Users/me/Library/Application Support/agent-org/VoiceHelper.app", ...extra } });
   return { ...world, runs };
 }
 
@@ -194,7 +203,7 @@ class Run {
 
   async *chunks(): AsyncGenerator<Buffer> {
     for (let item = await this.#next(); item !== null; item = await this.#next()) {
-      if (item instanceof Error) throw item;
+      if (Error.isError(item)) throw item;
       yield item;
     }
   }
@@ -210,7 +219,7 @@ class Run {
   }
 }
 
-const runAt = async (runs: { length: number }, count: number) => {
+const runAt = async (runs: WithLength, count: number) => {
   while (runs.length < count) await settle();
 };
 
@@ -256,14 +265,14 @@ test("HEY-72: a helper that cannot be reached is said and tried again, but one t
   await runAt(runs, 2);
   assert.deepEqual(logged, ["voice: the voice helper could not record: the voice helper did not answer; starting it again in 1 s"]);
   runs[1].fail(Object.assign(new Error("voice: VoiceHelper.app is not built"), { refusal: true }));
-  await assert.rejects(done, (error: Error & { refusal?: boolean }) => error.refusal === true && /not built/.test(error.message));
+  await assert.rejects(done, (error: RefusalError) => error.refusal === true && /not built/.test(error.message));
   controller.abort();
 });
 
 test("HEY-72: 3 s of zeros from the helper are a missing grant, naming the app and not node, told once, and the capture waits 30 s before it asks again", async () => {
   const { helper, runs } = helperOf();
   const app = "/Users/me/Library/Application Support/agent-org/VoiceHelper.app";
-  const { controller, told, logged, slept, done } = watched(app, { helper });
+  const { controller, told, logged, slept, done } = watched({ binary: app, extra: { helper } });
   await runAt(runs, 1);
   runs[0].write(framesOf(SILENT_FRAMES, 0));
   await runAt(runs, 2);

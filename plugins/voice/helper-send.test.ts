@@ -8,40 +8,40 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ACKNOWLEDGEMENT } from "../../src/messaging/converse.ts";
-import { FAKE_APP, type FakeHelperOptions, helperWorld } from "./fake-helper.ts";
+import { FAKE_APP, helperWorld } from "./fake-helper.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { HelperClient } from "./helper-client.ts";
+import type { Condition, TextCarrier } from "./index.types.ts";
 import { createVoiceProvider } from "./index.ts";
 import { FRAME_MS, VAD } from "./levels.ts";
 import { BARGE_IN_MS } from "./listen.ts";
 import { realSleep } from "./seams.ts";
 import { LEAD_IN_MS } from "./tts.ts";
 import { voiceSettings } from "./settings.ts";
+import type { Heard, VoiceSetup } from "./helper-send.types.ts";
 
-const until = async (condition: () => boolean) => {
-  for (let tries = 0; !condition(); tries += 1) {
+const until = async (isMet: Condition) => {
+  for (let tries = 0; !isMet(); tries += 1) {
     assert.ok(tries < 600, "the condition never held");
     await realSleep(5);
   }
 };
 
-type Heard = Readonly<{ intents: string[]; forwarded: string[] }>;
-
 /** A voice provider over a fake helper, with `settings` of the project's `messaging`, and `options`: a Whisper that hears `transcript`, and the helper's own. Nothing but `open` can be started: any other program is a failure of the test. */
-function voice(settings: Record<string, unknown> = {}, { transcript = "", ...options }: FakeHelperOptions & { transcript?: string } = {}) {
+function voice({ settings = {}, transcript = "", ...options }: VoiceSetup = {}) {
   const world = helperWorld(options);
   const logged: string[] = [];
   const servers = fakeServers({ transcript: () => transcript });
   const provider = createVoiceProvider({
     settings: voiceSettings({ capture: "helper", ...settings }), fetch: servers.fetch, processes: world.processes, findProgram: () => null, stateDir: world.stateDir,
-    temporaryDirectory: world.stateDir, now: Date.now, sleep: realSleep, log: (line) => logged.push(line), program: { binary: FAKE_APP, pid: process.pid }, helper: world.client,
+    temporaryDirectory: world.stateDir, now: Date.now, sleep: realSleep, log: (line) => { logged.push(line); }, program: { binary: FAKE_APP, pid: process.pid }, helper: world.client,
   });
   const controller = new AbortController();
   const heard: Heard = { intents: [], forwarded: [] };
   const listening = () => provider.listen?.({
     inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: (ms) => realSleep(Math.min(ms, 5)), signal: controller.signal,
-    onForward: (accepted) => { heard.forwarded.push((accepted as { text?: string }).text ?? ""); },
+    onForward: (accepted) => { heard.forwarded.push((accepted as TextCarrier).text ?? ""); },
     onIntent: ({ kind }) => { heard.intents.push(kind); },
   });
   const programs = () => world.processes.started.map(({ program }) => program);
@@ -78,16 +78,16 @@ test("an earcon is a system sound the helper plays by path, so that its echo is 
 });
 
 test("with earcons off, nothing is played for the acknowledgement; with speak off, the helper is not even started", async () => {
-  const quiet = voice({ earcons: false });
+  const quiet = voice({ settings: { earcons: false } });
   await quiet.provider.send({ text: ACKNOWLEDGEMENT });
   assert.deepEqual([quiet.helper.requests, quiet.programs()], [[], []]);
-  const logged = voice({ speak: false });
+  const logged = voice({ settings: { speak: false } });
   await logged.provider.send({ text: "Done." });
   assert.deepEqual([logged.helper.requests, logged.programs(), logged.logged], [[], [], ["voice: not spoken: Done."]]);
 });
 
 test("interrupt tells the helper to stop and ends the send as interrupted, and signals no pid: the one on record is the sender's own", async () => {
-  const { provider, helper, processes, isRecorded } = voice({}, { playMs: Infinity });
+  const { provider, helper, processes, isRecorded } = voice({ playMs: Infinity });
   const sending = provider.send({ text: "A long reply that goes on." });
   await until(() => helper.plays === 1 && isRecorded());
   await provider.interrupt?.();
@@ -97,7 +97,7 @@ test("interrupt tells the helper to stop and ends the send as interrupted, and s
 });
 
 test("an interrupt from another process of the same user stops the reply this one is playing", async () => {
-  const { provider, helper, stateDir, processes, servers } = voice({}, { playMs: Infinity });
+  const { provider, helper, stateDir, processes, servers } = voice({ playMs: Infinity });
   const other = createVoiceProvider({
     settings: voiceSettings({ capture: "helper" }), fetch: servers.fetch, processes, findProgram: () => null, stateDir, temporaryDirectory: stateDir, now: Date.now, sleep: realSleep,
     log: () => {}, program: { binary: FAKE_APP, pid: process.pid }, helper: new HelperClient({ app: FAKE_APP, socket: helper.socket, processes, sleep: () => realSleep(2), exists: () => true }),
@@ -106,12 +106,13 @@ test("an interrupt from another process of the same user stops the reply this on
   await until(() => helper.plays === 1);
   await until(() => existsSync(join(stateDir, "voice", "player.json")));
   await other.interrupt?.();
-  assert.equal((await sending).interrupted, true);
+  const sentOut = await sending;
+  assert.equal(sentOut.interrupted, true);
   assert.equal(helper.plays, 0);
 });
 
 test("a reply that is cut once it plays ends at the helper too, with nothing left playing", async () => {
-  const { provider, helper, isRecorded } = voice({}, { playMs: Infinity });
+  const { provider, helper, isRecorded } = voice({ playMs: Infinity });
   const sending = provider.send({ text: "One." });
   await until(() => helper.plays === 1 && isRecorded());
   await provider.interrupt?.();
@@ -122,7 +123,7 @@ test("a reply that is cut once it plays ends at the helper too, with nothing lef
 
 test("with the helper an absent duplex is full, and the provider says so", () => {
   assert.equal(voice().provider.capabilities.duplex, "full");
-  assert.equal(voice({ duplex: "half" }).provider.capabilities.duplex, "half");
+  assert.equal(voice({ settings: { duplex: "half" } }).provider.capabilities.duplex, "half");
 });
 
 test("a helper is given if and only if capture is helper", () => {
@@ -133,7 +134,7 @@ test("a helper is given if and only if capture is helper", () => {
 });
 
 test("the listener hears from the helper's capture stream, not from ffmpeg, and forwards what the person says awake", async () => {
-  const world = voice({}, { transcript: "hey claude what is ready" });
+  const world = voice({ transcript: "hey claude what is ready" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.helper.speak(Buffer.concat([speech(30), silence(UTTERANCE_END)]));
@@ -145,7 +146,7 @@ test("the listener hears from the helper's capture stream, not from ffmpeg, and 
 });
 
 test("a person who talks over the reply stops it, without waiting for the utterance to end, and the liaison is not interrupted", async () => {
-  const world = voice({}, { playMs: Infinity, transcript: "what about the other one" });
+  const world = voice({ playMs: Infinity, transcript: "what about the other one" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   const sending = world.provider.send({ text: "A long reply that goes on and on." });
@@ -153,7 +154,8 @@ test("a person who talks over the reply stops it, without waiting for the uttera
   const talking = BARGE_IN_MS / 30 + 2;
   world.helper.speak(speech(talking));
   await until(() => world.helper.of("stop").length > 0);
-  assert.equal((await sending).interrupted, true, "the reply was cut while the person was still talking");
+  const cutSent = await sending;
+  assert.equal(cutSent.interrupted, true, "the reply was cut while the person was still talking");
   await until(() => world.helper.plays === 0);
   world.helper.speak(silence(UTTERANCE_END));
   await realSleep(60);
@@ -163,21 +165,22 @@ test("a person who talks over the reply stops it, without waiting for the uttera
 });
 
 test("a stop phrase over the reply stops it and sends the stop intent", async () => {
-  const world = voice({}, { playMs: Infinity, transcript: "stop" });
+  const world = voice({ playMs: Infinity, transcript: "stop" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   const sending = world.provider.send({ text: "A long reply that goes on and on." });
   await until(() => world.helper.plays === 1 && world.isRecorded());
   world.helper.speak(Buffer.concat([speech(BARGE_IN_MS / 30 + 6), silence(UTTERANCE_END)]));
   await until(() => world.heard.intents.length === 1);
-  assert.deepEqual([(await sending).interrupted, world.heard.intents], [true, ["stop"]]);
+  const stopSent = await sending;
+  assert.deepEqual([stopSent.interrupted, world.heard.intents], [true, ["stop"]]);
   await until(() => world.helper.plays === 0);
   world.controller.abort();
   await done;
 });
 
 test("what the reply itself leaves in the microphone, under the raised threshold, is not taken as input", async () => {
-  const world = voice({}, { playMs: Infinity, transcript: "hey claude do something" });
+  const world = voice({ playMs: Infinity, transcript: "hey claude do something" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   const sending = world.provider.send({ text: "A long reply that goes on and on." });
@@ -194,7 +197,7 @@ test("what the reply itself leaves in the microphone, under the raised threshold
 });
 
 test("the first time the helper's microphone is heard, the listening sound is played through the helper", async () => {
-  const world = voice({}, {});
+  const world = voice({});
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.helper.speak(speech(1));
@@ -205,7 +208,7 @@ test("the first time the helper's microphone is heard, the listening sound is pl
 });
 
 test("a microphone macOS has not granted to the helper is zeros, said once with the app's path, and microphone.json names the app", async () => {
-  const world = voice({ earcons: false }, { microphone: "denied" });
+  const world = voice({ settings: { earcons: false }, microphone: "denied" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.helper.speak(silence(100));
@@ -216,7 +219,7 @@ test("a microphone macOS has not granted to the helper is zeros, said once with 
 });
 
 test("the helper is asked for its microphone with no device: voice processing records from the system's default input, whatever inputDevice says", async () => {
-  const world = voice({ earcons: false, inputDevice: "MacBook Pro Microphone" });
+  const world = voice({ settings: { earcons: false, inputDevice: "MacBook Pro Microphone" } });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.controller.abort();
@@ -225,7 +228,7 @@ test("the helper is asked for its microphone with no device: voice processing re
 });
 
 test("zeros from a helper macOS HAS granted are not blamed on the grant: the line names the input the helper records from, and how to pick another", async () => {
-  const world = voice({ earcons: false }, { microphone: "granted", input: "Daniel's iPhone Microphone" });
+  const world = voice({ settings: { earcons: false }, microphone: "granted", input: "Daniel's iPhone Microphone" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.helper.speak(silence(100));

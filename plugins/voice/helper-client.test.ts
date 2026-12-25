@@ -3,9 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
+import { FakeHelper, shortDirectory } from "./fake-helper.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { HELPER_PROTOCOL_VERSION, HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
+import type { WorldOptions } from "./helper-client.types.ts";
+import type { Condition, RefusalMark } from "./index.types.ts";
 import { realSleep } from "./seams.ts";
 
 /** The path of a socket in a directory of its own, removed after the test. */
@@ -14,7 +16,7 @@ const freshSocket = () => join(shortDirectory("vhc-"), "helper.sock");
 const APP = "/Users/me/Library/Application Support/agent-org/VoiceHelper.app";
 
 /** A client of a fake helper of `options` that is not running until `open` starts it, as it is for the real one. `running` starts it at once; `built` says whether the app is there. */
-function world({ running = false, built = true, ...options }: FakeHelperOptions & { running?: boolean; built?: boolean } = {}) {
+function world({ running = false, built = true, ...options }: WorldOptions = {}) {
   const socket = freshSocket();
   const helper = new FakeHelper(socket, options);
   const processes = new FakeProcesses({ onStart: (child) => { if (child.program === "open") helper.start(); } });
@@ -24,13 +26,16 @@ function world({ running = false, built = true, ...options }: FakeHelperOptions 
 }
 
 const opens = (processes: FakeProcesses) => processes.started.filter(({ program }) => program === "open");
-const until = async (condition: () => boolean) => {
-  for (let tries = 0; !condition(); tries += 1) {
+const until = async (isMet: Condition) => {
+  for (let tries = 0; !isMet(); tries += 1) {
     assert.ok(tries < 400, "the condition never held");
     await realSleep(5);
   }
 };
 const PCM = Buffer.alloc(4800, 7);
+
+/** Whether `error` is the refusal of a helper that speaks another protocol, to be rebuilt. */
+const isProtocolRefusal = (error: Error & RefusalMark): boolean => error.refusal === true && /speaks protocol 4 and this plugin 3: rebuild it with plugins\/voice\/helper\/build\.sh/.test(error.message);
 
 test("where the app and its socket are: the app in a folder an atomaut update does not change, the socket in the state's voice folder", () => {
   assert.equal(helperAppAt("/Users/me"), APP);
@@ -53,16 +58,15 @@ test("a helper that already runs is not started again", async () => {
 
 test("an app that is not built is a refusal that says how to build it, and nothing is started", async () => {
   const { client, processes } = world({ built: false });
-  await assert.rejects(client.ready(), (error: Error & { refusal?: boolean }) => error.refusal === true && /VoiceHelper\.app is not built: run plugins\/voice\/helper\/build\.sh/.test(error.message));
+  await assert.rejects(client.ready(), (error: Error & RefusalMark) => error.refusal === true && /VoiceHelper\.app is not built: run plugins\/voice\/helper\/build\.sh/.test(error.message));
   assert.deepEqual(processes.started, []);
 });
 
 test("a helper of another protocol is a refusal that says to rebuild it, and it is not played to or recorded from", async () => {
   const { client, helper } = world({ running: true, version: HELPER_PROTOCOL_VERSION + 1 });
-  const refused = (error: Error & { refusal?: boolean }) => error.refusal === true && /speaks protocol 4 and this plugin 3: rebuild it with plugins\/voice\/helper\/build\.sh/.test(error.message);
-  await assert.rejects(client.ready(), refused);
-  await assert.rejects(client.playFile("/System/Library/Sounds/Pop.aiff", { signal: new AbortController().signal }), refused);
-  await assert.rejects(client.capture(new AbortController().signal).next(), refused);
+  await assert.rejects(client.ready(), isProtocolRefusal);
+  await assert.rejects(client.playFile("/System/Library/Sounds/Pop.aiff", { signal: new AbortController().signal }), isProtocolRefusal);
+  await assert.rejects(client.capture(new AbortController().signal).next(), isProtocolRefusal);
   assert.deepEqual(helper.requests.map(({ op }) => op), ["status", "status", "status"]);
 });
 
@@ -77,13 +81,13 @@ test("a helper that never answers is an error after ten seconds of polling, whic
   const socket = freshSocket();
   const slept: number[] = [];
   const client = new HelperClient({ app: APP, socket, processes: new FakeProcesses(), sleep: async (ms) => { slept.push(ms); }, exists: () => true });
-  await assert.rejects(client.ready(), (error: Error & { refusal?: boolean }) => error.refusal === undefined && /did not answer at .* ten seconds after it was started/.test(error.message));
+  await assert.rejects(client.ready(), (error: Error & RefusalMark) => error.refusal === undefined && /did not answer at .* ten seconds after it was started/.test(error.message));
   assert.equal(slept.reduce((sum, ms) => sum + ms, 0), 10_000);
 });
 
 test("a socket path longer than macOS allows is refused by name, since it could never be bound", () => {
   const socket = `/${"a".repeat(104)}/helper.sock`;
-  assert.throws(() => new HelperClient({ app: APP, socket, processes: new FakeProcesses(), sleep: realSleep, exists: () => true }), (error: Error & { refusal?: boolean }) => error.refusal === true && /over the 103 macOS allows/.test(error.message));
+  assert.throws(() => new HelperClient({ app: APP, socket, processes: new FakeProcesses(), sleep: realSleep, exists: () => true }), (error: Error & RefusalMark) => error.refusal === true && /over the 103 macOS allows/.test(error.message));
 });
 
 test("stop cuts what plays and answers once it has; with no helper running it starts nothing", async () => {
@@ -108,7 +112,7 @@ test("running answers null for a helper that is not there, and starts nothing", 
 test("a sound file is played by path, and the play ends when the helper says it is done", async () => {
   const { client, helper } = world();
   const told: string[] = [];
-  const end = await client.playFile("/System/Library/Sounds/Bottle.aiff", { signal: new AbortController().signal, onPlaying: () => told.push("playing") });
+  const end = await client.playFile("/System/Library/Sounds/Bottle.aiff", { signal: new AbortController().signal, onPlaying: () => { told.push("playing"); } });
   assert.deepEqual([end, told, helper.of("play-file")], ["done", ["playing"], [{ op: "play-file", path: "/System/Library/Sounds/Bottle.aiff" }]]);
 });
 
@@ -127,10 +131,10 @@ test("a reply is streamed as it arrives, as raw PCM at its rate, and the play en
 test("a play cut by its signal ends as stopped, and tells the helper to stop: a closed connection alone would let it play out what it has", async () => {
   const { client, helper } = world({ running: true, playMs: Infinity });
   const controller = new AbortController();
-  let release = () => {};
+  const released = Promise.withResolvers<void>();
   async function* endless() {
     yield PCM;
-    await new Promise<void>((resolve) => { release = resolve; });
+    await released.promise;
   }
   const playing = client.playStream(endless(), 24_000, { signal: controller.signal, onPlaying: () => undefined });
   await until(() => helper.plays === 1);
@@ -138,7 +142,7 @@ test("a play cut by its signal ends as stopped, and tells the helper to stop: a 
   assert.equal(await playing, "stopped");
   await until(() => helper.of("stop").length === 1);
   assert.equal(helper.plays, 0);
-  release();
+  released.resolve();
 });
 
 test("a signal that is already aborted plays nothing and still ends as stopped", async () => {
@@ -164,7 +168,8 @@ test("capture is the helper's stream, chunk by chunk, until the signal aborts, w
 
 test("a helper that quits ends the capture stream, and does not hang it", async () => {
   const { client, helper } = world({ running: true });
-  const done = (async () => { for await (const chunk of client.capture(new AbortController().signal)) void chunk; })();
+  const chunks = client.capture(new AbortController().signal);
+  const done = (async () => { for await (const chunk of chunks) void chunk; })();
   await until(() => helper.captures === 1);
   helper.quit();
   await done;
