@@ -5,8 +5,8 @@ import type { OpenPullHeads, RowsRun } from "../../../../src/plugins/contracts/c
  * `limit` (a full page may be cut short, so it is refused rather than trusted).
  * It spawns nothing: the spawn stays with whoever owns the runner (`defaultGh` in `worktree-removal.ts`), and `index.test.ts` holds this folder to that.
  */
-export function readOpenPullHeads(repo: string, run: RowsRun, limit: number): OpenPullHeads {
-  const listing = listOpenPulls(repo, run, limit);
+export function readOpenPullHeads(repository: string, run: RowsRun, limit: number): OpenPullHeads {
+  const listing = listOpenPulls(repository, run, limit);
   if ("failure" in listing) return { read: false, reason: listing.failure };
   const parsed = listing.parsed;
   if (!Array.isArray(parsed)) return { read: false, reason: "the open pull request listing did not return a list" };
@@ -16,10 +16,10 @@ export function readOpenPullHeads(repo: string, run: RowsRun, limit: number): Op
 }
 
 /** The open pull requests `run` lists for `repo`, at most `limit`, parsed; or `failure`, the first line of why `run` refused or its answer was not JSON. */
-function listOpenPulls(repo: string, run: RowsRun, limit: number): { parsed: unknown } | { failure: string } {
+function listOpenPulls(repository: string, run: RowsRun, limit: number): { parsed: unknown } | { failure: string } {
   try {
-    return { parsed: JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--limit", String(limit), "--json", "number,url,headRefName,labels"])) };
+    return { parsed: JSON.parse(run(["pr", "list", "--repo", repository, "--state", "open", "--limit", String(limit), "--json", "number,url,headRefName,labels"])) };
   } catch (error) {
-    return { failure: `the open pull request listing failed: ${String((error as Error).message).split("\n")[0]}` };
+    return { failure: `the open pull request listing failed: ${String((error as Error).message).split("\n", 1)[0]}` };
   }
 }

@@ -13,11 +13,11 @@ import {
  */
 const recording = (answer: string) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return answer; } };
 };
 
-const refusing = (args: string[]): string => {
-  throw new Error(`HTTP 502 on ${args[0]}`);
+const refusing = (arguments_: string[]): string => {
+  throw new Error(`HTTP 502 on ${arguments_[0]}`);
 };
 
 test("the numbers GitHub reports open: the search index asked for the repository's open ISSUES, every page, one number per line; a line that is not a number is unreadable, and a refusal throws", () => {

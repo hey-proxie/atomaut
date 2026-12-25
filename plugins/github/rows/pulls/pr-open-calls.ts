@@ -12,7 +12,7 @@ export const pullWriteArgs = (mode: string, rest: readonly string[]): string[] =
  */
 export function armArgsAfterCreate({ rest, branch }: { rest: readonly string[]; branch: string | null }): string[][] {
   const selector = selectorOf(rest, branch);
-  return selector === null ? [] : [["pr", "merge", "--auto", "--merge", ...selector, ...repoFlagOf(rest)]];
+  return selector === null ? [] : [["pr", "merge", "--auto", "--merge", ...selector, ...repositoryFlagOf(rest)]];
 }
 
 /**
@@ -20,9 +20,9 @@ export function armArgsAfterCreate({ rest, branch }: { rest: readonly string[]; 
  *
  * @param rest the arguments the author gave `gh pr create`
  */
-function repoFlagOf(rest: readonly string[]): string[] {
-  const repo = flagAfter(rest, "--repo");
-  return repo === null ? [] : ["--repo", repo];
+function repositoryFlagOf(rest: readonly string[]): string[] {
+  const repository = flagAfter(rest, "--repo");
+  return repository === null ? [] : ["--repo", repository];
 }
 
 /**
@@ -48,13 +48,13 @@ function flagAfter(args: readonly string[], flag: string): string | null {
 function selectorOf(rest: readonly string[], branch: string | null): string[] | null {
   const head = flagAfter(rest, "--head");
   if (head) return [head];
-  if (repoFlagOf(rest).length === 0) return [];
+  if (repositoryFlagOf(rest).length === 0) return [];
   return branch === null ? null : [branch];
 }
 
 export function labelArgsAfterCreate({ rest, branch, label }: { rest: readonly string[]; branch: string | null; label: string }): string[][] {
   const selector = selectorOf(rest, branch);
-  return selector === null ? [] : [["pr", "edit", ...selector, ...repoFlagOf(rest), "--add-label", label]];
+  return selector === null ? [] : [["pr", "edit", ...selector, ...repositoryFlagOf(rest), "--add-label", label]];
 }
 
 export const labelCreateArgs = ({ name, description, repo }: { name: string; description: string; repo: string | null }): string[] =>
@@ -67,14 +67,14 @@ export const labelCreateArgs = ({ name, description, repo }: { name: string; des
  */
 const stderrOf = (error: unknown): string => `${(error as { stderr?: unknown }).stderr ?? ""}`;
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /** GitHub's own way to say a thing is not there. */
 const NOT_FOUND = /HTTP 404|Not Found/i;
 
-export function labelExistsForOpening({ name, repo = "{owner}/{repo}", run }: { name: string; repo?: string; run: RowsRun }): boolean {
+export function labelExistsForOpening({ name, repo: repository = "{owner}/{repo}", run }: { name: string; repo?: string; run: RowsRun }): boolean {
   try {
-    run(["api", `repos/${repo}/labels/${encodeURIComponent(name)}`, "--silent"]);
+    run(["api", `repos/${repository}/labels/${encodeURIComponent(name)}`, "--silent"]);
     return true;
   } catch (error) {
     if (NOT_FOUND.test(stderrOf(error))) return false;
@@ -103,7 +103,7 @@ export function branchHeadForOpening({ repo, branch, run }: { repo: string; bran
  *
  * @param error the error a failed `gh` call threw
  */
-const failureLine = (error: unknown): string => stderrOf(error).trim().split("\n")[0] || messageOf(error).split("\n")[0];
+const failureLine = (error: unknown): string => stderrOf(error).trim().split("\n", 1)[0] || messageOf(error).split("\n", 1)[0];
 
 /** The two reads that can say who a pull request is authored as, in the order they are tried: the second runs only after the first fails, so a user token pays one call. */
 const LOGIN_READS: readonly (readonly [string, readonly string[]])[] = [
@@ -122,9 +122,9 @@ export function authoringLoginOf({ run }: { run: RowsRun }): AuthoringLogin {
 }
 
 /** What the read called `name` with the `args` of its `gh` call, made by `run`, answers: the login, or the `failure` that says why it gave none. */
-function loginRead([name, args]: readonly [string, readonly string[]], run: RowsRun): { login: string } | { failure: string } {
+function loginRead([name, arguments_]: readonly [string, readonly string[]], run: RowsRun): { login: string } | { failure: string } {
   try {
-    const login = run([...args]).trim();
+    const login = run([...arguments_]).trim();
     return login ? { login } : { failure: `${name} answered no login` };
   } catch (error) {
     return { failure: `${name}: ${failureLine(error)}` };

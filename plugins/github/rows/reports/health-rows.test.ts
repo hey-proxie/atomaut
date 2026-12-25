@@ -126,9 +126,9 @@ test("a code repository's open pull requests are the newest `limit`, with the nu
 function connectionPages(count: number, size = 100) {
   const asked: string[][] = [];
   const all = Array.from({ length: count }, (_, i) => ({ number: i + 1, mergedAt: "2026-10-04T12:00:00Z", updatedAt: "2026-10-04T12:00:00Z", createdAt: "2026-10-04T11:00:00Z" }));
-  const run = (args: string[]): string => {
-    asked.push(args);
-    const after = args.find((arg) => arg.startsWith("after="))?.slice("after=".length);
+  const run = (arguments_: string[]): string => {
+    asked.push(arguments_);
+    const after = arguments_.find((argument) => argument.startsWith("after="))?.slice("after=".length);
     const from = after === undefined ? 0 : Number(after);
     const nodes = all.slice(from, from + size);
     return JSON.stringify({ data: { repository: { pullRequests: { pageInfo: { hasNextPage: from + size < count, endCursor: String(from + size) }, nodes } } } });
@@ -145,9 +145,9 @@ test("the merged pull requests of a window are the `pullRequests` connection of 
   const first = pages.asked[0];
   assert.deepEqual([first[0], first[1]], ["api", "graphql"]);
   assert.ok(first.includes("owner=a11ign") && first.includes("name=agent-org"), "the repository is named in the variables: a read with none would answer for the working directory's repository only");
-  const query = first.find((arg) => arg.startsWith("query=")) ?? "";
+  const query = first.find((argument) => argument.startsWith("query=")) ?? "";
   assert.match(query, /pullRequests\(states:\[MERGED\],first:100,after:\$after,orderBy:\{field:UPDATED_AT,direction:DESC\}\)/);
-  assert.ok(pages.asked.every((args) => !args.includes("--search") && !args.includes("--limit") && !args.includes("--label")), "and none is a search");
+  assert.ok(pages.asked.every((arguments_) => !arguments_.includes("--search") && !arguments_.includes("--limit") && !arguments_.includes("--label")), "and none is a search");
   assert.ok(pages.asked[1].includes("after=100"), "the second page is asked from the first's cursor");
 });
 

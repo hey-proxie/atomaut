@@ -96,7 +96,7 @@ function carried(entry: unknown, fields: readonly string[]): Record<string, unkn
 }
 
 export function closingReferencesOf({ repo, numbers, run }: { repo: string; numbers: number[]; run: RowsRun }): { references: Map<number, ClosingReference[]> } | AuditUnreadable {
-  const read = aliasedRepoNodes<ClosingReference[]>({ repo, alias: "i", numbers, response: "closing-references", run,
+  const read = aliasedRepositoryNodes<ClosingReference[]>({ repo, alias: "i", numbers, response: "closing-references", run,
     select: (n) => `issue(number: ${n}) { number closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } }`,
     readNodes: (issue) => {
       const nodes = issue.closedByPullRequestsReferences?.nodes;
@@ -117,12 +117,12 @@ export function closingReferencesOf({ repo, numbers, run }: { repo: string; numb
  * @param options.run the executor each `gh` call goes through
  * @param options.readNodes reads the value out of one node
  */
-function aliasedRepoNodes<Value>({ repo, alias, numbers, select, response, run, readNodes }: {
+function aliasedRepositoryNodes<Value>({ repo, alias, numbers, select, response, run, readNodes }: {
   repo: string; alias: string; numbers: number[]; select: (n: number) => string; response: string; run: RowsRun;
   readNodes: (node: Record<string, any>, index: number) => Value | AuditUnreadable;
 }): { values: Map<number, Value> } | AuditUnreadable {
   if (numbers.length === 0) return { values: new Map() };
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const fields = numbers.map((n, i) => `${alias}${i}: ${select(n)}`).join(" ");
   const raw = run(["api", "graphql", "-f", `query={ repository(owner: "${owner}", name: "${name}") { ${fields} } }`]);
   const read = repositoryNodeIn(raw, response);
@@ -150,17 +150,17 @@ function valuesOfNodes<Value>({ node, alias, numbers, response, readNodes }: {
 }
 
 export function latestReopenedAtOf({ repo, numbers, run }: { repo: string; numbers: number[]; run: RowsRun }): { reopenedAt: Map<number, string | null> } | AuditUnreadable {
-  const read = aliasedRepoNodes<string | null>({ repo, alias: "i", numbers, response: "reopen-history", run,
+  const read = aliasedRepositoryNodes<string | null>({ repo, alias: "i", numbers, response: "reopen-history", run,
     select: (n) => `issue(number: ${n}) { number timelineItems(itemTypes: [REOPENED_EVENT], last: 1) { nodes { ... on ReopenedEvent { createdAt } } } }`,
     readNodes: (issue) => {
       const nodes = issue.timelineItems?.nodes;
-      return Array.isArray(nodes) && nodes.length > 0 ? nodes[nodes.length - 1]?.createdAt ?? null : null;
+      return Array.isArray(nodes) && nodes.length > 0 ? nodes.at(-1)?.createdAt ?? null : null;
     } });
   return "values" in read ? { reopenedAt: read.values } : read;
 }
 
 export function closingIssueReferencesOf({ repo, numbers, run }: { repo: string; numbers: number[]; run: RowsRun }): { references: Map<number, number[]> } | AuditUnreadable {
-  const read = aliasedRepoNodes<number[]>({ repo, alias: "p", numbers, response: "closing-issue-references", run,
+  const read = aliasedRepositoryNodes<number[]>({ repo, alias: "p", numbers, response: "closing-issue-references", run,
     select: (n) => `pullRequest(number: ${n}) { number closingIssuesReferences(first: 20) { nodes { number } } }`,
     readNodes: (pull) => {
       const nodes = pull.closingIssuesReferences?.nodes;
@@ -207,9 +207,10 @@ export function rowLabelsAndStateOf({ repo, number, run }: { repo: string; numbe
 }
 
 export function mergedClosersOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): MergedCloser[] {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const query = `{ repository(owner: "${owner}", name: "${name}") { issue(number: ${number}) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }`;
   const nodes = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  // eslint-disable-next-line unicorn/prefer-type-error -- callers read this message as a plain Error, as before
   if (!Array.isArray(nodes)) throw new Error(`the closing pull requests of #${number} could not be read (an answer with no \`nodes\`)`);
   return nodes.filter((n: any) => n?.state === "MERGED" && n?.mergedAt).map((n: any) => ({ number: Number(n.number), mergedAt: String(n.mergedAt) }));
 }

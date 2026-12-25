@@ -54,7 +54,7 @@ export function behindByOf({ repo, head, run }: { repo: string; head: string; ru
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
 export function closingIssuesOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): ClosingIssue[] {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const query = "query($owner:String!,$name:String!,$number:Int!){"
     + "repository(owner:$owner,name:$name){pullRequest(number:$number){"
     + "closingIssuesReferences(first:20){nodes{number title repository{nameWithOwner} labels(first:20){nodes{name}}}}}}}";
@@ -75,7 +75,7 @@ const RECENT_CLOSES_PRS = 30;
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
 export function recentClosesPrsOf({ repo, run }: { repo: string; run: RowsRun }): RecentClosesPull[] {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const query = "query($owner:String!,$name:String!,$count:Int!){"
     + "repository(owner:$owner,name:$name){pullRequests(states:[OPEN,MERGED],first:$count,"
     + "orderBy:{field:CREATED_AT,direction:DESC}){nodes{number body "

@@ -2,8 +2,8 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
 import type { RestRowRead, RestCommentsRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 
 /** The arguments that create the label `label` in `repo`, or update it: `--force` makes a second create harmless. The claim hands them to its executor to wait together (`ensureLabelIn` runs the same one by one). */
-export function ensureLabelArgs(label: string, repo: string): string[] {
-  return ["label", "create", label, "--repo", repo, "--force"];
+export function ensureLabelArgs(label: string, repository: string): string[] {
+  return ["label", "create", label, "--repo", repository, "--force"];
 }
 
 /**
@@ -23,7 +23,7 @@ export function readRestRow({ repo, number, run }: { repo: string; number: numbe
   if (typeof answer?.number !== "number" || typeof answer?.title !== "string" || !Array.isArray(answer?.labels)) return { unreadable: `row-claim: gh's response for issue #${number} is missing number/title/labels -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}` };
   const names = labelNamesOf(answer.labels, number);
   if (!Array.isArray(names)) return names;
-  return { row: { number: answer.number, title: answer.title, labels: names, state: answer.state === "open" ? "OPEN" : answer.state === "closed" ? "CLOSED" : undefined } };
+  return { row: { number: answer.number, title: answer.title, labels: names, state: answer.state === "open" ? "OPEN" : (answer.state === "closed" ? "CLOSED" : undefined) } };
 }
 
 function jsonParsedFrom(raw: string): { parsed: unknown } | null {

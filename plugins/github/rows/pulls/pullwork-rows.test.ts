@@ -17,9 +17,9 @@ const REPO = "a11ign/a11ign";
 const OTHER = "a11ign/agent-org";
 
 /** A `run` that keeps every argument list it was handed and answers `answer` (text, or a function of the arguments); a function that throws is a refused call. */
-function recording(answer: string | ((args: string[]) => string) = "") {
+function recording(answer: string | ((arguments_: string[]) => string) = "") {
   const calls: string[][] = [];
-  const run: RowsRun = (args) => { calls.push([...args]); return typeof answer === "function" ? answer(args) : answer; };
+  const run: RowsRun = (arguments_) => { calls.push([...arguments_]); return typeof answer === "function" ? answer(arguments_) : answer; };
   return { run, calls };
 }
 /**
@@ -103,8 +103,8 @@ test("#811: the login a pull request is authored as is `GET /user`'s; where that
   const user = recording("a11ign-ai-workers\n");
   assert.deepEqual(rows().authoringLoginOf({ run: user.run }), { login: "a11ign-ai-workers" });
   assert.deepEqual(user.calls, [["api", "user", "--jq", ".login"]], "a user token pays one call");
-  const viewer = recording((args) => {
-    if (args[1] === "user") throw refusal("HTTP 403 Resource not accessible by integration");
+  const viewer = recording((arguments_) => {
+    if (arguments_[1] === "user") throw refusal("HTTP 403 Resource not accessible by integration");
     return "a11ign-workers[bot]\n";
   });
   assert.deepEqual(rows().authoringLoginOf({ run: viewer.run }), { login: "a11ign-workers[bot]" });
@@ -112,7 +112,7 @@ test("#811: the login a pull request is authored as is `GET /user`'s; where that
 });
 
 test("#811: when neither read says, every failure is answered, named by the read, with gh's first stderr line (else the error's first line); an empty answer is a failure too", () => {
-  const refused = rows().authoringLoginOf({ run: (args) => { throw args[1] === "user" ? refusal("HTTP 403 Resource not accessible\nsecond line") : new Error("spawn gh ENOENT\nmore"); } });
+  const refused = rows().authoringLoginOf({ run: (arguments_) => { throw arguments_[1] === "user" ? refusal("HTTP 403 Resource not accessible\nsecond line") : new Error("spawn gh ENOENT\nmore"); } });
   assert.deepEqual(refused, { failures: ["`gh api user`: HTTP 403 Resource not accessible", "the GraphQL `viewer` read: spawn gh ENOENT"] });
   assert.deepEqual(rows().authoringLoginOf({ run: () => "  \n" }), { failures: ["`gh api user` answered no login", "the GraphQL `viewer` read answered no login"] });
 });
@@ -136,11 +136,11 @@ test("a label on a held pull request is one `pr edit`, `--add-label` or `--remov
 
 test("#3862: a first hold's label the repository lacks is made (forced, with the description) and added ONCE MORE; any other failure, a failed make and a second 'not found' are thrown", () => {
   const edits: string[][] = [];
-  let missing = true;
-  const run: RowsRun = (args) => {
-    edits.push([...args]);
-    if (args[0] === "pr" && missing) throw refusal("'hold:worker-x' not found");
-    if (args[0] === "label") missing = false;
+  let isMissing = true;
+  const run: RowsRun = (arguments_) => {
+    edits.push([...arguments_]);
+    if (arguments_[0] === "pr" && isMissing) throw refusal("'hold:worker-x' not found");
+    if (arguments_[0] === "label") isMissing = false;
     return "";
   };
   rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how: "add", createdWith: "This PR is HELD by worker-x and must not merge.", run });
@@ -149,7 +149,7 @@ test("#3862: a first hold's label the repository lacks is made (forced, with the
     ["label", "create", "hold:worker-x", "--repo", OTHER, "--force", "--description", "This PR is HELD by worker-x and must not merge."],
     ["pr", "edit", "7", "--repo", OTHER, "--add-label", "hold:worker-x"],
   ]);
-  const twice = recording((args) => { if (args[0] === "pr") throw refusal("'hold:worker-x' not found"); return ""; });
+  const twice = recording((arguments_) => { if (arguments_[0] === "pr") throw refusal("'hold:worker-x' not found"); return ""; });
   assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how: "add", createdWith: "d", run: twice.run }), /not found/);
   assert.equal(twice.calls.length, 3, "one retry, not a loop");
   const refusedWith = (stderr: string, how: "add" | "remove" = "add", label = "hold:worker-x") => {
@@ -163,7 +163,7 @@ test("#3862: a first hold's label the repository lacks is made (forced, with the
   const withoutDescription = recording(() => { throw refusal("'rearm-on-release' not found"); });
   assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "rearm-on-release", how: "add", run: withoutDescription.run }), /not found/);
   assert.equal(withoutDescription.calls.length, 1, "the rearm marker's write is never retried with a made label");
-  const failedMake = recording((args) => { throw args[0] === "pr" ? refusal("'hold:worker-x' not found") : refusal("HTTP 422 make"); });
+  const failedMake = recording((arguments_) => { throw refusal(arguments_[0] === "pr" ? "'hold:worker-x' not found" : "HTTP 422 make"); });
   assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how: "add", createdWith: "d", run: failedMake.run }), /422 make/);
 });
 
@@ -252,7 +252,7 @@ test("#1480: the sweep's closure comment and close are `pr comment <n> --body` a
   rows().commentOnCheckoutPull({ number: 9, body: "STALE by the lifetime sweep", run });
   rows().closeCheckoutPull({ number: 9, run });
   assert.deepEqual(calls, [["pr", "comment", "9", "--body", "STALE by the lifetime sweep"], ["pr", "close", "9"]]);
-  assert.ok(!calls.some((args) => args.includes("--delete-branch")), "the branch must survive: `gh pr close` without --delete-branch is the whole safety property");
+  assert.ok(calls.every((arguments_) => !arguments_.includes("--delete-branch")), "the branch must survive: `gh pr close` without --delete-branch is the whole safety property");
   assert.throws(() => rows().commentOnCheckoutPull({ number: 9, body: "b", run: () => { throw refusal("HTTP 403"); } }), /403/);
   assert.throws(() => rows().closeCheckoutPull({ number: 9, run: () => { throw refusal("HTTP 403"); } }), /403/);
 });

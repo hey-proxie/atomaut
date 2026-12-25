@@ -21,14 +21,14 @@ test("#5020: the required checks are read from the rulesets first, and from bran
   assert.deepEqual(rows().readRequiredContexts({ run: rulesets.run }), { contexts: ["gate", "sweep"] });
   assert.deepEqual(rulesets.asked, [["api", "repos/{owner}/{repo}/rules/branches/main"]], "the second source is not asked once the first answered");
 
-  const classic = recording((args: string[]) => (args[1].endsWith("rules/branches/main") ? [] : { protected: true, protection: { required_status_checks: { contexts: ["gate"] } } }));
+  const classic = recording((arguments_: string[]) => (arguments_[1].endsWith("rules/branches/main") ? [] : { protected: true, protection: { required_status_checks: { contexts: ["gate"] } } }));
   assert.deepEqual(rows().readRequiredContexts({ run: classic.run, repo: REPO }), { contexts: ["gate"] });
   assert.deepEqual(classic.asked, [["api", `repos/${REPO}/rules/branches/main`], ["api", `repos/${REPO}/branches/main`]]);
 });
 
 test("#2022: no source giving a usable list is null with the report of why, quoting the refusal or the unusable answer, never `[]`", () => {
-  const nothing = rows().readRequiredContexts({ run: recording((args: string[]) => {
-    if (args[1].endsWith("rules/branches/main")) throw new Error("gh: Not Found (HTTP 404)\nsecond line");
+  const nothing = rows().readRequiredContexts({ run: recording((arguments_: string[]) => {
+    if (arguments_[1].endsWith("rules/branches/main")) throw new Error("gh: Not Found (HTTP 404)\nsecond line");
     return { protected: false, protection: { required_status_checks: { contexts: [] } } };
   }).run });
   assert.equal(nothing.contexts, null);
@@ -63,7 +63,7 @@ test("the newest merged pull requests are one list of 100, null when the answer 
 });
 
 /** What `call` returned over a `run` that answers `answer`, and the argument lists it asked. */
-function ask<T>(answer: unknown, call: (run: (args: string[]) => string) => T): { value: T; asked: string[][] } {
+function ask<T>(answer: unknown, call: (run: (arguments_: string[]) => string) => T): { value: T; asked: string[][] } {
   const read = recording(answer);
   return { value: call(read.run), asked: read.asked };
 }
@@ -122,15 +122,15 @@ test("#472: the labels with a prefix are listed from the repository's labels; ZE
 
 /** A REST world: issue 7 closed with the claim label and 150 comments, 8 open, 9 absent (HTTP 404). */
 function claimWorld() {
-  return recording((args: string[]) => {
-    const path = args.find((arg) => arg.startsWith("repos/")) ?? "";
+  return recording((arguments_: string[]) => {
+    const path = arguments_.find((argument) => argument.startsWith("repos/")) ?? "";
     if (path.endsWith("/issues/7")) return { state: "closed", labels: [{ name: "in-progress" }], comments: 150 };
     if (path.endsWith("/issues/8")) return { state: "open", labels: [{ name: "in-progress" }], comments: 0 };
     if (path.endsWith("/issues/9")) return Object.assign(new Error("gh: Not Found"), { stderr: "gh: Not Found (HTTP 404)" });
     if (path.includes("/issues/7/comments")) return [{ body: "c", created_at: "t", user: { login: "bot" } }];
     if (path.endsWith("/issues/7/timeline")) return [[{ event: "cross-referenced", source: { issue: { number: 31, title: "pr", pull_request: {} } } }, { event: "labeled" }]];
     if (path.endsWith("/pulls/31")) return { head: { ref: "a11-7-x" } };
-    throw new Error(`unexpected ${args.join(" ")}`);
+    throw new Error(`unexpected ${arguments_.join(" ")}`);
   });
 }
 
@@ -139,7 +139,7 @@ test("#3535: the closed rows still carrying the claim are read over REST by numb
   const found = rows().closedClaimedRowsOf({ repo: REPO, numbers: [7, 8, 9], claimLabel: "in-progress", run: world.run });
   assert.deepEqual(found, [{ number: 7, labels: [{ name: "in-progress" }], comments: [{ body: "c", createdAt: "t", author: { login: "bot" } }, { body: "c", createdAt: "t", author: { login: "bot" } }],
     closedByPullRequestsReferences: [{ number: 31, headRefName: "a11-7-x", title: "pr" }] }], "an open row and an absent one are no closed claim");
-  assert.deepEqual(world.asked.map((args) => args.join(" ")), [
+  assert.deepEqual(world.asked.map((arguments_) => arguments_.join(" ")), [
     `api repos/${REPO}/issues/7`, `api repos/${REPO}/issues/7/comments?per_page=100&page=1`, `api repos/${REPO}/issues/7/comments?per_page=100&page=2`,
     `api --paginate --slurp repos/${REPO}/issues/7/timeline`, `api repos/${REPO}/pulls/31`, `api repos/${REPO}/issues/8`, `api repos/${REPO}/issues/9`,
   ]);
@@ -156,9 +156,9 @@ test("#5050: the closed rows carrying any answer label are ONE aliased connectio
   const read = recording({ data: { repository: { a0: { nodes: [node(4), node(5)] }, a1: { nodes: [node(5)] } } } });
   assert.deepEqual(rows().closedRowsCarryingLabels({ names: ["answer:ceo", "answer:pm"], kind: "issues", run: read.run }), [
     { number: 4, title: "t", state: "CLOSED", labels: [{ name: "answer:ceo" }] }, { number: 5, title: "t", state: "CLOSED", labels: [{ name: "answer:ceo" }] }]);
-  const [args] = read.asked;
-  assert.deepEqual([args.slice(0, 3).join(" "), args.slice(4)], ["api graphql -f", ["-F", "owner={owner}", "-F", "name={repo}"]]);
-  assert.match(args[3], /a0: issues\(labels: \["answer:ceo"\], states: CLOSED, first: 100, orderBy: \{field: UPDATED_AT, direction: DESC\}\) \{ nodes \{ number title state labels\(first:30\)\{nodes\{name\}\} \} \} a1: issues\(labels: \["answer:pm"\]/);
+  const [arguments_] = read.asked;
+  assert.deepEqual([arguments_.slice(0, 3).join(" "), arguments_.slice(4)], ["api graphql -f", ["-F", "owner={owner}", "-F", "name={repo}"]]);
+  assert.match(arguments_[3], /a0: issues\(labels: \["answer:ceo"\], states: CLOSED, first: 100, orderBy: \{field: UPDATED_AT, direction: DESC\}\) \{ nodes \{ number title state labels\(first:30\)\{nodes\{name\}\} \} \} a1: issues\(labels: \["answer:pm"\]/);
   rows().closedRowsCarryingLabels({ names: ["answer:ceo"], kind: "pullRequests", run: read.run });
   assert.match(read.asked[1][3], /a0: pullRequests\(labels: \["answer:ceo"\], states: \[CLOSED, MERGED\], first: 100, .* nodes \{ number title state isDraft labels\(first:30\)/);
   assert.equal(rows().closedRowsCarryingLabels({ names: ["answer:ceo"], kind: "issues", run: recording({ errors: [{}], data: { repository: { a0: { nodes: [] } } } }).run }), null);

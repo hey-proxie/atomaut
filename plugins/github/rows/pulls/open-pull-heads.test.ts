@@ -12,7 +12,7 @@ test("#1193: a readable listing is every open pull request, with the fields the 
     { number: 1184, url: `https://github.com/${REPO}/pull/1184`, headRefName: "agent/class-prune-removes-open-agent-org-1167", labels: [{ name: "session:worker-agent-org-1167" }, { name: "lane:any" }] },
     { number: 1190, url: `https://github.com/${REPO}/pull/1190`, headRefName: "agent/other-branch", labels: [] },
   ]);
-  const result = readOpenPullHeads(REPO, (args) => { argv.push(args); return reply; }, 1000);
+  const result = readOpenPullHeads(REPO, (arguments_) => { argv.push(arguments_); return reply; }, 1000);
 
   assert.deepEqual(argv, [["pr", "list", "--repo", REPO, "--state", "open", "--limit", "1000", "--json", "number,url,headRefName,labels"]]);
   assert.deepEqual(result, {

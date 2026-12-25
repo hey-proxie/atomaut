@@ -125,7 +125,7 @@ function parsedOrNull(text: string): any {
  * @param value what a source gave for the names
  */
 function usableNames(value: unknown): string[] | null {
-  const isMalformedList = !Array.isArray(value) || value.length === 0 || !value.every((v) => typeof v === "string" && v);
+  const isMalformedList = !Array.isArray(value) || value.length === 0 || value.some((v) => !(typeof v === "string" && v));
   if (isMalformedList) return null;
   return [...new Set<string>(value)];
 }
@@ -139,7 +139,7 @@ function attempt(run: RowsRun, args: string[]): Attempt {
   try {
     return { answer: run(args) };
   } catch (error) {
-    return { refusal: String((error as any)?.message ?? error).split("\n")[0].trim() };
+    return { refusal: String((error as any)?.message ?? error).split("\n", 1)[0].trim() };
   }
 }
 

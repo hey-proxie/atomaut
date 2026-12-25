@@ -92,8 +92,8 @@ function numberIfOnProject(entry: unknown, index: number, projectNumber: number)
 }
 
 function refuseIncompleteMembership(number: number, items: { nodes: unknown[]; totalCount: number }, projectNumber: number): void {
-  const complete = items.nodes.length >= items.totalCount;
-  if (!complete) {
+  const isComplete = items.nodes.length >= items.totalCount;
+  if (!isComplete) {
     throw new Error(`settle-closed-rows: #${number}'s Project membership could not be read `
       + `completely -- it carries more project items than this page fetched and none of the fetched `
       + `ones name Project ${projectNumber}, so this read cannot tell whether it is on this board. `
@@ -104,6 +104,7 @@ function refuseIncompleteMembership(number: number, items: { nodes: unknown[]; t
 function numberedNodeOf(entry: unknown, index: number) {
   const node = (entry as { number?: unknown, projectItems?: { totalCount?: unknown, nodes?: unknown } });
   if (typeof node?.number !== "number") {
+    // eslint-disable-next-line unicorn/prefer-type-error -- callers read this message as a plain Error, as before
     throw new Error(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
       + `Got: ${JSON.stringify(entry).slice(0, 300)}`);
   }
@@ -123,9 +124,9 @@ function projectItemsOf(number: number, items: { totalCount?: unknown, nodes?: u
 function parsedPageOf(raw: string): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`settle-closed-rows: gh's closed-row page was not JSON -- refusing to guess whether `
-      + `the board read is complete. First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `the board read is complete. First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
@@ -139,7 +140,7 @@ function parsedPageOf(raw: string): unknown {
  * @returns the argv, so the identity that names the repository is asserted rather than described
  */
 export function closedRowsPageQuery({ owner, name, after }: { owner: string; name: string; after: string | null; }): string[] {
-  const args = ["api", "graphql", "-f", `query=${CLOSED_ROWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`];
-  if (after !== null) args.push("-f", `after=${after}`);
-  return args;
+  const arguments_ = ["api", "graphql", "-f", `query=${CLOSED_ROWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`];
+  if (after !== null) arguments_.push("-f", `after=${after}`);
+  return arguments_;
 }

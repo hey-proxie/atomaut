@@ -18,7 +18,7 @@ type Called = { args: readonly string[]; input: string | undefined };
 /** An answering `run` that records each call (its arguments and its standard input) and answers `answer`. */
 function answering(answer: RunAnswer) {
   const called: Called[] = [];
-  const run: AnsweringRun = (args, options) => { called.push({ args, input: options?.input }); return answer; };
+  const run: AnsweringRun = (arguments_, options) => { called.push({ args: arguments_, input: options?.input }); return answer; };
   return { called, run };
 }
 const ok: RunAnswer = { status: 0, stdout: "", stderr: "" };
@@ -26,7 +26,7 @@ const ok: RunAnswer = { status: 0, stdout: "", stderr: "" };
 test("a row is viewed with one `issue view` of its repository asking exactly the five fields, and the answer is parsed", () => {
   const seen: string[][] = [];
   const row = { number: 7, state: "OPEN", title: "t", body: "b", labels: [{ name: "ready" }] };
-  const run = (args: string[]): string => { seen.push(args); return JSON.stringify(row); };
+  const run = (arguments_: string[]): string => { seen.push(arguments_); return JSON.stringify(row); };
   assert.deepEqual(rowSnapshotOf({ repo: "a11ign/a11ign", number: 7, run }), row);
   assert.deepEqual(seen, [["issue", "view", "7", "--repo", "a11ign/a11ign", "--json", "number,state,title,body,labels"]]);
   assert.throws(() => rowSnapshotOf({ repo: "r/r", number: 1, run: () => "not json" }), SyntaxError);
@@ -35,7 +35,7 @@ test("a row is viewed with one `issue view` of its repository asking exactly the
 
 test("`gh api` runs the caller's arguments after the verb, and answers the text as the run did; a refusal is thrown as it came", () => {
   const seen: string[][] = [];
-  assert.equal(apiTextOf({ args: ["repos/a/b/pulls/9", "-X", "GET"], run: (args) => { seen.push(args); return "text"; } }), "text");
+  assert.equal(apiTextOf({ args: ["repos/a/b/pulls/9", "-X", "GET"], run: (arguments_) => { seen.push(arguments_); return "text"; } }), "text");
   assert.deepEqual(seen, [["api", "repos/a/b/pulls/9", "-X", "GET"]]);
   assert.throws(() => apiTextOf({ args: ["x"], run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
 });
@@ -78,7 +78,7 @@ test("a comment goes to the row of its repository with the BODY ON STANDARD INPU
     ["issue", "comment", "929", "--repo", "a11ign/agent-org", "--body-file", "-"],
   ]);
   assert.deepEqual(called.map((call) => call.input), [body, body]);
-  assert.ok(!called.some((call) => call.args.some((arg) => arg.includes("secret-looking"))), "the body is in no argument");
+  assert.ok(called.every((call) => call.args.every((argument) => !argument.includes("secret-looking"))), "the body is in no argument");
 });
 
 test("a comment that fails THROWS with what the program printed, the exit status when it printed nothing, and why it could not start when it did not", () => {
@@ -106,12 +106,12 @@ const CLOSED_WINDOW = (since: string, maxPages: number): SinceRead => ({ kind: "
 function connection(all: { number: number; closedAt: string; updatedAt: string }[]) {
   const sorted = [...all].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const after = args.find((arg) => arg.startsWith("after="))?.slice("after=".length);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const after = arguments_.find((argument) => argument.startsWith("after="))?.slice("after=".length);
     const from = after === undefined ? 0 : Number(after.replace(/^c/, ""));
-    const more = from + 100 < sorted.length;
-    return JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: more, endCursor: more ? `c${from + 100}` : null }, nodes: sorted.slice(from, from + 100) } } } });
+    const isMore = from + 100 < sorted.length;
+    return JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: isMore, endCursor: isMore ? `c${from + 100}` : null }, nodes: sorted.slice(from, from + 100) } } } });
   };
   return { calls, run };
 }
@@ -124,7 +124,7 @@ test("a window of 351 closed rows updated inside it is four pages of the connect
   const read = reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run });
   assert.equal(read.length, 351, "everything updated at or after the window's start, and not #20");
   assert.ok(read.some((node) => node.number === 10), "#10 is read though it was opened before the 300 newest created");
-  assert.ok(!read.some((node) => node.number === 20));
+  assert.ok(read.every((node) => node.number !== 20));
   assert.equal(calls.length, 4, "four pages: three full ones and the one that reaches the first row before the window");
 });
 
@@ -133,8 +133,8 @@ test("the window is a connection read: no argument list is a GitHub search, a la
   reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].slice(0, 2), ["api", "graphql"]);
-  assert.ok(calls.every((args) => !args.includes("--search") && !args.includes("--label") && !args.includes("--limit")), "no argv is a GitHub search");
-  const query = calls[0].find((arg) => arg.startsWith("query="))!;
+  assert.ok(calls.every((arguments_) => !arguments_.includes("--search") && !arguments_.includes("--label") && !arguments_.includes("--limit")), "no argv is a GitHub search");
+  const query = calls[0].find((argument) => argument.startsWith("query="))!;
   assert.match(query, /issues\(states:\[CLOSED\],first:100,after:\$after,orderBy:\{field:UPDATED_AT,direction:DESC\}\)/);
   assert.ok(calls[0].includes(`owner=a11ign`) && calls[0].includes(`name=agent-org`));
 });

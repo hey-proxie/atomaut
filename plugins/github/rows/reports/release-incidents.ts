@@ -15,9 +15,9 @@ export function jobLogOf(repo: string, jobId: number, run: RowsRun): string {
  * THE CLOSED INCIDENT ISSUES OF `repo` (the newest 100), pull requests dropped, or `null` for "could not ask": a refused `run` and an answer that does not parse.
  * `null` is never "none": a caller that read it as an empty list would file again what a person closed. A null is "cannot say", which the caller says and files nothing for.
  */
-export function closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRead[] | null {
+export function closedIncidentsOf(repository: string, run: RowsRun): ClosedIncidentRead[] | null {
   try {
-    const issues: ClosedIncidentRead[] = JSON.parse(run(["api", "--method", "GET", `repos/${repo}/issues`, "-f", "state=closed", "-f", "labels=incident", "-f", "per_page=100",
+    const issues: ClosedIncidentRead[] = JSON.parse(run(["api", "--method", "GET", `repos/${repository}/issues`, "-f", "state=closed", "-f", "labels=incident", "-f", "per_page=100",
       "--jq", "[.[] | select(.pull_request | not) | {number, body}]"]));
     return Array.isArray(issues) ? issues : null;
   } catch (error) {

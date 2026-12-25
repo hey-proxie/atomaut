@@ -13,9 +13,9 @@ const TRACKER = { repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } }
 const NEW_ROW = 9001;
 const URL = `https://github.com/a11ign/a11ign/issues/${NEW_ROW}`;
 const LABELS = ["backlog", "out-of-release"];
-const request = (run: (args: string[]) => string) => ({ repo: TRACKER.repo, number: NEW_ROW, owner: TRACKER.board.owner, projectNumber: TRACKER.board.number, status: "Backlog", labels: LABELS, run });
+const request = (run: (arguments_: string[]) => string) => ({ repo: TRACKER.repo, number: NEW_ROW, owner: TRACKER.board.owner, projectNumber: TRACKER.board.number, status: "Backlog", labels: LABELS, run });
 
-const isMembership = (args: string[]): boolean => args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.includes("projectItems"));
+const isMembership = (arguments_: string[]): boolean => arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((argument) => argument.includes("projectItems"));
 /**
  * The answer GitHub gives for one issue: its one Project item, with no Status, when it is on the board; no items otherwise.
  * @param state what the board says about the issue
@@ -29,12 +29,12 @@ const membershipAnswer = ({ onBoard }: { onBoard: boolean }) => JSON.stringify({
 });
 
 /** A `run` over a board: `onBoard` says whether the card is already on it; `refuse` names the calls that throw. Every call but the membership read is recorded in `writes`. */
-function board({ onBoard = false, refuse = (_args: string[]) => false }: { onBoard?: boolean; refuse?: (args: string[]) => boolean } = {}) {
+function board({ onBoard = false, refuse = (_arguments: string[]) => false }: { onBoard?: boolean; refuse?: (arguments_: string[]) => boolean } = {}) {
   const writes: string[][] = [];
-  const run = (args: string[]): string => {
-    if (refuse(args)) throw new Error("gh refused");
-    if (isMembership(args)) return membershipAnswer({ onBoard });
-    writes.push(args);
+  const run = (arguments_: string[]): string => {
+    if (refuse(arguments_)) throw new Error("gh refused");
+    if (isMembership(arguments_)) return membershipAnswer({ onBoard });
+    writes.push(arguments_);
     return "";
   };
   return { run, writes };
@@ -53,17 +53,17 @@ test("a new row is boarded in row-file's order: the card, then Backlog, then the
 test("a card that is already on the board is NOT added a second time: its status is set and then its labels", () => {
   const { run, writes } = board({ onBoard: true });
   boardFiledRow(request(run), TRACKER);
-  assert.ok(!writes.some((args) => args[1] === "item-add"), "a second item-add is refused or duplicates it");
-  assert.deepEqual(writes.map((args) => args.slice(0, 2).join(" ")), ["project item-edit", "issue edit"]);
+  assert.ok(writes.every((arguments_) => arguments_[1] !== "item-add"), "a second item-add is refused or duplicates it");
+  assert.deepEqual(writes.map((arguments_) => arguments_.slice(0, 2).join(" ")), ["project item-edit", "issue edit"]);
 });
 
 test("a refused item-add writes neither the status nor the labels, and a refused status writes no label", () => {
-  const addRefused = board({ refuse: (args) => args[1] === "item-add" });
+  const addRefused = board({ refuse: (arguments_) => arguments_[1] === "item-add" });
   assert.throws(() => boardFiledRow(request(addRefused.run), TRACKER), /gh refused/);
   assert.deepEqual(addRefused.writes, [], "the card was not added, so nothing after it was written");
-  const statusRefused = board({ refuse: (args) => args[1] === "item-edit" });
+  const statusRefused = board({ refuse: (arguments_) => arguments_[1] === "item-edit" });
   assert.throws(() => boardFiledRow(request(statusRefused.run), TRACKER), /gh refused/);
-  assert.deepEqual(statusRefused.writes.map((args) => args[1]), ["item-add"], "the card was added before its status was refused, and no label was written after the refusal");
+  assert.deepEqual(statusRefused.writes.map((arguments_) => arguments_[1]), ["item-add"], "the card was added before its status was refused, and no label was written after the refusal");
 });
 
 test("an unreadable board writes nothing to the board: whether the card is on it is not guessed", () => {
