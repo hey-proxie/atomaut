@@ -3,8 +3,8 @@
  */
 import { SpecUnreadable } from "./spec-unreadable.ts";
 
-export type SpecValue = string | SpecValue[] | { [key: string]: SpecValue };
-type SpecLine = { indent: number; text: string; raw: string; };
+import type { SpecMap, SpecValue } from "./index.types.ts";
+import type { SpecLine, ValueAfter } from "./spec-yaml-reading.types.ts";
 
 const SPEC_KEY_LINE = /^("[^"]*"|'[^']*'|[A-Za-z_][\w.-]*):(?:\s+(.*))?$/;
 
@@ -61,8 +61,8 @@ class SpecReader {
     return this.mapping(offset);
   }
 
-  private mapping(indent: number): { [key: string]: SpecValue } {
-    const map: { [key: string]: SpecValue } = {};
+  private mapping(indent: number): SpecMap {
+    const map: SpecMap = {};
     for (this.skipBlank(); this.at < this.lines.length && this.lines[this.at]!.indent === indent; this.skipBlank()) {
       const [key, value] = this.mappingEntry(map, indent);
       map[key] = value;
@@ -72,7 +72,7 @@ class SpecReader {
     return map;
   }
 
-  private mappingEntry(map: { [key: string]: SpecValue }, indent: number): [string, SpecValue] {
+  private mappingEntry(map: SpecMap, indent: number): [string, SpecValue] {
     const line = this.lines[this.at]!;
     const found = SPEC_KEY_LINE.exec(line.text);
     if (!found) throw new SpecUnreadable(`line \`${line.text.slice(0, 40)}\` is not a \`key: value\` line`);
@@ -82,7 +82,7 @@ class SpecReader {
     return [key, this.valueAfter({ parentIndent: indent, rest: found[2]?.trim() ?? "", sameIndentSequence: true })];
   }
 
-  private valueAfter({ parentIndent, rest, sameIndentSequence }: { parentIndent: number; rest: string; sameIndentSequence: boolean; }): SpecValue {
+  private valueAfter({ parentIndent, rest, sameIndentSequence }: ValueAfter): SpecValue {
     if (/^[|>][+-]?(?:\s+#.*)?$/.test(rest)) return this.blockScalar(parentIndent, rest);
     if (rest !== "" && !rest.startsWith("#")) return readSpecScalar(rest);
     const deeper = this.nextDeeper(parentIndent);
@@ -101,13 +101,13 @@ class SpecReader {
   }
 
   private blockScalar(parentIndent: number, header: string): string {
-    const folded = header.startsWith(">");
+    const isFolded = header.startsWith(">");
     const taken = this.linesUnder(parentIndent);
     const blockIndent = taken.find((line) => line.text !== "")?.indent ?? -1;
     const body = taken.map((line) => (line.text === "" ? "" : line.raw.slice(blockIndent)));
-    while (body.length > 0 && body[body.length - 1] === "") body.pop();
-    const text = body.join(folded ? " " : "\n");
-    return header.includes("-") || text === "" ? text : `${text}\n`;
+    while (body.length > 0 && body.at(-1) === "") body.pop();
+    const text = body.join(isFolded ? " " : "\n");
+    return text === "" || header.includes("-") ? text : `${text}\n`;
   }
 
   private linesUnder(parentIndent: number): SpecLine[] {
@@ -159,7 +159,7 @@ function flowListOf(text: string): SpecValue[] {
 function unquoteSpecScalar(text: string): string {
   if (text.startsWith("\"")) {
     if (!/^"(?:[^"\\]|\\.)*"$/.test(text)) throw new SpecUnreadable(`the double-quoted scalar \`${text}\` is not closed on its line`);
-    return text.slice(1, -1).replace(/\\(["\\n])/g, (_all, c: string) => (c === "n" ? "\n" : c));
+    return text.slice(1, -1).replaceAll(/\\(["\\n])/g, (_all, c: string) => (c === "n" ? "\n" : c));
   }
   if (!/^'(?:[^']|'')*'$/.test(text)) throw new SpecUnreadable(`the single-quoted scalar \`${text}\` is not closed on its line`);
   return text.slice(1, -1).replaceAll("''", "'");

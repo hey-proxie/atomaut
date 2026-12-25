@@ -23,7 +23,7 @@ import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../ho
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
-import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDeps, type SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
+import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies, type SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
 import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, type LintDeps } from "./spec-lint.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
@@ -235,7 +235,7 @@ test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `
 });
 
 test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchecked (`null`), never a refusal", () => {
-  const unrooted = specLintDeps({});
+  const unrooted = specLintDependencies({});
   assert.equal(unrooted.fileExists("atomaut:src/never-heard-of-it.ts"), null);
   assert.equal(reasonOf(body(), on({ deps: unrooted })), null, "the good spec names files nothing can be asked about, and that is not a finding");
   const rooted = lintDeps({ fileExists: () => false });
@@ -252,7 +252,7 @@ test("1. MUTATION TARGET: file existence is read from origin/main, not the worki
   git("commit", "-q", "-m", "on main");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   writeFileSync(join(root, "src", "only-in-the-tree.ts"), "export {};\n");
-  const deps = specLintDeps({ "": root });
+  const deps = specLintDependencies({ "": root });
   assert.equal(deps.fileExists("src/on-main.ts"), true, "on origin/main: exists");
   assert.equal(deps.fileExists("src/only-in-the-tree.ts"), false, "in the working tree only: not on origin/main, so absent (this is what a worker's PR will be checked against)");
   unlinkSync(join(root, "src", "on-main.ts"));
