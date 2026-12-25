@@ -71,7 +71,7 @@ export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Move
 
 /**
  * The moved repository the board holds for a transfer when `repository` (`owner/name`, in any case) is its configured name, the name it moved to, or a name the record of moves leads to it, else undefined. A detector reads the repository
- * as the code host lists it, which after a transfer is either name (HEY-217). Only a `transfer` hold with a `movedTo` counts. PURE.
+ * as the code host lists it, which after a transfer is either name (HEY-217). Only a `transfer` or `access` hold with a `movedTo` counts. PURE.
  *
  * @param queue the queue holding the repositories and the record of moves
  * @param repository the repository an item is about, as `owner/name`
@@ -111,8 +111,11 @@ export function startedWorkOf(entry: Entry): string | undefined {
 export function movedRepoNamed(queue: Pick<Queue, "repoHolds">, repo: string): MovedRepo | undefined {
   const holds = queue.repoHolds ?? {};
   const hold = Object.hasOwn(holds, repo) ? holds[repo] : undefined;
-  return hold?.kind === "transfer" && hold.movedTo !== undefined ? { repo, hold, movedTo: hold.movedTo } : undefined;
+  return hold !== undefined && saysWhere(hold) && hold.movedTo !== undefined ? { repo, hold, movedTo: hold.movedTo } : undefined;
 }
+
+/** Whether a `hold` of this kind says where its repository went. PURE. */
+const saysWhere = (hold: RepoHold): boolean => hold.kind === "transfer" || hold.kind === "access";
 
 /**
  * File `filing` on the board that owns `movedTo`, and close what was opened to reach it.
@@ -235,3 +238,4 @@ function parsedObject(body: string): Readonly<Record<string, unknown>> {
     return {};
   }
 }
+

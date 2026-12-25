@@ -6,6 +6,7 @@
  * (A11-310, A11-586, A11-587, A11-588). Two things now hold a repository, and a queued run whose repository is held stays queued (`queue.ts`'s `heldForItsOwnReasons`) with the hold's sentence on its card:
  * - `push`: a run's push check (`pool-push-check.ts`) was refused twice for the access reason. A later passing push check, or a person (`release_repo`), clears it.
  * - `transfer`: the clone's origin names a repository GitHub has since moved (`transfer-check.ts`). It clears when the origin names the new repository, or by a person once it does.
+ * - `access`: the code host says this board cannot push to the repository (HEY-392, `push-access.ts`), so a run is not started to find out. It clears when the host says it can, or when a push works.
  *
  * A hold is keyed by CLONE KEY, the name every start and plan path already uses (`project-repo.ts`, the host file's `clones`), and lives on the queue like `allowance`, so a restart does not forget it. A run already running is not stopped.
  */
@@ -14,9 +15,13 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { mergedPullOf } from "./merged-pull.ts";
 
+/** Which hold replaces which: one of a higher rank says why the lower one happens, and clears itself when that stops. */
+const RANK: Readonly<Record<RepoHold["kind"], number>> = { push: 0, transfer: 1, access: 2 };
+
 /**
  * The queue with `repo` held as `hold`. A hold of the same kind that already stands keeps its `since`, so a second refusal does not move when the hold began. A transfer found over a push hold replaces it: it says why the push was refused, and
- * it clears itself once the origin is repointed. A push refusal over a transfer hold changes nothing: nothing could run to pass a push check and clear a push hold that took its place. PURE.
+ * it clears itself once the origin is repointed. A push refusal over a transfer hold changes nothing: nothing could run to pass a push check and clear a push hold that took its place. No push access (HEY-392) replaces both, and
+ * neither replaces it. PURE.
  *
  * @param queue the queue to hold the repository on
  * @param repo the clone key of the repository
@@ -24,7 +29,7 @@ import { mergedPullOf } from "./merged-pull.ts";
  */
 export function holdRepo(queue: Queue, repo: string, hold: RepoHold): Queue {
   const standing = queue.repoHolds?.[repo];
-  if (standing?.kind === "transfer" && hold.kind === "push") return queue;
+  if (standing !== undefined && RANK[hold.kind] < RANK[standing.kind]) return queue;
   const next = standing?.kind === hold.kind ? { ...hold, since: standing.since } : hold;
   return { ...queue, repoHolds: { ...queue.repoHolds, [repo]: next } };
 }
@@ -109,7 +114,7 @@ export function heldRepoOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Reado
 }
 
 /** Whether no repository hold stops `entry`: a talk session, a planning run (HEY-211) or the planner's round for a wait cycle. PURE. */
-const isExemptFromHolds = (entry: Entry): boolean => entry.talk === true || entry.plan !== undefined || isCyclePlanner(entry);
+export const isExemptFromHolds = (entry: Entry): boolean => entry.talk === true || entry.plan !== undefined || isCyclePlanner(entry);
 
 /**
  * Every repository `entry` is known to work in, in the order they say it: the planner's, its project's, the ones its worker made worktrees in, and the prefixes of the files its plan names. PURE.
@@ -139,6 +144,15 @@ const repoOfPath = (path: string): string | null => {
  */
 export function holdWords(repo: string, hold: RepoHold): string {
   if (hold.kind === "push") return `${repo} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it${hold.by === undefined ? "" : `, and so does ${hold.by} being Done or its pull request merging`}`;
+  if (hold.kind === "access") return `${repo} is held: this board has no push access to ${heldName(repo, hold)}${hold.movedTo === undefined ? "" : ` (its origin ${hold.configured} now redirects there)`}`;
   const to = hold.movedTo ?? "another owner";
   return `${repo} is held: its origin ${hold.configured ?? "(as configured)"} now redirects to ${to}; move its tickets to the board that owns ${to}, or point the clone's origin at it`;
 }
+
+/**
+ * The `owner/name` a hold is about: where the repository moved, else the name that was asked about, else the held key. PURE.
+ *
+ * @param repo the held key
+ * @param hold why it is held
+ */
+export const heldName = (repo: string, hold: RepoHold): string => hold.movedTo ?? hold.configured ?? repo;

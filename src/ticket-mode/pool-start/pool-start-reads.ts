@@ -9,6 +9,7 @@ import { sameList } from "../queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
+import { repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 
@@ -77,16 +78,19 @@ function readOtherBeside(ctx: PoolContext, wake: () => Promise<void>): void {
 }
 
 /**
- * Ask beside the pass whether a clone's repository has moved (HEY-109, `repo-holds/transfer-check.ts`): the clones not asked about for an hour, one read at a time. It records a hold and never gates a pass; `wake` runs the pass only when the
- * holds changed, since only then does a start decided on them differ.
+ * Ask beside the pass whether a clone's repository has moved (HEY-109, `repo-holds/transfer-check.ts`), and whether the board can push where it and the queued runs work (HEY-392, `repo-holds/push-access.ts`): what was not asked about for
+ * an hour, one read at a time. It records holds; `wake` runs the pass when they changed, and when a push question was asked or is due, since a run may be waiting for its first answer.
  *
  * @param ctx the pool
  * @param wake runs the pass
  */
 function readTransfersBeside(ctx: PoolContext, wake: () => Promise<void>): void {
-  if (ctx.startReads.reading.has(TRANSFERS_READING) || clonesDueForTransferCheck(ctx).length === 0) return;
+  if (ctx.startReads.reading.has(TRANSFERS_READING)) return;
+  const asksPush = repositoriesDueForPushCheck(ctx).length > 0;
+  if (!asksPush && clonesDueForTransferCheck(ctx).length === 0) return;
   const before = JSON.stringify(ctx.store.get().repoHolds ?? {});
-  const wakeIfChanged = (): Promise<void> => (JSON.stringify(ctx.store.get().repoHolds ?? {}) === before ? Promise.resolve() : wake());
+  const isUnchanged = (): boolean => !asksPush && repositoriesDueForPushCheck(ctx).length === 0 && JSON.stringify(ctx.store.get().repoHolds ?? {}) === before;
+  const wakeIfChanged = (): Promise<void> => (isUnchanged() ? Promise.resolve() : wake());
   readBeside(ctx, { held: [TRANSFERS_READING], read: async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.deps.originRun, ctx.now)), wake: wakeIfChanged });
 }
 

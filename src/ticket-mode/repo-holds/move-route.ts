@@ -25,7 +25,8 @@ import { clearMove, type Entry, find, isLive, type Queue } from "../queue/queue-
 import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { type Answer, commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
 import { dropMoveRecord, moveRecordOf, type Refiled, saveMoveRecord } from "./move-record.ts";
-import { fileOnOwningBoard, movedRepoOf, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
+import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
+import { type ElsewhereFiling, fileOnOwningBoard, movedRepoOf, type OwnerAnswer, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
 import { type Elsewhere, hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
 
 /** What the route acts on: the queue, the tracker, the clock, the pool's Remove, Dismiss and hold on starts, the pool's wake, the owning board, and the state directory. */
@@ -87,6 +88,16 @@ export async function moveRoute(deps: MoveRouteDeps, request: MoveRequest): Prom
   const refusal = commonRefusal(body, `moving ${key} to another board`) ?? stateRefusal(body.state) ?? repoRefusal(body.repo);
   return refusal === null ? oneAtATime(deps, key, () => move({ deps, key, body })) : [400, { error: refusal }];
 }
+
+/**
+ * The same move, made by the board itself for a queued ticket whose repository `repo` it cannot push to (HEY-392, `away-moves.ts`).
+ *
+ * @param deps what the move acts on
+ * @param key the ticket's key
+ * @param repo the repository it is moved for, as owner/name
+ */
+export const moveByBoard = (deps: MoveRouteDeps, key: string, repo: string): Promise<Answer> =>
+  oneAtATime(deps, key, () => move({ deps, key, body: { repo, who: "the board", confirm: true } }));
 
 /**
  * Why `state` is no state's name, or null when it is one or is not given. PURE.
@@ -273,15 +284,29 @@ type Copy = Readonly<{ target: Elsewhere; ticket: Ticket; board: string }>;
  */
 async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
   const { deps, key, body } = asked;
-  const { target, ticket, board } = copy;
-  const { repo, movedTo } = target;
-  const answer = await fileOnOwningBoard(deps.owning, movedTo, { title: ticket.title, priority: priorityOf(ticket.priority), who: await nameOf(deps.source, whoOf(body).who),
-    description: `Moved from this board's ${key} (${ticket.url}): ${whyMoved(target, board)}.\n\n${ticket.description}` });
+  const { target, ticket, board } = copy, { repo, movedTo } = target;
+  const filing = { title: ticket.title, priority: priorityOf(ticket.priority), who: await nameOf(deps.source, whoOf(body).who),
+    description: `Moved from this board's ${key} (${ticket.url}): ${whyMoved(target, board)}.\n\n${ticket.description}` };
+  const answer = await fileNoted(deps, key, { movedTo, filing });
   if ("refused" in answer) return { status: 502, error: `${answer.refused}; nothing was changed on ${key}` };
   if ("covered" in answer) return { status: 502, error: `${answer.covered.board} answered that ${answer.covered.key} already covers it, so nothing was filed; nothing was changed on ${key}` };
   const refiled: Refiled = { ...answer.filed, repo, movedTo };
   keepRecord(deps, key, refiled);
   return refiled;
+}
+
+/**
+ * File on the owning board, with the send recorded until it answers, so one that got no answer is never repeated by the board (HEY-392).
+ *
+ * @param deps what the route acts on
+ * @param key the ticket's key
+ * @param send the repository the owner is found by, and what is filed
+ */
+async function fileNoted(deps: MoveRouteDeps, key: string, send: Readonly<{ movedTo: string; filing: ElsewhereFiling }>): Promise<OwnerAnswer> {
+  noteUnconfirmed(deps.stateDir, key);
+  const answer = await fileOnOwningBoard(deps.owning, send.movedTo, send.filing);
+  if (!("unanswered" in answer && answer.unanswered === true)) dropUnconfirmed(deps.stateDir, [key]);
+  return answer;
 }
 
 /**

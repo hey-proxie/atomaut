@@ -17,6 +17,7 @@ import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReplies } from "../reviews/replies.ts";
 import { pullsNamingAsync } from "../pulls/ticket-pulls.ts";
 import { currentRepositoryName } from "../repository/repository-name.ts";
+import { canPushTo } from "../repository/push-access.ts";
 import { openDependencyPulls } from "../pulls/dependency-pulls.ts";
 import { stackMergeFactsOfAsync } from "../stack/stack-merge.ts";
 import { gitPatchId, PATCH_ID_TIMEOUT_MS, readEqualPatchApproval } from "../merge-flow/equal-patch-approval.ts";
@@ -82,6 +83,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
     readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
+    canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
   } satisfies Partial<CodeHost>;

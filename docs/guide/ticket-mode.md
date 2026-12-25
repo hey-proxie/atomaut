@@ -389,8 +389,8 @@ Ticket mode is two services, both on `127.0.0.1`:
   of the plan, told to hold the pull request to the ratchets' direction (a baseline or allow-list only shrinks, a rule or check only
   tightens), and shown the ticket's Done-when as the last step's. It is also told which steps have merged, with their pull requests, and that their work is not owed. For one part of a step (see "A step may take several pull requests" below) it is
   told to judge the part, and that the Done-when is owed by the pull request that closes the ticket.
-- **Held back because its repository is held (HEY-109, HEY-138, HEY-188, HEY-211).** The board holds a repository for one of two reasons: a run's push to it was refused twice for the
-  access reason, or its clone's origin names a repository GitHub has moved (checked at most once an hour per clone). A push hold clears as the `release_repo` row of the README says, and also when the ticket that set it is Done or its pull request merges. Every queued
+- **Held back because its repository is held (HEY-109, HEY-138, HEY-188, HEY-211).** The board holds a repository for one of three reasons: a run's push to it was refused twice for the
+  access reason, its clone's origin names a repository GitHub has moved (checked at most once an hour per clone), or the code host says this board cannot push to it (HEY-392, below). A push hold clears as the `release_repo` row of the README says, and also when the ticket that set it is Done or its pull request merges. Every queued
   run of a held repository stays queued and does not start, and its card and `board_status` say why; a run already running is not stopped, and neither a talk session, a planning run nor the planner's round for a wait cycle is held
   (a planning run commits and pushes nothing). `needs_attention` lists one `repo-held` item for each held repository, naming the queued runs it holds and what to do about them.
   A held run never starts, so it cannot re-plan itself: when its ticket's text changes, the board re-plans it at its next tracker refresh (a plan with no "Planned against" stamp is not re-planned, nor is a run already filed on another board), and the new plan drops the moved repository from a stale one (HEY-211).
@@ -408,9 +408,17 @@ Ticket mode is two services, both on `127.0.0.1`:
   session, a run whose pull requests are being published, a run with an open pull request or merged plan steps (cancelling it would drop the run that answers for that work), a ticket that is already
   closed, a tracker that cannot comment and set a state, and a repository no connection's `repos` names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket`
   again finishes it and files nothing twice (the board keeps the record in `moved-tickets.json` in its state directory, and `needs_attention` lists the unfinished move), except when the run started while the ticket was being filed: its answer then says
-  to stop the run, cancel the ticket and remove the run by hand. Only the person moves a ticket: the hook
-  refuses the tool, and its route, to every run. The other way out is to point the clone's origin at the repository's current name: a transfer hold clears then, and `release_repo` is
+  to stop the run, cancel the ticket and remove the run by hand. No run moves a ticket: the hook
+  refuses the tool, and its route, to every run. The board moves one by itself only for a missing push access, below. The other way out is to point the clone's origin at the repository's current name: a transfer hold clears then, and `release_repo` is
   refused for it before.
+- **Asked before a run starts whether the board can push (HEY-392).** For every clone, and every repository a queued run is known to work in (an `owner/name` with no clone here included), the board asks the code host
+  whether it can push, under the name the host answers with after a redirect (the GitHub plugin asks with a dry-run push, which creates nothing). A yes or a no is kept for an hour; a question that could not be asked
+  is not a no, changes nothing and is asked again after ten minutes. A run waits for the first answer about its repositories. A repository answered no is held, the hold says both names when it redirects, and the board
+  clears it when it can push again (`release_repo` refuses it). A run whose repository nobody has named is told in its brief which clones the board cannot push to.
+  **The board moves such a ticket itself**, at a tracker refresh, to the board whose connection lists the repository, as `move_ticket` does. It moves a queued run only when every repository it names is one the board cannot
+  push to and one connection owns them, this process read the refusal within the hour, the code host lists no open pull request naming the ticket, and the run has no pull request, merged plan step or worktree.
+  Otherwise the run stays queued and its `needs_attention` item says why. A send to the other board that got no answer is never repeated (`unconfirmed-moves.json`): look on that board first.
+  `atomaut doctor` warns of each clone whose origin redirects, with the new name.
 - **Planned to run side by side (A11-212).** A planning brief lists the paths every other queued and running ticket holds, grouped by repository, and asks for the narrowest claim that
   holds the change: files, or a folder only this ticket writes into, never a repository's whole `test/` or `captures/`. It asks the plan to avoid the held paths where the design allows
   (docs, markdown and test files hold nobody and are not listed, HEY-297;

@@ -22,6 +22,7 @@ import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
 import { holdRepo, holdWords, releaseRepo } from "./holds.ts";
+import { checkPushAccess } from "./push-access.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */
 export const TRANSFER_CHECK_EVERY_MS = 60 * 60_000;
@@ -50,6 +51,7 @@ export async function checkTransfers(ctx: PoolContext, remote: OriginReader): Pr
   for (const clone of due) lastAsked(ctx).set(clone, ctx.now());
   await Promise.all(due.map((clone) => checkClone(ctx, clone, remote(ctx.settings.clones[clone]))));
   await checkRepositories(ctx);
+  await checkPushAccess(ctx, remote);
   applyMoves(ctx);
 }
 

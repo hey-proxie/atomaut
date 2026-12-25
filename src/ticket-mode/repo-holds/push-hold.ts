@@ -27,16 +27,16 @@ export function recordPushCheck(ctx: PoolContext, key: string, checked: PushChec
 }
 
 /**
- * Release the `push` holds of the repositories a push worked in, and say so in the log once for each release.
+ * Release the `push` and `access` holds of the repositories a push worked in, and say so in the log once for each release.
  *
  * @param ctx the pool
  * @param key the ticket whose push worked
  * @param repos the checkouts it pushed from
  */
 function releaseAfterPush(ctx: PoolContext, key: string, repos: readonly string[]): void {
-  const held = repos.filter((repo) => ctx.store.get().repoHolds?.[repo]?.kind === "push");
+  const held = repos.filter((repo) => ["push", "access"].includes(ctx.store.get().repoHolds?.[repo]?.kind ?? ""));
   if (held.length === 0) return;
-  update(ctx, (queue) => releaseRepos(queue, held, "push"));
+  update(ctx, (queue) => releaseRepos(releaseRepos(queue, held, "push"), held, "access"));
   log(`${key}: the board's push worked, so ${held.join(", ")} ${held.length === 1 ? "is" : "are"} no longer held`);
 }
 

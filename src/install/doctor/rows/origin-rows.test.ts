@@ -1,0 +1,24 @@
+/**
+ * no-token: none -- the clones' origins and the repositories' names are injected
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import { originChecks } from "./origin-rows.ts";
+
+const SETTINGS = { clones: { "agent-org": "/r/agent-org", plugin: "/r/plugin", unread: "/r/unread" } } as unknown as TicketSettings;
+const ORIGINS: Record<string, string> = { "/r/agent-org": "git@github.com:a11ign/agent-org.git", "/r/plugin": "https://github.com/hey-proxie/plugin.git", "/r/unread": "https://github.com/x/unread.git" };
+const NAMES: Record<string, string | null> = { "a11ign/agent-org": "hey-proxie/atomaut", "hey-proxie/plugin": "Hey-Proxie/Plugin", "x/unread": null };
+
+test("HEY-392: doctor warns of a clone whose origin redirects, with the new name, and of no other", async () => {
+  const rows = await originChecks(SETTINGS, { cloneRemotes: async () => (path) => ORIGINS[path], currentRepositoryName: async (repository) => NAMES[repository] });
+  assert.deepEqual(rows.map(({ name, ok, warning, detail, fix }) => ({ name, ok, warning, detail, fix })), [{
+    name: "origin of agent-org", ok: true, warning: true,
+    detail: "the origin of /r/agent-org names a11ign/agent-org, which is now hey-proxie/atomaut",
+    fix: "if this board works that repository, run `git -C /r/agent-org remote set-url origin git@github.com:hey-proxie/atomaut.git`; else remove the clone from the host file",
+  }]);
+});
+
+test("HEY-392: a name that cannot be read gives no row", async () => {
+  assert.deepEqual(await originChecks(SETTINGS, { cloneRemotes: async () => (path) => ORIGINS[path], currentRepositoryName: async () => { throw new Error("down"); } }), []);
+});
