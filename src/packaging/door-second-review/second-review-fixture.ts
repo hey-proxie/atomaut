@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../../lib/needs-program.ts";
 import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
+import type { DiffSpec, DoorRunner, Review, ReviewFields, Scenario, SecondReviewRun } from "./index.types.ts";
 
 export const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -33,7 +34,7 @@ export const NEW_WORK_EQUAL = "5a5a5adddddddddddddddddddddddddddddddddd";
  * @param given.index the blob index line, which a merge of `main` moves
  * @param given.added the lines added to the hunk
  */
-export const diffOf = ({ hunkStart, index, added }: { hunkStart: number; index: string; added: string[] }): string => [
+export const diffOf = ({ hunkStart, index, added }: DiffSpec): string => [
     "diff --git a/src/x.mjs b/src/x.mjs",
     `index ${index} 100644`,
     "--- a/src/x.mjs",
@@ -66,7 +67,6 @@ export const BOT = "a11ign-bot";
 /** A code owner's hand-written approval of one path (agent-org#66): a review, but not one that opens as a verdict. */
 export const SCOPED_APPROVAL = "ceo, as code owner of `.github/`: **approved for the workflow change only**. I did not review `src/`.";
 
-export interface Review { when: string; state: string; commit: string; body: string | null; user?: string; id?: number }
 /**
  * A review the door could have posted, unless `body` says otherwise: its body opens with the verdict line.
  *
@@ -76,28 +76,8 @@ export interface Review { when: string; state: string; commit: string; body: str
  * @param given.when the time the review was submitted
  * @param given.body the review's text, which by default opens with the verdict line
  */
-export const reviewAt = ({ commit, state, when, body = `${openerAt(commit)}\n\nbody` }: { commit: string; state: string; when: string; body?: string | null }): Review =>
+export const reviewAt = ({ commit, state, when, body = `${openerAt(commit)}\n\nbody` }: ReviewFields): Review =>
   ({ commit, state, when, body });
-
-/**
- * `kept` is the copy of the verdict file the door leaves beside it when it refuses, or null when it left none.
- * The board records a refused re-review's reasons from this copy, since they would otherwise exist only in the reviewer's pane.
- */
-export interface Run { status: number | null; calls: string[]; stderr: string; kept: string | null }
-export interface Scenario {
-  head: string;
-  reviews?: Review[];
-  verdict?: "convinced" | "not-convinced" | "needs-decision";
-  opener?: string;
-  /** A `gh` read that fails, named by what it was reading. */
-  failing?: "reviews" | "compare" | "checks" | "user";
-  /** The account the door posts as, which `gh api user` answers (agent-org#514). Default: the one every door-posted review comes from. */
-  account?: string;
-  /** What follows the verdict line in the verdict file; a superseding verdict names the review it supersedes here (agent-org#514). */
-  body?: string;
-  /** The check runs that concluded `failure`, by commit (a11ign#3199). A commit absent here has only a passing check run. */
-  failedChecks?: Record<string, string[]>;
-}
 
 /**
  * The door's `gh` calls that WRITE. Everything else it asks is a read.
@@ -129,76 +109,75 @@ esac
  *
  * @param scenario the scenario the door runs against
  */
-export const runDoor: (scenario: Scenario) => Run = oncePerInput(startDoor);
+export const runDoor: DoorRunner = oncePerInput(startDoor);
 
-function startDoor(scenario: Scenario): Run {
-  const dir = mkdtempSync(join(tmpdir(), "door-second-"));
+function startDoor(scenario: Scenario): SecondReviewRun {
+  const directory = mkdtempSync(join(tmpdir(), "door-second-"));
   try {
-    return runDoorAgainst(dir, scenario);
+    return runDoorAgainst(directory, scenario);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runDoorAgainst(dir: string, scenario: Scenario): Run {
-  writeScenarioFiles(dir, scenario);
-  writeFileSync(join(dir, "gh"), ghStub(dir), { mode: 0o755 });
-  const env = doorEnv(dir);
-  const run = spawnSync("bash", [DOOR, "7", scenario.verdict ?? "convinced", join(dir, "verdict.md")], { env, encoding: "utf8" });
-  const log = join(dir, "log");
-  const kept = join(dir, "refused-verdict.md");
+function runDoorAgainst(directory: string, scenario: Scenario): SecondReviewRun {
+  writeScenarioFiles(directory, scenario);
+  writeFileSync(join(directory, "gh"), ghStub(directory), { mode: 0o755 });
+  const environment = doorEnvironment(directory);
+  const run = spawnSync("bash", [DOOR, "7", scenario.verdict ?? "convinced", join(directory, "verdict.md")], { env: environment, encoding: "utf8" });
+  const log = join(directory, "log");
+  const kept = join(directory, "refused-verdict.md");
   return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr, kept: existsSync(kept) ? readFileSync(kept, "utf8") : null };
 }
 
-function doorEnv(dir: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
-  delete env.GH_REPO;
-  return env;
+function doorEnvironment(directory: string): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete environment.GH_REPO;
+  return environment;
 }
 
-function writeScenarioFiles(dir: string, scenario: Scenario): void {
+function writeScenarioFiles(directory: string, scenario: Scenario): void {
   const opener = scenario.opener ?? openerAt(scenario.head);
-  writeFileSync(join(dir, "verdict.md"), `${opener}\n\n${scenario.body ?? "body"}\n`);
-  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: scenario.head }, base: { ref: "main" } }));
-  writeFileSync(join(dir, "user.json"), JSON.stringify({ login: scenario.account ?? BOT }));
-  writeReviewsFile(dir, scenario.reviews ?? []);
-  for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(dir, `diff-${sha}`), diff);
-  writeFailMarkers(dir, scenario);
-  writeChecksFiles(dir, scenario);
+  writeFileSync(join(directory, "verdict.md"), `${opener}\n\n${scenario.body ?? "body"}\n`);
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: scenario.head }, base: { ref: "main" } }));
+  writeFileSync(join(directory, "user.json"), JSON.stringify({ login: scenario.account ?? BOT }));
+  writeReviewsFile(directory, scenario.reviews ?? []);
+  for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(directory, `diff-${sha}`), diff);
+  writeFailMarkers(directory, scenario);
+  writeChecksFiles(directory, scenario);
 }
 
-function writeReviewsFile(dir: string, reviews: Review[]): void {
-  writeFileSync(join(dir, "reviews.json"), JSON.stringify(reviews.map((r, i) => ({
+function writeReviewsFile(directory: string, reviews: Review[]): void {
+  writeFileSync(join(directory, "reviews.json"), JSON.stringify(reviews.map((r, i) => ({
     id: r.id ?? 1000 + i, submitted_at: r.when, state: r.state, commit_id: r.commit, html_url: `https://example/pull/7#review-${r.when}`, body: r.body, user: { login: r.user ?? BOT } }))));
 }
 
-function ghStub(dir: string): string {
+function ghStub(directory: string): string {
   return `#!/usr/bin/env bash
-D="${dir}"
+D="${directory}"
 ${GH_STUB_ROUTES}`;
 }
 
-
 /**
  * The failure marker for the read `scenario.failing` names, so the door's stub refuses that read and answers the others.
- * @param dir the scenario's scratch directory
+ * @param directory the scenario's scratch directory
  * @param scenario the scenario the door runs against
  */
-export function writeFailMarkers(dir: string, scenario: Scenario): void {
-  if (scenario.failing === "reviews") writeFileSync(join(dir, "fail-reviews"), "");
-  if (scenario.failing === "compare") writeFileSync(join(dir, "fail-compare"), "");
-  if (scenario.failing === "checks") writeFileSync(join(dir, "fail-checks"), "");
-  if (scenario.failing === "user") writeFileSync(join(dir, "fail-user"), "");
+export function writeFailMarkers(directory: string, scenario: Scenario): void {
+  if (scenario.failing === "reviews") writeFileSync(join(directory, "fail-reviews"), "");
+  else if (scenario.failing === "compare") writeFileSync(join(directory, "fail-compare"), "");
+  else if (scenario.failing === "checks") writeFileSync(join(directory, "fail-checks"), "");
+  else if (scenario.failing === "user") writeFileSync(join(directory, "fail-user"), "");
 }
 
 /**
  * One checks file per diff sha: a passing run beside the failing ones, so the door's own `select(.conclusion == "failure")` is what picks them out.
- * @param dir the scenario's scratch directory
+ * @param directory the scenario's scratch directory
  * @param scenario the scenario whose `failedChecks` name the failing runs, by commit
  */
-export function writeChecksFiles(dir: string, scenario: Scenario): void {
+export function writeChecksFiles(directory: string, scenario: Scenario): void {
   for (const sha of Object.keys(DIFFS)) {
     const runs = [{ name: "lint", conclusion: "success" }, ...(scenario.failedChecks?.[sha] ?? []).map((name) => ({ name, conclusion: "failure" }))];
-    writeFileSync(join(dir, `checks-${sha}`), JSON.stringify({ check_runs: runs }));
+    writeFileSync(join(directory, `checks-${sha}`), JSON.stringify({ check_runs: runs }));
   }
 }

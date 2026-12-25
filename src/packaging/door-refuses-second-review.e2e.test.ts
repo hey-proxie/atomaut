@@ -15,7 +15,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { refusalLifted } from "../review/review-verdict.ts";
-import { type Scenario, NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, NEW_WORK_EQUAL, reviewAt, posted, runDoor } from "./door-second-review/second-review-fixture.ts";
+import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, NEW_WORK_EQUAL, reviewAt, posted, runDoor } from "./door-second-review/second-review-fixture.ts";
+import type { Scenario } from "./door-second-review/index.types.ts";
+import type { RefusalLiftCase } from "./door-refuses-second-review.e2e.types.ts";
 
 test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits differ only by a merge of main, refuse the next review", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({
@@ -45,7 +47,7 @@ test("1: the refusal names which review stands, its time and its state", { skip:
 test("A11-482: an APPROVED at an earlier commit with an equal patch (a rebase onto main) reads `approved at equal patch`, names both commits, and posts nothing", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-02T18:12:56Z" })] });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
-  assert.match(stderr, new RegExp(`approved at equal patch\\. #7's APPROVED review at ${FIRST.slice(0, 8)} .* stands for head ${AFTER_MERGE_OF_MAIN.slice(0, 8)}`));
+  assert.match(stderr, new RegExp(String.raw`approved at equal patch\. #7's APPROVED review at ${FIRST.slice(0, 8)} .* stands for head ${AFTER_MERGE_OF_MAIN.slice(0, 8)}`));
   assert.deepEqual(posted(calls), []);
 });
 
@@ -117,6 +119,8 @@ test("a read that fails is COULD-NOT-TELL, not `no review`: nothing is posted an
 
 const READ_CHECKS = (calls: string[]) => calls.filter((c) => c.includes("/check-runs"));
 
+const checksReadBy = (scenario: Scenario): string[] => READ_CHECKS(runDoor(scenario).calls);
+
 const REFUSED_AT_FIRST = [reviewAt({ commit: FIRST, state: "CHANGES_REQUESTED", when: "2026-10-03T10:02:16Z" })];
 
 const RED_AT_FIRST = { [FIRST]: ["ts / run", "gate"] };
@@ -181,7 +185,7 @@ test("3199 (4) cost: the common path adds no call, and the equal-patch path read
   assert.deepEqual(READ_CHECKS(runDoor({ head: AFTER_MERGE_OF_MAIN }).calls), [], "no review at all");
   assert.deepEqual(READ_CHECKS(runDoor({ head: NEW_WORK, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST }).calls), [],
     "a review at a DIFFERENT patch: no equal-patch refusal, so no check read");
-  assert.deepEqual(READ_CHECKS(runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: AFTER_MERGE_OF_MAIN, state: "CHANGES_REQUESTED", when: "2026-10-03T10:02:16Z" })] }).calls), [],
+  assert.deepEqual(checksReadBy({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: AFTER_MERGE_OF_MAIN, state: "CHANGES_REQUESTED", when: "2026-10-03T10:02:16Z" })] }), [],
     "a refusal AT the head itself: same commit, same checks, nothing to compare");
   const lifted = READ_CHECKS(runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST }).calls);
   assert.equal(lifted.length, 2, "the refused commit, then the head");
@@ -194,7 +198,7 @@ test("3199 (4) cost: the common path adds no call, and the equal-patch path read
 });
 
 test("3199 the door and the gate share ONE decider: every case of the table gets the same answer from `refusalLifted` and from the door", { skip: NEEDS_JQ }, () => {
-  const table: { name: string; state: string; failingThen: string[]; failingNow: string[] }[] = [
+  const table: RefusalLiftCase[] = [
     { name: "#3154", state: "CHANGES_REQUESTED", failingThen: ["ts / run", "gate"], failingNow: [] },
     { name: "#3033, all green", state: "CHANGES_REQUESTED", failingThen: [], failingNow: [] },
     { name: "head still failing", state: "CHANGES_REQUESTED", failingThen: ["ts / run"], failingNow: ["ts / run"] },
