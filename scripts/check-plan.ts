@@ -33,12 +33,12 @@ function main(argv: string[]): void {
 
 /**
  * The plan for the change in the checkout at `root` since `base`, with what it may skip: the selected tests that passed in the last finished run of this checkout and that nothing since reaches
- * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none, and may give what answers for git.
+ * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none, and may give what answers for git and the environment, whose `CI` reuses nothing.
  */
-export function planWithReuse(root: string, base: string, options: { fresh: boolean; git?: PlanGit }): CheckPlan {
+export function planWithReuse(root: string, base: string, options: { fresh: boolean; git?: PlanGit; env?: NodeJS.ProcessEnv }): CheckPlan {
   const tree = readTree(root, options.git);
   const plan = planChecksIn(tree, base, changedSince(root, base, options.git));
-  const reuse = planReuse({ selection: plan.tests, tree, record: readRecord(root), hashes: hashFiles(root, tree.present), fresh: options.fresh, env: process.env, node: process.version });
+  const reuse = planReuse({ selection: plan.tests, tree, record: readRecord(root), hashes: hashFiles(root, tree.present), fresh: options.fresh, env: options.env ?? process.env, node: process.version });
   return { ...plan, reuse };
 }
 

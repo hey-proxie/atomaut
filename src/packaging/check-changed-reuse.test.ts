@@ -420,7 +420,7 @@ test("a run killed after it wrote its report records no pass, because it did not
 test("the plan made with --fresh reuses nothing of the record the checkout holds", () => {
   const repo = firstRun();
   writeRecord(repo.root, { ...readRecord(repo.root)!, node: process.version });
-  const fresh = planWithReuse(repo.root, mergeBaseOf(repo.root, "main", { git: repo.git }), { fresh: true, git: repo.git });
+  const fresh = planWithReuse(repo.root, mergeBaseOf(repo.root, "main", { git: repo.git }), { fresh: true, git: repo.git, env: {} });
   assert.deepEqual(fresh.reuse?.reused, []);
   assert.equal(fresh.reuse?.reason, "--fresh");
 });
