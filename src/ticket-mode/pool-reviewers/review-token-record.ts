@@ -85,13 +85,13 @@ async function readTurnsOf(ctx: PoolContext, run: NonNullable<Entry["outcomeRun"
 }
 
 /**
- * Whether the review `seen` says Claude Code wrote it, by the engine line in its body.
+ * Whether the review `seen` says Claude Code wrote it, by the engine line in its body. It is found by its posting time alone, as {@link holdsReview} finds a recorded one: its commit can move (HEY-407).
  * @param ctx the pool
  * @param seen the review the board sees
  */
 function isClaudeReview(ctx: PoolContext, seen: SeenReview): boolean {
   const reviews = ctx.codeHost?.peekReviewState?.(seen.pr)?.reviews ?? [];
-  return reviews.some(({ at, commit, body }) => at === seen.posted && commit === seen.head && body?.includes("Reviewed by: Claude Code") === true);
+  return reviews.some(({ at, body }) => at === seen.posted && body?.includes("Reviewed by: Claude Code") === true);
 }
 
 /**

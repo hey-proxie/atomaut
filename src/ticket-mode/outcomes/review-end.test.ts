@@ -240,3 +240,13 @@ test("HEY-407: a review seen again at another head with the same posted time add
   await recordReview(namingSeat(run.ctx, LABEL), { ...SEEN, head: "h2", posted: T0 + 23 * MIN });
   assert.deepEqual(run.queue().entries[0].outcomeRun?.reviews?.map(({ head }) => head), ["h1", "h2"]);
 });
+
+test("HEY-407: a Claude Code review first seen after its head moved is unread for that reason, and takes no Codex turn of the seat", async () => {
+  const run = heldRun(new Map(), { at: T0 + 30 * MIN });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
+  const reviews = [{ author: "r", state: "APPROVED", commit: "h1", at: SEEN.posted, body: "**Review**\n\nReviewed by: Claude Code (sonnet)" }];
+  const ctx = { ...namingSeat(run.ctx, LABEL), codeHost: { peekReviewState: () => ({ reviews }) } } as unknown as PoolContext;
+  await recordReview(ctx, { ...SEEN, head: "h2" });
+  assert.equal(reviewOn(run.stateDir)?.unread, "the review ran on Claude Code, whose tokens are not counted");
+  assert.equal(reviewOn(run.stateDir)?.tokens, undefined);
+});
