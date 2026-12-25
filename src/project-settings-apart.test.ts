@@ -14,15 +14,24 @@ import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
 import { homeRolesDir, roleBriefPath } from "./project/project-roles.ts";
 import { updatePrimary } from "./update-primary.ts";
+import type { HostRead } from "./project-settings-apart.types.ts";
 
 const made: string[] = [];
 test.after(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  for (const directory of made) rmSync(directory, { recursive: true, force: true });
 });
+const temporaryRoot = tmpdir();
 const scratch = (name: string): string => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `hey-2-${name}-`)));
-  made.push(dir);
-  return dir;
+  const directory = realpathSync(mkdtempSync(join(temporaryRoot, `hey-2-${name}-`)));
+  made.push(directory);
+  return directory;
+};
+const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
+/** Writes a host file that names one project, whose `settings` is `settings` as given, and returns the host file's path. */
+const hostNaming = (settings: unknown) => {
+  const host = join(scratch("host"), "host.json");
+  write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout: scratch("checkout"), settings }] }));
+  return host;
 };
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -57,11 +66,6 @@ test("HEY-2: a host file that names `settings` resolves the project's two folder
 });
 
 test("HEY-2: a `settings` that is not an absolute path is REFUSED naming the field, never resolved against where the tool runs", () => {
-  const hostNaming = (settings: unknown) => {
-    const host = join(scratch("host"), "host.json");
-    write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout: scratch("checkout"), settings }] }));
-    return host;
-  };
   for (const [what, settings] of [["relative", "projects/widgets"], ["a number", 3]] as const) {
     const host = hostNaming(settings);
     assert.throws(() => resolveHomeProject({ env: { ATOMAUT_HOST: host } }), (error: unknown) => {
@@ -134,7 +138,7 @@ test("HEY-2: a messaging reader handed the CHECKOUT (the working directory, `--r
 });
 
 /** Runs `read` with `$ATOMAUT_HOST` naming `host`, and puts the variable back as it was (`before`) whatever `read` does. */
-function underHost<T>(host: string, read: () => T, before = process.env.ATOMAUT_HOST): T {
+function underHost<T>(host: string, read: HostRead<T>, before = process.env.ATOMAUT_HOST): T {
   try {
     process.env.ATOMAUT_HOST = host;
     return read();
@@ -172,7 +176,6 @@ test("HEY-2: the team-access reading takes `teamAccess` from the settings folder
 
 /** A clone with an `origin` that is one commit ahead, as the project's checkout is after a merge; and a settings folder that is a git repository with NO remote. */
 function checkoutBehindOrigin() {
-  const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
   const origin = scratch("origin");
   git(origin, ["init", "-q", "-b", "main"]);
   git(origin, ["commit", "-q", "--allow-empty", "-m", "first"]);

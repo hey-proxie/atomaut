@@ -14,14 +14,14 @@ import { poolEngineerReason } from "./wake/ci-class-and-spares.ts";
 import { splitRefusals } from "./wake/merge-queue-wait.ts";
 import { spareLabelForRow } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
+import type { ClaimedRow, DeliverArguments, OrderToClaim } from "./ready-row-dispatch.types.ts";
 
-type DeliverArguments = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"]; roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps?: Parameters<typeof settlingDeliver>[2] };
 const deliver = ({ orders, agents, roster, deps }: DeliverArguments) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
-const orderFor = (row: number, extra: Record<string, unknown> = {}) => ({
+const orderFor = (row: number) => ({
   session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${row}`,
-  prompt: `Ready row #${row} is unclaimed.`, ...extra,
+  prompt: `Ready row #${row} is unclaimed.`,
 });
 
 function offerOneRow(row: number, sent: string[], calls: string[]) {
@@ -57,15 +57,23 @@ const HAIKU = { kind: "claude" as const, model: "claude-haiku-5-5", effort: "low
  * @param haikuRows the rows that start on the Haiku profile
  */
 const claimer = (haikuRows: number[] = []) => ({
-  claim: (order: { causeKey: string }, role: string) => {
+  claim: (order: OrderToClaim, role: string) => {
     const row = Number(/\/(\d+)$/.exec(order.causeKey)?.[1]);
     return { row, branch: `agent/row-${row}`, worktree: `/wt/${role}`, launchDir: `/wt/${role}` };
   },
   release: () => "",
-  tier: (claimed: { row: number }) => (haikuRows.includes(claimed.row) ? HAIKU : null),
+  tier: (claimed: ClaimedRow) => (haikuRows.includes(claimed.row) ? HAIKU : null),
 });
 
 const isSpare = (label: string) => /^worker-\d+$/.test(label);
+
+/** Offers row 4475 to the seat `worker-4475`, held at `status`, and returns what was sent, started and prompted there. */
+const seat = (status: string) => {
+  const herdr = recordingHerdr();
+  const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4475": status }), roster: [],
+    deps: { run: herdr.run, ineligibleReason: pool(), claimer: claimer() } });
+  return { ...got, started: herdr.started(), prompted: herdr.calls().filter((c) => c.includes("worker-4475")) };
+};
 
 /**
  * The pool's eligibility as the tick composes it (`poolEligibility` + `poolEngineerReason`). `held` is what the registry says each spare has held, which
@@ -160,13 +168,6 @@ test("#459 CONTROL (change 2): a holder does not occupy the slot a fresh start n
 });
 
 test("#459 (change 2) THE ADDRESS: a holder at the address the row would be named for -- idle and done are offered the row, working is deferred", () => {
-  const seat = (status: string, held: Record<string, number[]> = {}) => {
-    const herdr = recordingHerdr();
-    const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4475": status }), roster: [],
-      deps: { run: herdr.run, ineligibleReason: pool(held), claimer: claimer() } });
-    return { ...got, started: herdr.started(), prompted: herdr.calls().filter((c) => c.includes("worker-4475")) };
-  };
-
   const idle = seat("idle");
   const working = seat("working");
 

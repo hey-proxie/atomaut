@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memoryRepository, type MemoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
 
-const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-closed-row-")));
+const temporaryRoot = tmpdir();
+const BASE = realpathSync(mkdtempSync(join(temporaryRoot, "prune-closed-row-")));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 
 /** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's. */
@@ -49,7 +50,11 @@ const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
 
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
-/** The prune of `primary` with `deps`, asked of its stand-in. */
+/**
+ * The prune of `primary` with `dependencies`, asked of its stand-in.
+ * @param primary the stand-in repository whose worktrees are pruned
+ * @param dependencies the prune's other options, given to it with the stand-in's git
+ */
 const pruneWorktrees = (primary: MemoryRepository, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...dependencies });
 const NOBODY_CLAIMS = () => ({ refused: false as const });
 const CLOSED = () => ({ closed: true as const });
@@ -147,7 +152,7 @@ test("#3850: a run over 3N removable trees removes N, says how many remain, and 
   const first = run();
   assert.equal(first.removed.length, perRun, "N removed");
   assert.equal(first.unexamined, trees.length - perRun, "and the report counts the rest");
-  assert.match(formatAppliedReport(first), new RegExp(`${trees.length - perRun} worktree\\(s\\) not examined`));
+  assert.match(formatAppliedReport(first), new RegExp(String.raw`${trees.length - perRun} worktree\(s\) not examined`));
   assert.equal(trees.filter(existsSync).length, trees.length - perRun, "on disk, exactly N are gone");
 
   assert.equal(run().removed.length, perRun);
@@ -198,7 +203,7 @@ test("#3850: THE CLI is the run -- `--apply` removes MAX_REMOVALS_PER_RUN, pause
   const waits: number[] = [];
   await pruneAndReport(primary.root, { dryRun: false, git: primary.git, write: (text) => { written.push(text); }, pause: (ms) => { waits.push(ms); } });
   const stdout = written.join("");
-  assert.match(stdout, new RegExp(`^removed ${MAX_REMOVALS_PER_RUN} worktree\\(s\\):`));
+  assert.match(stdout, new RegExp(String.raw`^removed ${MAX_REMOVALS_PER_RUN} worktree\(s\):`));
   assert.match(stdout, /1 worktree\(s\) not examined/);
   assert.equal(trees.filter(existsSync).length, 1, "exactly one tree is left for the next run");
   assert.deepEqual(waits, Array.from({ length: MAX_REMOVALS_PER_RUN - 1 }, () => PAUSE_BETWEEN_REMOVALS_MS), "a full pause between every two removals, and none before the first");

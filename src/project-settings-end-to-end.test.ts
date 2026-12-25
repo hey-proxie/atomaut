@@ -9,12 +9,13 @@ import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 
 const made: string[] = [];
 test.after(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  for (const directory of made) rmSync(directory, { recursive: true, force: true });
 });
+const temporaryRoot = tmpdir();
 const scratch = (name: string): string => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `hey-2-${name}-`)));
-  made.push(dir);
-  return dir;
+  const directory = realpathSync(mkdtempSync(join(temporaryRoot, `hey-2-${name}-`)));
+  made.push(directory);
+  return directory;
 };
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });

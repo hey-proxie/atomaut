@@ -15,7 +15,8 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
 const SETUP = tmpDirForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
-const host = JSON.parse(readFileSync(fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url)), "utf8"));
+const HOST_FIXTURE = fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url));
+const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { absentRegionTopDirReason } = await import("./row-file/issue-body-and-region-checks.ts");

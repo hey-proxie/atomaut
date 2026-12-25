@@ -300,9 +300,9 @@ function withJob(workflow: Workflow, name: string, change: JobChange): Workflow 
 function orderProblems(workflow: Workflow): string[] {
   const check = workflow.jobs[CHECK_JOB];
   const tag = workflow.jobs[TAG_JOB];
-  const problems: string[] = [];
   if (tag === undefined) return [`there is no job ${TAG_JOB}, the one that tags`];
   if (check === undefined) return [`there is no job ${CHECK_JOB}: nothing runs before the tag`];
+  const problems: string[] = [];
   if (!needsOf(tag).includes(CHECK_JOB)) problems.push(`${TAG_JOB} does not need ${CHECK_JOB}, so the tag can be cut while the check runs or fails`);
   if (isExcused(check) || isExcused(tag)) problems.push(`${CHECK_JOB} or ${TAG_JOB} is isExcused by if/continue-on-error`);
   const steps = check.steps ?? [];

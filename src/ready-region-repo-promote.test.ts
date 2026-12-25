@@ -9,10 +9,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import type { CheckoutSeam } from "./ready-region-repository-promote.types.ts";
 
 const SETUP = tmpDirForFile("ready-region-repo-promote-877-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
-const host = JSON.parse(readFileSync(fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url)), "utf8"));
+const HOST_FIXTURE = fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url));
+const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { promoteRefusalReason } = await import("./row-file/roadmap-and-milestone-checks.ts");
@@ -24,7 +26,7 @@ const CODE = [
 ];
 const TREES: Record<string, string[]> = { primary: ["src", "docs"], "clone:nvda-worker": ["src", "packages"] };
 type AbsentDependencies = NonNullable<NonNullable<Parameters<typeof promoteRefusalReason>[2]>["absentDeps"]>;
-const dependencies: AbsentDependencies & { checkoutOf: (key: string) => string | null } = {
+const dependencies: AbsentDependencies & CheckoutSeam = {
   code: CODE,
   trackerRepo: "a11ign/agent-org",
   checkoutOf: (key: string) => (key === "" ? "primary" : `clone:${key}`),

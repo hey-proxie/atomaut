@@ -45,12 +45,16 @@ const journalOf = (entries: [number, string][]): string => entries
   .join("\n");
 
 /**
- * A closed shared-failure row as `org-retro.ts` reads it: its number, closing time and comments.
- * @param number the row's number
+ * A closed shared-failure row as `org-retro.ts` reads it: it is number 900, and it closed `closedAgo` milliseconds before `NOW` with the one comment `body`.
  * @param closedAgo the milliseconds before `NOW` the row closed
  * @param body the text of the one comment the row carries
  */
-const closedRow = (number: number, closedAgo: number, body: string) => ({ number, closedAt: new Date(NOW - closedAgo).toISOString(), comments: [{ body }] });
+const closedRow = (closedAgo: number, body: string) => ({ number: 900, closedAt: new Date(NOW - closedAgo).toISOString(), comments: [{ body }] });
+/**
+ * A closed row whose comments are given as they are, so a test can make the comment list read as it likes.
+ * @param comments the comment list the row carries, as the reader is handed it
+ */
+const raw = (comments: object) => [{ number: 900, closedAt: new Date(NOW - HOUR).toISOString(), comments }];
 
 /** Everything `buildReport` needs besides the journal and the closed rows, so a test varies only those. */
 const rest = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null, underspecified: underspecifiedReading([]), closedSharedRows: [] };
@@ -68,10 +72,12 @@ test("one hold followed by its release for the same PR reads 1, and a window wit
 });
 
 test("a hold with no release in the window is not a wake, and neither is a release whose hold began before the window", () => {
-  assert.deepEqual(linesOf({ journal: journalOf([[HOUR, holding("42")]]) }), [`${WAKES}: 0`, `${CLOSED}: 0`], "held and still held: no release yet");
+  const held = journalOf([[HOUR, holding("42")]]);
+  assert.deepEqual(linesOf({ journal: held }), [`${WAKES}: 0`, `${CLOSED}: 0`], "held and still held: no release yet");
   const before = journalOf([[25 * HOUR, holding("42")], [HOUR, released(["42", "expired"])]]);
   assert.deepEqual(linesOf({ journal: before }), [`${WAKES}: 0`, `${CLOSED}: 0`], "the hold is at 25 hours, outside the window, so this window never saw it held");
-  assert.deepEqual(linesOf({ journal: journalOf([[HOUR, released(["42", "closed"])]]) }), [`${WAKES}: 0`, `${CLOSED}: 0`], "a release with no hold is not a wake");
+  const releaseOnly = journalOf([[HOUR, released(["42", "closed"])]]);
+  assert.deepEqual(linesOf({ journal: releaseOnly }), [`${WAKES}: 0`, `${CLOSED}: 0`], "a release with no hold is not a wake");
 });
 
 test("a PR held and released twice is one wake, and two PRs held and released are two", () => {
@@ -82,15 +88,15 @@ test("a PR held and released twice is one wake, and two PRs held and released ar
 });
 
 test("a shared-failure row closed as not the same failure inside the window reads 1; the same row without that comment reads 0", () => {
-  const closed = [closedRow(900, HOUR, NOT_SAME)];
+  const closed = [closedRow(HOUR, NOT_SAME)];
   assert.deepEqual(linesOf({ closedSharedRows: closed }), [`${WAKES}: 0`, `${CLOSED}: 1; first: #900`]);
-  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(900, HOUR, "Closed: fixed on main.")] }), [`${WAKES}: 0`, `${CLOSED}: 0`],
+  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(HOUR, "Closed: fixed on main.")] }), [`${WAKES}: 0`, `${CLOSED}: 0`],
     "a closure with no 'not the same failure' comment is a fix, not a wrong grouping");
 });
 
 test("the closing comment is matched whatever its case, and a row closed outside the window is counted nowhere", () => {
-  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(900, HOUR, "NOT THE SAME FAILURE")] }), [`${WAKES}: 0`, `${CLOSED}: 1; first: #900`]);
-  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(900, 25 * HOUR, NOT_SAME)] }), [`${WAKES}: 0`, `${CLOSED}: 0`], "closed at 25 hours, before the window");
+  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(HOUR, "NOT THE SAME FAILURE")] }), [`${WAKES}: 0`, `${CLOSED}: 1; first: #900`]);
+  assert.deepEqual(linesOf({ closedSharedRows: [closedRow(25 * HOUR, NOT_SAME)] }), [`${WAKES}: 0`, `${CLOSED}: 0`], "closed at 25 hours, before the window");
 });
 
 test("a count nobody could read is unknown, never 0", () => {
@@ -101,7 +107,7 @@ test("a count nobody could read is unknown, never 0", () => {
 });
 
 test("one closure files an incident through the failure ledger, and the same window without it files none", () => {
-  const filed = reportOf({ closedSharedRows: [closedRow(900, HOUR, NOT_SAME)] }).sharedFailures;
+  const filed = reportOf({ closedSharedRows: [closedRow(HOUR, NOT_SAME)] }).sharedFailures;
   const logPath = join(tmpDir("shared-failure-retro-"), FAILURE_LEDGER_FILE);
   const result = recordFailures({ logPath, events: journalStats.sharedFailureEvents(filed), now: NOW, report: () => {} });
   assert.equal(result.appended, 1, "one incident for the one closure");
@@ -138,7 +144,6 @@ test("the retro files both counts through recordFailures in dailyRetrospective, 
 });
 
 test("a closed row whose comments run past the first page is refused, so its closing comment is never missed as 0", () => {
-  const raw = (comments: object) => [{ number: 900, closedAt: new Date(NOW - HOUR).toISOString(), comments }];
   const whole = raw({ totalCount: 1, nodes: [{ body: NOT_SAME }] });
   assert.deepEqual(windowPatterns.readableClosedSharedRows(whole as any)?.map((row) => row.comments), [[{ body: NOT_SAME }]], "one page holds every comment: counted");
   const past = Array.from({ length: 100 }, () => ({ body: "Closed: fixed on main." }));

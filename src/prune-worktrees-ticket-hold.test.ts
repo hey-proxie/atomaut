@@ -46,8 +46,9 @@ test("the report's heading claims no session stamp for a tree that its ticket ho
 test("ticket settings that cannot be read turn the hold off, and say so in one line", async () => {
   const { hold, notice } = await ticketHoldFrom({ ATOMAUT_HOST: join(BASE, "no-such-host.json") });
   assert.equal(hold(join(BASE, "anything")), null);
-  assert.match(notice ?? "", /^ticket worktrees: not held \(ticket settings unreadable: .*no-such-host\.json/);
-  assert.ok(!(notice ?? "").includes("\n"));
+  assert.ok(notice !== null, "unreadable ticket settings say why the hold is off");
+  assert.match(notice, /^ticket worktrees: not held \(ticket settings unreadable: .*no-such-host\.json/);
+  assert.ok(!notice.includes("\n"));
 });
 
 /** The unsettled ticket's tree of `shape` is held and left on disk by the prune that `options` describe. */

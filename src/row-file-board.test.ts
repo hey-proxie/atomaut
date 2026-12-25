@@ -26,6 +26,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow as worldRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
+import type { CapturedWork } from "./row-file-roadmap.types.ts";
 import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepositoryOnly, RepositoryScope } from "./row-file-board.types.ts";
 
 afterEach(() => forgetActivation());
@@ -145,7 +146,7 @@ function assertBadBoardFlagRefused(bad: string) {
 }
 
 /** Runs `body` with stdout and stderr captured: its result, and what it printed. */
-function captured<T>(body: () => T): Captured<T> {
+function captured<T>(body: CapturedWork<T>): Captured<T> {
   const { output, restore } = redirectStreams();
   try {
     const code = body();
