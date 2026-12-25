@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, tempFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
+import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, temporaryFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
@@ -304,7 +304,7 @@ const corpusHits = (entry: string) => deriveClosureRequirements(entry).filter((h
 
 test("#1636 ACCEPTANCE: a test importing only a pure function is NOT charged, though its module imports a corpus "
   + "reader that only an entry-guarded main() uses", () => {
-  const dir = tempFixture({
+  const dir = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate(),
     "entry.test.ts": 'import { pure } from "./calibrate.mjs";\nvoid pure([]);\n',
@@ -324,7 +324,7 @@ function assertUsesReaderIsCharged(dir: string): void {
 }
 
 test("#1636 CONTROL: importing a function whose body calls the reader IS charged, through one more import", () => {
-  const dir = tempFixture({
+  const dir = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate("export function usesReader() { return readCorpus(); }\n"),
     "entry.test.ts": 'import { usesReader } from "./calibrate.mjs";\nvoid usesReader;\n',
@@ -338,7 +338,7 @@ test("#1636 CONTROL: importing a function whose body calls the reader IS charged
 
 test("#1636 CONTROL: a local helper that a reached body calls is followed too -- reachability never under-charges "
   + "a read two calls down", () => {
-  const dir = tempFixture({
+  const dir = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate("function helper() { return readCorpus(); }\nexport function viaHelper() { return helper(); }\n"),
     "entry.test.ts": 'import { viaHelper } from "./calibrate.mjs";\nvoid viaHelper;\n',
@@ -352,7 +352,7 @@ test("#1636 CONTROL: a local helper that a reached body calls is followed too --
 
 test("#1636 CONTROL: a module whose TOP LEVEL reaches the reader -- through a local function -- is charged on any "
   + "import, because an import runs the top level", () => {
-  const dir = tempFixture({
+  const dir = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function pure(rows) { return rows; }\n'
       + "function warm() { return readCorpus(); }\nexport const WARM = warm();\n",
@@ -367,7 +367,7 @@ test("#1636 CONTROL: a module whose TOP LEVEL reaches the reader -- through a lo
 
 function importOrderFixture(order: string[]): string {
   const imports = { a: 'import { pure } from "./a.mjs";\n', b: 'import { usesReader } from "./b.mjs";\n' };
-  return tempFixture({
+  return temporaryFixture({
     "reader.mjs": reader(),
     "a.mjs": calibrate(),
     "b.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function usesReader() { return readCorpus(); }\n',

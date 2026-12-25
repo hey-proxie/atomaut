@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject, environment } from "./listen/listen-fixture.test.support.ts";
-import { environment as env } from "./listen/listen-fixture.test.support.ts";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./listen.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
