@@ -163,6 +163,27 @@ async function failureOfRunsAsync(repo: string, runs: GroupRun[] | null, gh: Asy
 }
 
 /**
+ * The head the merge group at `groupCommit` was built from: its second parent, the pull request's commit that was merged in. Null for an address that is no pull request, a commit that is no commit, a refused read and a commit with one parent.
+ * @param url the address of the pull request that was removed
+ * @param groupCommit the commit of the merge group it was removed from
+ * @param gh runs a `gh` call and resolves to its text
+ */
+export async function readQueuedHead(url: string, groupCommit: string, gh: AsyncGh): Promise<string | null> {
+  const repo = groupOf(url, groupCommit);
+  return repo === null ? null : secondParentOf(repo, groupCommit, gh);
+}
+
+/** The second parent of `commit` of `repo`, read with `gh`, or null when the read is refused or the commit has one parent. */
+async function secondParentOf(repo: string, commit: string, gh: AsyncGh): Promise<string | null> {
+  try {
+    const head: unknown = JSON.parse(await gh(["api", `repos/${repo}/commits/${commit}`])).parents?.[1]?.sha;
+    return typeof head === "string" ? head : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The `gh` arguments that read the labels of pull request `number` of `repo`.
  * @param repo the repository, as owner/name
  * @param number the number of the pull request

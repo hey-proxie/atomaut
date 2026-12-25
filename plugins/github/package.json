@@ -9,7 +9,7 @@
   "type": "module",
   "agentOrg": {
     "concern": "codeHost",
-    "contract": "5.5",
+    "contract": "5.6",
     "description": "GitHub: pull requests, reviews and checks.",
     "setUp": "GitHub connected as the code host",
     "entry": "index.ts",

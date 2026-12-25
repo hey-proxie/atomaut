@@ -6,6 +6,7 @@ import { type RunPlace } from "../pool/pool-paths.ts";
 import { talkSession } from "../pool-prepare/pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";
 import { settleResumed } from "./restart-reading.ts";
+import { recordWake } from "./restart-wake.ts";
 import { end } from "../pool-settle/pool-settle.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
@@ -82,16 +83,18 @@ function keepMissing(ctx: PoolContext, entry: Entry, { who, place, note, why }: 
 async function closeAndStart(ctx: PoolContext, entry: Entry, run: RestartRun): Promise<void> {
   const closed = await attemptAsync(() => ctx.herdrCall(["--session", ctx.settings.herdrSession, "workspace", "close", run.workspace], HERDR_CALL_MS));
   if (!closed.ok) return keepMissing(ctx, entry, { who: run.who, place: run.place, note: run.note, why: `herdr would not close its workspace ${run.workspace} (${messageOf(closed.error).split("\n")[0]})` });
-  const started = await attemptAsync(() => start(ctx, entry, { folder: run.place.folder, dir: run.place.dir, resume: run.session, first: resumePrompt(entry) }));
+  const first = resumePrompt(entry, run.note);
+  const started = await attemptAsync(() => start(ctx, entry, { folder: run.place.folder, dir: run.place.dir, resume: run.session, first }));
   if (!started.ok) {
     log(`${run.who}: its workspace ${run.workspace} was closed, but Claude could not be started again in it (${messageOf(started.error).split("\n")[0]})`);
     return crashReseated(ctx, entry, started.error);
   }
-  await finishRestart(ctx, entry, { run, started: started.value });
+  await finishRestart(ctx, entry, { run, started: started.value, first });
 }
 
-async function finishRestart(ctx: PoolContext, entry: Entry, { run, started }: { run: RestartRun; started: { workspace: string; pane: string } }): Promise<void> {
+async function finishRestart(ctx: PoolContext, entry: Entry, { run, started, first }: { run: RestartRun; started: { workspace: string; pane: string }; first: string }): Promise<void> {
   if (!stillRunning(ctx, entry)) return void closeWorkspaceLater(ctx, started.workspace);
+  recordWake(ctx, entry, { note: run.note, prompt: first });
   updateEach(ctx, runMembers(ctx, entry), recordRestored(started.workspace, started.pane, { ...run.note, environment: "restored" }));
   log(`${run.who} was started again in ${started.workspace} with its environment, resuming session ${run.session}, at ${new Date(ctx.now()).toISOString().slice(11, 16)}Z`);
   ctx.answered.delete(run.place.name);

@@ -6,7 +6,7 @@ import { GROUPS, type SchemaEntry } from "./config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { keySource } from "../../../plugins/linear/key.ts";
 import { issuesSettings } from "../../../plugins/github-issues/settings.ts";
-import { fallbackOf } from "../../../plugins/atomic-reviewer/index.ts";
+import { fallbackEngineOf, fallbackOf } from "../../../plugins/atomic-reviewer/index.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
 const SCHEMA = defaultSchema();
@@ -141,6 +141,7 @@ function hostReads(): Set<string> {
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as { fallbackModel: string });
+  fallbackEngineOf(recording({ fallbackEngine: "claude" }, "tickets.providers.reviewer", reads) as { fallbackEngine: string });
   readsOf(reads, () => haikuBriefEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => ceoOneShotEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => orchestratorOneShotEnabled({ ...quiet, read: () => text }));

@@ -5,6 +5,7 @@ import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plu
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "../reviewer-dialog.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
+import { seatEngineOf } from "./engines.ts";
 import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";
 import { seatOf } from "./seats.ts";
 import { boardOf, sleepOf, type Context, type Seat } from "./port-context.ts";
@@ -18,7 +19,7 @@ const INTERRUPT_LOOK_MS = 1000;
 
 /**
  * Looks at the pane of a seat's reviewer when herdr lists it `blocked` (A11-221, contract 1.6), and answers Codex's trust dialog for a repository the host file names (`answerDialog`). Any other dialog is `stuck`, with its
- * first line, and nothing is pressed. Null when the reviewer is not blocked (its pane is left unread) or its pane shows no dialog; `unread` when herdr cannot be asked or the pane cannot be read, which says nothing of a dialog.
+ * first line, and nothing is pressed. A dialog in a Claude reviewer's pane is never answered (HEY-397). Null when the reviewer is not blocked (its pane is left unread) or its pane shows no dialog; `unread` when herdr cannot be asked or the pane cannot be read, which says nothing of a dialog.
  * `context` is the port's, and `pr` and `head` name the reviewer's pull request and head.
  */
 export async function unblockReviewer(context: Context, { pr, head }: ReviewerRef): Promise<ReviewerDialog | null> {
@@ -31,7 +32,14 @@ export async function unblockReviewer(context: Context, { pr, head }: ReviewerRe
   const pane = await readPane(board, seat.label);
   if (typeof pane !== "string") return pane;
   const seen = readPaneDialog(pane, board.herdr.readDialogLines);
-  return seen === null ? null : answerSeenDialog(context, { board, label: seat.label, head, seen });
+  return seen === null ? null : judgeDialog(context, { board, label: seat.label, head, seen });
+}
+
+/** What becomes of the dialog that `dialog` names: a Claude reviewer's is `stuck` and nothing is pressed, and another is answered as {@link answerSeenDialog} does, through `context`. */
+async function judgeDialog(context: Context, dialog: { board: ReviewerBoard; label: string; head: string; seen: PaneDialog }): Promise<ReviewerDialog> {
+  const { label, head, seen } = dialog;
+  if (seatEngineOf(context, label, head)?.engine !== "claude") return answerSeenDialog(context, dialog);
+  return { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };
 }
 
 /**

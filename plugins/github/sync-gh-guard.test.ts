@@ -39,6 +39,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, (host: ReturnType<typeof creat
   readOwnLogin: (host) => host.readOwnLogin(),
   readPullFeedback: (host) => host.readPullFeedback(PULL, "worker"),
   readReviewState: (host) => host.readReviewState(PULL),
+  readApprovedUnqueued: (host) => host.readApprovedUnqueued!(["owner/repo"]),
   readPullState: (host) => host.readPullState(PULL),
   openPullUrlsOf: (host) => host.openPullUrlsOf("owner/repo"),
   readReplies: (host) => host.readReplies(PULL, { since: 0, authors: ["worker"] }),
@@ -55,6 +56,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, (host: ReturnType<typeof creat
  */
 const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, (host: ReturnType<typeof createCodeHost>) => Promise<unknown>>> = {
   readQueueFailure: (host) => host.readQueueFailure!(PULL, "0".repeat(40)),
+  readQueuedHead: (host) => host.readQueuedHead!(PULL, "0".repeat(40)),
   holdFromQueue: (host) => host.holdFromQueue!(PULL, true),
   readDefaultBranchRed: (host) => host.readDefaultBranchRed!("owner/repo"),
   readMergeFlow: (host) => host.readMergeFlow!("owner/repo"),

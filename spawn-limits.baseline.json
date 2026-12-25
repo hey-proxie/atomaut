@@ -14,7 +14,6 @@
     "src/install/install-sh-ui-build.test.ts": 496,
     "src/install/install-sh.test.ts": 770,
     "src/install/update/update-from-own-unit.test.ts": 92,
-    "src/packaging/carry-branch.test.ts": 196,
     "src/packaging/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-call-ledger.test.ts": 69,
     "src/packaging/gh-read-cache.test.ts": 149,
@@ -33,13 +32,8 @@
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
     "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
-    "src/ticket-mode/project-checkout/mover.test.ts": 158,
     "src/ticket-mode/request-thread-load.test.ts": 172,
     "src/ticket-mode/serve-ticket-only-host.test.ts": 139,
-    "src/ticket-mode/stacked-pulls/stack-rebase.test.ts": 339,
-    "src/ticket-mode/unrouted-waits/running.test.ts": 204,
-    "src/ticket-mode/worktree-command.test.ts": 157,
-    "src/ticket-mode/worktree-ready/worktree.test.ts": 174,
     "src/tmp-fixtures-are-removed.test.ts": 269
   },
   "light": {

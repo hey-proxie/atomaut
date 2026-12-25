@@ -4,6 +4,7 @@
  *
  * A reviewer is stalled when a provider error is on the screen at every look for {@link ERROR_CONFIRM_MS}, or it has said nothing new for {@link QUIET_MS}, whatever its status. Stalled, it is continued, up to
  * {@link MAX_CONTINUES} times a head, {@link CONTINUE_SPACING_MS} apart; stalled after those, it is replaced; a replacement that stalls is reported and left. A continue does not start the stall's own clock over.
+ * A look `limited` by a usage limit (HEY-397) is replaced at once, with no continue: nothing a continue says brings the limit back.
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.ts";
@@ -38,6 +39,7 @@ type Seen = Exclude<ReviewerProgress, { unread: string }>;
 export function decide(record: StallRecord, look: ReviewerProgress | null, now: number): Decision {
   if (look === null) return leftAs(withoutClocks(record));
   if ("unread" in look) return leftAs(record);
+  if (look.limited === true) return cutOff(record, look, now);
   if (look.idle === true && look.error === null) return leftAs(recovered(record));
   if (record.output === undefined || record.rebase === true) return leftAs(baseline(record, look, now));
   if (look.output !== record.output) return leftAs(baseline(recovered(record), look, now));
@@ -45,6 +47,13 @@ export function decide(record: StallRecord, look: ReviewerProgress | null, now: 
 }
 
 const leftAs = (record: StallRecord): Decision => ({ record, action: "none" });
+
+/** The review a usage limit cut off, as `look` shows it at `now`, is started again once, whole; a head `record` says was already replaced is reported and left. PURE. */
+function cutOff(record: StallRecord, look: Seen, now: number): Decision {
+  const stalled: StallRecord = { ...record, stalledAt: record.stalledAt ?? now, ...(look.error === null ? {} : { error: look.error, errorAt: now }) };
+  if (record.replacedAt !== undefined) return leftAs({ ...stalled, failed: stalled.failed ?? "the replacement stopped on a usage limit" });
+  return { record: stalled, action: "replace" };
+}
 
 /** `record` with its clocks dropped, since there is no reviewer to judge and they start over with the next one; what was done for the head is kept, so a stall under way is still reported. PURE. */
 const withoutClocks = (record: StallRecord): StallRecord => withoutKeys(record, "output", "outputAt", "errorAt", "rebase");

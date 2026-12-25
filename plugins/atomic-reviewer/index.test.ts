@@ -31,7 +31,7 @@ test("the registry finds the plugin as the bundled reviewer `atomic`, from the f
   assert.deepEqual([found.concern, found.where, found.contract, found.entry], ["reviewer", "bundled", "2.6", "index.ts"]);
   assert.match(found.dir ?? "", /\/plugins\/atomic-reviewer$/);
   assert.equal(pluginNamed(defaultCatalog(), "atomic-reviewer"), undefined, "the folder's name is not the plugin's");
-  assert.deepEqual(Object.keys(found.settings), ["fallbackModel"], "`required` is the reviewer concern's, which core holds, and not the plugin's");
+  assert.deepEqual(Object.keys(found.settings), ["fallbackEngine", "fallbackModel"], "`required` is the reviewer concern's, which core holds, and not the plugin's");
   assert.deepEqual([found.tooling.mcpServers, found.tooling.connectors, found.tooling.skills], [[], [], []], "the reviewer runs Codex through the gate, not an MCP server");
 });
 

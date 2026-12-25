@@ -1,0 +1,96 @@
+{
+  "headCommit": {
+    "oid": "57901891bc9ea7f3432cfe17d27a029ce467fa60",
+    "committedDate": "2026-12-25T06:24:34Z",
+    "statusCheckRollup": null
+  },
+  "removal": {
+    "createdAt": "2026-12-25T06:31:50Z",
+    "reason": "failed_checks",
+    "actor": {
+      "login": "github-merge-queue"
+    },
+    "beforeCommit": {
+      "oid": "16b1f67ef0c7dfd0eab4b98ee502036187d21763",
+      "parents": {
+        "nodes": [
+          {
+            "oid": "8cbd021d11f2434f56f18895eb81750fde270ecf"
+          },
+          {
+            "oid": "9e91300b57611c50b886bb9f0fa1621ddd38ed39"
+          }
+        ]
+      },
+      "statusCheckRollup": {
+        "contexts": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "__typename": "CheckRun",
+              "name": "suite (1)",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "suite (2)",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "suite (3)",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "suite (4)",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "typecheck",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "lint",
+              "conclusion": "FAILURE"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "ui",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "changeset / changeset-required",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "release-dry-run",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "release-age",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "test-titles",
+              "conclusion": "SUCCESS"
+            },
+            {
+              "__typename": "CheckRun",
+              "name": "gate",
+              "conclusion": "FAILURE"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

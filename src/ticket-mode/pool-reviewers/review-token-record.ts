@@ -1,5 +1,6 @@
 /**
- * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended.
+ * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended. A review
+ * Claude Code wrote (HEY-397) is recorded unread: its tokens are not counted.
  */
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
@@ -68,9 +69,20 @@ export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<
  * @param seen the review the board sees, at its head
  */
 async function readTurnsOf(ctx: PoolContext, run: NonNullable<Entry["outcomeRun"]>, seen: SeenReview): Promise<TranscriptRead> {
+  if (isClaudeReview(ctx, seen)) return { unreadable: "the review ran on Claude Code, whose tokens are not counted" };
   const label = seatOfReview(ctx, seen);
   if (label === undefined) return { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` };
   return reviewerTurns({ dir: ctx.codexSessions, label, after: reviewTurnsAfter(run, seen.pr), now: ctx.now() });
+}
+
+/**
+ * Whether the review `seen` says Claude Code wrote it, by the engine line in its body.
+ * @param ctx the pool
+ * @param seen the review the board sees
+ */
+function isClaudeReview(ctx: PoolContext, seen: SeenReview): boolean {
+  const reviews = ctx.codeHost?.peekReviewState?.(seen.pr)?.reviews ?? [];
+  return reviews.some(({ at, commit, body }) => at === seen.posted && commit === seen.head && body?.includes("Reviewed by: Claude Code") === true);
 }
 
 /** The seat of the reviewer of the head `head` of `pr`: the one its start kept in `looks`, or the one `heads` says holds the head, for a reviewer the pool did not start. */

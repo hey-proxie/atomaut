@@ -15,6 +15,21 @@
     "setUp": "Codex reviewer ready",
     "entry": "index.ts",
     "settings": {
+      "fallbackEngine": {
+        "key": "tickets.providers.reviewer.fallbackEngine",
+        "file": "host.json",
+        "group": "Reviewer",
+        "type": "\"claude\"",
+        "absent": "unset",
+        "default": null,
+        "explanation": "The engine that reviews while Codex's usage limit is spent (under 3% of the 5-hour or weekly limit left, or a reviewer stopped on a limit message): \"claude\" runs the review on Claude Code, and the review returns to Codex at the reset. Empty, no review starts until the reset.",
+        "breaks": "Any other value names no engine, which doctor says. With \"claude\" on a host without a working bwrap, no Claude reviewer starts and the start says why.",
+        "edit": {
+          "editable": true,
+          "input": "text",
+          "applies": "board"
+        }
+      },
       "fallbackModel": {
         "key": "tickets.providers.reviewer.fallbackModel",
         "file": "host.json",

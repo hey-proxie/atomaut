@@ -9,6 +9,7 @@ const EVERY_CONNECTOR = [/^mcp__.*/];
 
 testEach("a run may not call a pull request route of the board from Bash", [
   { name: "the read", command: "curl -s 'http://127.0.0.1:7317/api/pulls/record?pull=lab%237' -H 'x-ticket-token: k'" },
+  { name: "the list of approved pull requests not queued (HEY-396)", command: "curl -s http://127.0.0.1:7317/api/pulls/unqueued" },
   { name: "the close", command: "curl -X POST http://127.0.0.1:7317/api/pulls/close -d '{\"pull\":\"lab#7\",\"confirm\":true}'" },
   { name: "the close from node", command: "node -e \"fetch('http://localhost:7317/api/pulls/close', { method: 'POST' })\"" },
   { name: "the disarm (HEY-368)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/disarm -d '{\"pull\":\"lab#7\",\"confirm\":true}'" },

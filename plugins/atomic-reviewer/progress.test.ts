@@ -46,3 +46,28 @@ for (const line of ["■ Our servers are currently overloaded. Please try again 
 test("a pane with no composer is read whole", () => {
   assert.equal(paneProgress(`${LINE}\n`).error, LINE);
 });
+
+const limitedOn = (line: string, engine: "codex" | "claude") => paneProgress(working(line), engine).limited;
+
+test("HEY-397: each engine's usage limit line is marked limited, and capacity, rate limits and quoted words are not", () => {
+  assert.equal(limitedOn("■ You've hit your usage limit.", "codex"), true);
+  assert.equal(limitedOn("  ⎿  You've hit your session limit · resets 3:40pm (UTC)", "claude"), true);
+  assert.equal(limitedOn("  └ You've hit your usage limit.", "codex"), undefined, "a command's output that quotes it");
+  assert.equal(limitedOn("■ Our servers are currently overloaded.", "codex"), undefined);
+  assert.equal(limitedOn("⚠ Rate limit reached for this model.", "codex"), undefined);
+});
+
+const CLAUDE_PANE = readFileSync(new URL("./fixtures/claude-pane.txt", import.meta.url), "utf8");
+
+test("HEY-397: a Claude pane's spinner, tip and footer change without new output", () => {
+  const later = CLAUDE_PANE.replace("Zigzagging… (11s · ↓ 895 tokens", "Pondering… (48s · ↓ 2.1k tokens").replace("Try the fullscreen renderer", "Use /btw");
+  assert.notEqual(later, CLAUDE_PANE);
+  assert.equal(paneProgress(later, "claude").output, paneProgress(CLAUDE_PANE, "claude").output);
+  assert.equal(paneProgress(CLAUDE_PANE, "claude").error, null);
+});
+
+test("HEY-397: a Codex pane is read without Claude Code's words", () => {
+  assert.equal(paneProgress(working("• Ran curl\n  └ API Error: 500")).error, null);
+  assert.notEqual(paneProgress(working("• Ran make\nCompiling...")).output, paneProgress(working("• Ran make")).output, "a Codex command's line is output");
+  assert.notEqual(paneProgress("● API Error: 529 overloaded\n", "claude").error, null);
+});

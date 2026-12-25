@@ -151,7 +151,7 @@ test("A11-156: a first review of a pull request no run holds says its body is th
   const other = rereviewer();
   const noSection = await sweptWithTicket(other.port, { 1: feedbackPull() }, "A ticket with no Done-when section.");
   await noSection.pool.reviewNewHeads();
-  assert.deepEqual(other.starts.map(({ brief }) => brief), [{ doneWhen: null }], "a ticket with no such section has none to quote");
+  assert.deepEqual(other.starts.map(({ brief }) => brief), [{ doneWhen: null, authorModels: ["sonnet"] }], "a ticket with no such section has none to quote");
 });
 
 test("A11-156: a refused re-review start is not remembered, so the next sweep asks again; an unreadable reply read starts nothing and is asked again", async () => {

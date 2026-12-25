@@ -10,6 +10,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
+import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -108,7 +109,7 @@ export function runStall(entry: Entry, reads: StallReads): RunReading {
 
 /**
  * The last event of `entry` at the time `reads` names, or null when it cannot be said because a pull request of it could not be read. It is the newest of: the last entry of the run's log (`logOf`); when it was queued, started, last
- * wrote a `working` note and was last sent the board's resume prompt; for a running run its pane (busy now, unless the pool has marked it idle at `idleSince`, which is when it last worked); and the last event of each of its open pull
+ * wrote a `working` note and was last sent the board's resume prompt; for a running run its pane ({@link paneStamp}); and the last event of each of its open pull
  * requests. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events and the time now
@@ -169,15 +170,22 @@ const timeOf = (value: unknown): number | null => {
 const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce<LastEvent | null>((last, event) => (last === null || event.at > last.at ? event : last), null);
 
 /**
- * Whether the board itself will act on a run before it is stalled: a run with a declared wait whose `until` is still ahead, which the board wakes at `until`, or a queued run that waits its turn: held by a ticket or by files
+ * Whether the board itself will act on a run before it is stalled: a run on a wait still ahead ({@link isOnWait}), which the board wakes when it ends, or a queued run that waits its turn: held by a ticket or by files
  * (`isHeldByWait`), one that waits to fit the host (HEY-143), one whose repository the board holds (HEY-188: the `repo-held` item is its cause), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
  * the board's to time), so the waiting run is never listed beside it, whatever its holder is doing. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
-  if (entry.working?.until !== undefined && entry.working.until > reads.now) return true;
+  if (isOnWait(entry, reads.now)) return true;
   return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepoOf(entry, reads.queue) !== undefined);
+}
+
+/** Whether the run's wait is still ahead at `now`: the `until` its `working` note gave, or for a waiting note without one, the board's own deadline for it. PURE. */
+function isOnWait({ working }: Entry, now: number): boolean {
+  if (working === undefined) return false;
+  if (working.until !== undefined) return working.until > now;
+  return working.waiting === true && deadlineOf(working) > now;
 }
 
 /**
@@ -227,9 +235,21 @@ function stampsOf(entry: Entry, logged: RunEvent | undefined, now: number): Last
     entry.startedAt === undefined ? null : { at: entry.startedAt, what: "start" },
     entry.working === undefined ? null : { at: entry.working.at, what: "working note" },
     entry.resume === undefined ? null : { at: entry.resume.at, what: "resume prompt" },
-    entry.phase === "running" ? { at: entry.idleSince ?? now, what: "pane active" } : null,
+    paneStamp(entry, now),
   ];
   return stamps.filter((stamp): stamp is LastEvent => stamp !== null);
+}
+
+/**
+ * When a running run's pane last did something, or null when it cannot say: none for a run not running, and none for one at a dialog, whose `needs-you` event has the time. Else when it went idle, as the idle
+ * watch or, for a waiting run whose idle clock that watch cleared, its note has it, else now. PURE.
+ * @param entry the run
+ * @param now the time now
+ */
+function paneStamp(entry: Entry, now: number): LastEvent | null {
+  if (entry.phase !== "running" || entry.waiting === true) return null;
+  const waitingSince = entry.working?.waiting === true ? entry.working.idleSince : undefined;
+  return { at: entry.idleSince ?? waitingSince ?? now, what: "pane active" };
 }
 
 /**

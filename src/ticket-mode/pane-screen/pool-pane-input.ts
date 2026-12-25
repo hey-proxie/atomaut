@@ -77,6 +77,15 @@ export const typeIntoPane = (ctx: PoolContext, key: string, input: PaneInput): P
  */
 export const tellFromBoard = (ctx: PoolContext, key: string, text: string): Promise<PaneTyped> => typeAs(ctx, { key, input: { kind: "text", text }, by: "board" });
 
+/**
+ * Pick one choice of the dialog a run's pane shows on the board's own account (HEY-398), by the same path as a person's, and recorded as the board's. THROWS as {@link typeIntoPane} does.
+ *
+ * @param ctx the pool
+ * @param key the run's ticket
+ * @param choice the choice, by its words
+ */
+export const chooseFromBoard = (ctx: PoolContext, key: string, choice: string): Promise<PaneTyped> => typeAs(ctx, { key, input: { kind: "choice", choice }, by: "board" });
+
 /** Who typed: a person through `pane_input`, or the board itself. */
 type Typer = "person" | "board";
 

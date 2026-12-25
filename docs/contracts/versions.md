@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.6** (HEY-396): `readApprovedUnqueued`, `readQueuedHead`, `PullRecord.queueRemoval` and `PullRecord.uncheckedSince`, all OPTIONAL: which approved pull requests are neither armed nor queued or have no check run on their head, when and why the merge queue last removed one, and which head a merge group was built from. A host of 5.5 has none: `check_in` then says the list was not read, and `pr` says nothing of the queue.
 - **5.5** (HEY-394): `CiRun.headSha` and `CiJob.notAcquired`, `createdAt`, `labels` and `detailsUrl`, all OPTIONAL: what tells a job no runner took. A host of 5.4 says none of them, and the board then treats such a job as any other.
 - **5.4** (HEY-392): `canPushTo`, OPTIONAL: whether the board can push to a repository, or null for "could not ask". A host of 5.3 is not asked, and the board then learns of a missing push access only when a push is refused.
 - **5.3** (HEY-388): `readArtifactFiles`, OPTIONAL: the file in every recent workflow artifact of a name, newest first, so that a `board-reading` replaced before the board's next read is still read. A plugin of 5.2 is asked for the newest one alone, as before.
