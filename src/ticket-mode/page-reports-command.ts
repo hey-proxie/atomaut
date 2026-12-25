@@ -14,26 +14,32 @@ import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { PageReport, ReportedUpdate } from "./page-reports/page-reports.ts";
+import type { AnswerRenderer, PageReportsAnswer, PageReportsResult } from "./page-reports-command.types.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 
-/** What the command answers: the version this host runs (null when unreadable), the last update with the pages that reported it (null when none did), and every update the file holds, the newest last. */
-export type PageReportsAnswer = Readonly<{ running: string | null; last: ReportedUpdate | null; updates: readonly ReportedUpdate[] }>;
-
 const USAGE = "usage: atomaut ticket:page-reports [--json]";
 
-/** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
-export type PageReportsResult = Readonly<{ code: number; out: string; refused?: true }>;
-
-/** Run the command on its arguments `argv`, for the board `env` names and the tool folder `root`. */
+/**
+ * Run the command on its arguments `argv`, for the board `environment` names and the tool folder `root`.
+ * @param argv the command's arguments
+ * @param environment the variables the board's state folder is read from
+ * @param root the tool folder whose version is read
+ */
 export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, root: string = TOOL_ROOT): PageReportsResult {
   return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answered(argv.includes("--json") ? JSON.stringify : asText, environment, root);
 }
 
-/** The answer of the board `env` names for the tool folder `root`, printed with `render`. A file that cannot be read is said to be that (exit 1, on stderr), and is never read as no page having reported. */
-function answered(render: (answer: PageReportsAnswer) => string, environment: NodeJS.ProcessEnv, root: string): PageReportsResult {
+/**
+ * The answer of the board `environment` names for the tool folder `root`, printed with `render`. A file that cannot be read is said to be that (exit 1, on stderr), and is never read as no page having reported.
+ * @param render prints the answer
+ * @param environment the variables the board's state folder is read from
+ * @param root the tool folder whose version is read
+ */
+function answered(render: AnswerRenderer, environment: NodeJS.ProcessEnv, root: string): PageReportsResult {
   try {
-    const answer = answerOf(readPageReports(pageReportsPath(hostSettingsOf(environment).stateDir)).updates, toolVersionAt(root));
+    const stateDir = hostSettingsOf(environment).stateDir;
+    const answer = answerOf(readPageReports(pageReportsPath(stateDir)).updates, toolVersionAt(root));
     return { code: answer.last === null ? 1 : 0, out: render(answer) };
   } catch (error) {
     return { code: 1, out: `ticket:page-reports: ${(error as Error).message}`, refused: true };
@@ -56,7 +62,7 @@ function asText(answer: PageReportsAnswer): string {
 /** The line for `page`: its name and connection, then the screens it showed with their times, then the versions. PURE. */
 function pageLine(page: PageReport): string {
   const shown = [["Updating", page.updatingAt], ["Slow", page.slowAt], ["Back", page.backAt]] as const;
-  const times = shown.flatMap(([view, at]) => (at === null ? [] : [`${view} ${isoOf(at)}`]));
+  const times = shown.flatMap(([view, at]) => (at === null ? [] : `${view} ${isoOf(at)}`));
   const moved = page.from === null ? `to ${page.to}` : `${page.from} -> ${page.to}`;
   return `${page.page} (connection ${page.connection}): ${page.updatingAt === null ? "Back only (Updating not shown), " : ""}${times.join(", ")}, ${moved}`;
 }

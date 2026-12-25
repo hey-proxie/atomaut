@@ -18,59 +18,34 @@ import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
+import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, TerminalCodeOptions, TerminalDependencies, TextWriter, UnservedStatusOptions } from "./pair-command.types.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
 
-/** What `ticket:pair` prints: the board's code, the terminal's, or both. */
-export type PairMode = "board" | "terminal" | "both";
-
-/** What `terminalPair` reads from this machine: its environment, home directory, and the files and paths it asks about. */
-export type TerminalDeps = Readonly<{
-  env: Record<string, string | undefined>;
-  home: string;
-  read: (path: string) => string | null;
-  exists: (path: string) => boolean;
-}>;
-
-/**
- * What the exposure says of this board: the ports it serves the page and the terminal on (null when it serves nothing), and the name it answers to (null while it has none). Whether the terminal is served, and under what name, is the exposure plugin's to say.
- */
-export type Exposed = Readonly<{ ports: ServedPorts | null; name: string | null; terminal: (port: number) => string | null }>;
-
-/** What `runPair` writes, and what it runs. The command's own uses are `process` and `runOnThisTerminal`; a test passes its own. */
-export type PairDeps = Readonly<{
-  board: () => Promise<{ code: string; minutes: number }>;
-  terminal: () => TerminalDeps;
-  /** Runs the plugin's program with its output on this terminal, and answers its exit status once it has exited. */
-  run: (program: TerminalProgram) => Promise<number>;
-  /** What the exposure says of this board. Asked once, and only the name is read from the machine, and only when the exposure serves the terminal. */
-  exposed: () => Promise<Exposed>;
-  out: (text: string) => void;
-  err: (text: string) => void;
-}>;
-
-function runFromCommandLine(): void {
+async function runFromCommandLine(): Promise<void> {
   refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);
   }
   const mode: PairMode = process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
-  runPairFromCli(mode).then((status) => process.exit(status), (error) => {
+  try {
+    process.exit(await runPairFromCli(mode));
+  } catch (error) {
     process.stderr.write(`ticket:pair: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(1);
-  });
+  }
 }
 
 async function runPairFromCli(mode: PairMode): Promise<number> {
   const settings = readTicketSettings();
   const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
-  return runPair(mode, settings, defaultPairDeps(settings, active.exposure()));
+  return runPair(mode, settings, defaultPairDependencies(settings, active.exposure()));
 }
 
 /**
@@ -80,19 +55,19 @@ async function runPairFromCli(mode: PairMode): Promise<number> {
  * A plain board says nothing about a terminal it does not serve.
  * @param mode which codes to print: the board's, the terminal's or both
  * @param settings the ticket settings, with the board's port and the terminal's address
- * @param deps what the command reads and runs, and where it writes
+ * @param dependencies what the command reads and runs, and where it writes
  */
-export async function runPair(mode: PairMode, settings: TicketSettings, deps: PairDeps): Promise<number> {
-  const status = mode === "terminal" ? 0 : await boardCodeStatus(settings, deps);
+export async function runPair(mode: PairMode, settings: TicketSettings, dependencies: PairDependencies): Promise<number> {
+  const status = mode === "terminal" ? 0 : await boardCodeStatus(settings, dependencies);
   if (mode === "board") return status;
-  const exposed = await deps.exposed();
+  const exposed = await dependencies.exposed();
   const port = localTerminalPort(settings.terminal, exposed.name);
-  if (port === null) return unservedStatus({ mode, settings, exposed, deps, status });
+  if (port === null) return unservedStatus({ mode, settings, exposed, dependencies, status });
   if (mode === "both" && exposed.ports === null) return status;
-  return terminalCodeStatus({ port, settings, exposed, deps, status });
+  return terminalCodeStatus({ port, settings, exposed, dependencies, status });
 }
 
-async function boardCodeStatus(settings: TicketSettings, dependencies: PairDeps): Promise<number> {
+async function boardCodeStatus(settings: TicketSettings, dependencies: PairDependencies): Promise<number> {
   try {
     await printBoardCode(settings, dependencies);
     return 0;
@@ -102,28 +77,32 @@ async function boardCodeStatus(settings: TicketSettings, dependencies: PairDeps)
   }
 }
 
-async function printBoardCode(settings: TicketSettings, dependencies: PairDeps): Promise<void> {
+async function printBoardCode(settings: TicketSettings, dependencies: PairDependencies): Promise<void> {
   const { code, minutes } = await dependencies.board();
   dependencies.out(`${code}\n  type it into http://127.0.0.1:${settings.uiPort}/ within ${minutes} minutes. It works once.\n`);
 }
 
-function unservedStatus({ mode, settings, exposed, deps, status }: { mode: PairMode; settings: TicketSettings; exposed: Exposed; deps: PairDeps; status: number }): number {
+function unservedStatus({ mode, settings, exposed, dependencies, status }: UnservedStatusOptions): number {
   const why = unservedTerminal(settings, exposed);
-  if (mode === "terminal") return refusedPair(deps, String(why));
-  if (exposed.ports !== null && why !== null && settings.terminal !== null) deps.out(`${why}\n`);
+  if (mode === "terminal") return refusedPair(dependencies, String(why));
+  if (settings.terminal !== null && exposed.ports !== null && why !== null) dependencies.out(`${why}\n`);
   return status;
 }
 
-async function terminalCodeStatus({ port, settings, exposed, deps, status }: { port: number; settings: TicketSettings; exposed: Exposed; deps: PairDeps; status: number }): Promise<number> {
-  const program = terminalPair(settings, port, deps.terminal());
-  if (typeof program === "string") return refusedPair(deps, program);
-  if ((await deps.run(program)) !== 0) return refusedPair(deps, "the worker terminal gave no pairing code: start it with `atomaut start terminal`, then run `atomaut ticket:pair --terminal` again");
-  deps.out(`  open ${terminalPage(port, exposed)} within ${TERMINAL_MINUTES} minutes, and enter the code there. It works once.\n`);
+async function terminalCodeStatus({ port, settings, exposed, dependencies, status }: TerminalCodeOptions): Promise<number> {
+  const program = terminalPair(settings, port, dependencies.terminal());
+  if (typeof program === "string") return refusedPair(dependencies, program);
+  if ((await dependencies.run(program)) !== 0) return refusedPair(dependencies, "the worker terminal gave no pairing code: start it with `atomaut start terminal`, then run `atomaut ticket:pair --terminal` again");
+  dependencies.out(`  open ${terminalPage(port, exposed)} within ${TERMINAL_MINUTES} minutes, and enter the code there. It works once.\n`);
   return status;
 }
 
-/** Says through `deps` why no code is printed (`why`), and answers the status the command then ends with. */
-function refusedPair(dependencies: PairDeps, why: string): number {
+/**
+ * Says through `dependencies` why no code is printed, and answers the status the command then ends with.
+ * @param dependencies the dependencies the message is written through
+ * @param why the reason no code is printed
+ */
+function refusedPair(dependencies: PairDependencies, why: string): number {
   dependencies.err(`ticket:pair: ${why}\n`);
   return 1;
 }
@@ -139,26 +118,31 @@ function terminalPage(port: number, exposed: Exposed): string {
 }
 
 /**
- * The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release.
+ * The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `dependencies`, but for the real path of the release.
  * The terminal's code is the plugin's own: its `pair` runs under the terminal service's environment, so it reads the directories, token and port the service runs with.
  * @param settings the ticket settings, with the session the terminal runs in
  * @param port the terminal's port on this machine
- * @param deps what this machine offers to read: its environment, home directory and files
+ * @param dependencies what this machine offers to read: its environment, home directory and files
  */
-export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
-  const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
+export function terminalPair(settings: TicketSettings, port: number, dependencies: TerminalDependencies): TerminalProgram | string {
+  const pluginsFile = join(herdrConfigDir(dependencies.env, dependencies.home), "plugins.json");
+  const root = pluginRoot(dependencies.read(pluginsFile));
   if (root === null) return "herdr web ui is not installed: run `atomaut onboard`, which installs it";
-  const path = servicePath(deps.env.PATH);
-  const bun = findBun(deps.home, path, deps.exists);
-  const machine = { env: deps.env, home: deps.home, session: settings.herdrSession, port, root, path };
-  const release = pluginRelease(root, deps);
-  if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps), launcher: release.launcher });
+  const path = servicePath(dependencies.env.PATH);
+  const bun = findBun(dependencies.home, path, dependencies.exists);
+  const machine = { env: dependencies.env, home: dependencies.home, session: settings.herdrSession, port, root, path };
+  const release = pluginRelease(root, dependencies);
+  if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, dependencies), launcher: release.launcher });
   if (bun === null) return "bun is not installed: run `atomaut onboard`, which installs it";
   return terminalPairProgram({ ...machine, bun });
 }
 
-/** The folder the terminal runs `release` from, found with `deps`: its copy when the service has made it, else the plugin's own. Pairing copies nothing. */
-function servedRelease(release: PluginRelease, dependencies: TerminalDeps): string {
+/**
+ * The folder the terminal runs `release` from, found with `dependencies`: its copy when the service has made it, else the plugin's own. Pairing copies nothing.
+ * @param release the plugin's release
+ * @param dependencies what this machine offers to read: its environment, home directory and files
+ */
+function servedRelease(release: PluginRelease, dependencies: TerminalDependencies): string {
   const staged = stagedReleaseDir(dependencies.env, dependencies.home, release.name);
   return isWholeRelease(staged, dependencies.exists) ? staged : release.directory;
 }
@@ -182,10 +166,10 @@ export function unservedTerminal(settings: TicketSettings, exposed: Exposed): st
  * @param settings the ticket settings the board code is asked of
  * @param exposure the active exposure plugin
  */
-export function defaultPairDeps(settings: TicketSettings, exposure: Exposure): PairDeps {
+export function defaultPairDependencies(settings: TicketSettings, exposure: Exposure): PairDependencies {
   return {
     board: () => pairingCode(settings),
-    terminal: thisTerminalDeps,
+    terminal: thisTerminalDependencies,
     run: (program) => runOnThisTerminal(program),
     exposed: exposedBy(exposure),
     out: (text) => process.stdout.write(text),
@@ -193,22 +177,25 @@ export function defaultPairDeps(settings: TicketSettings, exposure: Exposure): P
   };
 }
 
-function thisTerminalDeps(): TerminalDeps {
+function thisTerminalDependencies(): TerminalDependencies {
   return { env: process.env, home: homedir(), read: readOrNull, exists: existsSync };
 }
 
 /**
  * Runs `program` with its output on this terminal, and answers its exit status once it has exited: 1 when a signal ended it, and 1 when it
  * could not start, which is said on `err`. The spawn is async (A11-433), so the event loop of whatever process awaits it keeps turning while the plugin runs.
+ * @param program the program to run, with its arguments, working directory and environment
+ * @param reportError where a program that cannot start is said
  */
-export function runOnThisTerminal(program: TerminalProgram, reportError: (text: string) => void = (text) => process.stderr.write(text)): Promise<number> {
-  const [file, ...arguments_] = program.argv;
+export function runOnThisTerminal(program: TerminalProgram, reportError: TextWriter = (text) => process.stderr.write(text)): Promise<number> {
+  const [file, ...commandArguments] = program.argv;
   return new Promise((resolve) => {
-    const child = spawn(file, arguments_, { cwd: program.workingDirectory, env: { ...process.env, ...program.environment }, stdio: "inherit" });
+    const child = spawn(file, commandArguments, { cwd: program.workingDirectory, env: { ...process.env, ...program.environment }, stdio: "inherit" });
     child.once("error", (error) => {
       reportError(`ticket:pair: ${error.message}\n`);
       resolve(1);
     });
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- close passes null when a signal ended the program, which a default parameter would not turn into 1
     child.once("close", (status) => resolve(status ?? 1));
   });
 }
@@ -217,7 +204,7 @@ export function runOnThisTerminal(program: TerminalProgram, reportError: (text: 
  * What the exposure says of this board: it names a machine only when it serves a port, so a loopback-only exposure is never asked.
  * @param exposure the active exposure plugin
  */
-export function exposedBy(exposure: Exposure): () => Promise<Exposed> {
+export function exposedBy(exposure: Exposure): ExposedReader {
   return async () => {
     const ports = exposure.ports();
     const name = ports === null ? null : await exposure.machineName();
@@ -230,11 +217,11 @@ export function exposedBy(exposure: Exposure): () => Promise<Exposed> {
  * @param settings the ticket settings, with the board's port and state directory
  * @param request the fetch that asks the page's service for the code
  */
-export async function pairingCode(settings: TicketSettings, request: typeof fetch = fetch): Promise<{ code: string; minutes: number }> {
+export async function pairingCode(settings: TicketSettings, request: typeof fetch = fetch): Promise<PairingCode> {
   const key = readBoardKey(boardKeyPath(settings.stateDir));
   const response = await askPairCode(settings, key, request);
   if (!response.ok) throw new Error(`the server on 127.0.0.1:${settings.uiPort} refused (${response.status}): it may be another machine's, or an older atomaut's`);
-  return await response.json() as { code: string; minutes: number };
+  return await response.json() as PairingCode;
 }
 
 async function askPairCode(settings: TicketSettings, key: string, request: typeof fetch): Promise<Response> {

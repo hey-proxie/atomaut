@@ -12,7 +12,9 @@ import { boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { EMPTY_REPORTS, withReport, type PageReport, type PageReportsFile } from "./page-reports/page-reports.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
-import { answerOf, main, type PageReportsAnswer } from "./page-reports-command.ts";
+import { answerOf, main } from "./page-reports-command.ts";
+import type { PackageManifest, PageReportsAnswer } from "./page-reports-command.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const T0 = Date.UTC(2026, 9, 27, 0, 11, 20);
@@ -22,16 +24,20 @@ const report = (over: Partial<PageReport> = {}): PageReport => ({
   updatingAt: T0, slowAt: T0 + 61_000, backAt: T0 + 80_000, ...over,
 });
 
-const filed = (...reports: PageReport[]): PageReportsFile => reports.reduce(withReport, EMPTY_REPORTS);
+const filed = (...reports: PageReport[]): PageReportsFile => {
+  let file = EMPTY_REPORTS;
+  for (const next of reports) file = withReport(file, next);
+  return file;
+};
 
 /** A host whose state directory holds `file` as its page reports (none when `file` is null), with no board key and no browser sessions. */
 function board(file: PageReportsFile | string | null) {
-  const dir = tmpDir("page-reports-command-");
-  const state = join(dir, "state");
+  const directory = tmpDir("page-reports-command-");
+  const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
   if (file !== null) writeFileSync(pageReportsPath(state), typeof file === "string" ? file : JSON.stringify(file));
-  const host = join(dir, "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { atomaut: dir }, stateDir: state }));
+  const host = join(directory, "host.json");
+  writeFileSync(host, JSON.stringify({ clones: { atomaut: directory }, stateDir: state }));
   return { host, state, env: { ATOMAUT_TICKET_HOST: host } };
 }
 
@@ -90,7 +96,8 @@ test("HEY-22: from a checkout whose version cannot be read, the last update is t
   const file = filed(report({ id: "a", from: "v0.321.0", to: "v0.322.0" }), report());
   assert.deepEqual(answerOf(file.updates, null).last, file.updates[1]);
   assert.equal(answerOf([], null).last, null);
-  assert.match(main([], board(filed()).env, tmpDir("no-version-")).out, /^no page reported the update to a newer version$/);
+  const noVersion = main([], board(filed()).env, tmpDir("no-version-"));
+  assert.match(noVersion.out, /^no page reported the update to a newer version$/);
 });
 
 test("HEY-22: the read changes nothing: every file of the state directory keeps its bytes and its time, and none is added, and no key or session file is read or made", () => {
@@ -119,22 +126,22 @@ test("HEY-22: an argument other than --json is refused with the usage, exit 2", 
 });
 
 test("HEY-22: a real `atomaut ticket:page-reports`, with the host's file and no key or code in its environment, prints the update and exits 0", () => {
-  const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}`;
+  const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;
   const { env, state } = board(filed(report({ to: version })));
   const ran = spawnSync(process.execPath, [BIN, "ticket:page-reports"], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.deepEqual([ran.status, ran.stderr], [0, ""]);
-  assert.match(ran.stdout, new RegExp(`^Tickets \\(connection local\\): Updating 2026-10-27T00:11:20Z, Slow 2026-10-27T00:12:21Z, Back 2026-10-27T00:12:40Z, v0\\.323\\.0 -> ${version.replaceAll(".", "\\.")}\\n$`));
+  assert.match(ran.stdout, new RegExp(String.raw`^Tickets \(connection local\): Updating 2026-10-27T00:11:20Z, Slow 2026-10-27T00:12:21Z, Back 2026-10-27T00:12:40Z, v0\.323\.0 -> ${RegExp.escape(version)}\n$`));
   assert.equal(listing(state).includes("tickets/board-key"), false);
   const refused = spawnSync(process.execPath, [BIN, "ticket:page-reports", "--jsn"], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.deepEqual([refused.status, refused.stdout], [2, ""]);
   assert.match(refused.stderr, /unknown flag --jsn/);
 });
 
-/** Every file and folder under `dir`, as a path from it. */
-const listing = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort();
+/** Every file and folder under `directory`, as a path from it. */
+const listing = (directory: string): string[] => readdirSync(directory, { recursive: true, encoding: "utf8" }).toSorted(compareCodeUnits);
 
-/** Every file under `dir`, with its bytes and its modification time. */
-const snapshot = (dir: string): string[] => listing(dir).flatMap((name) => {
-  const stat = statSync(join(dir, name));
-  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}` : name];
+/** Every file under `directory`, with its bytes and its modification time. */
+const snapshot = (directory: string): string[] => listing(directory).flatMap((name) => {
+  const stat = statSync(join(directory, name));
+  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(directory, name), "utf8")}` : name];
 });
