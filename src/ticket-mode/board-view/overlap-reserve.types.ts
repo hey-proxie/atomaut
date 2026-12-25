@@ -20,3 +20,6 @@ export type Holding = Readonly<{ key: string; since: number } & Shared>;
 
 /** What two claims share: the repository-prefixed paths, or none and the repository when either claims all of it. */
 export type Shared = Readonly<{ shared: readonly string[]; repoWide?: string }>;
+
+/** A run that waits on the files of the queued run, with the key of that run and the files the two share. */
+export type SharedFileWait = Readonly<{ key: string; shared: readonly string[] }>;

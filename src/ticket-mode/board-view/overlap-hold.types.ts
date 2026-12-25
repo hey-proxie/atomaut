@@ -30,3 +30,9 @@ export type OverlapHit = Readonly<Overlapping & { holder: ViewEntry }>;
 
 /** What the overlap search asks of a run: its own claim, the runs it may overlap, and whether a holder waits on it. */
 export type HitQuery = Readonly<{ entry: ViewEntry; mine: Claim; entries: readonly ViewEntry[]; isWaitingOnIt: (holder: ViewEntry) => boolean }>;
+
+/** Whether a holder waits on the queued run's ticket, through a blocker or a declared wait. */
+export type HolderTest = (holder: ViewEntry) => boolean;
+
+/** The claims and the holder a repository-wide overlap is asked about, with the repository both name. */
+export type MeetingQuery = Readonly<{ mine: Claim; theirs: Claim; holder: ViewEntry; repoWide: string }>;

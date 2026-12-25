@@ -3,7 +3,7 @@ import { claimOf, overlapHits, doesPathsOverlap, repositoryPath, isSequenced, sh
 import type { Claim } from "./overlap-hold.types.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
-import type { Reservation, Reserving, FileWait, WaitedFiles, Holding, Shared } from "./overlap-reserve.types.ts";
+import type { Reservation, Reserving, FileWait, WaitedFiles, Holding, Shared, SharedFileWait } from "./overlap-reserve.types.ts";
 
 /**
  * The reservation that holds the queued run `entry`, or null when none does (A11-556). A run R holds one while it is queued with `reservedSince`, on the files it has waited on ({@link reservedClaim}, HEY-297). It holds `entry` back when all of these hold: R is another run, the two are not sequenced on
@@ -23,7 +23,7 @@ export function fileWaits(entry: ViewEntry, entries: readonly ViewEntry[]): File
 }
 
 /** Each wait of the queued run `entry` on files, with the run it is on: the runs that block it, then the reservation that holds it. `entries` is the whole queue. PURE. */
-function waitsOfFiles(entry: ViewEntry, entries: readonly ViewEntry[]): readonly Readonly<{ key: string; shared: readonly string[] }>[] {
+function waitsOfFiles(entry: ViewEntry, entries: readonly ViewEntry[]): readonly SharedFileWait[] {
   const reservation = oldestHolding(entry, entries);
   const overlaps = blockingHits(entry, overlapHits(entry, entries)).map(({ holder, shared }) => ({ key: holder.ticket.key, shared }));
   return [...overlaps, ...(reservation === null ? [] : [reservation])];
@@ -45,15 +45,17 @@ function oldestHolding(entry: ViewEntry, entries: readonly ViewEntry[]): Holding
   if (entry.phase !== "queued") return null;
   const mine = claimOf(entry);
   const holding = entries.flatMap((other): Holding[] => {
-    if (!isReserving(other) || !holdsBackNewer(other, entry, entries)) return [];
+    if (!isReserving(other) || !isHoldingBackNewer(other, entry, entries)) return [];
     const shared = sharedBetween(mine, reservedClaim(other));
     return shared === null ? [] : [{ key: other.ticket.key, since: other.reservedSince, ...shared }];
   });
-  return holding.reduce<Holding | null>((oldest, each) => (oldest === null || each.since < oldest.since ? each : oldest), null);
+  let oldest: Holding | null = null;
+  for (const each of holding) if (oldest === null || each.since < oldest.since) oldest = each;
+  return oldest;
 }
 
 /** Whether the reservation of `run`, whose claim is `claim`, covers all of it: it claims a repository, its wait names no file now, or none was recorded yet (a queue saved before HEY-297). PURE. */
-const reservesWholeClaim = (run: ViewEntry, claim: Claim): boolean => claim.repoWide !== null || run.waitedUnnamed === true || run.waitedPaths === undefined;
+const isReservingWholeClaim = (run: ViewEntry, claim: Claim): boolean => claim.repoWide !== null || run.waitedUnnamed === true || run.waitedPaths === undefined;
 
 /** Whether the claimed `path` is a file: a folder's ends in `/`. PURE. */
 const isFile = (path: string): boolean => !path.endsWith("/");
@@ -66,12 +68,12 @@ const isFile = (path: string): boolean => !path.endsWith("/");
 function reservedClaim(run: ViewEntry): Claim {
   const claim = claimOf(run);
   if (claim.repoWide !== null) return claim;
-  const paths = reservesWholeClaim(run, claim) ? claim.paths : sharedPaths(claim.paths, run.waitedPaths ?? []);
+  const paths = isReservingWholeClaim(run, claim) ? claim.paths : sharedPaths(claim.paths, run.waitedPaths ?? []);
   return { paths: paths.filter(isFile), repoWide: null };
 }
 
 /** Whether `reserving` is a run other than `entry`, not sequenced with it on purpose, and older than it, so that its reservation may hold `entry` back. `entries` is the queue. PURE. */
-const holdsBackNewer = (reserving: Reserving, entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
+const isHoldingBackNewer = (reserving: Reserving, entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   reserving.ticket.key !== entry.ticket.key && !isSequenced(entry, reserving) && isNewerThan(entry, reserving, entries);
 
 /** Whether `run` is queued and holds a reservation. PURE. */
@@ -82,13 +84,13 @@ const isReserving = (run: ViewEntry): run is Reserving => run.phase === "queued"
  * `entries`, so no two runs hold each other. PURE.
  */
 function isNewerThan(entry: ViewEntry, reserving: Reserving, entries: readonly ViewEntry[]): boolean {
-  const isQueuedLater = queuedAfter(entry, reserving, entries);
+  const isQueuedLater = isQueuedAfter(entry, reserving, entries);
   if (entry.reservedSince === undefined || entry.reservedSince === reserving.reservedSince) return isQueuedLater;
   return entry.reservedSince > reserving.reservedSince;
 }
 
 /** Whether `entry` was queued after `other`: later, or at the same moment (runs queued together share it) and later in `entries`. PURE. */
-function queuedAfter(entry: ViewEntry, other: ViewEntry, entries: readonly ViewEntry[]): boolean {
+function isQueuedAfter(entry: ViewEntry, other: ViewEntry, entries: readonly ViewEntry[]): boolean {
   const queuedAt = (run: ViewEntry): number => run.queuedAt ?? 0;
   const place = (run: ViewEntry): number => entries.findIndex(({ ticket }) => ticket.key === run.ticket.key);
   return queuedAt(entry) === queuedAt(other) ? place(entry) > place(other) : queuedAt(entry) > queuedAt(other);
@@ -100,13 +102,17 @@ function queuedAfter(entry: ViewEntry, other: ViewEntry, entries: readonly ViewE
  */
 function sharedBetween(mine: Claim, theirs: Claim): Shared | null {
   const repositoryWide = mine.repoWide ?? theirs.repoWide;
-  if (repositoryWide !== null) return touches(mine, repositoryWide) && touches(theirs, repositoryWide) ? { shared: [], repoWide: repositoryWide } : null;
+  if (repositoryWide !== null) return isTouching(mine, repositoryWide) && isTouching(theirs, repositoryWide) ? { shared: [], repoWide: repositoryWide } : null;
   const shared = sharedPaths(mine.paths, theirs.paths);
   return shared.length === 0 ? null : { shared };
 }
 
-/** Whether `claim` names a file in `repo`, or all of it. PURE. */
-const touches = (claim: Claim, repository: string): boolean => claim.repoWide === repository || claim.paths.some((path) => repositoryPath(path)[0] === repository);
+/**
+ * Whether `claim` names a file in `repository`, or all of it. PURE.
+ * @param claim what a run claims, as paths and a repository
+ * @param repository the repository the claim is asked about
+ */
+const isTouching = (claim: Claim, repository: string): boolean => claim.repoWide === repository || claim.paths.some((path) => repositoryPath(path)[0] === repository);
 
 /** A repository-prefixed `path` within its repository. PURE. */
 const inRepositoryPath = (path: string): string => repositoryPath(path)[1];
@@ -135,7 +141,7 @@ export function holdsNote(entry: ViewEntry): string | null {
   const { paths, repoWide } = reservedClaim(entry);
   const files = [...new Set(paths.map(inRepositoryPath))];
   if (repoWide === null && files.length === 0) return null;
-  const isCoversClaim = repoWide !== null || (reservesWholeClaim(entry, claim) && paths.length === claim.paths.length);
+  const isCoversClaim = repoWide !== null || (isReservingWholeClaim(entry, claim) && paths.length === claim.paths.length);
   if (isCoversClaim) return `${lead}: newer runs that touch its files wait for it`;
   return `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
 }

@@ -29,7 +29,8 @@ const stopped = (over: Partial<ViewEntry> = {}): ViewEntry => ({
 });
 
 /** The status `entry` reads as the board sends it while the pool reads `reviews`. */
-const statusOf = (entry: ViewEntry, reviews: Readonly<Record<string, string>> = { [ONE]: RUNNING }): string => runStatus(sent(entry, reviews));
+const RUNNING_REVIEWS: Readonly<Record<string, string>> = { [ONE]: RUNNING };
+const statusOf = (entry: ViewEntry, reviews: Readonly<Record<string, string>> = RUNNING_REVIEWS): string => runStatus(sent(entry, reviews));
 
 /** `entry` as the board sends it while the pool reads `reviews`. */
 function sent(entry: ViewEntry, reviews: Readonly<Record<string, string>>): ViewEntry {
@@ -51,16 +52,19 @@ test("HEY-277: a run handed back for a stale block, or one that asked under cont
   const handedBack = stopped({ outcome: { kind: "reviewed", prs: [{ repo: "y", url: ONE }] }, outcomeBlocks: undefined, handedBack: STALE });
   assert.equal(runStatus(sent(handedBack, { [ONE]: RUNNING })), "awaiting-review");
   assert.equal(reasonOf(sent(handedBack, { [ONE]: RUNNING })).question, STALE);
-  assert.equal(runStatus(sent(stopped({ outcome: { ...stopped().outcome!, escalation: "contradicts" } }), { [ONE]: RUNNING })), "awaiting-review");
+  const contradicts = stopped({ outcome: { ...stopped().outcome!, escalation: "contradicts" } });
+  assert.equal(statusOf(contradicts), "awaiting-review");
 });
 
 test("HEY-277: a run whose question the review cannot answer stays", () => {
-  assert.equal(statusOf(stopped({ outcome: { ...stopped().outcome!, escalation: "access" } })), "needs-you");
-  assert.equal(statusOf(stopped({ outcome: { ...stopped().outcome!, escalation: "access" }, handedBack: STALE })), "needs-you");
+  const base = stopped().outcome!;
+  assert.equal(statusOf(stopped({ outcome: { ...base, escalation: "access" } })), "needs-you");
+  assert.equal(statusOf(stopped({ outcome: { ...base, escalation: "access" }, handedBack: STALE })), "needs-you");
   assert.equal(statusOf(stopped({ handedBack: "The board's 3 rounds are used up" })), "needs-you");
   assert.equal(statusOf(stopped({ outcomeBlocks: undefined })), "needs-you");
-  assert.equal(statusOf(stopped({ outcome: { ...stopped().outcome!, unreadable: true } })), "needs-you");
-  assert.equal(statusOf(stopped({ outcome: { ...stopped().outcome!, edit: { title: "A better title", why: "the title names the wrong thing" } } })), "needs-you");
+  assert.equal(statusOf(stopped({ outcome: { ...base, unreadable: true } })), "needs-you");
+  const edit = { title: "A better title", why: "the title names the wrong thing" };
+  assert.equal(statusOf(stopped({ outcome: { ...base, edit } })), "needs-you");
   assert.equal(statusOf(stopped({ reviewerRefused: "herdr refused the reviewer of x/y #1 twice" })), "needs-you");
 });
 
@@ -85,7 +89,8 @@ test("HEY-325: a reviewed run says the reviewer is looking again while its re-re
   assert.equal(runStatus(during), "awaiting-review");
   assert.deepEqual(reasonOf(during), { line: "the reviewer is looking again at 1e364979", question: null });
   assert.equal(isPullReadyToMerge(during, ONE), false);
-  assert.equal(reasonOf(sent(reviewed(), { [ONE]: ENDED })).line, "changes requested at 1e364979");
+  const ended = sent(reviewed(), { [ONE]: ENDED });
+  assert.equal(reasonOf(ended).line, "changes requested at 1e364979");
 });
 
 test("HEY-325: a head with no verdict word says the reviewer is looking again in place of no review yet", () => {

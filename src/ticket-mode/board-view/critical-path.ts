@@ -1,7 +1,7 @@
 // @ts-check
 /** PURE, and it uses no Node API, since the Runs page runs it in the browser. */
 import { runStatus, stackedOn, waitsOn } from "./pull-status-and-notes.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 import { stackWaitNote } from "./stack-wait.ts";
 import type { Graph, KeyLength } from "./critical-path.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";

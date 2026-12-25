@@ -68,7 +68,7 @@ test("A11-117: a run's footprint and its hold leave out the scaffolding of .acce
 
 test("A11-117: the board and the Region read one list of scaffolding directories, and the Region still exempts each of them", () => {
   assert.deepEqual(SCAFFOLD_DIRS, [ACCEPTANCE_DIR, CHANGESET_SCAFFOLD], "the acceptance directory is the one the acceptance file lives in");
-  assert.deepEqual(SCAFFOLD_DIRS.map((dir) => REGION_EXEMPT.some(({ entry }) => entry === dir)), [true, true], "dropping either from REGION_EXEMPT fails here");
+  assert.deepEqual(SCAFFOLD_DIRS.map((directory) => REGION_EXEMPT.some(({ entry }) => entry === directory)), [true, true], "dropping either from REGION_EXEMPT fails here");
 });
 
 test("A11-117: a shared file a run lists still holds the run beside it, and the note names that file", () => {
@@ -138,9 +138,11 @@ test("A11-82: a run is not held by its own blockers, by a run that is blocked by
   assert.equal(overlapWait(waitingOn(shared, { blockers: [{ key: "APP-1", state: "started", status: "In Progress", pulls: {} }] }), [live]), null, "its own blocker");
   assert.equal(overlapWait(waitingOn(shared), [holderOf("APP-1", { phase: "running", paths: shared, blockers: [{ key: "APP-2", state: "unstarted", status: "Todo", pulls: {} }] })]), null,
     "a run that is blocked by it");
-  assert.equal(overlapWait(waitingOn(shared, { review: [pulled("https://github.com/a11ign/agent-org/pull/1")] }), [live]), null, "a review round is never held");
+  const reviewing = waitingOn(shared, { review: [pulled("https://github.com/a11ign/agent-org/pull/1")] });
+  assert.equal(overlapWait(reviewing, [live]), null, "a review round is never held");
   assert.equal(overlapWait(waitingOn(shared, { plan: { model: "opus", effort: "max" } }), [live]), null, "a planning run is never held");
-  assert.equal(overlapWait(waitingOn(undefined as unknown as string[]), [live]), null, "a run whose plan is not read yet is not held by a path");
+  const planless = waitingOn(undefined as unknown as string[]);
+  assert.equal(overlapWait(planless, [live]), null, "a run whose plan is not read yet is not held by a path");
   assert.equal(overlapWait(waitingOn([]), [live]), null, "a run whose plan declares no paths is not held by one");
   assert.equal(overlapWait(waitingOn(shared), [holderOf("APP-1", { phase: "queued", paths: shared })]), null, "a queued run holds nothing");
 });

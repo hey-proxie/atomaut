@@ -14,7 +14,7 @@ import { otherTicketFolder } from "./other-ticket-folder.ts";
 import { isWaitingOnPerson } from "./person-wait.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 import { repoOf as repositoryOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
-import type { Claim, Overlap, OverlapWait, Pair, Overlapping, OverlapHit, HitQuery } from "./overlap-hold.types.ts";
+import type { Claim, HitQuery, HolderTest, MeetingQuery, Overlap, OverlapHit, OverlapWait, Overlapping, Pair } from "./overlap-hold.types.ts";
 
 /**
  * Split a repository-prefixed path, `<repo>:<path>`, into its repository and its path within it. PURE.
@@ -139,7 +139,7 @@ export const overlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): Ov
  * @param entry the queued run
  * @param entries the queue
  */
-function waitsOnTicketOf(entry: ViewEntry, entries: readonly ViewEntry[]): (holder: ViewEntry) => boolean {
+function waitsOnTicketOf(entry: ViewEntry, entries: readonly ViewEntry[]): HolderTest {
   let waiters: ReadonlySet<string> | null = null;
   return (holder) => (waiters ??= waitersOn(entry.ticket.key, entries)).has(holder.ticket.key);
 }
@@ -157,7 +157,7 @@ const rawOverlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): Overla
  * @param entries the queue
  * @param isWaitingOnIt whether a holder waits on the queued run's ticket
  */
-function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], isWaitingOnIt: (holder: ViewEntry) => boolean): OverlapHit[] {
+function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], isWaitingOnIt: HolderTest): OverlapHit[] {
   const mine = claimOf(entry);
   if (isEmpty(mine)) return [];
   const query: HitQuery = { entry, mine, entries, isWaitingOnIt };
@@ -200,7 +200,7 @@ function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapp
   return { repo: repositoryPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repositoryPath(path)[1], overlaps } };
 }
 
-function isMeetingInRepository(query: Readonly<{ mine: Claim; theirs: Claim; holder: ViewEntry; repoWide: string }>): boolean {
+function isMeetingInRepository(query: MeetingQuery): boolean {
   const { mine, theirs, holder, repoWide } = query;
   const isTouchingRepository = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repositoryPath(path)[0] === repoWide);
   const isMeets = mine.repoWide === null || theirs.repoWide !== null || isLive(holder);
@@ -247,7 +247,7 @@ function namedRegionPaths(entry: ViewEntry): string[] {
   return (entry.regionPaths ?? []).flatMap((path) => {
     const [named, inRepository] = repositoryPath(path);
     const own = named === "" ? repository : named;
-    return own === null ? [] : [`${own}:${inRepository}`];
+    return own === null ? [] : `${own}:${inRepository}`;
   }).filter(isNamingWorkFile);
 }
 
@@ -299,13 +299,22 @@ export const sharedPaths = (mine: readonly string[], theirs: readonly string[]):
  */
 function overlapsBetween(mine: readonly string[], held: readonly string[], pair: Pair): Overlap[] {
   const found = new Map<string, Overlap>();
-  for (const own of mine) {
-    held.filter((claim) => doesPathsOverlap(own, claim)).forEach((theirs) => {
-      const overlap = overlapOf(own, theirs, pair);
-      if (!found.has(overlap.path)) found.set(overlap.path, overlap);
-    });
+  const overlaps = mine.flatMap((own) => overlapsOf(own, held, pair));
+  for (const overlap of overlaps) {
+    if (!found.has(overlap.path)) found.set(overlap.path, overlap);
   }
-  return [...found.values()];
+  return found.values().toArray();
+}
+
+/**
+ * The overlaps of one path of the queued run with each held path it shares a path with.
+ *
+ * @param own the queued run's path
+ * @param held the held paths
+ * @param pair the keys of the waiting run and the holder
+ */
+function overlapsOf(own: string, held: readonly string[], pair: Pair): Overlap[] {
+  return held.filter((claim) => doesPathsOverlap(own, claim)).map((theirs) => overlapOf(own, theirs, pair));
 }
 
 /**
@@ -388,7 +397,7 @@ export function heldClaims(entries: readonly ViewEntry[], selves: readonly ViewE
   const keys = new Set(selves.map(({ ticket }) => ticket.key));
   return entries.filter((other) => !keys.has(other.ticket.key) && selves.every((self) => !isSequenced(self, other))).flatMap((other) => {
     const paths = isHolding(other) ? holderClaimOf(other).paths : claimOf(other).paths;
-    return paths.length === 0 ? [] : [{ key: other.ticket.key, state: claimState(other), paths }];
+    return paths.length === 0 ? [] : { key: other.ticket.key, state: claimState(other), paths };
   });
 }
 

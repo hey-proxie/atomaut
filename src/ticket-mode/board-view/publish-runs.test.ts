@@ -72,10 +72,10 @@ test("Publishing is counted and filtered like every status, and a run keeps its 
   const publish = publishRun({ keys: ["NBF-1", "NBF-2"] });
   const counts = statusCounts([shipped(), second, third], publish);
   assert.deepEqual([counts.get("publishing"), counts.get("ready-to-merge")], [2, 1]);
-  assert.deepEqual(runsShown([shipped(), second, third], "publishing", publish).map((e) => e.ticket.key), ["NBF-1", "NBF-2"]);
-  assert.deepEqual(runsShown([shipped(), second, third], "ready-to-merge", publish).map((e) => e.ticket.key), ["NBF-3"]);
+  assert.deepEqual(runsShown([shipped(), second, third], "publishing", publish).map((shown) => shown.ticket.key), ["NBF-1", "NBF-2"]);
+  assert.deepEqual(runsShown([shipped(), second, third], "ready-to-merge", publish).map((shown) => shown.ticket.key), ["NBF-3"]);
   assert.deepEqual([statusCounts([shipped()]).get("publishing"), statusCounts([shipped()]).get("ready-to-merge")], [0, 1]);
-  assert.deepEqual(runsShown([shipped()], "publishing").map((e) => e.ticket.key), []);
+  assert.deepEqual(runsShown([shipped()], "publishing").map((shown) => shown.ticket.key), []);
 });
 
 test("every run the publish run posts links its terminal, in the machine's template, filled with the publish run's workspace and pane", () => {

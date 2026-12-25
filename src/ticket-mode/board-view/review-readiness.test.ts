@@ -11,6 +11,8 @@ import { claimWarning, pullReviewText } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
 import { GREEN_HEAD, TICKETS, run, read } from "./view-entries-fixture.ts";
 
+const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
+
 /**
  * A reviewed run on one open pull request: the card's status, its reason line and its outcome.
  * @param head what the watch read at the pull request's head, or null when it read none
@@ -22,7 +24,6 @@ function reviewedRun(head: Partial<PullHead> | null, fields: Partial<ViewEntry> 
   return { entry, url, status: runStatus(entry), line: reasonOf(entry).line, kind: entry.outcome?.kind };
 }
 
-const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 
 test("A11-179: a reviewed run whose pull request has no approval at its head is Awaiting review, and says review: none yet, with its outcome still reviewed", () => {
   const unreviewed = reviewedRun({ approved: false, review: "none" });
