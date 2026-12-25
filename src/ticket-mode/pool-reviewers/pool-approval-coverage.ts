@@ -38,7 +38,7 @@ import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pu
 import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
-import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
+import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -81,13 +81,27 @@ const memories = new WeakMap<PoolContext, Memory>();
  * says it stopped.
  */
 export async function rerunCoveredRefusal(ctx: PoolContext, url: string, state: ReviewState): Promise<void> {
-  if (state.settled || reviewVerdict(state.reviews, state.head) !== "convinced" || holdLabelsOf(state).length > 0) return;
+  if (state.settled || !isApprovedHead(ctx, url, state) || holdLabelsOf(state).length > 0) return;
   const tried = triesOf(ctx, `${url}@${state.head}`);
   if (tried.refused >= MAX_RERUN_REFUSALS) return;
+  if (await isRefusedForAnother(ctx, state)) return;
   const job = await nextToRerun(ctx, state, tried.taken);
   if (job === null || (await ctx.codeHost.readPullState(url)) !== "OPEN") return;
   if (!isUnheld(ctx, url) || await headIsBusy(ctx, job.detailsUrl, state.head)) return;
   recordRerun(ctx, { url, head: state.head, run: job.run }, await rerunOf(ctx, job.detailsUrl));
+}
+
+/** Whether the head of `state`, the pull request at `url` in the pool `ctx`, is approved: by the reviewer's review at it, or by an approval carried to it from an equal patch, which posts none. */
+function isApprovedHead(ctx: PoolContext, url: string, state: ReviewState): boolean {
+  const verdict = reviewVerdict(state.reviews, state.head);
+  return verdict === "convinced" || (verdict === null && ctx.reviewerMemory.carried.has(`${url}@${state.head}`));
+}
+
+/** Whether the newest `deliberateRefusals` of the head of `state`, its log read through the pool `ctx`, failed for more than the board's hold and approval coverage (or its log cannot be read): no rerun of any run would turn the head green. */
+async function isRefusedForAnother(ctx: PoolContext, state: ReviewState): Promise<boolean> {
+  const newest = newestRefusalOf(state);
+  if (newest === null || !newest.failed) return false;
+  return newest.detailsUrl === null || !isHoldOrApprovalOnly(await reasonsAt(ctx, newest.detailsUrl));
 }
 
 /** The oldest workflow run of the head of `state`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun would mend, or null. */
@@ -339,7 +353,7 @@ export function approvalCoverageSignal(pull: Looked, now: number): BoardSignal |
   const since = firstCheckStart(state) ?? approval.at;
   if (now - since <= STUCK_MINUTES * MINUTE_MS) return null;
   const reason = `${coverageLead(url)}${approval.commit.slice(0, SHORT_HEAD)}, its head is ${state.head.slice(0, SHORT_HEAD)}, and no reviewer has started for the head`;
-  return { kind: "approval-not-covering-head", key: pull.key, since, reason, act: "no board action: a reviewer starts for a head whose checks are green or red only for approval coverage; if the head is red for another reason, fix that, and if it is not, approve the head and rerun its failed checks" };
+  return { kind: "approval-not-covering-head", key: pull.key, since, reason, act: "no board action: a reviewer starts for a head whose checks are green, or not green only while they wait for the review (approval coverage, or the board's review hold); if the head is red for another reason, fix that, and if it is not, approve the head and rerun its failed checks" };
 }
 
 /** Whether the head of `pull` needs no reviewer: `approval` covers it, a reviewer has started for it, or a review is posted at it. PURE. */

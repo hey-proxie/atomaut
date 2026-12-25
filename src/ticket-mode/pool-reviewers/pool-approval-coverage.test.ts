@@ -306,7 +306,7 @@ test("A11-549: a pull request approved at A, head B, with no reviewer for B and 
   assert.deepEqual(items.map(({ kind, reason, act }) => [kind, reason, act]), [[
     "approval-not-covering-head",
     "a11ign/a11ign #5756 was approved at aaaaaaaa, its head is bbbbbbbb, and no reviewer has started for the head",
-    "no board action: a reviewer starts for a head whose checks are green or red only for approval coverage; if the head is red for another reason, fix that, and if it is not, approve the head and rerun its failed checks",
+    "no board action: a reviewer starts for a head whose checks are green, or not green only while they wait for the review (approval coverage, or the board's review hold); if the head is red for another reason, fix that, and if it is not, approve the head and rerun its failed checks",
   ]]);
 });
 

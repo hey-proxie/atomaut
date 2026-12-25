@@ -173,3 +173,20 @@ test("HEY-391: with a failed deliberateRefusals in both runs of a head, each run
   await run.pool.reviewNewHeads();
   assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)], [jobOf(META_RUN)]]);
 });
+
+test("HEY-391: an older cancelled run is not rerun while the newest deliberateRefusals failed for another reason", async () => {
+  const rollup = [check("deliberateRefusals", "CANCELLED"), check("deliberateRefusals", "FAILURE", META_RUN), check("gate", "FAILURE", META_RUN), ...PASSED];
+  assert.deepEqual(await rerunsAfterApproval({ rollup, log: refusalLog("- TESTS FIRST: no test changed.") }), []);
+});
+
+test("HEY-391: an approval carried from an equal patch to a head the hold kept from green reruns the failed deliberateRefusals", async () => {
+  const run = await world({ rollup: FAILED });
+  run.pull.patchIds = { [FIRST]: "one", [SECOND]: "one" };
+  run.pull.reviews = [review("APPROVED", FIRST, 1)];
+  await run.pool.reviewNewHeads();
+  await run.pool.reviewNewHeads();
+  run.pull.view = { ...run.pull.view, labels: [] };
+  writeHolds(run.stateDir, {});
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)]]);
+});

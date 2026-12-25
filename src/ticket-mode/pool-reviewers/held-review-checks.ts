@@ -44,11 +44,18 @@ const isFailed = (check: Check): boolean => isBrokenRed({ statusCheckRollup: [{ 
  * The `deliberateRefusals` of the head of `state` when it is failed, cancelled, running or queued and nothing but it and `gate` is not green ({@link otherChecksPass}), or null. It reads no log, and says nothing of who holds the head. PURE.
  */
 export function heldRefusalOf(state: ReviewState): Refusal | null {
+  const refusal = newestRefusalOf(state);
+  if (refusal === null) return null;
+  const { detailsUrl, conclusion, failed } = refusal;
+  if (!failed && conclusion !== null && conclusion !== "cancelled") return null;
+  return otherChecksPass(state) ? { detailsUrl, failed } : null;
+}
+
+/** The newest `deliberateRefusals` of the head of `state` when it is not green, with its conclusion (null while it has none), or null. PURE. */
+export function newestRefusalOf(state: ReviewState): (Refusal & Readonly<{ conclusion: string | null }>) | null {
   const refusal = newestUnskipped(checksOf(state)).find((check) => check.name === REFUSAL_JOB);
   if (refusal === undefined || isGreen(refusal)) return null;
-  const failed = isFailed(refusal);
-  if (!failed && refusal.conclusion !== null && refusal.conclusion !== "cancelled") return null;
-  return otherChecksPass(state) ? { detailsUrl: refusal.detailsUrl, failed } : null;
+  return { detailsUrl: refusal.detailsUrl, conclusion: refusal.conclusion, failed: isFailed(refusal) };
 }
 
 /**
