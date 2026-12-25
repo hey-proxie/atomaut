@@ -10,8 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseLedger as parseGhLedger } from "../gh-ledger/parse-ledger.ts";
 import { parseRollup, rollupPathOf } from "../gh-ledger/hourly-callers.ts";
 import { MS_PER_HOUR } from "./trace-time.ts";
-
-export type OutcomesReport = { settled: number; wrote: number; noOp: number; escalated: number; unknown: number; countedHours: number; pending: number; failed: string[]; };
+import type { CorrectedOptions, LedgerAdd, OutcomesReport, Ruling, ServedEvents, ServedFiles, ServedTally, SettleOptions } from "./wake-outcome-settling.types.ts";
 
 /** How many wakes are ruled on in one write transaction, so a run that has many of them never holds another writer off for long. */
 const WAKES_PER_TRANSACTION = 100;
@@ -35,10 +34,10 @@ export const SETTLE_AFTER_MS = 3 * MS_PER_HOUR;
  * @param settling.now the time of the run
  * @param settling.light whether this is a light run
  */
-export function settleWakeOutcomes({ index, ghLedgers, promptLogs, servedLogs = [], now, light = false }: { index: TraceIndex; ghLedgers: string[]; promptLogs: string[]; servedLogs?: string[]; now: number; light?: boolean; }): OutcomesReport {
+export function settleWakeOutcomes({ index, ghLedgers, promptLogs, servedLogs = [], now, light = false }: SettleOptions): OutcomesReport {
   const serving = settleServedWakes(index, servedLogs);
   const report = { ...emptyReport(), failed: serving.failed, settled: serving.events.length, wrote: serving.events.length };
-  if (light || !ghLedgers.some((file) => existsSync(file))) return report;
+  if (light || ghLedgers.every((file) => !existsSync(file))) return report;
   const prompted = attempt(() => sendsOfLogs(promptLogs.filter((file) => existsSync(file)).map((file) => readFileSync(file, "utf8"))));
   if (!prompted.ok) return { ...report, failed: [`wake outcomes not derived, a prompt:session log cannot be read: ${(prompted.error as Error).message}`] };
   const hours = attempt(() => hoursNotShort(ledgerCallsPerHour(ghLedgers), storedCallsPerHour(index)));
@@ -72,16 +71,13 @@ function emptyReport(): OutcomesReport {
  * @param settling.counted the hours the ledger counts
  * @returns the finished report
  */
-function settleCorrected({ index, now, report, sends, counted }: { index: TraceIndex; now: number; report: OutcomesReport; sends: ReturnType<typeof sendsOfLogs>; counted: Set<string>; }): OutcomesReport {
+function settleCorrected({ index, now, report, sends, counted }: CorrectedOptions): OutcomesReport {
   const corrected = correctedWakes(index, { sends, readable: readableOf(counted), now });
   const withHours = { ...report, countedHours: counted.size, pending: corrected.length };
   if (corrected.length === 0 || Math.min(...corrected.map((wake) => wake.at)) > now - SETTLE_AFTER_MS) return withHours;
   index.upsert(corrected.map((wake) => ({ ...wake, servedBy: "seat" } as TraceEvent)));
   return tallyOutcomes(withHours, corrected);
 }
-
-/** What a wake is ruled on, past the events of the store. */
-type Ruling = { sends: ReturnType<typeof sendsOfLogs>; readable: (from: number, to: number) => boolean; now: number; };
 
 function correctedWakes(index: TraceIndex, ruling: Ruling): TraceEvent[] {
   const ids = waitingWakeIds(index);
@@ -154,21 +150,17 @@ function tallyOutcomes(report: OutcomesReport, corrected: TraceEvent[]): Outcome
  * @param served.files the served-by-run files
  * @param served.held the ids the store holds
  */
-export function servedWakeEvents({ files, held }: { files: string[]; held: HeldIds; }): { events: TraceEvent[]; failed: string[]; } {
+export function servedWakeEvents({ files, held }: ServedFiles): ServedEvents {
   const tally: ServedTally = { held, seen: new Set(), events: [], failed: [] };
   for (const file of files) if (existsSync(file)) readServedFile(file, tally);
   return { events: tally.events, failed: tally.failed };
 }
 
-/** Whether the store holds an id. */
-type HeldIds = { has: (id: string) => boolean; };
-
-type ServedTally = { held: HeldIds; seen: Set<string>; events: TraceEvent[]; failed: string[]; };
-
 function readServedFile(file: string, tally: ServedTally) {
   const text = attempt(() => readFileSync(file, "utf8"));
   if (!text.ok) return void tally.failed.push(`${file}: ${(text.error as Error).message}`);
-  for (const line of text.value.split("\n").filter((rawLine) => rawLine.trim() !== "")) readServedLine(line, file, tally);
+  const lines = text.value.split("\n").filter((rawLine) => rawLine.trim() !== "");
+  for (const line of lines) readServedLine(line, file, tally);
 }
 
 function readServedLine(line: string, file: string, tally: ServedTally) {
@@ -206,8 +198,10 @@ function ledgerCallsPerHour(ledgers: string[]): Map<string, number> {
   return calls;
 }
 
-function addLedgerCalls(file: string, add: (hour: string, account: string, made: number) => void) {
+function addLedgerCalls(file: string, add: LedgerAdd) {
   const rollup = rollupPathOf(file);
-  for (const entry of parseGhLedger(readFileSync(file, "utf8"))) add(hourOf(Date.parse(entry.time)), entry.account, 1);
-  for (const row of parseRollup(existsSync(rollup) ? readFileSync(rollup, "utf8") : "")) add(row.hour, row.account, row.calls);
+  const entries = parseGhLedger(readFileSync(file, "utf8"));
+  const rows = parseRollup(existsSync(rollup) ? readFileSync(rollup, "utf8") : "");
+  for (const entry of entries) add(hourOf(Date.parse(entry.time)), entry.account, 1);
+  for (const row of rows) add(row.hour, row.account, row.calls);
 }
