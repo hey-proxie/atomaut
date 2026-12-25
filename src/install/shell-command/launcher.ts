@@ -5,6 +5,17 @@ import { currentLink } from "../tool-copy/tool-versions.ts";
 
 const LAUNCHER_MODE = 0o755;
 
+/** The shim's lines that export `<home>/host.json`, for every command but the ones whose host file `programEnv` resolves. */
+const HOST_FILE_EXPORT = `case "\${1:-}" in
+  ticket:*|state:path) ;;
+  *)
+    if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "$ATOMAUT_HOME/host.json" ]; then
+      ATOMAUT_HOST="$ATOMAUT_HOME/host.json"
+      export ATOMAUT_HOST
+    fi
+    ;;
+esac`;
+
 /**
  * The shim for an install whose tool folder is `tool` (`<agent-org home>/tool`).
  * @param tool the install's tool folder
@@ -13,6 +24,7 @@ export const shimTextFor = (tool: string): string => launcherText({ agentOrgHome
 
 /**
  * The shim's text for an install at `agentOrgHome`: it runs `current`, and exports the host file when `host.json` is there and none is set.
+ * For `ticket:*` and `state:path` it exports none: `programEnv` (`src/bin.ts`) resolves their host file, and an export here would read there as the caller's own choice (HEY-383).
  * The shim runs `current`, so an update that moves `current` changes what it runs and the shim is never rewritten.
  * `install.sh` writes the same bytes from a heredoc, and `launcher.test.ts` compares the two, so they cannot drift.
  * @param options the install's paths
@@ -24,10 +36,7 @@ export function launcherText({ agentOrgHome, current }: Readonly<{ agentOrgHome:
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
 if [ -z "\${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='${agentOrgHome}'; fi
 export ATOMAUT_HOME
-if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "$ATOMAUT_HOME/host.json" ]; then
-  ATOMAUT_HOST="$ATOMAUT_HOME/host.json"
-  export ATOMAUT_HOST
-fi
+${HOST_FILE_EXPORT}
 exec node '${current}/src/bin.ts' "$@"
 `;
 }

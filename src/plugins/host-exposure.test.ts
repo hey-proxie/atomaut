@@ -64,6 +64,14 @@ test("A11-279: the instance's host file is the one the instance resolves without
   assert.deepEqual(await portsOf(env, home), { ui: 9443, terminal: 9444 });
 });
 
+test("HEY-383: an exposure named only in <home>/host.json is still found when a host:install unit names the project's host file", async () => {
+  const { env, home } = machine({}, TAILSCALE);
+  const units = join(home, ".config", "systemd", "user");
+  mkdirSync(units, { recursive: true });
+  writeFileSync(join(units, "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${env.ATOMAUT_HOST}\n`);
+  assert.deepEqual(await portsOf(env, home), { ui: 9443, terminal: 9444 });
+});
+
 test("A11-279: an instance host file that is there and is not valid refuses, naming it, instead of reading as one that names no exposure", async () => {
   const { env, home } = machine({}, TAILSCALE);
   const instanceFile = join(home, ".atomaut", "host.json");

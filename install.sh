@@ -594,10 +594,15 @@ write_launcher() {
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
 if [ -z "\${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='$ATOMAUT_HOME'; fi
 export ATOMAUT_HOME
-if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "\$ATOMAUT_HOME/host.json" ]; then
-  ATOMAUT_HOST="\$ATOMAUT_HOME/host.json"
-  export ATOMAUT_HOST
-fi
+case "\${1:-}" in
+  ticket:*|state:path) ;;
+  *)
+    if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "\$ATOMAUT_HOME/host.json" ]; then
+      ATOMAUT_HOST="\$ATOMAUT_HOME/host.json"
+      export ATOMAUT_HOST
+    fi
+    ;;
+esac
 exec node '$CURRENT/src/bin.ts' "\$@"
 EOF
   chmod 755 "$TEMPORARY"

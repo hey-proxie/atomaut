@@ -272,3 +272,13 @@ test("the sentinel follows the ticket run's host, and the tool's fallback when A
   assert.deepEqual(ofTicket(), [ticket]);
   assert.deepEqual(ofFallback(), [fallback]);
 });
+
+test("HEY-383: when a host:install unit names the fallback host file, the sentinel still follows <home>/host.json, which the launcher exports", async () => {
+  const home = tmpDir("test-host-units-");
+  const own = hostNaming(join(home, ".atomaut"), []);
+  const project = hostNaming(join(home, "project"), []);
+  write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
+  const changed = await watchLiveHost({}, home);
+  for (const host of [own, project]) writeFileSync(host, "{}");
+  assert.deepEqual(changed().sort(), [own, project].sort());
+});
