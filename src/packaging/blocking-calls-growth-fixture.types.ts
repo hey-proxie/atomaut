@@ -1,4 +1,4 @@
-import type { BaseReads } from "./shrinking-list-fixture.ts";
+import type { BaseReads } from "./shrinking-list-fixture.types.ts";
 
 /** The baseline file as it is written: the files it lists, and the commands it names with the reason for each. */
 export type BlockingBaseline = { files: string[]; commands: Record<string, string> };

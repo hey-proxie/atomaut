@@ -1,4 +1,4 @@
-import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.ts";
+import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.types.ts";
 /** One workspace a lead is written to: its id, and the role it plays. */
 export type LeadsWorkspace = { id: string, role: string };
 

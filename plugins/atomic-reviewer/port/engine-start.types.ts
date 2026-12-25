@@ -1,4 +1,4 @@
-import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
+import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
 import type { ReviewerSettings, Seams } from "./port-context.types.ts";
 
 /** The brief a start is given: when it is done, and the models that wrote the change. */

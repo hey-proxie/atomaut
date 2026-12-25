@@ -11,7 +11,7 @@
  * them is an armable pull request, which IS armed once its read-back says so, so the refusals are not a pass that never arms.
  */
 import { test } from "node:test";
-import { outsideArmPass, openPullRequestsQueryArguments } from "../../../src/pulls/auto-arm-sweep.ts";
+import { outsideArmPass, openPullRequestsQueryArgs } from "../../../src/pulls/auto-arm-sweep.ts";
 import type { OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
 import { armedQueryArguments } from "../../../src/pulls/pr-armed-state.ts";
 import { outsideArmListArgs as outsideArmListArguments } from "../../../src/ticket-port/outside-arm-calls.ts";
@@ -88,7 +88,7 @@ function world(scenario: World = {}) {
 
   function listReads(line: string): string | undefined {
     if (line === outsideArmListArguments(repository, 100).join(" ")) return JSON.stringify([list]);
-    if (line === openPullRequestsQueryArguments(repository).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
+    if (line === openPullRequestsQueryArgs(repository).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
     if (line === armedQueryArguments({ number: 7, repo: repository }).join(" ")) {
       return JSON.stringify({ merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }

@@ -1,5 +1,5 @@
 import type { HostConfig } from "../host/host-config.ts";
-import type { HandedVariables } from "../handed-env.test.support.ts";
+import type { HandedVariables } from "../handed-environment.test.support.ts";
 
 /** The part of a host fixture that a tick reads: its host configuration and its receiver's heartbeat file. */
 export type TickFixture = { host: HostConfig; alive: string };

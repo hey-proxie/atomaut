@@ -1,4 +1,4 @@
-import type { LastQueueRemoval } from "../../../../src/plugins/contracts/code-host-unqueued.ts";
+import type { LastQueueRemoval } from "../../../../src/plugins/contracts/code-host-unqueued.types.ts";
 import type { TimelineEvent } from "./index.types.ts";
 
 /** The newest queue removal of a timeline, with the event it is read from. */

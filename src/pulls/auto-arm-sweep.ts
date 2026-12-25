@@ -30,7 +30,7 @@ export { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
 export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
 export { armedFromApi } from "./pr-armed-state.ts";
 
-const reads = delegates("openPullRequestsQueryArguments", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
+const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
 
 
 /**
@@ -59,7 +59,7 @@ const CANDIDATE_LIMIT = 100;
 /**
  * The `gh` ARGUMENTS for one read of the open pull requests against main, with every field `armedFromApi` decides on. A second reader, the work gate, makes this exact read with its own `run`, so the query exists once. The field list is a limit, not decoration: without `mergeQueueEntry`, `armedFromApi` answers `false` for every pull request in the merge queue.
  */
-export const { openPullRequestsQueryArguments } = reads;
+export const { openPullRequestsQueryArgs } = reads;
 
 /**
  * One pass of the outside home over the open pull requests of `repo`, behind the flag. Off or unreadable reads nothing and writes nothing. `prs` may be handed in by a caller that already holds the policy fields (the gate does); `armed` is read once, with the sweep's own query. A pull request the armed read did not return is `null`, which {@link outsideArmVerdict} refuses. Each pull request is armed through `arm-pr`'s own command (`runArmPr`: the hold, authorship, ejection, blocker and red-leg checks and the session label are all its), and `armed` is read back by the next pass, not trusted from an exit code.

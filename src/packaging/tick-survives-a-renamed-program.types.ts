@@ -1,4 +1,4 @@
-import type { ToolGit, ToolRepository } from "./update-tool-git-memory.test.support.ts";
+import type { ToolGit, ToolRepository } from "./update-tool-git-memory.test.support.types.ts";
 
 /** A host with the tool's checkout, the installed units and the launcher laid out under one temp directory. */
 export type Host = { tool: string; installedDir: string; binDir: string; git: ToolGit; repository: ToolRepository };

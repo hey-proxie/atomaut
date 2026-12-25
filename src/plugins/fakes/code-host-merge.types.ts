@@ -13,7 +13,7 @@ export type ArmingOperations = Pick<CodeHostRows, "ownRun" | "armedQueryArgs" | 
   | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "dequeueByHandCommand" | "graphqlPoolOf">;
 
 /** The operations of the sweep over open pull requests, over the world. */
-export type SweepOperations = Pick<CodeHostRows, "openPullRequestsQueryArguments" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "readSweepFacts" | "isCrossRepositoryPull" | "readOutsideArmListed">;
+export type SweepOperations = Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "readSweepFacts" | "isCrossRepositoryPull" | "readOutsideArmListed">;
 
 /** The operations of the merge guard, over the world. */
 export type GuardOperations = Pick<CodeHostRows, "requiredContextsOf" | "checkRunsOfCommit" | "mainTipDateOf" | "behindByOf" | "closingIssuesOf" | "recentClosesPrsOf" | "pullForGuard" | "pullForCiGate" | "pullOutcomeOf"

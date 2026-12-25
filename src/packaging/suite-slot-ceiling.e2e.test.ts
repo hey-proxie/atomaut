@@ -14,7 +14,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, WATCH_SCRIPT, watchArguments } from "../suite-slots/suite-slots.ts";
-import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until, gone } from "./slot-ceiling.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
 import { isLockFree } from "./slot-lock.test.support.ts";
 
 
@@ -30,6 +30,7 @@ after(() => killAll(started, scratch));
  */
 const HUNG = join(scratch, "hung.mjs");
 writeFileSync(HUNG, `
+import { spawn } from "node:child_process";
 import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(HOLD).href)};
 const [childFile, onTerm] = process.argv.slice(2);
 await holdSuiteSlot({ label: "hung", pollMs: 20, maxHoldMs: 2000, graceMs: 1000 });

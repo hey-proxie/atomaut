@@ -1,4 +1,4 @@
-import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
+import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 
 /** What `GET /api/pulls/unqueued` answers: every repository of the board, each with the approved pull requests the queue will not or cannot take, or unread. */
 export type UnqueuedRead = Readonly<{ repositories: readonly UnqueuedRepository[] }>;

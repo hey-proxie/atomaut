@@ -1,5 +1,5 @@
 import type { SpawnList } from "../test-host/test-spawn-limit.ts";
-import type { ListChange } from "./moved-entries-fixture.ts";
+import type { ListChange } from "./moved-entries-fixture.types.ts";
 
 /** How many programs each test file may start, by its path. */
 export type Limits = Record<string, number>;

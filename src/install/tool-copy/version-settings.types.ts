@@ -1,4 +1,4 @@
-import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.ts";
+import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
 
 /** How a version's folder is read. */
 export type VersionFiles = Readonly<{ load: (path: string) => Promise<Record<string, unknown>>; list: (path: string) => readonly string[]; text: (path: string) => string | null }>;

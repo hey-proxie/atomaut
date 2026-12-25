@@ -1,4 +1,4 @@
-import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
+import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.types.ts";
 import type { Engine, Holds } from "./index.types.ts";
 
 /** What the choice is made from. */
