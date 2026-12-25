@@ -8,11 +8,11 @@ import { test } from "node:test";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import { memoryRepository, type MemoryRepository } from "./worktree-git-memory.ts";
+import { memoryRepository } from "./worktree-git-memory.ts";
 import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
+import type { Scene } from "./worktree-git-contract-fixture.types.ts";
+import type { Arrangement, CaseCheck } from "./worktree-git-contract-fixture.types.ts";
 
-/** The steps the contract's cases arrange a repository with. */
-export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" | "commit" | "intentToAdd" | "stage" | "mergeIntoMain" | "cherryPickIntoMain" | "forgetMain" | "deleteRef">;
 
 /**
  * Runs `cases` against a real repository and against the in-memory one. Each world is arranged once and shared by its cases, which run in order.
@@ -20,7 +20,7 @@ export type Scene = Pick<MemoryRepository, "root" | "git" | "addTree" | "write" 
  * @param arrange takes the steps in a new repository, and returns what the cases name
  * @param cases each case's name, and what it asserts of the repository and of what `arrange` returned
  */
-export function contract<Facts>(arrange: (scene: Scene) => Facts, cases: [string, (scene: Scene, facts: Facts) => void][]): void {
+export function contract<Facts>(arrange: Arrangement<Facts>, cases: [string, CaseCheck<Facts>][]): void {
   const worlds: [string, Scene][] = [["git", gitScene()], ["memory", memoryRepository(tmpDirForFile("prune-contract-memory-"))]];
   for (const [world, scene] of worlds) {
     const facts = arrange(scene);

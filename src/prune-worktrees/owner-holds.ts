@@ -5,9 +5,10 @@ import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { recentGitActivity } from "./git-activity.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
 import { CLOSED_ROW_RELEASE_AGE_MS } from "./prune-limits.ts";
-import type { PruneContext } from "./prune-types.ts";
+import type { ClaimCheck } from "../prune-tmp/tree-removal.types.ts";
+import type { HeldByOwnerOptions, OptionalGit } from "./owner-holds.types.ts";
+import type { PruneContext } from "./index.types.ts";
 
 /**
  * #3850: THE OWNER'S HOLD, UNLESS THE ROW HAS RELEASED IT. `heldByOwner` refuses a stamped tree whose branch has delivered nothing or
@@ -16,14 +17,14 @@ import type { PruneContext } from "./prune-types.ts";
  * hold, as does an unreadable row. Dirty and unmerged trees never get here -- `classify` has already refused them.
  *
  * @param entry the tree being decided
- * @param ctx the run's context
+ * @param context the run's context
  */
-export function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused: false; } | { refused: true; reason: string; } {
-  const held = heldByOwner(entry.path, ctx.mainLine, { git: ctx.git });
+export function heldUnlessReleased(entry: WorktreeEntry, context: PruneContext): ClaimCheck {
+  const held = heldByOwner(entry.path, context.mainLine, { git: context.git });
   if (!held.refused) return held;
-  const quiet = recentGitActivity(entry.path, { git: ctx.git, now: ctx.now, windowMs: CLOSED_ROW_RELEASE_AGE_MS });
+  const quiet = recentGitActivity(entry.path, { git: context.git, now: context.now, windowMs: CLOSED_ROW_RELEASE_AGE_MS });
   if (quiet !== false) return held;
-  const row = ctx.rowsClosed(entry);
+  const row = context.rowsClosed(entry);
   return row.closed ? { refused: false } : { refused: true, reason: `${held.reason}. ${row.reason}` };
 }
 
@@ -40,7 +41,7 @@ export function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { r
  * @param deps.git what git says
  * @param deps.owner the owner
  */
-export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath), owner = worktreeOwner }: { git?: WorktreeGit; owner?: typeof worktreeOwner; } = {}): { refused: false; } | { refused: true; reason: string; } {
+export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath), owner = worktreeOwner }: HeldByOwnerOptions = {}): ClaimCheck {
   const who = owner(worktreePath);
   if (who === null) return { refused: false };
   const branched = git.hasBranch(worktreePath);
@@ -60,7 +61,7 @@ export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, 
  * @param [deps]
  * @param deps.git what git says
  */
-export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath) }: { git?: WorktreeGit; } = {}): boolean | "unknown" {
+export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath) }: OptionalGit = {}): boolean | "unknown" {
   if (mainLine === null) return "unknown";
   const head = git.headSha(worktreePath);
   return head === "unknown" ? "unknown" : !mainLine.has(head);

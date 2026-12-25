@@ -2,6 +2,7 @@
  * The names the janitor's families are read from: the scratchpad root, the fixture prefixes, the review prefixes and the doomed prefix, and the functions that say which family a name belongs to.
  */
 import { sep } from "node:path";
+import type { Family } from "./index.types.ts";
 
 /** Where session scratchpads live, relative to the tmp root: `<tmp>/claude-1000/<project>/<uuid>`. */
 export const SCRATCHPAD_ROOT = "claude-1000";
@@ -55,16 +56,15 @@ export const REVIEW_PREFIXES = [
   "npm-cache-rv2-", "npm-cache-", "reviewer-source-", "review-base-", "rv2-", "rv-", "rv",
 ];
 
-export type Family = { family: "review", pr: number } | { family: "scratchpad", session: string, project: string } | { family: "fixture", prefix: string } | { family: "doomed" } | { family: "aged" } | { family: "unknown" };
 
 /**
  * `absolutePath` relative to `tmpRoot`, or `null` when it is not under it at all.
  * @param absolutePath the path to make relative
- * @param tmpRoot the directory it must be under
+ * @param temporaryRoot the directory it must be under
  * @returns string | null
  */
-export function relativeUnder(absolutePath: string, tmpRoot: string): string | null {
-  const root = tmpRoot.endsWith(sep) ? tmpRoot : tmpRoot + sep;
+export function relativeUnder(absolutePath: string, temporaryRoot: string): string | null {
+  const root = temporaryRoot.endsWith(sep) ? temporaryRoot : temporaryRoot + sep;
   if (!absolutePath.startsWith(root)) return null;
   const relative = absolutePath.slice(root.length);
   return relative.split("/").includes("..") ? null : relative;

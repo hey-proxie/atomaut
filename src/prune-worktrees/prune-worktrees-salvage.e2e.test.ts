@@ -8,8 +8,8 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { formatAppliedReport, pruneWorktrees, SALVAGE_REF_PREFIX } from "../prune-worktrees.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
 import { addTree, buildPrimary, commitFile, git, QUIET, sha } from "./prune-worktrees-e2e-fixture.ts";
+import type { AtRemoval, RemovalGitArgument } from "./prune-worktrees-salvage.types.ts";
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });
 const OPEN = () => ({ closed: false as const, reason: "row is open, so the stamp is not stale (stub)" });
@@ -24,10 +24,10 @@ test("#4620 SALVAGE: a tree with a tracked edit is removed only after refs/salva
   commitFile(path, "work.txt");
   writeFileSync(join(path, "app.txt"), "one\nan edit nobody committed\n");
   const head = sha(path, "HEAD");
-  const atRemoval: { refs: string[][], diff: string } = { refs: [], diff: "" };
+  const atRemoval: AtRemoval = { refs: [], diff: "" };
   const report = pruneWorktrees(root, {
     now: QUIET(), ...REMOVE_BY_REF,
-    remove: (target: string, { git: asked }: { git: WorktreeGit }) => {
+    remove: (target: string, { git: asked }: RemovalGitArgument) => {
       atRemoval.refs = salvageRefs(root);
       if (atRemoval.refs.length > 0) atRemoval.diff = git(root, "diff", `${atRemoval.refs[0][1]}^`, atRemoval.refs[0][1]);
       asked.removeTree(target);

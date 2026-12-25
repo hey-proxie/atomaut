@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
+import type { RecentActivityOptions } from "./git-activity.types.ts";
 
 /**
  * Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE
@@ -25,10 +25,10 @@ import type { WorktreeGit } from "./worktree-git.ts";
  * @param deps.now the time the window is measured back from
  * @param deps.windowMs how recent counts as active, in milliseconds
  */
-export function recentGitActivity(worktreePath: string, { git = cliWorktreeGit(worktreePath), now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: { git?: WorktreeGit; now?: number; windowMs?: number; } = {}): boolean | "unknown" {
-  const gitDir = git.gitDirOf(worktreePath);
-  if (gitDir === "unknown") return "unknown";
-  const newestMs = newestGitMtime(gitDir);
+export function recentGitActivity(worktreePath: string, { git = cliWorktreeGit(worktreePath), now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: RecentActivityOptions = {}): boolean | "unknown" {
+  const gitDirectory = git.gitDirOf(worktreePath);
+  if (gitDirectory === "unknown") return "unknown";
+  const newestMs = newestGitMtime(gitDirectory);
   if (newestMs === null) return "unknown";
   return now - newestMs < windowMs;
 }
@@ -37,10 +37,10 @@ export function recentGitActivity(worktreePath: string, { git = cliWorktreeGit(w
  * The newest mtime of the three files that move with git activity. A file that does not exist (no reflog yet) is not an error:
  * only all three missing is unknown, which reads as `null`.
  *
- * @param gitDir the worktree's private git directory
+ * @param gitDirectory the worktree's private git directory
  */
-function newestGitMtime(gitDir: string): number | null {
-  const mtimes = ["index", "HEAD", join("logs", "HEAD")].map((f) => mtimeOf(join(gitDir, f))).filter((m): m is number => m !== null);
+function newestGitMtime(gitDirectory: string): number | null {
+  const mtimes = ["index", "HEAD", join("logs", "HEAD")].map((f) => mtimeOf(join(gitDirectory, f))).filter((m): m is number => m !== null);
   return mtimes.length === 0 ? null : Math.max(...mtimes);
 }
 

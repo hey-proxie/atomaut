@@ -5,6 +5,9 @@ import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { UUID } from "./family-names.ts";
 
+/** The NUL byte that separates the arguments and variables a `/proc` file holds. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Every string a running process could be naming a path in: its open fds, its cwd, its argv and its
  * environment. Returns `"unknown"` when `/proc` itself cannot be listed, because "no process holds
@@ -35,13 +38,13 @@ function listedPids(procRoot: string): string[] | "unknown" {
   }
 }
 
-function stringsOfProcess(dir: string): string[] {
+function stringsOfProcess(directory: string): string[] {
   return [
-    ...procFileText(join(dir, "cmdline")),
-    ...procFileText(join(dir, "environ")),
-    ...linkTarget(join(dir, "cwd")),
-    ...linkTarget(join(dir, "exe")),
-    ...openFdTargets(join(dir, "fd")),
+    ...procFileText(join(directory, "cmdline")),
+    ...procFileText(join(directory, "environ")),
+    ...linkTarget(join(directory, "cwd")),
+    ...linkTarget(join(directory, "exe")),
+    ...openFdTargets(join(directory, "fd")),
   ];
 }
 
@@ -52,7 +55,7 @@ function stringsOfProcess(dir: string): string[] {
  */
 function procFileText(file: string): string[] {
   try {
-    return [readFileSync(file, "utf8").split("\0").join(" ")];
+    return [readFileSync(file, "utf8").replaceAll(NUL, " ")];
   } catch {
     return [];
   }
@@ -88,7 +91,7 @@ function withBoundSockets(strings: string[], procRoot: string): string[] | "unkn
  */
 function boundSocketPaths(table: string): string[] | "unknown" {
   try {
-    return readFileSync(table, "utf8").split("\n").slice(1).map((line) => line.trim().split(/\s+/)[7]).filter((path): path is string => path !== undefined && path.startsWith("/"));
+    return readFileSync(table, "utf8").split("\n").slice(1).map((line) => line.trim().split(/\s+/, 8)[7]).filter((path): path is string => path !== undefined && path.startsWith("/"));
   } catch {
     return "unknown";
   }
@@ -96,23 +99,23 @@ function boundSocketPaths(table: string): string[] | "unknown" {
 
 /**
  * Where every open fd of one process points. `[]` when the directory is gone or not ours.
- * @param fdDir the process's fd directory
+ * @param fdDirectory the process's fd directory
  * @returns string[]
  */
-function openFdTargets(fdDir: string): string[] {
+function openFdTargets(fdDirectory: string): string[] {
   const targets: string[] = [];
-  for (const entry of fdNames(fdDir)) targets.push(...linkTarget(join(fdDir, entry)));
+  for (const entry of fdNames(fdDirectory)) targets.push(...linkTarget(join(fdDirectory, entry)));
   return targets;
 }
 
 /**
  * The names of a process's fd directory, or `[]` when it is gone or not ours.
- * @param fdDir the process's fd directory
+ * @param fdDirectory the process's fd directory
  * @returns string[]
  */
-function fdNames(fdDir: string): string[] {
+function fdNames(fdDirectory: string): string[] {
   try {
-    return readdirSync(fdDir);
+    return readdirSync(fdDirectory);
   } catch {
     return [];
   }
@@ -138,7 +141,7 @@ export function heldEntries(entryPaths: string[], strings: string[] | "unknown")
   if (strings === "unknown") return "unknown";
   const held: Set<string> = new Set();
   for (const path of entryPaths) {
-    if (strings.some((text) => text.includes(path) && boundedAt(text, path))) held.add(path);
+    if (strings.some((text) => text.includes(path) && isBoundedAt(text, path))) held.add(path);
   }
   return held;
 }
@@ -149,7 +152,7 @@ export function heldEntries(entryPaths: string[], strings: string[] | "unknown")
  * @param path the path to find in it
  * @returns boolean
  */
-function boundedAt(text: string, path: string): boolean {
+function isBoundedAt(text: string, path: string): boolean {
   for (let at = text.indexOf(path); at !== -1; at = text.indexOf(path, at + 1)) {
     const next = text[at + path.length];
     if (next === undefined || next === "/" || !/[A-Za-z0-9._-]/.test(next)) return true;
@@ -162,10 +165,10 @@ function boundedAt(text: string, path: string): boolean {
  * every process a session spawns and carries the CURRENT uuid -- the one the session is writing -- where
  * the live `claude` process's own argv carries only the stale uuid it was resumed with.
  *
- * @param env the process environment
+ * @param environment the process environment
  * @returns Set<string>
  */
-export function selfSessions(env: NodeJS.ProcessEnv): Set<string> {
-  const own = env.CLAUDE_CODE_SESSION_ID;
+export function selfSessions(environment: NodeJS.ProcessEnv): Set<string> {
+  const own = environment.CLAUDE_CODE_SESSION_ID;
   return new Set(own !== undefined && UUID.test(own) ? [own] : []);
 }

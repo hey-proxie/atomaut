@@ -2,10 +2,6 @@
  * The options one run of the janitor takes, and the budgets and windows it is held to: how long a path stays in use, how many removals and reads it may make, and how long it may take.
  */
 /** Imports are relative rather than `@a11ign/...` specifiers, because files in this package run before `pnpm install`, where a package specifier dies. */
-import type { defaultRun } from "./open-pull-requests.ts";
-import type { PathStatus } from "./entry-age-and-owner.ts";
-import type { Family } from "./family-names.ts";
-import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 
 /**
  * How long after its newest write a path stops counting as somebody's current work.
@@ -71,9 +67,3 @@ export class RemovalBudget {
   }
 }
 
-export type PruneDeps = {
-    dryRun?: boolean; now?: number; windowMs?: number; fixtureWindowMs?: number; env?: NodeJS.ProcessEnv;
-    run?: typeof defaultRun; procRoot?: string; remove?: (path: string) => void | boolean;
-    claim?: typeof claimRefusal; record?: typeof recordRemoval; pause?: (ms: number) => void;
-    maxRemovals?: number; maxExamined?: number; maxMs?: number; families?: Family["family"][]; uid?: number; owner?: (path: string) => PathStatus;
-};

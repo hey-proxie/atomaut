@@ -12,16 +12,14 @@ import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from ".
 import { claimRefusal, recordRemoval, rowsClosed } from "./worktree/worktree-removal.ts";
 import type { TicketHold } from "./ticket-mode/worktree-ready/worktree-hold.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
-import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
-import { folderIsGone, takeGoneRegistrations } from "./prune-worktrees/gone-registrations.ts";
+import { isFolderGone, takeGoneRegistrations } from "./prune-worktrees/gone-registrations.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
 import { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
-import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
 import { heldUnlessReleased } from "./prune-worktrees/owner-holds.ts";
 import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
 import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
-import { ticketHoldFrom, openPrHoldOn } from "./prune-worktrees/run-settings.ts";
+import { ticketHoldFrom, isOpenPrHoldOn } from "./prune-worktrees/run-settings.ts";
 import { formatStranded, strandedWork } from "./prune-worktrees/stranded-report.ts";
 import { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
 
@@ -42,12 +40,12 @@ export { deliveredOwnCommit, heldByOwner } from "./prune-worktrees/owner-holds.t
 export { listOpenPulls } from "./prune-worktrees/open-pr-holds.ts";
 export { recentGitActivity } from "./prune-worktrees/git-activity.ts";
 export { classify, cleanlinessIn, isContentMerged } from "./prune-worktrees/worktree-verdicts.ts";
-export { openPrHoldOn, ticketHoldFrom } from "./prune-worktrees/run-settings.ts";
+export { isOpenPrHoldOn as openPrHoldOn, ticketHoldFrom } from "./prune-worktrees/run-settings.ts";
 export { cliWorktreeGit };
 export type { WorktreeGit };
 export { formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/stranded-report.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
-export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, ReportedWorktree, StrandedWorktree, WorktreeAssessment } from "./prune-worktrees/prune-types.ts";
+export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, ReportedWorktree, StrandedWorktree, WorktreeAssessment } from "./prune-worktrees/index.types.ts";
 
 
 /**
@@ -86,7 +84,7 @@ async function main() {
  */
 export async function pruneAndReport(root: string, { dryRun, git = cliWorktreeGit(root), write = (text) => { process.stdout.write(text); }, pause = sleep }: Readonly<{ dryRun: boolean; git?: WorktreeGit; write?: (text: string) => void; pause?: (ms: number) => void }>): Promise<void> {
   const tickets = await ticketHoldFrom();
-  const report = pruneWorktrees(root, { git, dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, pause, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
+  const report = pruneWorktrees(root, { git, dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, pause, removeByRef: true, holdOpenPr: await isOpenPrHoldOn(), ticketHold: tickets.hold });
   write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
   if (tickets.notice !== null) write(`${tickets.notice}\n`);
   write(`\n${formatStranded(strandedWork(root, { git }))}\n`);
@@ -121,7 +119,7 @@ export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneRep
   const { git = cliWorktreeGit(repoRoot), maxRemovals = Infinity } = deps;
   const report: PruneReport = { removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [], gone: [], goneKept: [], skippedPrimary: null, unexamined: 0 };
   takeGoneRegistrations({ git, now: deps.now ?? Date.now(), dryRun: deps.dryRun ?? false, report });
-  const entries = git.worktrees().filter((entry) => isPrimaryWorktree(entry.path) || !folderIsGone(entry.path));
+  const entries = git.worktrees().filter((entry) => isPrimaryWorktree(entry.path) || !isFolderGone(entry.path));
   const primaryPath = entries.find((entry) => isPrimaryWorktree(entry.path))?.path ?? null;
   const ctx = pruneContextOf(git, deps, { primaryPath, report });
   for (const entry of entries) { if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path; else if (report.removed.length >= maxRemovals) report.unexamined += 1; else pruneEntry(entry, ctx); }
@@ -278,6 +276,7 @@ function recordsRefuse(entry: WorktreeEntry, reported: ReportedWorktree, ctx: Pr
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import type { ReportedWorktree, PruneReport, Recovery, OpenPulls, PruneContext, WorktreeGit } from "./prune-worktrees/index.types.ts";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main();
 }

@@ -2,20 +2,20 @@
  * One path's turn in a run: classify it, then (under `--apply`) remove it, and put what became of it in the run's report.
  */
 import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
-import type { PruneReport } from "./report-text.ts";
-import { RemovalBudget, type PruneDeps } from "./run-options.ts";
-import { claimOnTrees, removeFromLeaves, removeRecorded, type RemovalOutcome } from "./tree-removal.ts";
-import { classifyEntry, type Authorities, type Verdict } from "./verdicts.ts";
+import { claimOnTrees, isRemovedFromLeaves, removeRecorded } from "./tree-removal.ts";
+import { classifyEntry } from "./verdicts.ts";
+import type { Verdict, Pause, PruneDependencies, PruneReport } from "./index.types.ts";
+import type { SweepGiven } from "./sweep-one.types.ts";
+import type { RemovalOutcome } from "./tree-removal.types.ts";
 
 /**
  * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.
  * @param ms the pause, in milliseconds
  */
-const sleep: (ms: number) => void = (ms): void => {
+const sleep: Pause = (ms): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-export type SweepGiven = { tmpRoot: string; authorities: Authorities; budget: RemovalBudget; report: PruneReport; deps: PruneDeps; };
 
 /**
  * One path's turn: classify it, then (under `--apply`) remove it, putting the outcome in `report`.
@@ -35,7 +35,7 @@ export function sweepOne(path: string, given: SweepGiven): void {
     return;
   }
   given.report.removable.push(verdict);
-  if (dryRunOf(given.deps)) {
+  if (isDryRun(given.deps)) {
     given.budget.spend();
     return;
   }
@@ -52,20 +52,20 @@ function removableVerdict(path: string, given: SweepGiven): Verdict | null {
   return verdict;
 }
 
-function claimedVerdict(path: string, verdict: Verdict, deps: PruneDeps): Verdict | null {
-  const { claim = claimRefusal } = deps;
+function claimedVerdict(path: string, verdict: Verdict, dependencies: PruneDependencies): Verdict | null {
+  const { claim = claimRefusal } = dependencies;
   const claimed = claimOnTrees(path, claim);
   return claimed.refused ? { ...verdict, verdict: "refuse", reason: claimed.reason } : null;
 }
 
-function dryRunOf(deps: PruneDeps): boolean {
-  const { dryRun = true } = deps;
+function isDryRun(dependencies: PruneDependencies): boolean {
+  const { dryRun = true } = dependencies;
   return dryRun;
 }
 
 function removeClassified(path: string, verdict: Verdict, given: SweepGiven): void {
   const { remove, record = recordRemoval, pause = sleep } = given.deps;
-  const remover = remove ?? ((target) => removeFromLeaves(target, given.budget, pause));
+  const remover = remove ?? ((target) => isRemovedFromLeaves(target, given.budget, pause));
   const outcome = removeRecorded(path, given.tmpRoot, { remove: remover, record, family: verdict.family });
   reportOutcome(path, outcome, given.report);
   if (remove !== undefined) given.budget.spend();

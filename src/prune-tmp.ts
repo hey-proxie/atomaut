@@ -4,23 +4,21 @@
 import { existsSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { queueFor, topEntries } from "./prune-tmp/candidate-paths.ts";
-import type { Family } from "./prune-tmp/family-names.ts";
-import type { PruneDeps } from "./prune-tmp/run-options.ts";
-import { formatAppliedReport, formatDryRunReport, type PruneReport } from "./prune-tmp/report-text.ts";
+import { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
 import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
 
 export { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./prune-tmp/run-options.ts";
 export { agedFamilyOf, DOOMED_PREFIX, FIXTURE_PREFIXES, familyOf, REVIEW_PREFIXES, SCRATCHPAD_ROOT } from "./prune-tmp/family-names.ts";
-export type { Family } from "./prune-tmp/family-names.ts";
+export type { Family } from "./prune-tmp/index.types.ts";
 export { newestMtimeMs } from "./prune-tmp/entry-age-and-owner.ts";
-export type { PathStatus } from "./prune-tmp/entry-age-and-owner.ts";
+export type { PathStatus } from "./prune-tmp/index.types.ts";
 export { heldEntries, processStrings, selfSessions } from "./prune-tmp/process-holds.ts";
 export { openPullRequests } from "./prune-tmp/open-pull-requests.ts";
 export { classifyEntry } from "./prune-tmp/verdicts.ts";
-export type { Authorities, Verdict } from "./prune-tmp/verdicts.ts";
-export { removeFromLeaves, removePath } from "./prune-tmp/tree-removal.ts";
+export type { Authorities, Verdict } from "./prune-tmp/index.types.ts";
+export { isRemovedFromLeaves as removeFromLeaves, removePath } from "./prune-tmp/tree-removal.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
-export type { PruneReport } from "./prune-tmp/report-text.ts";
+export type { PruneReport } from "./prune-tmp/index.types.ts";
 export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tmp/candidate-paths.ts";
 
 /**
@@ -89,7 +87,7 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * @param deps.uid the user whose entries the aged family may remove, the process's own by default
  * @param deps.owner says whose a path is and on which device, `lstat` by default
  */
-export function pruneTmp(tmpRoot: string, deps: PruneDeps = {}): PruneReport {
+export function pruneTmp(tmpRoot: string, deps: PruneDependencies = {}): PruneReport {
   const { now = Date.now() } = deps;
   const topRead = topEntries(tmpRoot);
   const queue = queueFor(tmpRoot, topRead, deps);
@@ -100,6 +98,7 @@ export function pruneTmp(tmpRoot: string, deps: PruneDeps = {}): PruneReport {
 
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
+import type { Family, PruneDependencies, PruneReport } from "./prune-tmp/index.types.ts";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main();
 }

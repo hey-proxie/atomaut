@@ -3,8 +3,8 @@
  */
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitIn, filesAt, headOf, refSha, touch, trackedFiles, treeAt, treeObject, unlinked, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
-import type { TreeActs } from "./worktree-git.ts";
+import { commitIn, filesAt, headOf, refSha, touch, trackedFiles, treeAt, treeObject, isUnlinked } from "./worktree-git-memory-state.ts";
+import type { TreeActs, MemoryTree, MemoryState } from "./index.types.ts";
 
 export function memoryActs(state: MemoryState): TreeActs {
   return { ...commitReads(state), ...salvageWrites(state), ...treeWrites(state), ...registerWrites(state) };
@@ -41,8 +41,8 @@ function stashCreate(state: MemoryState, path: string): string {
   const tree = treeAt(state, path);
   const intended = [...tree.changes].find(([, change]) => change.intentToAdd);
   if (intended !== undefined) throw unpinnable(intended[0]);
-  const tracked = [...tree.changes.values()].some((change) => !change.untracked);
-  return tracked ? commitIn(state, { parents: [headOf(state, tree)!], files: trackedFiles(state, tree), patch: "" }) : "";
+  const isTracked = tree.changes.values().some((change) => !change.untracked);
+  return isTracked ? commitIn(state, { parents: [headOf(state, tree)!], files: trackedFiles(state, tree), patch: "" }) : "";
 }
 
 function indexCommit(state: MemoryState, path: string, head: string): string {
@@ -77,7 +77,8 @@ function registerWrites(state: MemoryState): Pick<TreeActs, "pruneRegistrations"
 }
 
 function pruneRegistrations(state: MemoryState): void {
-  for (const tree of [...state.trees.values()].filter((each) => each.locked === undefined && unlinked(state, each))) forget(state, tree);
+  const unlinkedTrees = state.trees.values().filter((each) => each.locked === undefined && isUnlinked(state, each));
+  for (const tree of unlinkedTrees) forget(state, tree);
 }
 
 function forget(state: MemoryState, tree: MemoryTree): void {

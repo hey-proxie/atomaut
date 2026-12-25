@@ -5,8 +5,8 @@ import type { StatusEntry, WorktreeEntry } from "../lib/worktree-git.ts";
 import { recentGitActivity } from "./git-activity.ts";
 import { SALVAGE_REF_PREFIX } from "./salvage-pins.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
-import type { Recovery, RecoveryVerdict, ReportedWorktree } from "./prune-types.ts";
+import type { RecoveryContext, BranchRecoveryRequest, CommitReader, TrackedStatusOptions, TrackedStatusReading, IgnoredUntrackedRequest, IgnoredIntoRequest } from "./dirty-recovery.types.ts";
+import type { ReportedWorktree, Recovery, RecoveryVerdict } from "./index.types.ts";
 
 /**
  * #4620: DOES A DIRTY TREE'S WORK LIVE IN A REF, AND IS THE TREE OTHERWISE FREE TO GO? Called only for a `classify` verdict of
@@ -28,7 +28,7 @@ import type { Recovery, RecoveryVerdict, ReportedWorktree } from "./prune-types.
  * @param deps.now the time activity is measured back from
  * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
-export function recoveryFor(entry: WorktreeEntry, { git, now, ignoreAuthority }: { git: WorktreeGit; now: number; ignoreAuthority: string | null; }): RecoveryVerdict {
+export function recoveryFor(entry: WorktreeEntry, { git, now, ignoreAuthority }: RecoveryContext): RecoveryVerdict {
   const active = recentGitActivity(entry.path, { git, now });
   if (active === "unknown") return { into: "inconclusive" };
   if (active) return { into: "active" };
@@ -40,7 +40,7 @@ export function recoveryFor(entry: WorktreeEntry, { git, now, ignoreAuthority }:
   return entry.branch === null ? detachedRecovery(head, status) : branchRecovery({ branch: entry.branch, head, status, git });
 }
 
-type TrackedStatus = Exclude<ReturnType<typeof trackedStatus>, "unknown">;
+export type TrackedStatus = Exclude<ReturnType<typeof trackedStatus>, "unknown">;
 
 function detachedRecovery(head: string, status: TrackedStatus): RecoveryVerdict {
   if (status.tracked === 0) {
@@ -49,7 +49,7 @@ function detachedRecovery(head: string, status: TrackedStatus): RecoveryVerdict 
   return { into: "recoverable", recovery: { head, branch: null, salvage: true, ignorable: status.ignorable, intentToAdd: status.intentToAdd } };
 }
 
-function branchRecovery({ branch, head, status, git }: { branch: string; head: string; status: TrackedStatus; git: WorktreeGit; }): RecoveryVerdict {
+function branchRecovery({ branch, head, status, git }: BranchRecoveryRequest): RecoveryVerdict {
   const named = commitOrEmpty(() => git.commitOfRef(`refs/heads/${branch}`));
   if (named === "" || named !== head) {
     return { into: "dirty", reason: `refs/heads/${branch} ${named === "" ? "does not resolve" : `reads ${named.slice(0, 12)}`}, not HEAD ${head.slice(0, 12)}, so no surviving ref holds its commits` };
@@ -57,7 +57,7 @@ function branchRecovery({ branch, head, status, git }: { branch: string; head: s
   return { into: "recoverable", recovery: { head, branch, salvage: status.tracked > 0, ignorable: status.ignorable, intentToAdd: status.intentToAdd } };
 }
 
-function commitOrEmpty(read: () => string): string {
+function commitOrEmpty(read: CommitReader): string {
   try {
     return read();
   } catch {
@@ -78,7 +78,7 @@ function commitOrEmpty(read: () => string): string {
  * @param deps.git what git says
  * @param deps.ignoreAuthority the string or literal
  */
-export function trackedStatus(worktreePath: string, { git = cliWorktreeGit(worktreePath), ignoreAuthority = null }: { git?: WorktreeGit; ignoreAuthority?: string | null; } = {}): { tracked: number; untrackedWork: boolean; ignorable: string[]; intentToAdd: string[]; } | "unknown" {
+export function trackedStatus(worktreePath: string, { git = cliWorktreeGit(worktreePath), ignoreAuthority = null }: TrackedStatusOptions = {}): TrackedStatusReading {
   const entries = git.statusOf(worktreePath);
   if (entries === "unknown") return "unknown";
   const untracked = pathsOf(entries.filter((entry) => entry.untracked));
@@ -90,7 +90,7 @@ export function trackedStatus(worktreePath: string, { git = cliWorktreeGit(workt
 
 const pathsOf = (entries: StatusEntry[]): string[] => entries.map((entry) => entry.path);
 
-function ignoredUntracked(untracked: string[], { ignoreAuthority, git }: { ignoreAuthority: string | null; git: WorktreeGit; }): string[] | "unknown" {
+function ignoredUntracked(untracked: string[], { ignoreAuthority, git }: IgnoredUntrackedRequest): string[] | "unknown" {
   const ignorable: string[] = [];
   for (const path of untracked) {
     if (ignoredInto({ path, ignorable, ignoreAuthority, git }) === "unknown") return "unknown";
@@ -98,7 +98,7 @@ function ignoredUntracked(untracked: string[], { ignoreAuthority, git }: { ignor
   return ignorable;
 }
 
-function ignoredInto({ path, ignorable, ignoreAuthority, git }: { path: string; ignorable: string[]; ignoreAuthority: string | null; git: WorktreeGit; }): boolean | "unknown" {
+function ignoredInto({ path, ignorable, ignoreAuthority, git }: IgnoredIntoRequest): boolean | "unknown" {
   const ignored = ignoreAuthority === null ? false : git.isIgnoredBy(ignoreAuthority, path);
   if (ignored === true) ignorable.push(path);
   return ignored;
