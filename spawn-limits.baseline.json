@@ -175,7 +175,6 @@
     "src/packaging/reviewer-app-role.test.ts": 15,
     "src/packaging/reviewer-door-install.test.ts": 7,
     "src/packaging/reviewer-environment-verdict.test.ts": 4,
-    "src/packaging/reviewer-restored-by-herdr.test.ts": 5,
     "src/packaging/row-claim-file-overlap-rule.test.ts": 5,
     "src/packaging/row-claim-file-overlap-rule/adopted-branch.test.ts": 2,
     "src/packaging/row-claim-file-overlap-rule/held-pull-blockers.test.ts": 2,
