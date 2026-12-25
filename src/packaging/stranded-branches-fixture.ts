@@ -1,7 +1,7 @@
 /**
- * The fake code host and the fixture repositories the stranded-branches tests share. Every case runs on the fake's world; a fixture repository is a real checkout whose `origin` is a bare repository beside it.
+ * The fake code host, the recording of git and the fixture repository the stranded-branches tests share. Every case runs on the fake's world; a fixture repository is a real checkout whose `origin` is a bare repository beside it, and only the end-to-end file builds one.
  */
-import { execFileSync, execFileSync as rawExecFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,6 +128,24 @@ const RECORDED_FOR_EACH_REF = `origin/${BRANCHES.empty}\norigin/${BRANCHES.stran
 export const RECORDED_AHEAD: Record<string, string> =
   { [BRANCHES.stranded]: "1\n", [BRANCHES.empty]: "0\n", [BRANCHES.squash]: "1\n" };
 
+/** The sweep's clock. `seedStale` makes stale open pull requests 10 hours older than it, with nothing waiting on them. */
+export const SWEEP_NOW = new Date("2026-09-08T10:00:00Z");
+export const seedStale = (numbers: number[]) => numbers.forEach((number) => fakePull(world(), number, { headRefName: `agent/old-${number}`, createdAt: "2026-09-08T00:00:00Z", mergeStateStatus: "DIRTY" }));
+
+/**
+ * `main` over `run`, with what it printed on each stream and the pages of pull requests it asked the code host for.
+ * @param run runs `main`'s git; the recording by default
+ */
+export function runCli(run: (cmd: string, args: string[]) => string = recordedRun) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const pages: number[] = [];
+  const base = host.rows!;
+  substituteCodeHost({ ...host, rows: { ...base, pullHeadRefsPageOf: (request) => { pages.push(request.page); return base.pullHeadRefsPageOf(request); } } });
+  const status = strandedMain([], { run, out: (line) => { out.push(line); }, err: (line) => { err.push(line); } });
+  return { status, stdout: out.join(""), stderr: err.join(""), pages };
+}
+
 /**
  * A `run` that answers from the recording instead of spawning git. It refuses anything unrecorded rather than returning "", since an unknown command answering empty is how a mocked seam silently stops testing. The recording is pinned by the CONTRACT test, which runs the module against real git, so a drifted ref fails there.
  * @param cmd the program the module would run
@@ -148,23 +166,4 @@ function recordedAheadOf(args: string[]): string {
   const out = RECORDED_AHEAD[branch];
   if (out === undefined) throw new Error(`recordedRun: no recording for rev-list of ${branch}`);
   return out;
-}
-
-/** The sweep's clock. `seedStale` makes stale open pull requests 10 hours older than it, with nothing waiting on them. */
-export const SWEEP_NOW = new Date("2026-09-08T10:00:00Z");
-export const seedStale = (numbers: number[]) => numbers.forEach((number) => fakePull(world(), number, { headRefName: `agent/old-${number}`, createdAt: "2026-09-08T00:00:00Z", mergeStateStatus: "DIRTY" }));
-
-/**
- * `main` over the fixture repo's git, with what it printed on each stream and the pages of pull requests it asked the code host for.
- * @param cwd the directory `main` runs its git in
- */
-export function runCli(cwd: string) {
-  const out: string[] = [];
-  const err: string[] = [];
-  const pages: number[] = [];
-  const base = host.rows!;
-  substituteCodeHost({ ...host, rows: { ...base, pullHeadRefsPageOf: (request) => { pages.push(request.page); return base.pullHeadRefsPageOf(request); } } });
-  const run = (cmd: string, args: string[]) => rawExecFileSync(cmd, args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
-  const status = strandedMain([], { run, out: (line) => { out.push(line); }, err: (line) => { err.push(line); } });
-  return { status, stdout: out.join(""), stderr: err.join(""), pages };
 }

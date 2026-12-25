@@ -8,9 +8,6 @@
     "src/ticket-mode/serve-ticket-only-host.test.ts"
   ],
   "files": {
-    "plugins/github/rows/arm-refuses-an-ejected-pr-process.test.ts": 68,
-    "plugins/github/rows/arm-refuses-open-blocker-process.test.ts": 105,
-    "plugins/github/rows/pipeline-lane-authorship-process.test.ts": 134,
     "src/acceptance-keyed-checkout.test.ts": 56,
     "src/acceptance-runs-in-worktree.test.ts": 52,
     "src/ci-changeset-on-push.test.ts": 84,
@@ -44,7 +41,6 @@
     "src/packaging/release-dry-run.test.ts": 101,
     "src/packaging/repeating-lines.test.ts": 334,
     "src/packaging/shared-stash-guard.test.ts": 98,
-    "src/packaging/stranded-branches.test.ts": 118,
     "src/packaging/suite-slot-ceiling.test.ts": 144,
     "src/packaging/suite-slot-hold.test.ts": 266,
     "src/packaging/suite-slots.test.ts": 179,
@@ -59,7 +55,6 @@
     "src/test-host/test-host.test.ts": 90,
     "src/test-titles/ci-job-script.test.ts": 91,
     "src/ticket-mode/board-filing/other-board.test.ts": 72,
-    "src/ticket-mode/hook/check-gate.test.ts": 108,
     "src/ticket-mode/project-checkout/mover.test.ts": 158,
     "src/ticket-mode/project-checkout/reading.test.ts": 107,
     "src/ticket-mode/request-thread-load.test.ts": 172,

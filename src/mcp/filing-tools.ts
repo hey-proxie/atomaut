@@ -157,7 +157,7 @@ function namedArg(args: Args): Named {
  * @param value what a call gave as `ids`
  */
 function isIdList(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(isId);
+  return Array.isArray(value) && value.length > 0 && value.length <= 50 && value.every(isId);
 }
 
 /**

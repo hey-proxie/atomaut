@@ -171,8 +171,7 @@ async function throughStepTwo(made: Awaited<ReturnType<typeof finishedOn>>, trac
 
 test("A11-168: a two-step ticket whose first pull request merges Partial starts its second step with no person", async () => {
   const { tracker, source: tracked } = stepsTracker();
-  const made = await finishedOn({ kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_1_PR }], partial: "step 1 of 2: the second half" }, tracked);
-  const { pool, entry, store, settings } = made;
+  const { pool, entry, store, settings } = await finishedOn({ kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_1_PR }], partial: "step 1 of 2: the second half" }, tracked);
   assert.equal(entry("NBF-1").phase, "finished", "step 1's run ended on its pull request");
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
   await pool.refreshTracker();

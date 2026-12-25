@@ -216,7 +216,7 @@ test("#3363 (4) CONTROL: a call wrapped over several lines is one call, and its 
 
 test("#3363 (2) the module this row fixes is IN the population and its call names the checkout (the marker notices the remedy)", () => {
   const own = sites.filter((s) => s.file === "src/failures/hand-fix-ledger.ts");
-  assert.ok(own.length >= 1, "the parser sees hand-fix-ledger.ts");
+  assert.ok(own.length > 0, "the parser sees hand-fix-ledger.ts");
   assert.deepEqual(own.filter((s) => !namesItsCheckout(s)), []);
 });
 

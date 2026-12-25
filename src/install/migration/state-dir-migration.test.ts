@@ -235,7 +235,7 @@ test("HEY-280: files a live run recreated in the old ticket-mode directory are s
 test("HEY-280: an old ticket-mode directory that holds a git worktree is left alone and said", () => {
   const host = recreatedByARun(".git");
   assert.deepEqual(migrateStateDirs(host.seams), []);
-  assert.match(host.warned.join(), /both there, so the state directory was not moved/);
+  assert.match(host.warned.join(','), /both there, so the state directory was not moved/);
   assert.equal(readFileSync(host.file, "utf8"), "cache");
 });
 

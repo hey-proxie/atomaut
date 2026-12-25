@@ -42,7 +42,7 @@ function drive(seat: Seat, { disableIgnored = false, dequeueRefused = false, bod
     log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
   const queued = () => !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === 81);
   const comments = pull.comments.slice(seeded.length);
-  const lead = comments.length ? comments[0].split("\n")[1] : null;
+  const lead = comments.length > 0 ? comments[0].split("\n")[1] : null;
   return { code, said: said.join("\n"), armed: pull.armed, queued: queued(), disableWrites, dequeues: world.queue.dequeued, armCalls: world.calls.filter((c) => c.startsWith("armPullAuto ")), comments, allComments: pull.comments, lead };
 }
 

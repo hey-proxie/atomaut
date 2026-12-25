@@ -49,7 +49,7 @@ function seamsOf(world: World) {
       readPullState: async (url) => { calls.push(`pull ${url}`); return answer(world.pull === undefined ? null : world.pull); },
       readReviewState: async (url) => { calls.push(`review ${url}`); return answer(world.reviews === undefined ? null : world.reviews); },
     },
-    source: world.ticket === "absent" ? {} : { stateTypes: async (keys) => { calls.push(`ticket ${keys.join()}`); const type = answer(world.ticket === "unknown" ? undefined : world.ticket); return new Map(type === undefined ? [] : keys.map((key) => [key, type])); } },
+    source: world.ticket === "absent" ? {} : { stateTypes: async (keys) => { calls.push(`ticket ${keys.join(',')}`); const type = answer(world.ticket === "unknown" ? undefined : world.ticket); return new Map(type === undefined ? [] : keys.map((key) => [key, type])); } },
   };
   return { seams, calls };
 }

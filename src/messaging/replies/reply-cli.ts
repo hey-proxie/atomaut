@@ -123,7 +123,7 @@ async function replyFromCommandLine(argv: string[], deps: CommandDeps): Promise<
   const start = checkStart({ text, replyTo }, deps);
   if ("refusal" in start) return refuseSaying(err, start.refusal);
   const readers = await commandReaders(deps);
-  if (isDryRun) return await dryRun(text, { readers, now, ...await dryRunLimits(start.config, deps) }, { out, err });
+  if (isDryRun) return await dryRun(text, { readers, now, ...(await dryRunLimits(start.config, deps)) }, { out, err });
   return await sendChecked({ text, replyTo }, { config: start.config, readers }, deps);
 }
 

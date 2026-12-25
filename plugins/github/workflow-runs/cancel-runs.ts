@@ -12,7 +12,7 @@ const reasonOf = (err: unknown): string => (err instanceof GhFailure ? err.stder
 /** Cancels the runs `detailsUrls` name, each once and in order, through `gh`. Every run is asked, since one that has ended meanwhile refuses and says nothing of the next. Answers the first refusal ({@link reasonOf}), or null once GitHub took them all. */
 export async function cancelRunsAsync(detailsUrls: readonly string[], gh: AsyncGh): Promise<string | null> {
   const refusals: string[] = [];
-  for (const run of runsOf(detailsUrls)) refusals.push(...await refusalOf(run, gh));
+  for (const run of runsOf(detailsUrls)) refusals.push(...(await refusalOf(run, gh)));
   return refusals[0] ?? null;
 }
 

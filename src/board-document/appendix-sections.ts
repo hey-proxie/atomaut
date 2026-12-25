@@ -222,7 +222,7 @@ function reconciliation(factSet: any) {
   const out = outOfRelease(factSet.open).length;
   const none = unclassified(factSet.open).length;
   const later = factSet.open.filter((i: any) => i.milestone && i.milestone.title !== MILESTONE
-    && !outOfRelease([i]).length).length;
+    && outOfRelease([i]).length === 0).length;
   const sum = onRelease + later + out + none;
   return `It reconciles with the figure above: ${onRelease} block this release, ${later} sit on a later `
     + `milestone, ${out} ${out === 1 ? "is" : "are"} deliberately out of the release`

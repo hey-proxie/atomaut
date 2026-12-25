@@ -36,7 +36,7 @@ export async function syncCheckedRuns(ctx: PoolContext, say: Say): Promise<void>
   if (runs.length === 0 && last.length === 0) return;
   const open = await stillOpen(ctx.source, runs);
   const items: BoardSignal[] = [];
-  for (const run of open.filter(({ outcome }) => outcome.finished !== undefined)) items.push(...await settle({ ctx, last, say }, run));
+  for (const run of open.filter(({ outcome }) => outcome.finished !== undefined)) items.push(...(await settle({ ctx, last, say }, run)));
   items.push(...earlierItem(open.filter(({ outcome }) => outcome.finished === undefined)));
   write(ctx.settings.stateDir, items);
 }

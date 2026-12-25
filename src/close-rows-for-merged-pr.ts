@@ -132,8 +132,8 @@ function closeAndExit({ planned, prRef, sha, prMergedAt }: { planned: PlannedPr;
 function verifyRowsExit(tail: { closed: number[]; prRef: string; mergedAt: string | null; leftover: { number: number; reason: string; } | undefined; code: number; }): number {
   const lost = tail.mergedAt === null ? [] : fileVerifyRowsFor(tail.closed, { prNumber: tail.prRef, mergedAt: tail.mergedAt, ...(tail.leftover ? { leftover: tail.leftover } : {}) },
     { read: (n) => liveReadBuildRow(n, REPO), effects: liveVerifyEffects(REPO), say: (line) => console.log(`CLOSE-ROWS: ${line}`) });
-  if (lost.length) console.error(`CLOSE-ROWS: no verify row for ${lost.length} closed build row(s): ${lost.map((n) => `#${n}`).join(" ")} -- the job is idempotent, so a re-run files it.`);
-  return tail.code === EXIT.DONE && lost.length ? EXIT.COULD_NOT_CLOSE : tail.code;
+  if (lost.length > 0) console.error(`CLOSE-ROWS: no verify row for ${lost.length} closed build row(s): ${lost.map((n) => `#${n}`).join(" ")} -- the job is idempotent, so a re-run files it.`);
+  return tail.code === EXIT.DONE && lost.length > 0 ? EXIT.COULD_NOT_CLOSE : tail.code;
 }
 
 /**

@@ -81,7 +81,7 @@ test("A11-255: the dependency sweep is scheduled on the feedback cadence beside 
   assert.equal(scheduledWith({}).length, 5, "without the board's sweep there are five, as before");
   const calls: string[] = [];
   const scheduled = scheduledWith({ dependencyUpdates: () => { calls.push("dependencyUpdates"); return Promise.reject(new Error("the code host is down")); } });
-  assert.deepEqual(scheduled.map(({ ms }) => ms), Array(6).fill(FEEDBACK_MS));
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 6 }, () => FEEDBACK_MS));
   const said = await saidWhileRunning(scheduled[5]!.run);
   assert.deepEqual(calls, ["dependencyUpdates"]);
   assert.deepEqual(said, ["ticket:serve: the dependency updates could not be turned into tickets: the code host is down\n"]);
@@ -91,7 +91,7 @@ test("A11-347: the idle-blocker sweep is scheduled on the feedback cadence besid
   assert.equal(scheduledWith({}).length, 5, "without the board's sweep there are five, as before");
   const calls: string[] = [];
   const scheduled = scheduledWith({ idleBlockers: () => { calls.push("idleBlockers"); return Promise.reject(new Error("the tracker is down")); } });
-  assert.deepEqual(scheduled.map(({ ms }) => ms), Array(6).fill(FEEDBACK_MS), "on the feedback cadence, a sweep of its own");
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 6 }, () => FEEDBACK_MS), "on the feedback cadence, a sweep of its own");
   const said = await saidWhileRunning(scheduled[5]!.run);
   assert.deepEqual(calls, ["idleBlockers"]);
   assert.deepEqual(said, ["ticket:serve: the tickets that hold queued runs back with no run could not be completed or queued: the tracker is down\n"]);
@@ -99,14 +99,14 @@ test("A11-347: the idle-blocker sweep is scheduled on the feedback cadence besid
 
 test("A11-432: the daily retro is scheduled on the feedback cadence beside the others, and a failure of it is said when it settles, without stopping the rest", async () => {
   const scheduled = scheduledWith({ idleBlockers: () => {}, retro: () => Promise.reject(new Error("the outcome log is not JSON")) });
-  assert.deepEqual(scheduled.map(({ ms }) => ms), Array(7).fill(FEEDBACK_MS), "on the feedback cadence, a sweep of its own");
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 7 }, () => FEEDBACK_MS), "on the feedback cadence, a sweep of its own");
   const said = await saidWhileRunning(scheduled[6]!.run);
   assert.deepEqual(said, ["ticket:serve: the daily retro could not write the lessons: the outcome log is not JSON\n"]);
 });
 
 test("A11-555: the operator run is scheduled on the feedback cadence after the retro, and a failure of it is said when it settles, without stopping the rest", async () => {
   const scheduled = scheduledWith({ idleBlockers: () => {}, retro: () => {}, operator: () => Promise.reject(new Error("operator-runs.json is not the operator's ledger")) });
-  assert.deepEqual(scheduled.map(({ ms }) => ms), Array(8).fill(FEEDBACK_MS), "a sweep of its own on the feedback cadence");
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 8 }, () => FEEDBACK_MS), "a sweep of its own on the feedback cadence");
   const said = await saidWhileRunning(scheduled[7]!.run);
   assert.deepEqual(said, ["ticket:serve: the operator run could not read the board or its ledger: operator-runs.json is not the operator's ledger\n"]);
 });
@@ -167,7 +167,7 @@ test("A11-559: queueTickets with an origin leaves the origin off a ticket that w
 
 test("A11-559: the idle fill is scheduled on the feedback cadence beside the others, and a failure of it is said when it settles", async () => {
   const scheduled = scheduledWith({ idleFill: () => Promise.reject(new Error("the ledger is not JSON")) });
-  assert.deepEqual(scheduled.map(({ ms }) => ms), Array(6).fill(FEEDBACK_MS));
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 6 }, () => FEEDBACK_MS));
   const said = await saidWhileRunning(scheduled[5]!.run);
   assert.deepEqual(said, ["ticket:serve: the idle slots could not be filled from the ready backlog: the ledger is not JSON\n"]);
 });

@@ -64,7 +64,7 @@ export function kernelFindings({ uname = realUname, bootEntries = realBootEntrie
     return [{ unit: "kernel", problem: "NOT READ", detail: `the record of the last reboot could not be read (${last.unread}), so the 24 h loop guard is blind.` }, ...preparedness];
   }
   const older = stillOlderFinding(last.record, kernelReading(uname, bootEntries), now());
-  return [...readBackFindings(last.record, bootedAt), ...older === null ? [] : [older], ...preparedness];
+  return [...readBackFindings(last.record, bootedAt), ...(older === null ? [] : [older]), ...preparedness];
 }
 
 function lastRecordOf(store: () => RecordStore): { record: RebootRecord | null } | { unread: string } {
@@ -246,7 +246,7 @@ async function rebootMain(flags: string[]) {
     now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), ignoreSeats: self === undefined ? [] : [self],
     host: liveRebootHost, ticketHolds: (ignored) => ticketHolds(LIVE_TICKET_READS, ignored),
     hold: rebootHoldStore({ stateDir: () => hostSettings()?.stateDir ?? null, bootId: readBootId }),
-    ...row === undefined ? {} : { row: Number(row) } },
+    ...(row === undefined ? {} : { row: Number(row) }) },
     liveDeferrals());
   process.stdout.write(`${line}\n`);
   if (exitCode !== 0) process.exitCode = exitCode;
@@ -400,7 +400,7 @@ function withWarnings(cause: unknown, warnings: string): unknown {
 async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: PendingReboot): Promise<RebootResult> {
   const held = await waitUntilDrained(deps, host);
   if (held.length > 0) return { outcome: "deferred", reading, host, held };
-  deps.store.write({ at: deps.now(), from: String(reading.running), to: String(reading.installed), ...deps.row === undefined ? {} : { row: deps.row } });
+  deps.store.write({ at: deps.now(), from: String(reading.running), to: String(reading.installed), ...(deps.row === undefined ? {} : { row: deps.row }) });
   const failed = failureOf(() => runPrivileged([...REBOOT_ARGV], deps.run));
   if (failed === undefined) return { outcome: "rebooted", reading, host };
   deps.store.write(previous);

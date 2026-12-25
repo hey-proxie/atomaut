@@ -22,7 +22,7 @@ const resumes = (run: Awaited<ReturnType<typeof liveRuns>>) => run.prompts().fil
 async function idleWithShell(processAgo: number | null) {
   const run = await liveRuns([KEY], 1);
   const launched = new Date(run.now() - HOUR).toISOString();
-  run.write(KEY, `${shellStarted.map((line) => JSON.stringify({ ...JSON.parse(line) as object, timestamp: launched })).join("\n")}\n`);
+  run.write(KEY, `${shellStarted.map((line) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: launched })).join("\n")}\n`);
   if (processAgo !== null) run.claudeStarts.set(PANE_ID, run.now() - processAgo);
   const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running" }));

@@ -1,38 +1,38 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` over repositories this file makes in temporary directories and drives the hook in process; nothing reaches `gh`, `herdr` or the network
-/** HEY-137: a worker's push waits for `check:changed`. Every gate case goes through the hook's PreToolUse entry, with a payload whose `cwd` is a repository made here. */
-import { test } from "node:test";
+// no-token: none -- drives the hook in process over folders this file makes and a stand-in git; nothing reaches `git`, `gh`, `herdr` or the network
+/** HEY-137: a worker's push waits for `check:changed`. Every gate case goes through the hook's PreToolUse entry, with a payload whose `cwd` is a repository made here. Git is the stand-in `check-git.e2e.test.ts` holds to the real one. */
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gitOutput, stampPathOf, writeStamp } from "../../lib/check-stamp.ts";
+import { stampPathOf, writeStamp } from "../../lib/check-stamp.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
 import { main } from "../hook.ts";
+import { substituteCheckGit } from "./check-gate.ts";
+import { memoryCheckGit } from "./check-git-memory.test.support.ts";
 
 const PUSH = "git push -u origin b";
 const WITH_CHECK = { scripts: { "check:changed": "node scripts/check-changed.ts" } };
 
+const { git, commit } = memoryCheckGit();
+substituteCheckGit(git);
+after(() => substituteCheckGit(null));
+
 /** A repository whose check has passed on the tree of `HEAD`. */
 function checkedRepository(): string {
   const root = repository();
-  writeStamp(root, gitOutput(root, ["rev-parse", "HEAD^{tree}"]));
+  writeStamp(root, git.headTreeOf(root));
   return root;
 }
 
 /** A repository with one commit holding `manifest` as its `package.json`, and none when it is null. */
 function repository(manifest: object | string | null = WITH_CHECK): string {
   const root = tmpDir("check-gate-repo-");
-  gitOutput(root, ["init", "-q", "-b", "main"]);
   if (manifest !== null) writeFileSync(join(root, "package.json"), typeof manifest === "string" ? manifest : JSON.stringify(manifest));
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
   commit(root);
   return root;
-}
-
-function commit(root: string): void {
-  gitOutput(root, ["add", "-A"]);
-  gitOutput(root, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
 }
 
 /** The hook's PreToolUse verdict on `command` run in `cwd`, for a ticket with no other gate. */

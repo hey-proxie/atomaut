@@ -87,7 +87,7 @@ test("the shared cases are counted as Vector counts them", () => {
 test("every expression and message id of vector.yaml.in's shape is one of these rules, and the reverse", () => {
   const template = readFileSync(`${MONITORING_DIR}/vector/vector.yaml.in`, "utf8").replace("@HOLDS_NO_SECRET@", "true");
   const shape = (parse(template) as { transforms: { shape: { source: string } } }).transforms.shape.source;
-  const code = shape.split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+  const code = shape.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
   const theirs = [...code.matchAll(/r'([^']*)'/g)].map((match) => match[1]);
   const ours = Object.values(SHAPE_RULES).map((rule) => `${rule.ignoreCase ? "(?i)" : ""}${rule.source.replaceAll("\\/", "/")}`);
   assert.deepEqual([...new Set(theirs)].sort(), ours.sort());

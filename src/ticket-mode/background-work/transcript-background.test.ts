@@ -121,7 +121,7 @@ test("a transcript is read again only when its size or its time changed", async 
 });
 
 /** `lines` of a transcript, each dated `at`. */
-const datedAt = (lines: readonly string[], at: string) => lines.map((line) => JSON.stringify({ ...JSON.parse(line) as object, timestamp: at })).join("\n");
+const datedAt = (lines: readonly string[], at: string) => lines.map((line) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: at })).join("\n");
 
 const onPane = { workspace: "w1", pane: "w1:p1" } as unknown as Entry;
 const LAUNCHED_AT = "2026-12-18T10:00:00.000Z";

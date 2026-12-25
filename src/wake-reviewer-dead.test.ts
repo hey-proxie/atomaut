@@ -83,9 +83,9 @@ test("#2465 (a) a COMPLETE listing that keeps lacking the instance CLEARS it, an
   const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: COMPLETE, start: { [DEAD]: { spawnedAt: T0 } } });
 
   assert.deepEqual(got.registry, {}, "the key is gone");
-  assert.deepEqual(got.cleared, [...Array(REVIEWER_DEAD_AFTER_TICKS - 1).fill([]), [DEAD]], "cleared on the last of N, and not before");
+  assert.deepEqual(got.cleared, [...Array.from({ length: REVIEWER_DEAD_AFTER_TICKS - 1 }, () => []), [DEAD]], "cleared on the last of N, and not before");
   assert.deepEqual(spawnableReviewer(order, COMPLETE, got.registry), { session: DEAD }, "and a fresh one may start");
-  assert.deepEqual(got.lines.map((line) => line.event), [...Array(REVIEWER_DEAD_AFTER_TICKS - 1).fill("absent-seen"), "cleared"],
+  assert.deepEqual(got.lines.map((line) => line.event), [...Array.from({ length: REVIEWER_DEAD_AFTER_TICKS - 1 }, () => "absent-seen"), "cleared"],
     "and each step is readable from the ledger");
 });
 
@@ -221,9 +221,9 @@ test("#2534 (a) an AGENTLESS instance under an OPEN pr is CLOSED and cleared aft
 
   assert.deepEqual(got.registry, {}, "the key is gone");
   assert.deepEqual(fakeHerdr.closed, [`w-${DEAD}`], "the workspace was closed, once, on the last tick and not before");
-  assert.deepEqual(got.cleared, [...Array(REVIEWER_DEAD_AFTER_TICKS - 1).fill([]), [DEAD]]);
+  assert.deepEqual(got.cleared, [...Array.from({ length: REVIEWER_DEAD_AFTER_TICKS - 1 }, () => []), [DEAD]]);
   assert.deepEqual(spawnableReviewer(order, COMPLETE, got.registry), { session: DEAD }, "with the pane gone the fresh one may start");
-  assert.deepEqual(got.lines.map((line) => line.event), [...Array(REVIEWER_DEAD_AFTER_TICKS - 1).fill("agentless-seen"), "cleared"]);
+  assert.deepEqual(got.lines.map((line) => line.event), [...Array.from({ length: REVIEWER_DEAD_AFTER_TICKS - 1 }, () => "agentless-seen"), "cleared"]);
   assert.ok(got.lines.every((line) => line.presence === "workspace with no agent"), "the ledger says a pane was PRESENT with no agent, not that it was absent");
 });
 

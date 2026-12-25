@@ -200,7 +200,7 @@ test("HEY-249: with no board on a short host, run waits and goes on when the hos
   const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
   const pauses: number[] = [];
   const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
-  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array<number>(10).fill(1000), 5000, 5000], 1]);
+  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array.from({ length: 10 }, () => 1000), 5000, 5000], 1]);
   assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
 });
 
@@ -409,4 +409,17 @@ test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waite
   await main(["--json"], deps);
   assert.equal(out[2]!.split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
   assert.deepEqual(JSON.parse(out[3]!).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+});
+
+test("HEY-395: the first line of a run that queues says what would let it start", async () => {
+  const { deps, desk, world, err } = await command();
+  world.runs = 4;
+  world.sample = hostSample({ services: ["a", "b"].map((service) => ({ service, bytes: 2 * GB, recentBytes: 2 * GB })) });
+  const waiting = main(["run", "--name=replay", "--jobs=13", "--min-jobs=13", "--", "true"], deps);
+  await until(() => err.length > 0);
+  assert.equal(err[0], "budget: 13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic; waiting");
+  world.runs = 1;
+  world.sample = hostSample();
+  desk.sweep();
+  assert.equal(await waiting, 0);
 });

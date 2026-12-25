@@ -125,7 +125,7 @@ async function tickAll(ctx: Effects, events: unknown[]): Promise<Decision[]> {
     const read = readEvent(raw);
     decisions.push("event" in read ? await observeOne(ctx, read.event) : recordInvalid(ctx, raw, read.error));
   }
-  decisions.push(...await ctx.asks.syncList());
+  decisions.push(...(await ctx.asks.syncList()));
   return decisions;
 }
 

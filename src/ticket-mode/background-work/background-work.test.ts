@@ -231,7 +231,7 @@ test("A11-129: the question a grill run asked is the last text its assistant wro
 /** The epoch ms of the ISO `at`. */
 const ms = (at: string) => Date.parse(at);
 /** `line`, a transcript record, dated `at`. */
-const dated = (line: string, at: string) => JSON.stringify({ ...JSON.parse(line) as object, timestamp: at });
+const dated = (line: string, at: string) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: at });
 /** Every line of `lines` dated `at`. */
 const allDated = (lines: readonly string[], at: string) => lines.map((line) => dated(line, at));
 

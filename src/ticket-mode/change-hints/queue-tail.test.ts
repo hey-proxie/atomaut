@@ -63,6 +63,6 @@ test("HEY-287: a backlog over the read limit is taken over several looks, whole"
   await queue.take();
   const lines = Array.from({ length: 3 }, (_, index) => `${index}`.repeat(MAX_READ_BYTES / 2));
   queue.append(lines.map((text) => `${text}\n`).join(""));
-  const taken = [...await queue.take(), ...await queue.take(), ...await queue.take()];
+  const taken = [...(await queue.take()), ...(await queue.take()), ...(await queue.take())];
   assert.deepEqual(taken, lines);
 });

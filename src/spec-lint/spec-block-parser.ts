@@ -196,7 +196,7 @@ function readMappingEntry(cur: Cursor, map: SpecMap, line: Line): [string, SpecV
   const [, key, rest = ""] = match as RegExpExecArray;
   if (Object.hasOwn(map, key)) refuse(line.no, `the key \`${key}\` appears twice`);
   cur.advance();
-  return [key, rest.trim() === "" || rest.trim().startsWith("#") ? underKey(cur, line.indent) : scalar(rest, line.no)];
+  return [key, rest.trim() === "" || rest.trimStart().startsWith("#") ? underKey(cur, line.indent) : scalar(rest, line.no)];
 }
 
 /**

@@ -57,7 +57,7 @@ function writeFirstMessages(outDir: string | undefined, report: Drill): void {
 function printAgents(report: Drill): void {
   report.agents.forEach((agent) => {
     console.log(`\n${"=".repeat(60)}\n${agent.agent}\n${"=".repeat(60)}`);
-    if (agent.gaps.length) console.log(`GAPS: ${agent.gaps.join("; ")}`);
+    if (agent.gaps.length > 0) console.log(`GAPS: ${agent.gaps.join("; ")}`);
     if (agent.message) console.log(agent.message);
   });
 }

@@ -187,7 +187,7 @@ export async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: 
 
 /** Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review, and for nobody else. A record that cannot be read is a no. */
 function isBoardReviewHold(ctx: PoolContext, url: string, state: ReviewState): boolean {
-  if (holdLabelsOf(state).join() !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
+  if (holdLabelsOf(state).join(',') !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
   const hold = recordedHolds(ctx.settings.stateDir)?.[url];
   return hold?.review !== undefined && !isForSomeone(hold);
 }

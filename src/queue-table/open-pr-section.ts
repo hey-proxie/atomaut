@@ -21,8 +21,8 @@ type OpenPrRow = {
 
 function openPrLine(row: OpenPrRow): string {
   const behind = row.behind === null ? "?" : String(row.behind);
-  const red = row.red === null ? " red:?" : row.red.length ? ` red: ${row.red.join(" ")}` : "";
-  const arm = row.holders.length
+  const red = row.red === null ? " red:?" : row.red.length > 0 ? ` red: ${row.red.join(" ")}` : "";
+  const arm = row.holders.length > 0
     ? (row.armed ? `HELD+ARMED(${row.holders.join(",")})` : `HELD(${row.holders.join(",")})`)
     : armedWord(row);
   return `   #${row.number}  ${row.owner.padEnd(11)} behind=${behind.padEnd(3)} ${arm}${red}`;
@@ -52,5 +52,5 @@ export function renderStalled(prs: any[]): string[] {
     ...prs.filter((r) => r.stalled && !r.absorbed).map((r) =>
       `   #${r.number}  ${r.owner}  behind=${r.behind}  idle ${r.idleMinutes}m`),
   ];
-  return lines.length ? lines : ["   none"];
+  return lines.length > 0 ? lines : ["   none"];
 }

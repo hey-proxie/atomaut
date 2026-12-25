@@ -48,7 +48,7 @@ async function readAll(ctx: PoolContext, reads: ReleaseReads): Promise<void> {
   const at = now();
   const before = loadSignals(stateDir).filter(({ kind }) => kind === KIND);
   const signals: BoardSignal[] = [];
-  for (const repository of await reads.repositories(ctx)) signals.push(...await signalsOf({ codeHost: ctx.codeHost, say: reads.say, before }, repository));
+  for (const repository of await reads.repositories(ctx)) signals.push(...(await signalsOf({ codeHost: ctx.codeHost, say: reads.say, before }, repository)));
   setSignals(stateDir, "release-runs", signals);
   lastRead.set(ctx, at);
 }

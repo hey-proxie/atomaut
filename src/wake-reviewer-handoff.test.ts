@@ -62,7 +62,7 @@ test("#3031 deliverHandoffs: POSITIVE CONTROL -- a handoff whose key is for ANOT
   const co = fakeCheckout();
   const stray = { id: "h1", session: "reviewer-3013", prompt: "x", queuedAt: Date.now() };
   const out = deliver([{ session: "reviewer-3013", causeKey: handoffId("reviewer-3028", "x"), prompt: stray.prompt }], { agents: agents({ "reviewer-3013": "idle" }), roster: [] }, { run: () => "{}", sleep: () => {}, checkout: co.seams });
-  assert.match(out.refused.join(), /reviews PR #3013 and nothing else, and this order is about no pull request/);
+  assert.match(out.refused.join(','), /reviews PR #3013 and nothing else, and this order is about no pull request/);
   assert.deepEqual([...co.trees.keys()], []);
 });
 
@@ -70,5 +70,5 @@ test("#3031 deliverHandoffs: a handoff to a reviewer that is MID-TURN still wait
   const handoffs = [{ id: handoffId("reviewer-3013", "x"), session: "reviewer-3013", prompt: "x", queuedAt: Date.now() }];
   const out = deliverHandoffs(handoffs, { agents: agents({ "reviewer-3013": "working" }), roster: [] }, { run: () => "{}" });
   assert.deepEqual(out.ids, []);
-  assert.doesNotMatch(out.refused.join(), /about no pull request/);
+  assert.doesNotMatch(out.refused.join(','), /about no pull request/);
 });

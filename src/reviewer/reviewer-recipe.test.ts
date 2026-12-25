@@ -36,7 +36,7 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
  */
 function wholeTreeNodeModulesLinks(text: string): string[] {
   return text.split("\n").filter((line) => {
-    if (line.trim().startsWith("#")) return false;
+    if (line.trimStart().startsWith("#")) return false;
     const [command, ...args] = words(line);
     if (command !== "ln") return false;
     const operands = args.filter((a) => !a.startsWith("-"));

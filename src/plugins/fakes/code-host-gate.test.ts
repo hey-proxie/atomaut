@@ -56,7 +56,7 @@ test("the gate's writes land on the world: a comment, a label, a body, a row fil
   assert.match(filed, /\/issues\/\d+\n$/);
   const row = world.rows.get(7)!;
   assert.deepEqual([row.comments.at(-1)?.body, row.labels, row.body], ["brief", ["answer:ceo"], "new body"]);
-  assert.ok([...world.rows.values()].some((candidate) => candidate.title === "t" && candidate.labels.join() === "incident"));
+  assert.ok([...world.rows.values()].some((candidate) => candidate.title === "t" && candidate.labels.join(',') === "incident"));
   assert.throws(() => rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", status: "Ready", run: refused }), /not an item of the project/, "a Status for a row that is not on the board is refused, as GitHub refuses it");
   rows.addRowToProject({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", run: refused });
   rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", status: "Ready", run: refused });

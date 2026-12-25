@@ -194,7 +194,7 @@ test("HEY-29: no directory, a second one or an unknown flag exits 2 with the usa
   const machine = scratchMachine();
   const before = readdirSync(machine.root).sort();
   const refused = [[], [machine.out, join(machine.root, "other")], ["--fast", machine.out]].map((argv) => mainFor(argv));
-  assert.deepEqual(refused, Array(3).fill({ code: 2, said: [USAGE] }));
+  assert.deepEqual(refused, Array.from({ length: 3 }, () => ({ code: 2, said: [USAGE] })));
   assert.deepEqual(readdirSync(machine.root).sort(), before);
 });
 

@@ -105,7 +105,7 @@ const isSafe = ({ artifactName, fileName }: ArtifactAsk): boolean => SAFE_NAME.t
 function knownOf(kept: Kept, ask: ArtifactAsk, listed: readonly Candidate[]): Map<number, Downloaded> {
   const key = JSON.stringify([ask.repository, ask.artifactName, ask.fileName]);
   const ids = new Set(listed.map((artifact) => artifact.id));
-  const known = new Map([...kept.get(key) ?? []].filter(([id]) => ids.has(id)));
+  const known = new Map([...(kept.get(key) ?? [])].filter(([id]) => ids.has(id)));
   kept.set(key, known);
   return known;
 }

@@ -143,7 +143,7 @@ test("a start waits for a new pane's shell, and goes on once herdr accepts it", 
 });
 
 test("a pane whose shell never comes up fails the run after 30 tries, and closes its workspace", async () => {
-  const { fakeHerdr, entry, starts, shellWaits } = await startRefused(Array(1000).fill(BUSY));
+  const { fakeHerdr, entry, starts, shellWaits } = await startRefused(Array.from({ length: 1000 }, () => BUSY));
   const outcome = entry("NBF-1").outcome;
   assert.equal(outcome?.kind, "crashed");
   assert.match(outcome?.kind === "crashed" ? outcome.reason : "", /herdr could not start Claude for NBF-1/);

@@ -23,7 +23,7 @@ export const create = (_settings: PluginSettings, deps: PluginDeps): CodeHost =>
  * @param settings the plugin's settings from the manifest
  * @param deps the plugin's dependencies, which the checks run through
  */
-export const doctorChecks = async (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> => [...await wrapperChecks(settings, deps), ...await stackChecks(settings, deps), ...await mergeFlowChecks(settings, deps), ...await preflightChecks(settings, deps)];
+export const doctorChecks = async (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> => [...(await wrapperChecks(settings, deps)), ...(await stackChecks(settings, deps)), ...(await mergeFlowChecks(settings, deps)), ...(await preflightChecks(settings, deps))];
 
 export const onboardSteps = ONBOARD_STEPS;
 

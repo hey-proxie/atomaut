@@ -122,7 +122,7 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
     if (args.at(-1) === "broken.service") throw Object.assign(new Error("Failed to connect to bus"), { status: 1 });
   };
   restartLongRunning(["listen.service", "gone.service", "broken.service", "after.service"], { exec, out });
-  assert.deepEqual(asked.map((call) => call.slice(0, 3)), Array(4).fill(["systemctl", "--user", "try-restart"]), "every unit is asked, the failure not ending the walk");
+  assert.deepEqual(asked.map((call) => call.slice(0, 3)), Array.from({ length: 4 }, () => ["systemctl", "--user", "try-restart"]), "every unit is asked, the failure not ending the walk");
   assert.deepEqual(asked.map((call) => call.at(-1)), ["listen.service", "gone.service", "broken.service", "after.service"]);
   assert.deepEqual(lines.log.map((line) => (line as any).split(" ")[0] + " " + (line as any).split(" ")[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
   assert.equal(lines.error.length, 1, "exactly the unit that failed is reported as a failure");
