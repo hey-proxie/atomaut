@@ -10,7 +10,7 @@ import { poolFixture } from "./pool/pool-fixture.ts";
 import { herdrName } from "./pool/pool.ts";
 import { newPoolContext, type PoolContext } from "./pool/pool-context.ts";
 import { isClosedOrGone } from "./pool-start/pool-drain.ts";
-import { answerStartDialog } from "./pool-start/pool-start.ts";
+import { didAnswerStartDialog } from "./pool-start/pool-start.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
 import { runTmpName } from "../test-host/session-tmp.ts";
@@ -93,13 +93,13 @@ test("A11-282: a pane is read for a start dialog, a safety prompt and its screen
   const { made, ctx, place } = dialogOnScreen();
   assert.equal(await readScreen(ctx, place), made.herdr.screens.get("w1:p1"), "the screen read comes through herdrCall");
   assert.deepEqual(await readPane(ctx, place), { read: "shown", pane: made.herdr.screens.get("w1:p1") ?? "", prompt: null }, "a screen with no safety prompt reads as shown, with none");
-  assert.equal(await answerStartDialog(ctx, place), true, "the start dialog is answered");
+  assert.equal(await didAnswerStartDialog(ctx, place), true, "the start dialog is answered");
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["w1:p1", "down", "enter"], "with its keys, through the same seam");
 });
 
 test("A11-282: a start dialog both the settling after a start and the watch have read is answered once", async () => {
   const { made, ctx, place } = dialogOnScreen();
-  const answered = await Promise.all([answerStartDialog(ctx, place), answerStartDialog(ctx, place)]);
+  const answered = await Promise.all([didAnswerStartDialog(ctx, place), didAnswerStartDialog(ctx, place)]);
   assert.deepEqual(answered.toSorted(), [false, true]);
   assert.equal(made.herdr.calls.filter((args) => args.includes("send-keys")).length, 1, "the keys went once");
 });

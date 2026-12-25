@@ -12,6 +12,9 @@ const planWith = (...bullets: string[]): string => `# Plan\n\n${MOVED_HEADING}\n
 const RELEASE_MOVE = `- \`\`${RELEASE_LINE}\`\` — release — Chairman session`;
 const refusalOf = (found: ReturnType<typeof plannedMoves>): string => ("refusal" in found ? found.refusal : "");
 
+/** The refusal the plan made of `bullet` alone, read against the ticket `ticket`. */
+const refusalFor = (bullet: string, ticket = TICKET): string => refusalOf(plannedMoves([planWith(bullet)], ticket));
+
 test("A11-275: a plan's move of a release-only line is read, with a line that holds backticks quoted in double backticks", () => {
   assert.deepEqual(plannedMoves([planWith(RELEASE_MOVE)], TICKET), { moves: [{ line: RELEASE_LINE, reason: "release", who: "Chairman session" }] });
   assert.deepEqual(plannedMoves(["# Plan\n\nNothing moves.\n"], TICKET), { moves: [] }, "a plan with no such section moves nothing");
@@ -20,15 +23,15 @@ test("A11-275: a plan's move of a release-only line is read, with a line that ho
 
 test("A11-275: a plan quoting a line that is not under Before merge is refused, naming the line", () => {
   const afterLine = "- `For a week, no card asks for it. The chairman, after a week.` — release — the chairman";
-  assert.match(refusalOf(plannedMoves([planWith(afterLine)], TICKET)), /^the plan moves "For a week, no card asks for it\. The chairman, after a week\." to After merge, but the ticket holds no such line under its `### Before merge` heading$/);
-  assert.match(refusalOf(plannedMoves([planWith("- `A line the ticket never had.` — machine — the chairman")], TICKET)), /no such line under its `### Before merge`/);
+  assert.match(refusalFor(afterLine, TICKET), /^the plan moves "For a week, no card asks for it\. The chairman, after a week\." to After merge, but the ticket holds no such line under its `### Before merge` heading$/);
+  assert.match(refusalFor("- `A line the ticket never had.` — machine — the chairman", TICKET), /no such line under its `### Before merge`/);
 });
 
 test("A11-275: a reason that is not one of the three, a missing who, an over-long who and a bullet of another shape are refused", () => {
-  assert.match(refusalOf(plannedMoves([planWith(`- \`The tests above pass.\` — hard — the chairman`)], TICKET)), /for the reason "hard", which is not one of `release`, `machine`, `unreachable`/);
-  assert.match(refusalOf(plannedMoves([planWith("- `The tests above pass.` — release — ")], TICKET)), /names nobody to run it/);
-  assert.match(refusalOf(plannedMoves([planWith(`- \`The tests above pass.\` — release — ${"x".repeat(WHO_CHARS + 1)}`)], TICKET)), new RegExp(`more than ${WHO_CHARS} characters`));
-  assert.match(refusalOf(plannedMoves([planWith("- The tests above pass, for the chairman")], TICKET)), /is not `` - `<line>` — <reason> — <who runs it> ``/);
+  assert.match(refusalFor(`- \`The tests above pass.\` — hard — the chairman`, TICKET), /for the reason "hard", which is not one of `release`, `machine`, `unreachable`/);
+  assert.match(refusalFor("- `The tests above pass.` — release — ", TICKET), /names nobody to run it/);
+  assert.match(refusalFor(`- \`The tests above pass.\` — release — ${"x".repeat(WHO_CHARS + 1)}`, TICKET), new RegExp(`more than ${WHO_CHARS} characters`));
+  assert.match(refusalFor("- The tests above pass, for the chairman", TICKET), /is not `` - `<line>` — <reason> — <who runs it> ``/);
 });
 
 test("A11-275: the rewrite moves the line under After merge with who runs it, and records the move in a Decisions entry of fixed words", () => {
@@ -68,16 +71,16 @@ test("A11-275: the planner's rule names the section, the bullet's form and the t
 });
 
 test("A11-275: a ticket whose lines end in a carriage return is read and rewritten as one without", () => {
-  const crlf = TICKET.replace(/\n/g, "\r\n");
+  const crlf = TICKET.replaceAll('\n', "\r\n");
   assert.deepEqual(plannedMoves([planWith(RELEASE_MOVE)], crlf), { moves: [{ line: RELEASE_LINE, reason: "release", who: "Chairman session" }] });
   const rewritten = withMoves(crlf, [{ line: RELEASE_LINE, reason: "release", who: "Chairman session" }], "2026-10-25");
-  assert.ok(!rewritten.split("### After merge")[0].includes(RELEASE_LINE), "the line has left Before merge");
+  assert.ok(!rewritten.split("### After merge", 1)[0].includes(RELEASE_LINE), "the line has left Before merge");
   assert.equal(afterMergeLines(rewritten).at(-1)?.owner, "Chairman session");
 });
 
 test("A11-275: a bullet nested under the moved line goes with it, and a nested bullet is no line of its own", () => {
   const ticket = ["## Done-when", "", "### Before merge", "", "- The tests pass.", "- Release works.", "  - on macOS", "  - on Linux", "- Lint passes.", "", "### After merge", "", "- None."].join("\n");
-  assert.match(refusalOf(plannedMoves([planWith("- `on macOS` — release — x")], ticket)), /no such line under its `### Before merge`/, "a nested bullet is part of its parent");
+  assert.match(refusalFor("- `on macOS` — release — x", ticket), /no such line under its `### Before merge`/, "a nested bullet is part of its parent");
   const rewritten = withMoves(ticket, [{ line: "Release works.", reason: "release", who: "the person's session" }], "2026-10-25");
   assert.equal(doneWhenOf(rewritten), ["## Done-when", "", "### Before merge", "", "- The tests pass.", "- Lint passes.", "", "### After merge", "", "- None.",
     "- Release works. the person's session, after merge (moved by the planner: it needs a published release).", "  - on macOS", "  - on Linux"].join("\n"));
@@ -118,12 +121,12 @@ test("A11-484: a Done-when with no parts keeps the lines that stay under Before 
   assert.deepEqual(plannedMoves([planWith("- `The tests pass.` — release — a verifier run")], ticket), { moves: [{ line: "The tests pass.", reason: "release", who: "a verifier run" }] }, "a bullet there is a line too");
   assert.equal(doneWhenOf(withMoves(ticket, [move], "2026-12-04")), ["## Done-when", "", "### Before merge", "", "* The tests pass.", "", "### After merge", "",
     "* The release reaches the host. a verifier run, after merge (moved by the planner: it needs a published release)."].join("\n"));
-  assert.match(refusalOf(plannedMoves([planWith("- `A line the ticket never had.` — machine — a verifier run")], ticket)), /holds no such line in its `## Done-when`$/, "a line it does not hold is still refused");
+  assert.match(refusalFor("- `A line the ticket never had.` — machine — a verifier run", ticket), /holds no such line in its `## Done-when`$/, "a line it does not hold is still refused");
 });
 
 test("A11-484: a Done-when with only an After-merge part has no Before-merge lines to move", () => {
   const ticket = ["## Done-when", "", "### After merge", "", "* The release reaches the host. The chairman, after merge.", ""].join("\n");
-  assert.match(refusalOf(plannedMoves([planWith("- `Something else.` — release — a verifier run")], ticket)), /under its `### Before merge` heading/);
+  assert.match(refusalFor("- `Something else.` — release — a verifier run", ticket), /under its `### Before merge` heading/);
 });
 
 test("A11-484: a Done-when with no parts keeps its other subheadings and its fenced blank lines under Before merge", () => {

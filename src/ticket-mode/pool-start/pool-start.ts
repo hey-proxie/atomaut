@@ -23,7 +23,7 @@ export { readBlockers, isHeadsToRead, readHeads, readPaths } from "./blocker-and
 export { PREFLIGHT_FAILING, deliberateHold, whyNothingStarts } from "./start-holds.ts";
 export { start, talkTo } from "./ticket-run-starts.ts";
 export { ensureSession, isPaneShellNotReady } from "./agent-pane-start.ts";
-export { answerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
+export { didAnswerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
 export { takeTicket, undoEarlyCompletion } from "./tracker-start-writes.ts";
 
 /** How the short runs open (HEY-284): the publish, writer and preflight starts of `pool-start/`. */

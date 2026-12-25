@@ -1,4 +1,4 @@
-import type { Move } from "../pool-ticket-text/after-merge-move.ts";
+import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 

@@ -4,7 +4,7 @@
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { SAID_ONCE, startReadHold } from "../queue/start-reads.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { repoHoldReason } from "../repo-holds/holds.ts";
+import { repoHoldReason as repositoryHoldReason } from "../repo-holds/holds.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { allowanceHolds, keptSlots } from "../queue-store/queue.ts";
@@ -16,6 +16,8 @@ import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import { levelLine } from "../../lib/level-line.ts";
 import type { Wait } from "../host-pressure/pool-fit.ts";
+import type { HostLoadAt } from "./start-holds.types.ts";
+import type { AwaitedWork } from "./index.types.ts";
 
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 export const DRAINING = "an update is draining, so no run starts until it has applied";
@@ -23,11 +25,11 @@ export const REBOOTING = "the host is draining for a kernel reboot, so no run st
 const STOPPING = "the instance is stopping, so no run starts";
 export const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
 
-/** Whether the pool `ctx` starts nothing more, asked after a wait: the instance is stopping, or the host is draining for a reboot. */
-export const isShutToStarts = (ctx: PoolContext): boolean => ctx.fillState.isStopping() || isRebootHeld(ctx);
+/** Whether the pool `context` starts nothing more, asked after a wait: the instance is stopping, or the host is draining for a reboot. */
+export const isShutToStarts = (context: PoolContext): boolean => context.fillState.isStopping() || isRebootHeld(context);
 
-/** Runs `start`, unless a reboot holds the starts of the pool `ctx`: the run then stays queued. Asked at the start itself, since a wait came before it. */
-export const unlessRebootHeld = (ctx: PoolContext, start: () => Promise<void>): Promise<void> => (isRebootHeld(ctx) ? Promise.resolve() : start());
+/** Runs `start`, unless a reboot holds the starts of the pool `context`: the run then stays queued. Asked at the start itself, since a wait came before it. */
+export const unlessRebootHeld = (context: PoolContext, start: AwaitedWork): Promise<void> => (isRebootHeld(context) ? Promise.resolve() : start());
 
 /** The most queued runs a line says the reason of. */
 const WHY_LISTED = 8;
@@ -49,7 +51,7 @@ export function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
  * @param options.cores the cores of the host
  * @param options.now the pool's clock, in ms
  */
-export function whyNothingStarts(queue: Queue, options: { load: number; cores: number; now: number }): string | null {
+export function whyNothingStarts(queue: Queue, options: HostLoadAt): string | null {
   const { load, cores, now } = options;
   const queued = queuedWithFreeSlots(queue);
   if (queued.length === 0) return null;
@@ -69,7 +71,7 @@ export function whyNothingStarts(queue: Queue, options: { load: number; cores: n
  * @param options.cores the cores of the host
  * @param options.now the pool's clock, in ms
  */
-export function deliberateHold(queue: Queue, options: { load: number; cores: number; now: number }): string | null {
+export function deliberateHold(queue: Queue, options: HostLoadAt): string | null {
   const { load, cores, now } = options;
   const queued = queuedWithFreeSlots(queue);
   if (queued.length === 0) return null;
@@ -85,7 +87,7 @@ export function deliberateHold(queue: Queue, options: { load: number; cores: num
  * @param queue the queue whose free slots are counted
  */
 function queuedWithFreeSlots(queue: Queue): Entry[] {
-  return queue.max - slotsHeld(queue) <= 0 ? [] : queue.entries.filter((entry) => entry.phase === "queued");
+  return queue.max <= slotsHeld(queue) ? [] : queue.entries.filter((entry) => entry.phase === "queued");
 }
 
 /**
@@ -95,56 +97,56 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  * @param now the pool's clock, in ms
  */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
-  return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
+  return startReadHold(entry, now, SAID_ONCE) ?? repositoryHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 
 /**
  * A pass of a draining host: it starts nothing, and is a completed pass that ended early on purpose, with `holding` in the health figures and `said` in the log.
- * @param ctx the pool being filled
+ * @param context the pool being filled
  * @param holding why it holds, as the health figures say it
  * @param said why it holds, as the log says it
  */
-export function holdForDrain(ctx: PoolContext, holding: string, said: string): void {
-  noteFillHolding(ctx, holding);
-  noteFillCompleted(ctx);
-  noteFillEarly(ctx, holding);
-  saidWhyIdle(ctx, said);
+export function holdForDrain(context: PoolContext, holding: string, said: string): void {
+  noteFillHolding(context, holding);
+  noteFillCompleted(context);
+  noteFillEarly(context, holding);
+  saidWhyIdle(context, said);
 }
 
 /** How {@link preflightHold} starts each reason: a fault of the host, so it states no level and is judged by its words. */
 const PREFLIGHT_SAYS = "the host's preflight ";
 
 /**
- * Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new.
- * @param ctx the pool being filled
+ * Say why `fill` starts nothing, when it is not what it said last (`context.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new.
+ * @param context the pool being filled
  * @param reason why nothing starts, or null when there is no reason to give
  */
-export function saidWhyIdle(ctx: PoolContext, reason: string | null): void {
-  if (ctx.idleSaid.isRepeat(reason)) return;
-  ctx.idleSaid.keep(reason);
+export function saidWhyIdle(context: PoolContext, reason: string | null): void {
+  if (context.idleSaid.isRepeat(reason)) return;
+  context.idleSaid.keep(reason);
   if (reason !== null) log(reason.startsWith(PREFLIGHT_SAYS) ? `fill: ${reason}` : levelLine(`fill: ${reason}`, "info"));
 }
 
 /**
- * Why the host's preflight holds the starts, or null when it passes. It is asked within `ctx.readMs`: a check that throws or does not answer holds the starts as a failed one does (A11-359). The reason is `fill`'s to say, once
+ * Why the host's preflight holds the starts, or null when it passes. It is asked within `context.readMs`: a check that throws or does not answer holds the starts as a failed one does (A11-359). The reason is `fill`'s to say, once
  * (`saidWhyIdle`), so a gate that keeps failing is not logged on every pass.
- * @param ctx the pool, with its gate and its read limit
+ * @param context the pool, with its gate and its read limit
  */
-export async function preflightHold(ctx: PoolContext): Promise<string | null> {
+export async function preflightHold(context: PoolContext): Promise<string | null> {
   try {
-    const result = await withinTime(ctx.readMs, "the host's preflight", ctx.gate.check());
+    const result = await withinTime(context.readMs, "the host's preflight", context.gate.check());
     return result.ok ? null : `${PREFLIGHT_SAYS}${result.name} does not pass (${result.reason})`;
-  } catch (err) {
-    return `${PREFLIGHT_SAYS}could not be asked (${messageOf(err)})`;
+  } catch (error) {
+    return `${PREFLIGHT_SAYS}could not be asked (${messageOf(error)})`;
   }
 }
 
 /**
  * A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why. A stopping instance is waiting for the runs that are starting to finish.
- * @param ctx the pool being filled
+ * @param context the pool being filled
  */
-export function holdForStop(ctx: PoolContext): void {
-  noteFillHolding(ctx, STOPPING);
-  noteFillCompleted(ctx);
-  noteFillEarly(ctx, STOPPING);
+export function holdForStop(context: PoolContext): void {
+  noteFillHolding(context, STOPPING);
+  noteFillCompleted(context);
+  noteFillEarly(context, STOPPING);
 }

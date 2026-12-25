@@ -6,6 +6,7 @@ import { parseStamp, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import { stepSectionText } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -15,24 +16,24 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
  * The plan's text for step `step` of ticket `key`, read from the plan files `planFiles` downloaded for it, or null when this machine names no plan, no plan file is there, or none has a section for
  * that step (A11-175). Reads the folder and downloads nothing: a reviewer is briefed without a round trip to the tracker, and a plan the run was queued with is there. A plan file that cannot be read
  * has no plan to quote: the reviewer is told so.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  * @param step the number of the step
  */
-export function planStepSection(ctx: PoolContext, key: string, step: number): string | null {
-  return stepSectionOrNull(ctx, key, step);
+export function planStepSection(context: PoolContext, key: string, step: number): string | null {
+  return stepSectionOrNull(context, key, step);
 }
 
-function stepSectionOrNull(ctx: PoolContext, key: string, step: number): string | null {
+function stepSectionOrNull(context: PoolContext, key: string, step: number): string | null {
   try {
-    return firstPlanSection(ctx, key, step);
+    return firstPlanSection(context, key, step);
   } catch {
     return null;
   }
 }
 
-function firstPlanSection(ctx: PoolContext, key: string, step: number): string | null {
-  for (const text of planTexts(ctx, key)) {
+function firstPlanSection(context: PoolContext, key: string, step: number): string | null {
+  for (const text of planTexts(context, key)) {
     const section = stepSectionText(text, step);
     if (section !== null) return section;
   }
@@ -56,44 +57,43 @@ export const planUnreadableWords = (why: string): string =>
 /**
  * The decisions the plan files of ticket `key` record (A11-257), quoted as the plan words them, or null when this machine names no plan, no plan file is there, or none records a decision. Reads the folder and downloads nothing, as
  * {@link planStepSection} does. A plan file that cannot be read is not a plan with no decisions: the answer is {@link planUnreadableWords}, which the reviewer is given in their place, and the failure is logged.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  */
-export function planDecisions(ctx: PoolContext, key: string): string | null {
+export function planDecisions(context: PoolContext, key: string): string | null {
   try {
-    const found = [...planTexts(ctx, key)].map(planDecisionsOf).filter((text): text is string => text !== null);
+    const found = [...planTexts(context, key)].map(planDecisionsOf).filter((text): text is string => text !== null);
     return found.length === 0 ? null : found.join("\n\n");
-  } catch (err) {
-    log(`${key}: ${messageOf(err)}, so its reviewer is told the plan's decisions are unknown`);
-    return planUnreadableWords(messageOf(err));
+  } catch (error) {
+    log(`${key}: ${messageOf(error)}, so its reviewer is told the plan's decisions are unknown`);
+    return planUnreadableWords(messageOf(error));
   }
 }
 
 /**
  * The text of each plan file `planFiles` downloaded for ticket `key`, by file name: none when this machine names no plan, no plan folder is there, or a file is over {@link PLAN_FILE_BYTES}. Reads the folder
  * and downloads nothing. THROWS, naming the file, when a plan file or the folder cannot be read: a plan the board cannot read is not a ticket with no plan, and a caller that must not mistake the two lets it through.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  */
-export function* planTexts(ctx: PoolContext, key: string): Generator<string> {
-  const { settings } = ctx;
+export function* planTexts(context: PoolContext, key: string): Generator<string> {
+  const { settings } = context;
   if (settings.plan === null) return;
   const pattern = new RegExp(settings.plan);
-  const dir = join(ticketDir(settings, key), "paths");
-  const names = planNamesIn(dir);
-  if (names === null) return;
-  for (const name of names.filter((each) => pattern.test(each))) {
-    const text = readPlanFile(join(dir, name));
+  const directory = join(ticketDir(settings, key), "paths");
+  const matching = (planNamesIn(directory) ?? []).filter((each) => pattern.test(each));
+  for (const name of matching) {
+    const text = readPlanFile(join(directory, name));
     if (text !== null) yield text;
   }
 }
 
-function planNamesIn(dir: string): string[] | null {
+function planNamesIn(directory: string): string[] | null {
   try {
-    return readdirSync(dir).sort();
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(`its plan folder could not be read (${messageOf(err)})`);
+    return readdirSync(directory).toSorted(compareCodeUnits);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new Error(`its plan folder could not be read (${messageOf(error)})`);
   }
 }
 
@@ -104,8 +104,8 @@ function planNamesIn(dir: string): string[] | null {
 function readPlanFile(path: string): string | null {
   try {
     return statSync(path).size > PLAN_FILE_BYTES ? null : readFileSync(path, "utf8");
-  } catch (err) {
-    throw new Error(`its plan file ${basename(path)} could not be read (${messageOf(err)})`);
+  } catch (error) {
+    throw new Error(`its plan file ${basename(path)} could not be read (${messageOf(error)})`);
   }
 }
 
@@ -138,13 +138,13 @@ function plannedAgainstOf(text: string): PlannedAgainst | null {
 /**
  * The plan files the tracker holds for a ticket, downloaded to a folder of their own so a plan's name never reaches the ticket's brief. None when this
  * machine names no plan. Throws when the tracker refuses the download, which is the failure a run's plan reports as its own (A11-125).
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param ticket the ticket whose plan files are downloaded
  */
-export async function planFiles(ctx: PoolContext, ticket: Ticket): Promise<readonly string[]> {
-  const { settings, source } = ctx;
+export async function planFiles(context: PoolContext, ticket: Ticket): Promise<readonly string[]> {
+  const { settings, source } = context;
   if (settings.plan === null) return [];
-  const dir = join(ticketDir(settings, ticket.key), "paths");
-  mkdirSync(dir, { recursive: true });
-  return source.download(ticket, dir);
+  const directory = join(ticketDir(settings, ticket.key), "paths");
+  mkdirSync(directory, { recursive: true });
+  return source.download(ticket, directory);
 }

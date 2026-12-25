@@ -31,7 +31,7 @@ import { heldRepoOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
-import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
+import { followDecisionsOf, doesFollowDecisions, doesHoldSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -262,8 +262,8 @@ function watchedKeys(ctx: PoolContext): string[] {
   const { store } = ctx;
   const watched = store.get().entries.filter((entry) => {
     if (isToldNoChange(entry)) return isWatchedUntold(entry);
-    if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry) || waitsOnDecision(entry);
-    if (holdsBlockedPull(ctx, entry) || followsDecisions(entry) || waitsOnDecision(entry)) return true;
+    if (entry.review !== undefined && entry.phase === "queued") return doesFollowDecisions(entry) || waitsOnDecision(entry);
+    if (holdsBlockedPull(ctx, entry) || doesFollowDecisions(entry) || waitsOnDecision(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
     return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry);
   });
@@ -271,7 +271,7 @@ function watchedKeys(ctx: PoolContext): string[] {
 }
 
 /** Whether the run `entry`, whose open session is told of no change, is watched: to hold its decisions, or, for a queued planner's round that waits on other tickets, to end that wait. PURE. */
-const isWatchedUntold = (entry: Entry): boolean => holdsSessionDecisions(entry) || (entry.talk !== true && waitsOnDecision(entry));
+const isWatchedUntold = (entry: Entry): boolean => doesHoldSessionDecisions(entry) || (entry.talk !== true && waitsOnDecision(entry));
 
 /** Whether the queued run `entry` is held by a wait its worker declared on other tickets, and the text the worker was last given is known: a decision the ticket gains after that ends the wait (HEY-248). PURE. */
 const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;

@@ -1,6 +1,6 @@
 import type { KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.ts";
-import type { Move } from "../pool-ticket-text/after-merge-move.ts";
+import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 

@@ -24,7 +24,7 @@ export type PaneRead =
 
 /**
  * Read the pane of the run's agent, saying which it was: a read herdr refused (with its reason), or a pane that was read (with its text and any dialog in it).
- * The start dialogs are answered first, by `answerStartDialog`, so they are never read here as safety prompts.
+ * The start dialogs are answered first, by `didAnswerStartDialog`, so they are never read here as safety prompts.
  * @param ctx the pool
  * @param place where the run's files are
  */

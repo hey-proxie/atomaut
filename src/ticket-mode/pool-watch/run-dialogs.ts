@@ -3,7 +3,7 @@
 
 import { justLooked, runPlace } from "../pool/pool-state.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
-import { answerStartDialog } from "../pool-start/pool-start.ts";
+import { didAnswerStartDialog } from "../pool-start/pool-start.ts";
 import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
 import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
@@ -23,7 +23,7 @@ export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null };
  */
 export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: string): Promise<RunDialogs | null> {
   const sitting = !["working", "idle", "done"].includes(seen);
-  if (sitting && await answerStartDialog(ctx, runPlace(ctx, run.entry))) { dialogGone(ctx, run.entry); return null; }
+  if (sitting && await didAnswerStartDialog(ctx, runPlace(ctx, run.entry))) { dialogGone(ctx, run.entry); return null; }
   const read = sitting ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
   const prompt = read?.read === "shown" ? read.prompt : null;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
@@ -60,5 +60,5 @@ function justDeclined(ctx: PoolContext, run: RunWatch, command: string): boolean
 export async function dialogAnswered(ctx: PoolContext, place: RunPlace, seen: string): Promise<boolean> {
   ctx.misses.delete(place.name);
   if (["working", "idle", "done"].includes(seen)) ctx.startedHere.delete(place.name);
-  return !["working", "idle", "done"].includes(seen) && await answerStartDialog(ctx, place);
+  return !["working", "idle", "done"].includes(seen) && await didAnswerStartDialog(ctx, place);
 }
