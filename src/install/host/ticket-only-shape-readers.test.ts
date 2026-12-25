@@ -165,7 +165,7 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
     ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: false }),
     installHerdr: async () => { throw new Error("must not be asked: herdr is on PATH"); }, putOnPath: () => { throw new Error("must not be asked"); },
     herdrPlugins: () => null, newestPluginTag: () => "v0.4.13", run: () => done, which: () => "/usr/local/bin/tool", ghAs: () => () => ({ status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" }),
-    diagnose: async () => [], shell, chromium: () => BROWSERS_READY, isRoot: () => false, startServices: async () => [],
+    diagnose: async () => [], shell, chromium: () => BROWSERS_READY, isRoot: () => false, startServices: async () => [], keepListener: () => ({ said: [], failed: [] }),
     fetch: linear, color: false, out: { log: () => undefined },
   };
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), deps);

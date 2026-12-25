@@ -8,6 +8,9 @@ import { uptime } from "node:os";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
+import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
@@ -75,24 +78,45 @@ const REFUSALS: ReadonlySet<number> = new Set([401, 403]);
  * The command: `atomaut ticket:watchdog`. A timer (systemd, or launchd on macOS) runs it every minute as a process of its own, so a board whose loop is held cannot hold it.
  *
  * @param argv the arguments after the command, which must be none
+ * @param seams the settings reader and the error output, this machine's when left out
  * @returns the exit code
  */
-export async function main(argv: string[]): Promise<number> {
+export async function main(argv: string[], seams: CommandSeams = {}): Promise<number> {
   if (argv.length > 0) {
     process.stderr.write("usage: atomaut ticket:watchdog\n");
     return 2;
   }
-  return runCommand();
+  return runCommand(seams);
 }
 
-async function runCommand(): Promise<number> {
+/** What the command reads its settings with and says a refusal to; a test hands in both. */
+type CommandSeams = Readonly<{ readSettings?: () => TicketSettings; err?: (line: string) => void }>;
+
+async function runCommand({ readSettings, err = (line) => process.stderr.write(`${line}\n`) }: CommandSeams): Promise<number> {
   const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings/settings.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
-  const settings = readTicketSettings();
+  const settings = settingsOrRefusal(readSettings ?? readTicketSettings, err);
+  if (settings === null) return REFUSED_EXIT;
   const deps = service.defaultServiceDeps();
   const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), log);
   return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),
     recordPath: watchdogPath(settings.stateDir), log, sample: () => takeSample(liveSampleSeams()) }));
+}
+
+/** `read`'s settings, or null once a settings refusal has been said on `err` in one line. Any other error is thrown on. */
+function settingsOrRefusal(read: () => TicketSettings, err: (line: string) => void): TicketSettings | null {
+  try {
+    return read();
+  } catch (error) {
+    return sayRefusal(error, err);
+  }
+}
+
+/** Says a settings refusal on `err` in one line and answers null. Any other `error` is thrown on. */
+function sayRefusal(error: unknown, err: (line: string) => void): null {
+  if (!(error instanceof TicketSettingsRefusal)) throw error;
+  err(`atomaut ticket:watchdog: ${error.message.split("\n")[0]}`);
+  return null;
 }
 
 async function exitCodeOf(run: () => Promise<Verdict>): Promise<number> {

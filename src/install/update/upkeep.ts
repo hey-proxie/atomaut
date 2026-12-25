@@ -13,6 +13,8 @@ export function runUpkeep(deps: UpdateDeps): void {
   keepHerdr(deps);
   sayUpkeep(deps, deps.watchdog());
   sayUpkeep(deps, deps.runsSlice());
+  sayUpkeep(deps, deps.listener());
+  sayUpkeep(deps, deps.restarts());
 }
 
 /**

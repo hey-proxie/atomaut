@@ -30,7 +30,7 @@ Turn the plugin on with its replies written to the log and not spoken, and leave
 
 - Turn it on with `atomaut plugin install voice --replace --set speak=false`. It writes `"messaging": { "provider": "voice", "enabled": true, "speak": false }` into `.agent-org/project.json`, with `speak` as the boolean `false`, and keeps the `liveDelivery`, `summary` and `milestones` the project had. `--replace` is only needed when `messaging` already names another provider. If the project used Telegram, it drops Telegram's files, and `project.json.bak` holds the file as it was.
 - Add `"liveDelivery": ["liaison"]` to `messaging` if it is not there: without it, what you say while the liaison works waits until the liaison is free.
-- Run `atomaut start listener` with the Mac unlocked, and allow the microphone prompt.
+- Do the step above with the Mac unlocked: on a Mac, `atomaut plugin install voice` starts the listener when it turns messaging on, so allow the microphone prompt. If messaging was on already, run `atomaut start listener`. `atomaut stop listener` is still the mute, and after editing the settings file by hand run `atomaut start listener`.
 - Leave the Shortcuts, Voice Control and `claude-voice` as they are.
 
 **"Hey Claude" now reaches the liaison twice in this step, once by each path.** The plugin's copy is answered in the log and not aloud, and the old path answers as it always did. That is what the week compares: whether the plugin heard what you said, and whether the liaison's reply to it would have been fit to hear. With `speak: false` the listener does not wait for Kokoro, so this step works even when Kokoro is down.

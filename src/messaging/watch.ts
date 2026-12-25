@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
+import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig, ticketHostSetsMessaging } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
@@ -20,6 +20,7 @@ import { observeSummary } from "./sources/summary.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
+import { hostFilePath } from "../install/paths.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
@@ -185,7 +186,7 @@ type MainDeps = {
  */
 export async function main(deps: MainDeps = {}): Promise<number> {
   const { root, env, home, now, github, readers, watchReaders, providers, fetch: fetchImpl, out, err, refusesAskingAnnouncements } = { ...DEFAULT_DEPS(), ...deps };
-  const configured = configToWatch({ root, home, err });
+  const configured = configToWatch({ root, home, env, out, err });
   if ("exit" in configured) return configured.exit;
   const started = await providerToStart({ config: configured.config, env, github, providers, fetch: fetchImpl, err });
   if ("exit" in started) return started.exit;
@@ -195,12 +196,25 @@ export async function main(deps: MainDeps = {}): Promise<number> {
   return exitCodeOf(result);
 }
 
-function configToWatch({ root, home, err }: { root: string; home: string; err: (line: string) => void; }): { exit: number; } | { config: MessagingOn; } {
-  if (root === TICKET_ONLY_CHECKOUT) return { exit: EXIT.ok };
+type WatchSite = { root: string; home: string; env: Record<string, string | undefined>; out: (line: string) => void; err: (line: string) => void; };
+
+function configToWatch({ root, home, env, out, err }: WatchSite): { exit: number; } | { config: MessagingOn; } {
+  if (root === TICKET_ONLY_CHECKOUT) return { exit: exitWithNoProject(hostFilePath(env, home), { out, err }) };
   const config = loadConfig(root, home, err);
   if (config === null) return { exit: EXIT.refused };
   if (!config.enabled) return { exit: EXIT.ok };
   return { config };
+}
+
+/** The exit code of a host with no project, which has nothing to watch: one OFF line on `out` when no messaging is set in the host file at `hostPath` (HEY-374), silent when there is (a timer would repeat it), and a refusal on `err` when the file cannot be read. */
+function exitWithNoProject(hostPath: string, { out, err }: Pick<WatchSite, "out" | "err">): number {
+  try {
+    if (!ticketHostSetsMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
+    return EXIT.ok;
+  } catch (error) {
+    reportRefusal(error, MessagingConfigRefusal, err);
+    return EXIT.refused;
+  }
 }
 
 async function providerToStart({ config, env, github, providers, fetch: fetchImpl, err }: { config: MessagingOn; env: Record<string, string | undefined>; github: unknown; providers: Parameters<typeof buildProvider>[0]["providers"]; fetch: typeof fetch; err: (line: string) => void; }): Promise<{ exit: number; } | { provider: unknown; }> {

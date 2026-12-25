@@ -1,6 +1,7 @@
 /**
  * What one onboard run is given: its options, its injected dependencies and the session its steps share, and the refusal that stops it.
  */
+import type { ConventionsUpdate } from "../programs/plugin-install.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.ts";
@@ -93,6 +94,8 @@ export type OnboardDeps = Readonly<{
   isRoot: () => boolean;
   /** Start the named services, in order. @returns what became of each */
   startServices: (names: readonly ServiceName[]) => Promise<ServiceOutcome[]>;
+  /** Unloads the listener on a Mac where no messaging is set (HEY-374). Never throws. */
+  keepListener: () => ConventionsUpdate;
   out: Pick<Console, "log">;
 }>;
 

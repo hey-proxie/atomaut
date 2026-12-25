@@ -64,7 +64,7 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
 }
 
 /**
- * {@link decisionsRound} of a run that is at work or in a talk session, which no round may interrupt: the lines are held, so that a pull request merging before the run ends does not lose them (HEY-348). PURE.
+ * {@link decisionsRound} of a run that is at work, in a talk session or on a planner's round, which no round may interrupt: the lines are held, so that a pull request merging before the run ends does not lose them (HEY-348). PURE.
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run
@@ -73,9 +73,14 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
  * @param options.now the board's clock, in milliseconds
  */
 export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<{ added: readonly string[]; now: number }>): Queue {
-  const talking = find(queue, key)?.talk === true;
-  const why = talking ? "a talk session was open on its run" : "its run was at work";
-  return holdDecision(queue, key, { added, why, now, ...(talking ? {} : { atWork: true as const }) });
+  const reason = sessionHoldReason(find(queue, key));
+  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...(reason === null ? { atWork: true as const } : {}) });
+}
+
+/** Why a session that is told of no change holds one, or null when the run `entry` is a worker's at work. PURE. */
+function sessionHoldReason(entry: Entry | undefined): string | null {
+  if (entry?.talk === true) return "a talk session was open on its run";
+  return entry !== undefined && isPlannersRound(entry) ? "a planner's round was open on its run" : null;
 }
 
 /**

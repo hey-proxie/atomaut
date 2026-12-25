@@ -35,7 +35,7 @@ The capture uses `avfoundation`, so listening works on macOS only.
 
 ## Running it on macOS as a service
 
-`atomaut start listener` writes a launchd user agent, `io.github.atomaut.listener`, that runs `atomaut messaging:listen`, loads it, and starts it at every login. It is not started by `atomaut onboard`: an always-on
+`atomaut start listener` writes a launchd user agent, `io.github.atomaut.listener`, that runs `atomaut messaging:listen`, loads it, and starts it at every login. `atomaut plugin install voice` or `enable` starts it on a Mac when it turns messaging on, so run those with the Mac unlocked, to allow the microphone. It is not started by `atomaut onboard`: an always-on
 microphone is switched on on purpose. The log is `~/.atomaut/logs/listener.log`. On Linux the command refuses, since there the `chairman-listen` host unit runs the listener.
 
 - **It is restarted if it crashes**, ten seconds after, and **not if it refuses**: a setting it will not accept, a second listener already running, or no GitHub account declared. The log says why it ended, and it stays

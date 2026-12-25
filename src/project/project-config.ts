@@ -10,7 +10,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
-import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
+import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { ProjectDeclarationRefusal, checkRepo, describe, isObject, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
 import { readDora } from "../project-config/dora-reading.ts";
 import type { DoraRepository } from "../project-config/dora-reading.ts";
@@ -117,7 +117,7 @@ export function resolveHomeProject(where: HomeWhere = {}): HomeProject {
 }
 
 function hostProject(host: string): HomeProject {
-  if (isTicketOnlyHost(host)) return oneFolder(TICKET_ONLY_CHECKOUT);
+  if (isTicketOnlyHost(host) || isHostFileShaped(host, hasBareShape)) return oneFolder(TICKET_ONLY_CHECKOUT);
   return primaryProject(host);
 }
 
@@ -222,8 +222,13 @@ function installedProject(cwd: string): string {
  * @param hostPath @returns {boolean}
  */
 export function isTicketOnlyHost(hostPath: string): boolean {
+  return isHostFileShaped(hostPath, hasTicketOnlyShape);
+}
+
+/** Whether the host file at `hostPath` parses and has the `shape`. An unreadable file answers `false`. */
+function isHostFileShaped(hostPath: string, shape: (host: unknown) => boolean): boolean {
   try {
-    return hasTicketOnlyShape(JSON.parse(readFileSync(hostPath, "utf8")));
+    return shape(JSON.parse(readFileSync(hostPath, "utf8")));
   } catch (error) {
     void error;
     return false;

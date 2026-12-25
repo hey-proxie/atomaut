@@ -236,10 +236,11 @@ function fakeHerdr(): Fake<"ensureBun" | "installHerdr" | "putOnPath"> {
   };
 }
 
-function fakeServices(seen: Seen): Fake<"diagnose" | "chromium" | "startServices"> {
+function fakeServices(seen: Seen): Fake<"diagnose" | "chromium" | "startServices" | "keepListener"> {
   return {
     diagnose: async () => [],
     chromium: () => BROWSERS_READY,
+    keepListener: () => ({ said: [], failed: [] }),
     startServices: async (names) => {
       seen.started.push(...names);
       return names.map((name) => ({ name, ok: true, line: `started the ${name} service`, address: name === "ui" ? "http://127.0.0.1:4748/" : null }));

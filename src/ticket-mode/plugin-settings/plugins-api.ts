@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { agentOrgHome } from "../../install/paths.ts";
 import { type CheckScope, foundInChild, pageDeps } from "../../plugins/check-child.ts";
 import type { PluginCliDeps } from "../../plugins/cli.ts";
+import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { type ActionDone, actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import { attentionOf, type ClaudePlugins } from "../../plugins/attention.ts";
 import { type PluginHealth } from "../../plugins/health.ts";
@@ -39,6 +40,8 @@ export type PluginsSeam = Readonly<{
   /** The project's declaration, when it is not the primary's (a test's). */
   projectPath?: string;
   outgoing?: PluginCliDeps["outgoing"];
+  /** Starts and stops the listener as a change turns messaging on or off (HEY-374). The default runs `atomaut start|stop listener` as a child, on macOS. */
+  switchListener?: PluginCliDeps["switchListener"];
   /** What the Claude Code plugins are read through: the install record and the machine's commands. The defaults are this machine's. */
   claude?: ProblemOptions;
   /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
@@ -238,11 +241,18 @@ function askAgain(page: Page): void {
   void Promise.resolve(page.state.running()).then(() => (isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
 }
 
+/** The listener switch a test names in `seam`, or this machine's. */
+const switchListenerOf = (seam: PluginsSeam): PluginCliDeps["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
+
 async function actOn(page: Page, body: Json): Promise<ActionDone> {
-  const cliDeps: PluginCliDeps = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing };
-  const done = await runAction(actionRequestOf(body), cliDeps);
-  askAgain(page);
-  return done;
+  const cliDeps: PluginCliDeps = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
+  try {
+    return await runAction(actionRequestOf(body), cliDeps);
+  } finally {
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- says why the checks run again after a refusal too
+    // A listener that did not start is a refusal after the save, so the checks are of the old file.
+    askAgain(page);
+  }
 }
 
 async function saveSecret(page: Page, body: Json): Promise<SecretDone> {

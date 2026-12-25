@@ -54,10 +54,20 @@ const timeOf = (value: unknown): string | null => (typeof value === "string" && 
  * @param job the listed job
  * @returns the job
  */
-function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown } | null): CiJob {
+function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown; completedAt?: unknown; steps?: unknown } | null): CiJob {
   const status = job?.status === "queued" || job?.status === "in_progress" || job?.status === "completed" ? job.status : "waiting";
   const conclusion = typeof job?.conclusion === "string" && job.conclusion !== "" ? job.conclusion : null;
-  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt) };
+  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), completedAt: timeOf(job?.completedAt), ...failedStepsOf(job?.steps) };
+}
+
+/**
+ * The names of a job's steps that failed, or nothing for a job that lists no steps.
+ * @param steps the job's `steps` field, as it was parsed
+ * @returns the field to lay on the job
+ */
+function failedStepsOf(steps: unknown): Pick<CiJob, "failedSteps"> {
+  if (!Array.isArray(steps)) return {};
+  return { failedSteps: steps.filter((step) => step?.conclusion === "failure").map((step) => String(step?.name ?? "")) };
 }
 
 /** The most artifacts of one name the listing answers: a run has one of a name for each attempt that uploaded it. */

@@ -7,7 +7,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { liveSwitchListener, type SwitchListener } from "../install/listener-switch.ts";
 import { hostFilePath, readOrNull } from "../install/paths.ts";
+import { listenerWanted, type ListenerWanted } from "../messaging/listener-wanted.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { resolveProviders, type Providers } from "../ticket-mode/providers/providers.ts";
 import { type Change, type ChangeShown, type EditFile, previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
@@ -65,6 +67,8 @@ export type PluginCliDeps = Readonly<{
   projectPath?: string;
   /** Loads a plugin that a change switches off, given the settings it has. The default imports its module and builds it for this machine; a test passes its own. */
   outgoing?: (plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>;
+  /** Starts or stops the listener as a change turns messaging on or off (HEY-374). Absent, nothing is switched. */
+  switchListener?: SwitchListener;
 }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -170,7 +174,21 @@ export async function writePlan(plan: Plan, deps: PluginCliDeps, options: { conf
     return { inForce: [], backup: null };
   }
   const outgoing = plan.leaves === undefined ? null : await (deps.outgoing ?? loadOutgoing)(plan.leaves.plugin, plan.leaves.settings);
-  return writeThroughPage({ plan, outgoing, changes: withoutOwnTerminal(plan, outgoing) }, { confirmed, base }, deps);
+  const wantedBefore = wantedListener(deps);
+  const written = await writeThroughPage({ plan, outgoing, changes: withoutOwnTerminal(plan, outgoing) }, { confirmed, base }, deps);
+  await followListener(wantedBefore, deps);
+  return written;
+}
+
+const wantedListener = (deps: PluginCliDeps): ListenerWanted => listenerWanted({ hostPath: deps.hostPath, home: homedir() });
+
+/** Starts the listener when the save just made turned messaging on (`before` is what was wanted until then), and stops it when it turned it off, through `deps`. A refusal is said with the service's own words: the settings stay saved. */
+async function followListener(before: ListenerWanted, deps: PluginCliDeps): Promise<void> {
+  const after = wantedListener(deps);
+  if (deps.switchListener === undefined || after === before || after === "unknown") return;
+  const want = after === "on" ? "start" : "stop";
+  const done = await deps.switchListener(want);
+  if (!done.ok) throw new PluginCommandRefusal(`the settings are saved, but the listener did not ${want}: ${done.said}. Run \`atomaut ${want} listener\``);
 }
 
 /**
@@ -416,5 +434,5 @@ function providersOf(host: Record<string, unknown>, catalog: Catalog): Providers
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   const hostPath = hostFilePath(process.env, homedir(), readOrNull);
-  process.exitCode = await runPlugin(process.argv.slice(2), { hostPath, catalog: defaultCatalog(), log: (line) => console.log(line), error: (line) => console.error(line) });
+  process.exitCode = await runPlugin(process.argv.slice(2), { hostPath, catalog: defaultCatalog(), log: (line) => console.log(line), error: (line) => console.error(line), switchListener: liveSwitchListener(process.platform, homedir()) });
 }
