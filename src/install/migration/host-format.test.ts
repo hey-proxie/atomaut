@@ -89,8 +89,8 @@ test("a roll-back leaves a file with a higher number as it is, saying nothing", 
 
 test("writes nothing and says why for a file that is refused, is not JSON or has no format number", async () => {
   const refused = { ...WORK_HOST, tickets: { ...WORK_HOST.tickets, max: "x" } };
-  const runs = await Promise.all([refused, "{ not json", { formatVersion: "two" }, { formatVersion: 0 }].map((content) => ran(content)));
-  assert.deepEqual(runs.map(({ left, warned }) => [left, warned.length]), [[true, 1], [true, 1], [true, 1], [true, 1]]);
+  const runs = await Promise.all([refused, "{ not json", "[1]", "null", { formatVersion: "two" }, { formatVersion: 0 }].map((content) => ran(content)));
+  assert.deepEqual(runs.map(({ left, warned }) => [left, warned.length]), [[true, 1], [true, 1], [true, 1], [true, 1], [true, 1], [true, 1]]);
 });
 
 test("writes nothing for a link, and says nothing for a file that is not there", async () => {

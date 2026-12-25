@@ -27,7 +27,7 @@ export type HostMigration = Readonly<{
   change: (text: string) => Promise<FormatChange>;
 }>;
 
-/** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. */
+/** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
   if (migrateHost(JSON.parse(text)).moves.length === 0) return { kind: "unchanged" };
   const fix = await planHostFix(text);
@@ -77,7 +77,9 @@ function pendingOf(move: HostFormatMove): Pending | null {
   const refusal = hostFileRefusal(move.hostPath);
   if (refusal !== null) return notMigrated(move, refusal);
   const text = readFileSync(move.hostPath, "utf8");
-  const from = formatOf(JSON.parse(text));
+  const host = JSON.parse(text) as unknown;
+  if (typeof host !== "object" || host === null || Array.isArray(host)) return notMigrated(move, `${move.hostPath} does not hold a JSON object`);
+  const from = formatOf(host);
   if (from === null) return notMigrated(move, `formatVersion in ${move.hostPath} is not a whole number of 1 or more`);
   const entries = (move.migrations ?? HOST_MIGRATIONS).filter(({ to }) => to > from);
   return entries.length === 0 ? null : { text, from, entries };
