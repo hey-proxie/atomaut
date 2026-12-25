@@ -16,7 +16,7 @@ import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { endReviewHolds, reconcileHolds, retryReviewHolds, settleClosedReviewHold, withBoardHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
-import { acceptanceRoundLine } from "../review-blocks/block.ts";
+import { askToMendAcceptance } from "../review-blocks/ask-worker.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
@@ -103,7 +103,7 @@ function addWord(word: ReviewerWord, more: ReviewerWord): void {
  */
 function verdictWord(ctx: PoolContext, url: string, state: ReviewState): ReviewerWord {
   const key = `${url}@${state.head}`;
-  const mend = askToMendAcceptance(ctx, url, key);
+  const mend = askToMendAcceptance(ctx, url, state.head);
   if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || ctx.reviewerResumed.has(key)) return { lines: mend, requested: [] };
   ctx.reviewerResumed.add(key);
   rememberReviewers(ctx);
@@ -121,15 +121,6 @@ function notPostedOf(unposted: readonly UnpostedLine[]): Readonly<{ said: string
   const lines = [...owed, ...unposted.filter(({ blocked }) => blocked)].map(({ said }) => said);
   const retries = owed.flatMap(({ retryAt }) => (retryAt === undefined ? [] : [retryAt]));
   return { said: lines.length > 0 ? lines.join("; ") : undefined, retryAt: retries.length > 0 && retries.length === owed.length ? Math.min(...retries) : undefined };
-}
-
-/** What a round asks of the worker of the pull request at `url` whose acceptance stops the review of its head `key` (HEY-275): one line, once for the head, recorded in the pool `ctx` before it is asked; none for a block that is not the acceptance's. */
-function askToMendAcceptance(ctx: PoolContext, url: string, key: string): string[] {
-  const repost = ctx.reviewerReposts.get(key);
-  if (repost?.blocked?.fault !== "acceptance" || repost.blocked.asked !== undefined) return [];
-  ctx.reviewerReposts.set(key, { ...repost, blocked: { ...repost.blocked, asked: ctx.now() } });
-  rememberReviewers(ctx);
-  return [acceptanceRoundLine(url, repost.blocked)];
 }
 
 /**

@@ -1,0 +1,248 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
+/** HEY-415: a run that waits is told what paperwork holds back its pull request. */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import type { PoolDeps } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { BRIEF_FILE } from "../worker-files/worker-files.ts";
+import type { PaperworkAnswer } from "./command-read.ts";
+import { toldPath } from "./told.ts";
+
+const NAME = herdrName("NBF-1");
+const PANE = "w1:p1";
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 9, 27, 10, 0, 0);
+const HEAD = "a".repeat(40);
+const NEXT_HEAD = "b".repeat(40);
+const LINE = "Outside-Region: src/a.ts — <reason>";
+const SECOND_LINE = "Tests-removed: 1 -- <why>";
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("a waiting run gets the note once, on one line, and its wait stands", async () => {
+  const run = await waitingRun();
+  const waits = run.entry().working?.waits;
+  await run.passes(5);
+  const [note, ...more] = run.prompts();
+  assert.deepEqual(more, []);
+  assert.ok(note.includes(`${run.url} is missing 1 piece of paperwork:`) && note.includes(LINE), note);
+  assert.ok(note.includes(`\`atomaut ticket:paperwork ${run.url}\``) && note.includes("Your wait is kept"), note);
+  assert.ok(!note.includes("\n"), note);
+  assert.deepEqual(run.entry().working?.waits, waits);
+  assert.equal(run.entry().phase, "running");
+});
+
+test("a working session is not typed into, and gets the note when it is next idle", async () => {
+  const run = await waitingRun();
+  run.status.set(NAME, "working");
+  await run.passes(3);
+  assert.deepEqual(run.prompts(), []);
+  run.status.set(NAME, "idle");
+  await run.passes(2);
+  assert.equal(run.prompts().length, 1);
+});
+
+test("a session that goes to work while its pull request is read is not typed into", async () => {
+  const run = await waitingRun();
+  const read = run.host.readReviewState;
+  await run.sweep();
+  run.host.readReviewState = async (url) => {
+    run.status.set(NAME, "working");
+    return read(url);
+  };
+  await run.pass({ swept: false });
+  assert.deepEqual(run.prompts(), []);
+  run.host.readReviewState = read;
+  run.status.set(NAME, "idle");
+  await run.passes(2);
+  assert.equal(run.prompts().length, 1);
+});
+
+test("the same gap at the same head is not sent twice: a newer note, a restart, and a gap mended that comes back", async () => {
+  const run = await waitingRun();
+  await run.passes(3);
+  await run.park("still waits");
+  await run.passes(3);
+  run.restart();
+  await run.passes(3);
+  const { body } = run.pull;
+  run.pull.body = "Outside-Region: src/a.ts — the check needs it";
+  await run.passes(3);
+  run.pull.body = body;
+  await run.passes(3);
+  assert.equal(run.prompts().length, 1);
+});
+
+test("a new gap is sent, and so is the same gap at a new head", async () => {
+  const run = await waitingRun();
+  await run.passes(3);
+  run.gaps.push(SECOND_LINE);
+  run.pull.body = "edited";
+  await run.passes(3);
+  assert.equal(run.prompts().length, 2);
+  assert.ok(run.prompts()[1].includes(SECOND_LINE), run.prompts()[1]);
+  run.pull.head = NEXT_HEAD;
+  await run.passes(3);
+  assert.equal(run.prompts().length, 3);
+});
+
+test("a description mended while the session works, before any sweep reads it again, is not told", async () => {
+  const run = await waitingRun();
+  run.status.set(NAME, "working");
+  await run.passes(2);
+  run.pull.body = "Outside-Region: src/a.ts — the check needs it";
+  run.status.set(NAME, "idle");
+  await run.pass({ swept: false });
+  assert.deepEqual(run.prompts(), []);
+  run.pull.body = "broken again, another way";
+  run.gaps.push(SECOND_LINE);
+  await run.passes(2);
+  assert.equal(run.prompts().length, 1, "POSITIVE CONTROL: a gap that stands is told");
+});
+
+test("a refused prompt is sent again on the next read, and is then sent once", async () => {
+  const run = await waitingRun();
+  run.refusal.on = true;
+  await run.passes(3);
+  assert.ok(run.refusal.attempts >= 2, "offered on each read");
+  run.refusal.on = false;
+  await run.passes(3);
+  assert.equal(run.prompts().length, 1);
+});
+
+test("a set given in a finished run's round is not sent again when that round's run waits", async () => {
+  const run = await waitingRun({ parked: false });
+  await run.round();
+  assert.ok(run.brief().includes(LINE), run.brief());
+  await run.park("waits for CI");
+  await run.passes(5);
+  assert.deepEqual(run.prompts(), []);
+  run.gaps.push(SECOND_LINE);
+  run.pull.body = "edited";
+  await run.passes(3);
+  assert.equal(run.prompts().length, 1, "POSITIVE CONTROL: a new set is told");
+});
+
+test("a set told while the run waits starts no round when it finishes", async () => {
+  const run = await waitingRun();
+  await run.passes(3);
+  assert.equal(run.prompts().length, 1);
+  await run.round();
+  assert.equal(run.entry().rounds, undefined);
+});
+
+test("a read that sends the worker a trouble prompt leaves the note for a later read", async () => {
+  const run = await waitingRun();
+  run.pull.feedback = { failing: ["ts"], failures: [{ name: "ts", detailsUrl: null }] };
+  await run.pass();
+  assert.equal(run.sent().length, 1);
+  assert.deepEqual(run.prompts(), []);
+  await run.pass();
+  assert.equal(run.prompts().length, 1);
+});
+
+test("gaps on two pull requests are one prompt, and the command is left for the worker to fill in", async () => {
+  const run = await waitingRun();
+  const other = run.openAnother();
+  await run.passes(3);
+  const [note, ...more] = run.prompts();
+  assert.deepEqual(more, []);
+  assert.ok(note.includes(run.url) && note.includes(other) && note.includes("`atomaut ticket:paperwork <url>`"), note);
+});
+
+test("a record of what was told that cannot be read sends no note, and one that cannot be written stops no round", async () => {
+  const waiting = await waitingRun();
+  mkdirSync(toldPath(waiting.settings.stateDir), { recursive: true });
+  await waiting.passes(3);
+  assert.deepEqual(waiting.prompts(), []);
+  rmdirSync(toldPath(waiting.settings.stateDir));
+  await waiting.passes(2);
+  assert.equal(waiting.prompts().length, 1, "POSITIVE CONTROL: told once the record reads");
+  const finished = await waitingRun({ parked: false });
+  mkdirSync(toldPath(finished.settings.stateDir), { recursive: true });
+  await finished.round();
+  assert.ok(finished.brief().includes(LINE), finished.brief());
+});
+
+/** NBF-1 running, its pull request held for paperwork while the body lacks `Outside-Region:`, and, with `parked`, its worker idle on a wait for a CI run. */
+async function waitingRun({ parked = true } = {}) {
+  await loadReviewerGate();
+  let clock = T0;
+  const host = createFakeCodeHost("worker-bot");
+  const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: HEAD, settled: true, trust: "inside" });
+  const pull = host.pullAt(url)!;
+  const gaps = [LINE];
+  const paperwork = async (address: string): Promise<PaperworkAnswer> => {
+    const body = String((await host.readReviewState(address))!.view.body ?? "");
+    const misses = body.includes("Outside-Region:") ? [] : gaps.map((add) => ({ kind: "region" as const, what: "a line is missing", add }));
+    return { head: host.pullAt(address)!.head, misses, unchecked: [] };
+  };
+  const made = poolFixture({ now: () => clock, tickets: { reviewer: "atomic", drafts: false } });
+  const refusal = { on: false, attempts: 0 };
+  const herdrAsync: PoolDeps["herdrAsync"] = async (args) => {
+    if (refusal.on && args.includes("prompt")) {
+      refusal.attempts += 1;
+      throw new Error("herdr refused the prompt");
+    }
+    return made.herdr.run(args);
+  };
+  const deps = { codeHost: host, reviewer: createFakeReviewer(), paperwork, herdrAsync };
+  await deps.reviewer.load();
+  let pool = made.restart(deps);
+  const restart = () => { pool = made.restart(deps); };
+  const start = async () => {
+    await pool.tick();
+    made.status.set(NAME, "working");
+    await pool.tick();
+  };
+  if (parked) await start();
+  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const park = async (reason: string) => {
+    writeFileSync(file, JSON.stringify({ kind: "working", reason, waitingOn: [{ ciRun: "a11ign/nbl-ui-netbox#1" }], until: "2026-10-28T10:00:00Z" }));
+    utimesSync(file, new Date(clock), new Date(clock));
+    made.status.set(NAME, "idle");
+    await pool.tick();
+    await flush();
+  };
+  const opened = [{ repo: "nbl-ui-netbox", url }];
+  const open = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, opened: [...opened] })) });
+  open();
+  const openAnother = () => {
+    const another = host.seedPull("a11ign/nbl-ui-netbox", 2, { head: NEXT_HEAD, settled: true, trust: "inside" }).url;
+    opened.push({ repo: "nbl-ui-netbox", url: another });
+    open();
+    return another;
+  };
+  const sweep = () => pool.reviewNewHeads();
+  const pass = async ({ swept = true } = {}) => {
+    clock += MIN;
+    if (swept) await sweep();
+    await pool.tick();
+    await flush();
+    await flush();
+  };
+  const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
+  const round = async () => {
+    const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
+    made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, finishedAt: clock, outcome, pullStates: { [url]: "open" as const } })) });
+    await sweep();
+    clock += 5 * MIN;
+    await pool.watchFeedback();
+    await pool.tick();
+    await flush();
+    await start();
+  };
+  const brief = () => readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
+  if (parked) await park("waits for CI");
+  const sent = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => sent().filter((text) => text.includes("paperwork"));
+  return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, round, brief, entry: () => made.entry("NBF-1") };
+}
