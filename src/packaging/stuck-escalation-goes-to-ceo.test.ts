@@ -24,15 +24,17 @@ import { trunkRedOrders } from "../trunk/trunk-red.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Labelled, Order } from "./stuck-escalation-goes-to-ceo.types.ts";
 
 afterEach(() => forgetActivation());
 
 /**
  * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
  *
- * @param args the command the tick tried to run, named in the error
+ * @param arguments_ the command the tick tried to run, named in the error
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every write; nothing may run ${args.join(" ")}`); };
+const noRun = (arguments_: string[]): string => { throw new Error(`the fake code host answers every write; nothing may run ${arguments_.join(" ")}`); };
 
 /** The rows the stuck keys of these tests name, which the fake holds open and unlabelled. */
 const ROWS = [1234, 1837, 2372, 2376];
@@ -49,20 +51,16 @@ function escalate(stuck: string[], memory: Parameters<typeof escalateStuck>[2] =
   for (const number of ROWS) world.rows.set(number, fakeRow(world, number));
   substituteCodeHost(host);
   const log: string[] = [];
-  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => log.push(line), ...memory });
-  const calls = [...world.rows.values()].flatMap((row) => row.labels.map((label) => [row.number, label] as const));
+  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => { log.push(line); }, ...memory });
+  const calls = world.rows.values().toArray().flatMap((row) => row.labels.map((label) => [row.number, label] as const));
   return { calls, log: log.join(""), labelled };
 }
-
-/** The shapes `answerOrders` reads: `readPrs` and `readOpenRows` rows, reduced to what those readers touch. */
-type Labelled = { number: number; labels: { name: string }[]; state?: string; isDraft?: boolean; headRefOid?: string };
-type Order = { session: string; cause: string; causeKey: string; subject: string; prompt: string };
 
 test("a key at the cap escalates and no gh call names the chairman's label", () => {
   const { calls, labelled } = escalate(["ceo/lane-backlog-unpromoted/row-1234: delivered 6 times"]);
   assert.deepEqual(labelled, [1234], "POSITIVE CONTROL: the escalation happened, so the absence below means something");
   assert.equal(calls.length, 1);
-  assert.ok(!calls.some(([, label]) => label === CHAIRMAN_LABEL), `no label may be ${CHAIRMAN_LABEL}: ${JSON.stringify(calls)}`);
+  assert.ok(calls.every(([, label]) => label !== CHAIRMAN_LABEL), `no label may be ${CHAIRMAN_LABEL}: ${JSON.stringify(calls)}`);
 });
 
 test("the same call DOES set the ceo-bound label on that row", () => {
@@ -112,7 +110,7 @@ test("an escalation label on an open PR, or an open row, reaches ceo as an answe
   const issue: Labelled = { number: 1234, state: "OPEN", labels: [{ name: label }] };
 
   const orders: Order[] = answerOrders(rowsOwingAnswers({ openRows: [issue], openPrs: [pr], closedRows: [] }));
-  assert.deepEqual(orders.map((o) => [o.session, o.cause, o.causeKey]).sort(), [
+  assert.deepEqual(orders.map((o) => [o.session, o.cause, o.causeKey]).toSorted((left, right) => compareCodeUnits(String(left), String(right))), [
     ["ceo", "answer-owed", "ceo/answer-owed/row-1234"],
     ["ceo", "answer-owed", "ceo/answer-owed/row-2376"],
   ]);

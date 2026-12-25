@@ -14,6 +14,7 @@ import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
 import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
+import type { LaneRow, Module, StandaloneTree } from "./standalone-roots.types.ts";
 
 /** The PROJECT's checkout, which the fixtures copy from. */
 const REPO = HOME_CHECKOUT;
@@ -43,7 +44,7 @@ const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test
 const nonTestModules = (): string[] => [
   ...readdirSync(SRC).filter(isModule),
   ...readdirSync(join(SRC, "lib")).filter(isModule).map((name) => join("lib", name)),
-  ...MOVED_FOLDERS.flatMap((dir) => readdirSync(join(SRC, dir), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(dir, name))),
+  ...MOVED_FOLDERS.flatMap((folder) => readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(folder, name))),
 ];
 
 test("POSITIVE CONTROL: the scan flags a fixture string of each of the three shapes", () => {
@@ -61,7 +62,8 @@ test("the scan reads a real population, and it contains SELF (so SELF's exemptio
   const modules = nonTestModules();
   assert.ok(modules.length > 50, `only ${modules.length} modules scanned`);
   assert.ok(modules.includes(SELF.file));
-  assert.equal(upThreeSpellings(readFileSync(join(SRC, SELF.file), "utf8")), true, `SELF no longer spells it: ${SELF.reason}`);
+  const selfSource = readFileSync(join(SRC, SELF.file), "utf8");
+  assert.equal(upThreeSpellings(selfSource), true,`SELF no longer spells it: ${SELF.reason}`);
   assert.ok(modules.includes(join("lib", "tree-wide-guard.ts")), "the scan reaches lib/");
   assert.ok(modules.some((name) => name.startsWith("lib/")) && modules.some((name) => !name.startsWith("lib/")), "both directories are read");
 });
@@ -73,9 +75,9 @@ test("no non-test packages/agent-org/src/*.mjs or src/lib/*.mjs resolves import.
   assert.deepEqual(offenders, [], "each should take HOME_CHECKOUT from project-config.ts");
 });
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 const FIXTURE_LANES = { lanes: [{ lane: "fixture-lane", owner: "fixture-owner", branchPrefixes: ["fx/"], paths: ["fx/"], why: "fixture" }] };
@@ -99,8 +101,8 @@ function fixtureProject(): string {
   writeFileSync(join(checkout, "docs/lane-ownership.json"), JSON.stringify(FIXTURE_LANES));
   writeFileSync(join(checkout, "docs/owned-path-facts.json"), JSON.stringify(FIXTURE_FACTS));
   writeFileSync(join(checkout, FIXTURE_ROOT_FILE), "x\n");
-  const git = (...args: string[]) => {
-    const run = spawnSync("git", ["-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8", env: sandboxGitEnvironment() });
+  const git = (...arguments_: string[]) => {
+    const run = spawnSync("git", ["-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });
     assert.equal(run.status, 0, run.stderr);
   };
   git("init", "-q");
@@ -116,9 +118,9 @@ function writeCausePlugin(checkout: string, moduleFile: string): void {
 }
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "standalone-roots-"));
-  scratchDirs.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "standalone-roots-"));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /**
@@ -126,13 +128,13 @@ function scratch(): string {
  * The toolchain is linked beside it, the tool's one declared dependency, so `tool/src` resolves its bare specifiers.
  * A `package.json` with `"type":"module"` is written beside it, since without it tsx loads the `.ts` files as CommonJS.
  */
-function standaloneTree(): { src: string; aboveTool: string } {
+function standaloneTree(): StandaloneTree {
   const aboveTool = scratch();
-  const src = join(aboveTool, "tool", "src");
-  cpSync(SRC, src, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
+  const source = join(aboveTool, "tool", "src");
+  cpSync(SRC, source, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
   linkToolchain(join(aboveTool, "tool"));
-  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}');
-  return { src, aboveTool };
+  writeFileSync(join(source, "..", "package.json"), '{"type":"module"}');
+  return { source, aboveTool };
 }
 
 /**
@@ -146,11 +148,6 @@ function writeHost(checkout: string): string {
   return path;
 }
 
-/** One module's root-derived value, as the child prints it. `answer` runs in the child with the module imported as `m`. */
-type Module = {
-  name: string; file: string; answer: string; expectedInFixture: (checkout: string) => unknown; expectedInTree: unknown;
-};
-
 const TREE_FACTS = join(REPO, "docs/owned-path-facts.json");
 /**
  * The project's owned-path facts as `loadFacts()` reads them in-tree, or `null` when the file is absent (CANNOT_ASK in `owned-path-signoff.ts`): the expectation follows the file and does not assume it is there.
@@ -161,7 +158,7 @@ const MODULES: Module[] = [
   { name: "board-data ROOT", file: "board/board-data.ts", answer: "m.ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
   { name: "lane-ownership loadLanes()", file: "ownership/lane-ownership.ts", answer: "m.loadLanes()?.lanes.map((l) => l.lane)",
-    expectedInFixture: () => ["fixture-lane"], expectedInTree: JSON.parse(readFileSync(join(REPO, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: { lane: string }) => entry.lane) },
+    expectedInFixture: () => ["fixture-lane"], expectedInTree: JSON.parse(readFileSync(join(REPO, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: LaneRow) => entry.lane) },
   { name: "owned-path-signoff loadFacts()", file: "ownership/owned-path-signoff.ts", answer: "m.loadFacts()?.owned ?? null",
     expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: TREE_OWNED },
   { name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", answer: `m.rootFilesOnMain().files.has(${JSON.stringify(FIXTURE_ROOT_FILE)})`,
@@ -178,16 +175,16 @@ const MODULES: Module[] = [
 
 /**
  * Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$ATOMAUT_HOST` whatever this process holds.
- * @param src the tree the module is imported from
+ * @param source the tree the module is imported from
  * @param module the module, and the expression the child prints from it
  * @param host the host file set as `$ATOMAUT_HOST`, or undefined to leave it unset
  */
-function readIn(src: string, module: Module, host: string | undefined): unknown {
-  const env = { ...process.env };
-  delete env[HOST_ENV];
-  if (host !== undefined) env[HOST_ENV] = host;
-  const program = `const m = await import(${JSON.stringify(join(src, module.file))}); console.log(JSON.stringify(${module.answer}));`;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], { env, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+function readIn(source: string, module: Module, host: string | undefined): unknown {
+  const environment = { ...process.env };
+  delete environment[HOST_ENV];
+  if (host !== undefined) environment[HOST_ENV] = host;
+  const program = `const m = await import(${JSON.stringify(join(source, module.file))});console.log(JSON.stringify(${module.answer}));`;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], { env: environment, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   assert.equal(child.status, 0, `${module.name}: the child failed:\n${child.stderr}`);
   return JSON.parse(child.stdout.trim().split("\n").at(-1) as string);
 }
@@ -195,8 +192,8 @@ function readIn(src: string, module: Module, host: string | undefined): unknown 
 for (const module of MODULES) {
   test(`${module.name}: with $ATOMAUT_HOST set, the fixture checkout and not the directory above tool/`, () => {
     const checkout = fixtureProject();
-    const { src, aboveTool } = standaloneTree();
-    const got = readIn(src, module, writeHost(checkout));
+    const { source, aboveTool } = standaloneTree();
+    const got = readIn(source, module, writeHost(checkout));
     assert.deepEqual(got, module.expectedInFixture(checkout));
     assert.notDeepEqual(got, aboveTool, "that is the up-three answer");
   });

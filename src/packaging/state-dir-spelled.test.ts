@@ -43,7 +43,7 @@ const ALLOWED: Record<string, string> = {
   "src/install/update/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",
 };
 
-const spellingLines = (text: string) => text.split("\n").flatMap((line, index) => (!COMMENT_LINE.test(line) && SPELLING.test(line) ? [`${index + 1}: ${line.trim()}`] : []));
+const spellingLines = (text: string) => text.split("\n").flatMap((line, index) => (!COMMENT_LINE.test(line) && SPELLING.test(line) ? `${index + 1}: ${line.trim()}` : []));
 
 const sources = () => SCANNED.flatMap((top) => readdirSync(join(ROOT, top), { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && SOURCE.test(entry.name) && !TEST_FILE.test(entry.name))
@@ -99,9 +99,9 @@ function hostFile(extra: Record<string, unknown> = {}): string {
 const defaultsUnder = (host: string) => JSON.parse(child(READER, { ATOMAUT_HOST: host, HOME: FIXTURE_HOME })) as Defaults;
 const entriesUnder = (directory: string) => Object.fromEntries(Object.entries(ENTRIES).map(([name, entry]) => [name, `${directory}/${entry}`]));
 
-/** Run `script` as a child in `cwd` with `env` over this process's (a variable set to `undefined` is unset), and return what it printed. */
-function child(script: string, env: Record<string, string | undefined>, cwd?: string): string {
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
+/** Run `script` as a child in `cwd` with `environment` over this process's (a variable set to `undefined` is unset), and return what it printed. */
+function child(script: string, environment: Record<string, string | undefined>, cwd?: string): string {
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env: { ...process.env, ...environment }, encoding: "utf8" });
   assert.equal(run.status, 0, `the child failed: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
   return run.stdout;
 }
