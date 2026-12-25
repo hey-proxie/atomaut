@@ -1,7 +1,7 @@
 /** The record a queue entry carries on the board: a run's fields as the board reads them, and the parts of it, each named for what it records. */
 import type { MergedStep, PlanStep, StepBase } from "./plan-steps.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
-import type { QueueHead } from "./queue-head.ts";
+import type { QueueHead } from "./queue-head.types.ts";
 import type { CancelledStop } from "./cancelled-rerun-words.types.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.ts";
 import type { CiView } from "./ci-note.types.ts";
@@ -142,7 +142,7 @@ export type ViewEntry = Readonly<{
   regionPaths?: readonly string[];
   /** The files its repositories declare generated (`<repo>:<path>`, A11-558), as the board last read them: no claim of this run counts them for overlap (`countsForOverlap`). Unset until read, and where no repository declares any. */
   generated?: readonly string[];
-  /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass: no claim of this run counts a path they name (`neverHolds`). Unset where the setting names none. */
+  /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass: no claim of this run counts a path they name (`isNeverHeld`). Unset where the setting names none. */
   neverHold?: readonly string[];
   /** The files a run holds and no others, set only on the idle fill's stand-in for a queued run that holds a reservation (`holdersOf`): what `reservedClaim` found, which is not read again as a plan's claim. */
   reservedFiles?: readonly string[];

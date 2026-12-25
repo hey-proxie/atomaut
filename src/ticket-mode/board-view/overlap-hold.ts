@@ -8,10 +8,10 @@ import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 import { parsePull } from "./pull-url.ts";
-import { mergesWithoutHarm } from "./merges-without-harm.ts";
-import { neverHolds } from "./never-holds.ts";
+import { isMergeHarmless } from "./merges-without-harm.ts";
+import { isNeverHeld } from "./never-holds.ts";
 import { otherTicketFolder } from "./other-ticket-folder.ts";
-import { waitsOnPerson } from "./person-wait.ts";
+import { isWaitingOnPerson } from "./person-wait.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 import { repoOf as repositoryOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
 
@@ -25,11 +25,11 @@ export const repoPath = (path: string): [string, string] => {
 };
 
 /**
- * Whether a repository-prefixed `path` counts for overlap for the run `entry`: it names a file, two changes to it do not merge without harm ({@link mergesWithoutHarm}, HEY-297), and it is not a file its repository declares generated
+ * Whether a repository-prefixed `path` counts for overlap for the run `entry`: it names a file, two changes to it do not merge without harm ({@link isMergeHarmless}, HEY-297), and it is not a file its repository declares generated
  * (`entry.generated`, A11-558), which a command rebuilds, or one the board's `tickets.neverHold` names (`entry.neverHold`, HEY-319). PURE.
  */
 const countsForOverlap = (entry: Pick<ViewEntry, "generated" | "neverHold">, path: string): boolean =>
-  isWrittenByWork(entry, path) && !mergesWithoutHarm(repoPath(path)[1]) && !neverHolds(entry.neverHold ?? [], path);
+  isWrittenByWork(entry, path) && !isMergeHarmless(repoPath(path)[1]) && !isNeverHeld(entry.neverHold ?? [], path);
 
 /** `paths`, claimed by the plan of the run `entry`, without those in another ticket's folder ({@link otherTicketFolder}, HEY-319). Only a plan's claim is dropped: what a commit or a pull request really changes there still counts. PURE. */
 const ownPlanPaths = (entry: ViewEntry, paths: readonly string[]): string[] => paths.filter((path) => otherTicketFolder(entry.ticket.key, path) === null);
@@ -241,7 +241,7 @@ export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles =
 
 /**
  * What a run that holds its footprint holds (A11-374): its footprint and the files its worktree has committed (`committedFiles`, A11-452), else, for a run at work, the paths its ticket's Region names, else its whole repository, since the files it
- * changes are not known. A run with commits holds those files whether or not it has pushed them, so a run that waits on a person for hours does not hold its whole repository; a run that waits on a person ({@link waitsOnPerson})
+ * changes are not known. A run with commits holds those files whether or not it has pushed them, so a run that waits on a person for hours does not hold its whole repository; a run that waits on a person ({@link isWaitingOnPerson})
  * with no file known, whose worktree was read and holds no commit, holds nothing (A11-533): it has not started writing, and plans against the tree as it is when it resumes, so its wait never holds the repository's queue. An unread
  * or unreadable worktree still holds the repository, since its commits are unknown. A planning run reads and changes no file, so it holds none. A commit of only docs or tests is still work begun: the run keeps its Region's
  * paths, and holds its repository for none of the committed ones (HEY-297). A run with a pull request holds that pull request's files, which are exact: the committed files read before it opened are no longer its own.
@@ -257,7 +257,7 @@ function workClaimOf(entry: ViewEntry): Claim {
   if (footprint.length > 0 || knowsItsFiles(entry, committedFiles)) return { paths: footprint, repoWide: null };
   const region = namedRegionPaths(entry);
   if (region.length > 0) return { paths: region.filter((path) => countsForOverlap(entry, path)), repoWide: null };
-  return waitsOnPerson(entry) && entry.committedFiles !== undefined ? NO_CLAIM : { paths: [], repoWide: repositoryOf(entry) };
+  return isWaitingOnPerson(entry) && entry.committedFiles !== undefined ? NO_CLAIM : { paths: [], repoWide: repositoryOf(entry) };
 }
 
 /** Whether the files of `entry` are known without reading its worktree: it is not at work, it is planning, or its plan, its pull requests and the files it has `committed` name only files no run contests (A11-558, HEY-297). PURE. */

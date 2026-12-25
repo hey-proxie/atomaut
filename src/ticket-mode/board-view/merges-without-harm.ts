@@ -8,10 +8,10 @@ const TEST_FOLDERS: ReadonlySet<string> = new Set(["test", "tests", "__tests__"]
 const TEST_NAME = /\.(?:test|spec)\.|^test_.*\.py$|_test\.(?:py|go)$/;
 
 /**
- * Whether `inRepo`, a path within its repository, is one where two changes merge without harm: it is under the root `docs/`, it is markdown, or it is a test file or inside a test folder. A folder claim (`inRepo` ends in `/`)
+ * Whether `inRepository`, a path within its repository, is one where two changes merge without harm: it is under the root `docs/`, it is markdown, or it is a test file or inside a test folder. A folder claim (`inRepo` ends in `/`)
  * counts the same way. PURE.
  */
-export function mergesWithoutHarm(inRepository: string): boolean {
+export function isMergeHarmless(inRepository: string): boolean {
   if (inRepository.startsWith("docs/")) return true;
   const folders = inRepository.split("/");
   const name = folders.pop() ?? "";

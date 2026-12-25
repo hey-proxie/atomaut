@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict, type Verdict } from "../../../review/review-verdict.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.ts";
-import { samePull } from "../../board-view/pull-url.ts";
+import { isSamePull } from "../../board-view/pull-url.ts";
 import { samePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
@@ -30,7 +30,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => {
   const queue = ctx.store.get();
   const holding = (same: (held: string) => boolean): Entry | undefined => queue.entries.find((entry) => pullsOf(entry).some((pull) => same(pull.url)));
-  return holding((held) => samePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
+  return holding((held) => isSamePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
 };
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */

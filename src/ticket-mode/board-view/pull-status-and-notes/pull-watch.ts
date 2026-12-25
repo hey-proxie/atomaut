@@ -33,7 +33,7 @@ export function isWatched(entry: ViewEntry): boolean {
 }
 
 /**
- * Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link completedEarly}), so the status alone does not say it.
+ * Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link isCompletedEarly}), so the status alone does not say it.
  * @param entry the run
  */
 const trackerSettled = (entry: ViewEntry): boolean => ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");

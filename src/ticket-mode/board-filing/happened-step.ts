@@ -8,7 +8,7 @@
  */
 import { hasAcceptanceFile, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
+import { repositorySlugOf, isSamePull } from "../board-view/pull-url.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import type { Finding, Step } from "./found.ts";
@@ -108,4 +108,4 @@ function isInInstalledRelease(reads: StepReads, url: string): boolean {
  * @param url the pull request's address
  */
 const ticketsMerging = (reads: Pick<StepReads, "runLog">, url: string): string[] =>
-  Object.entries(reads.runLog).filter(([, events]) => mergesIn(events).some((merge) => samePull(merge.url, url))).map(([key]) => key);
+  Object.entries(reads.runLog).filter(([, events]) => mergesIn(events).some((merge) => isSamePull(merge.url, url))).map(([key]) => key);

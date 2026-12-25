@@ -4,7 +4,7 @@
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";

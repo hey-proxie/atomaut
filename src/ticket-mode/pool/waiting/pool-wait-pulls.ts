@@ -10,7 +10,7 @@ import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
-import { samePull } from "../../board-view/pull-url.ts";
+import { isSamePull } from "../../board-view/pull-url.ts";
 import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
 import { recordFed, recordOpened } from "../../queue/queue-wait-pulls.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -282,7 +282,7 @@ async function readOrLogFailure({ ctx, entry, url, self }: { ctx: PoolContext; e
 /** The feedback on `url` of the board of `ctx`, read as `self`, as the wait of `entry` is told of it. */
 async function readForWait(ctx: PoolContext, entry: Entry, { url, self }: Readonly<{ url: string; self: string }>): Promise<PullFeedback | null> {
   const read = await readFeedbackOf(ctx, url, self);
-  const isOwn = openPulls(entry).some((pull) => samePull(pull.url, url));
+  const isOwn = openPulls(entry).some((pull) => isSamePull(pull.url, url));
   return read === null || !isOwn ? read : withoutUnacquired(ctx, url, read);
 }
 

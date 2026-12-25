@@ -2,7 +2,7 @@
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
 import { awaitsNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
-import { completedEarly, settledByPulls } from "./pull-settled.ts";
+import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
 import { notMergingLine } from "./not-merging.ts";
 import { rebaseNote, retargetNote, runStatus, verdictNote, workingNote } from "./pull-status-and-notes.ts";
@@ -151,7 +151,7 @@ function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
  * @param line the card's line, or null when it has none
  */
 function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string | null {
-  const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
+  const stuck = runStatus(entry) === "needs-you" && (isCompletedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
   return line !== null && stuck ? namingItsStop(entry, line) : line;
 }
 
@@ -214,7 +214,7 @@ function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
   if (entry.phase === "queued") return stepPausedLine(entry) ?? continuedLine(entry, "queued") ?? stepQueuedLine(merged);
   if (entry.phase !== "finished") return continuedLine(entry, "running") ?? stepRunningLine(merged);
-  if (completedEarly(entry)) return completedEarlyLine(entry);
+  if (isCompletedEarly(entry)) return completedEarlyLine(entry);
   const isSettled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
   if (entry.partial === undefined || isSettled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
   if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;

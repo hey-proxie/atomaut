@@ -1,5 +1,5 @@
 /** One ticket's entry on the queue: the fields a run keeps from its queueing to its outcome, and the phase and model choice it runs on. Types only. */
-import type { QueueHead } from "../../board-view/queue-head.ts";
+import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types.ts";
 import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
 import type { OverlapStackRecord } from "../../board-view/overlap-stack.ts";

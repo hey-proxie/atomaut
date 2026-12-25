@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldClaims, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
@@ -66,11 +66,11 @@ test("A11-533: only a declared session wait is a wait on a person: a dialog, a f
     working("A11-508", { committedFiles: [], working: { ...sessionWait, waiting: false } }),
   ];
   for (const holder of holders) {
-    assert.equal(waitsOnPerson(holder), false);
+    assert.equal(isWaitingOnPerson(holder), false);
     assert.equal(overlapWait(waiting, [holder, waiting])?.repoWide, REPO);
   }
-  assert.equal(waitsOnPerson(personWaiting({ phase: "starting" })), false, "a run not yet running waits on nobody");
-  assert.equal(waitsOnPerson(personWaiting({ working: { ...sessionWait, waits: [{ kind: "ciRun" }, { kind: "session" }] } })), true, "a session item among others is a wait on a person");
+  assert.equal(isWaitingOnPerson(personWaiting({ phase: "starting" })), false, "a run not yet running waits on nobody");
+  assert.equal(isWaitingOnPerson(personWaiting({ working: { ...sessionWait, waits: [{ kind: "ciRun" }, { kind: "session" }] } })), true, "a session item among others is a wait on a person");
 });
 
 test("A11-533: a run waiting on a person still holds the files it named: its plan's paths, its Region and its commits", () => {

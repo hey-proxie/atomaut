@@ -7,7 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import type { QueueWatch } from "./queue-removal.ts";
 
 /** The file's name in the board's state directory. */
@@ -32,7 +32,7 @@ export type FollowedPull = Readonly<{ url: string; since: number; look: Followed
  * @param stateDir the board's state directory
  * @param url the pull request's address
  */
-export const isFollowedPull = (stateDir: string, url: string): boolean => loadFollowed(stateDir).some((pull) => samePull(pull.url, url));
+export const isFollowedPull = (stateDir: string, url: string): boolean => loadFollowed(stateDir).some((pull) => isSamePull(pull.url, url));
 
 /**
  * The followed pull requests in `stateDir`, oldest first; none when there is no file. A file that cannot be read THROWS: read as empty, the next write would drop what a person handed over.
@@ -68,7 +68,7 @@ export function addFollowed(stateDir: string, pull: Pick<FollowedPull, "url" | "
  */
 export function dropFollowed(stateDir: string, url: string): boolean {
   const pulls = loadFollowed(stateDir);
-  const kept = pulls.filter((pull) => !samePull(pull.url, url));
+  const kept = pulls.filter((pull) => !isSamePull(pull.url, url));
   if (kept.length === pulls.length) return false;
   save(stateDir, kept);
   return true;
@@ -81,7 +81,7 @@ export function dropFollowed(stateDir: string, url: string): boolean {
  * @param look what the look found
  */
 export function keepLook(stateDir: string, url: string, look: FollowedLook): void {
-  save(stateDir, loadFollowed(stateDir).map((pull) => (samePull(pull.url, url) ? { ...pull, look } : pull)));
+  save(stateDir, loadFollowed(stateDir).map((pull) => (isSamePull(pull.url, url) ? { ...pull, look } : pull)));
 }
 
 /**
@@ -92,7 +92,7 @@ export function keepLook(stateDir: string, url: string, look: FollowedLook): voi
  */
 export function keepQueue(stateDir: string, url: string, queue: QueueWatch): void {
   const none: FollowedLook = { head: queue.head, state: "", problem: null, asked: null, refused: null };
-  save(stateDir, loadFollowed(stateDir).map((pull) => (samePull(pull.url, url) ? { ...pull, look: { ...(pull.look ?? none), queue } } : pull)));
+  save(stateDir, loadFollowed(stateDir).map((pull) => (isSamePull(pull.url, url) ? { ...pull, look: { ...(pull.look ?? none), queue } } : pull)));
 }
 
 /**

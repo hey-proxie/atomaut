@@ -1,7 +1,9 @@
 // @ts-check
 /** PURE, and it uses no Node API, since the Runs page runs it in the browser. */
 import { runStatus, stackedOn, waitsOn } from "./pull-status-and-notes.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 import { stackWaitNote } from "./stack-wait.ts";
+import type { Graph, KeyLength } from "./critical-path.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** The statuses of a run with nothing left to do: it holds up no other run. Checked found nothing to change. */
@@ -10,14 +12,11 @@ const OVER: ReadonlySet<string> = new Set(["completed", "cancelled", "checked"])
 /** The fewest runs a chain needs to be a path: a run alone decides nothing beyond itself. */
 const SHORTEST_PATH = 2;
 
-/** The edges among the runs still to finish: the keys each waits on (`after`) and the keys that wait on each (`before`), in key order. */
-type Graph = Readonly<{ keys: readonly string[]; after: ReadonlyMap<string, readonly string[]>; before: ReadonlyMap<string, readonly string[]> }>;
-
 /** Whether `entry` was queued no earlier than `other`: a run with no time reads as queued first. */
-const queuedNoEarlier = (entry: ViewEntry, other: ViewEntry): boolean => (entry.queuedAt ?? 0) >= (other.queuedAt ?? 0);
+const isQueuedNoEarlier = (entry: ViewEntry, other: ViewEntry): boolean => (entry.queuedAt ?? 0) >= (other.queuedAt ?? 0);
 
 /** The chain through a run: the longest chain up to it (`upTo`, the run last), then the longest on from it (`onFrom`, the run last), first run first. */
-const throughRun = (upTo: readonly string[], onFrom: readonly string[]): readonly string[] => [...upTo, ...[...onFrom].reverse().slice(1)];
+const throughRun = (upTo: readonly string[], onFrom: readonly string[]): readonly string[] => [...upTo, ...onFrom.toReversed().slice(1)];
 
 /** The paths of each queue read, kept so a page of notes works them out once per read (each read of the queue is a new entries array, so a stale one is never reused). */
 const pathsByRead = new WeakMap<readonly ViewEntry[], ReadonlyMap<string, readonly string[]>>();
@@ -47,7 +46,7 @@ function newestRuns(entries: readonly ViewEntry[]): ReadonlyMap<string, ViewEntr
   const newest = new Map<string, ViewEntry>();
   for (const entry of entries) {
     const known = newest.get(entry.ticket.key);
-    if (known === undefined || queuedNoEarlier(entry, known)) newest.set(entry.ticket.key, entry);
+    if (known === undefined || isQueuedNoEarlier(entry, known)) newest.set(entry.ticket.key, entry);
   }
   return newest;
 }
@@ -77,11 +76,11 @@ export function criticalPaths(entries: readonly ViewEntry[]): ReadonlyMap<string
  * @param entries every run on the board
  */
 function graphOf(entries: readonly ViewEntry[]): Graph {
-  const runs = [...newestRuns(entries).values()].filter((entry) => !OVER.has(runStatus(entry, entries)));
+  const runs = newestRuns(entries).values().filter((entry) => !OVER.has(runStatus(entry, entries))).toArray();
   const open = new Set(runs.map(({ ticket }) => ticket.key));
   const waits = new Map(runs.map((entry) => [entry.ticket.key, blockersIn(entry, entries, open)]));
   const cycled = onCycles(waits);
-  const keys = [...open].filter((key) => !cycled.has(key)).sort();
+  const keys = [...open].filter((key) => !cycled.has(key)).toSorted(compareCodeUnits);
   const after = new Map(keys.map((key) => [key, (waits.get(key) ?? []).filter((blocker) => !cycled.has(blocker))]));
   const before = new Map(keys.map((key) => [key, keys.filter((other) => after.get(other)?.includes(key))]));
   return { keys, after, before };
@@ -89,10 +88,10 @@ function graphOf(entries: readonly ViewEntry[]): Graph {
 
 /** The keys among `waits` (each key to the keys it waits on) that lie on a cycle: a key that its own waits lead back to. `wait-cycles.ts` reports such a cycle, and its runs are on no path. */
 function onCycles(waits: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
-  return new Set([...waits.keys()].filter((key) => leadsBackTo(waits, key)));
+  return new Set(waits.keys().filter((key) => isOnCycle(waits, key)));
 }
 
-function leadsBackTo(waits: ReadonlyMap<string, readonly string[]>, start: string): boolean {
+function isOnCycle(waits: ReadonlyMap<string, readonly string[]>, start: string): boolean {
   const seen = new Set<string>();
   const next = [...(waits.get(start) ?? [])];
   for (let key = next.pop(); key !== undefined; key = next.pop()) {
@@ -121,7 +120,7 @@ function unseenWaits(waits: ReadonlyMap<string, readonly string[]>, seen: Set<st
 function blockersIn(entry: ViewEntry, entries: readonly ViewEntry[], open: ReadonlySet<string>): string[] {
   const built = entry.stackBase === undefined || stackWaitNote(entry, entries) === null ? [] : [entry.stackBase.key];
   const keys = [...waitsOn(entry, entries), ...stackedOn(entry, entries)].map(({ key }) => key);
-  return [...new Set([...keys, ...built])].filter((key) => key !== entry.ticket.key && open.has(key)).sort();
+  return [...new Set([...keys, ...built])].filter((key) => key !== entry.ticket.key && open.has(key)).toSorted(compareCodeUnits);
 }
 
 /**
@@ -140,14 +139,26 @@ function longestChains(keys: readonly string[], next: ReadonlyMap<string, readon
 function chainEndingAt(key: string, next: ReadonlyMap<string, readonly string[]>, chains: Map<string, readonly string[]>): readonly string[] {
   const known = chains.get(key);
   if (known !== undefined) return known;
+  const chain = [...longestBefore(key, next, chains), key];
+  chains.set(key, chain);
+  return chain;
+}
+
+/**
+ * The longest chain that ends at a key just before `key`, or none when no key comes before it.
+ *
+ * @param key the key whose preceding keys are read
+ * @param next the keys just before each key in a chain
+ * @param chains the chains found so far, by the key they end at
+ */
+function longestBefore(key: string, next: ReadonlyMap<string, readonly string[]>, chains: Map<string, readonly string[]>): readonly string[] {
   let best: readonly string[] = [];
-  for (const other of next.get(key) ?? []) {
+  const preceding = next.get(key) ?? [];
+  for (const other of preceding) {
     const chain = chainEndingAt(other, next, chains);
     if (chain.length > best.length) best = chain;
   }
-  const chain = [...best, key];
-  chains.set(key, chain);
-  return chain;
+  return best;
 }
 
 /**
@@ -156,7 +167,7 @@ function chainEndingAt(key: string, next: ReadonlyMap<string, readonly string[]>
  * @param graph the runs still to finish and the blockers between them
  * @param longest the length of the longest chain through a key
  */
-function longestBySet(graph: Graph, longest: (key: string) => number): ReadonlyMap<string, number> {
+function longestBySet(graph: Graph, longest: KeyLength): ReadonlyMap<string, number> {
   const sizes = new Map<string, number>();
   for (const start of graph.keys) {
     if (sizes.has(start)) continue;
@@ -165,13 +176,36 @@ function longestBySet(graph: Graph, longest: (key: string) => number): ReadonlyM
   return sizes;
 }
 
-function sizeSet(sizes: Map<string, number>, members: ReadonlySet<string>, longest: (key: string) => number): void {
+function sizeSet(sizes: Map<string, number>, members: ReadonlySet<string>, longest: KeyLength): void {
   const size = Math.max(...[...members].map(longest));
   for (const key of members) sizes.set(key, size);
 }
 
 function closureOf(graph: Graph, start: string): Set<string> {
-  const members = new Set([start]);
-  for (const key of members) for (const other of [...(graph.after.get(key) ?? []), ...(graph.before.get(key) ?? [])]) members.add(other);
+  const members = new Set<string>();
+  visitJoined(graph, members, start);
   return members;
+}
+
+/**
+ * Adds `key` to `members`, then each key joined to it that is not yet there.
+ *
+ * @param graph the runs still to finish and the blockers between them
+ * @param members the keys reached so far
+ * @param key the key to add
+ */
+function visitJoined(graph: Graph, members: Set<string>, key: string): void {
+  if (members.has(key)) return;
+  members.add(key);
+  for (const other of joinedTo(graph, key)) visitJoined(graph, members, other);
+}
+
+/**
+ * The keys joined to `key` by an edge either way.
+ *
+ * @param graph the runs still to finish and the blockers between them
+ * @param key the key whose edges are read
+ */
+function joinedTo(graph: Graph, key: string): readonly string[] {
+  return [...(graph.after.get(key) ?? []), ...(graph.before.get(key) ?? [])];
 }

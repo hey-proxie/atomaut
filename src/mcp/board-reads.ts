@@ -1,6 +1,6 @@
 // @ts-check
 import { type BoardClient, BoardRefusal } from "./board-client.ts";
-import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.ts";
+import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.types.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";

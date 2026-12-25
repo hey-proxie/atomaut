@@ -19,7 +19,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { OTHER_RED } from "../body-checks/body-rerun.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
@@ -70,7 +70,7 @@ export function lookAtFollowed(ctx: PoolContext, urls?: readonly string[]): Prom
 
 /** The looks of one {@link lookAtFollowed} on `ctx`, of the pull requests at `urls` or of all. */
 async function lookAtEach(ctx: PoolContext, urls: readonly string[] | undefined): Promise<void> {
-  const followed = loadFollowed(ctx.settings.stateDir).filter(({ url }) => urls === undefined || urls.some((asked) => samePull(asked, url)));
+  const followed = loadFollowed(ctx.settings.stateDir).filter(({ url }) => urls === undefined || urls.some((asked) => isSamePull(asked, url)));
   for (const pull of followed) {
     const looked = await attemptAsync(() => lookAt(ctx, pull));
     if (!looked.ok) log(`followed: ${pullLabel(pull.url)} could not be looked at, and the next sweep asks again: ${messageOf(looked.error)}`);

@@ -9,7 +9,7 @@
  */
 import { holdersIn, waitersIn, type Holder, type Waiting } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -120,7 +120,7 @@ const minutesOf = (waiter: Waiting, now: number): number => Math.floor((now - wa
 function stateOf(ticket: string, entries: readonly Entry[]): HolderState {
   const entry = entries.find((each) => each.ticket.key === ticket);
   if (entry === undefined) return "finished";
-  if (waitsOnPerson(entry) || runStatus(entry, [...entries]) === "needs-you") return "parked";
+  if (isWaitingOnPerson(entry) || runStatus(entry, [...entries]) === "needs-you") return "parked";
   return entry.phase === "finished" ? "finished" : "running";
 }
 

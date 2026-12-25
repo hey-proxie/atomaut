@@ -1,5 +1,3 @@
-// @ts-check
-
 import type { FlakeCandidate } from "./check-rerun-record.types.ts";
 
 /**

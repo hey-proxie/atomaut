@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
-import { type QueueHead } from "../board-view/queue-head.ts";
+import { type QueueHead } from "../board-view/queue-head.types.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { URL, HEAD, PUSHED, RUN_URL, removal, PR, watching, seedQueue, readyPr, needsHuman, afterRound, finishedRun } from "./merge-queue-fixture.ts";
 

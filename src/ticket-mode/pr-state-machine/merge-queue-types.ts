@@ -4,7 +4,7 @@
  */
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { FlakeCandidate } from "../board-view/check-rerun-record.types.ts";
-import type { QueueHead, QueueRetry } from "../board-view/queue-head.ts";
+import type { QueueHead, QueueRetry } from "../board-view/queue-head.types.ts";
 import type { ReadCheck } from "./red-check-transitions.ts";
 
 /** How many removals for failed checks, with no push between, the board puts up with before it holds the pull request from the arm bot: the ticket says "more than twice". */

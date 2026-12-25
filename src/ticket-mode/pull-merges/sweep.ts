@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -86,7 +86,7 @@ export async function recordPullStandingNow(ctx: PoolContext, url: string): Prom
  * @param url the pull request's address
  */
 const holdersOf = (ctx: PoolContext, url: string) => finishedRuns(ctx).flatMap((entry) => pullsOf(entry)
-  .filter((pull) => samePull(pull.url, url) && entry.pullStates?.[pull.url] !== "merged")
+  .filter((pull) => isSamePull(pull.url, url) && entry.pullStates?.[pull.url] !== "merged")
   .map((pull) => ({ pull: { key: entry.ticket.key, url: pull.url }, recorded: entry.pullStates?.[pull.url] })));
 
 /**

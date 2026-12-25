@@ -17,7 +17,7 @@ import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { Drain } from "../update/update-drain.ts";
 import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";
-import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
+import type { LongWait } from "../../ticket-mode/board-view/long-waits.types.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.ts";
 import type { SpansRead } from "./doctor-spans.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";

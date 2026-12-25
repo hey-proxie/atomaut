@@ -11,7 +11,7 @@ import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filter
  *
  * @param entry the run, with its outcome, its pull requests and the tracker's state of its ticket
  */
-export function completedEarly(entry: ViewEntry): boolean {
+export function isCompletedEarly(entry: ViewEntry): boolean {
   if (entry.phase !== "finished" || entry.trackerState !== "completed" || entry.completedBy === "person") return false;
   const settled = settledByPulls(entry);
   const isPartialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";

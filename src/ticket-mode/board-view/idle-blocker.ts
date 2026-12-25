@@ -1,13 +1,8 @@
 // @ts-check
 import { waitsOn } from "./pull-status-and-notes.ts";
 import { sequencedBlockers } from "./waits-on.ts";
+import type { IdleAction, IdleBlocker } from "./idle-blocker.types.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
-
-/** What the board does about an idle blocker: `complete` its ticket, `queue` it, or `read` the bodies of its merged pull requests first, which it does before it does either. */
-export type IdleAction = "complete" | "queue" | "read";
-
-/** A ticket In Progress with no run that holds queued runs back: what the board does about it, the tickets it blocks, how many pull requests it links, and the ones that have merged. */
-export type IdleBlocker = Readonly<{ key: string; action: IdleAction; blocks: readonly string[]; pulls: number; merged: readonly string[] }>;
 
 /** The tracker's type for a state work has started in: In Progress and the states like it. */
 export const STARTED = "started";

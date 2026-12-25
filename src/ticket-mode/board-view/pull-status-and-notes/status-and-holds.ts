@@ -6,7 +6,7 @@ import { reservedBy } from "../overlap-reserve.ts";
 import { awaitsNextPass, passOfRun } from "../plan-steps.ts";
 import { pullAnswer } from "../pull-answer.ts";
 import { isNotMerging, isReadyToMerge } from "../pull-readiness.ts";
-import { completedEarly, settledByPulls } from "../pull-settled.ts";
+import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
 import { HANDED_BACK, type RunStatus, type ViewBlocker, type ViewEntry } from "../view-types-and-filters.ts";
 import { isStoppedFor, neverFinishes, sequencedBlockers, stackBlockersOf, ticketWaitEnded, waitEndsIn } from "../waits-on.ts";
 import { hasUnread, isBroken, liveWord, partialMergeOf, partialWord, pullsMerged } from "./blocker-facts.ts";
@@ -147,7 +147,7 @@ const queuedHeld = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
  * its pull requests, whatever the outcome was: Linear completes a ticket on a merge only where its team's workflow says so, so a run whose pull requests
  * merged is done even while its ticket is still in progress, unless its worker declared them partial: then the ticket is not done, and the run needs a person where
  * the board did not queue the next step, except between passes of a repeating step, when it is Waiting ({@link awaitsNextPass}). A ticket the tracker completed while the run's work was partial needs a person too, ahead of the tracker's word, unless a person completed it
- * ({@link completedEarly}). Before either, the outcome decides, except that a `needs-human` run whose pull request
+ * ({@link isCompletedEarly}). Before either, the outcome decides, except that a `needs-human` run whose pull request
  * was answered or approved is awaiting its review, not asking ({@link pullAnswer}). It never answers Publishing: that is {@link shownStatus}'s. Ignores `reviewerRefused`: that is {@link runStatus}'s note.
  * @param entry the run
  * @param entries the board's runs
@@ -188,7 +188,7 @@ function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunS
  * @param entry the finished run
  */
 function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
-  if (completedEarly(entry)) return "needs-you";
+  if (isCompletedEarly(entry)) return "needs-you";
   if (entry.trackerState === "completed") return "completed";
   if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return "cancelled";
   const settled = settledByPulls(entry);

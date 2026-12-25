@@ -2,7 +2,7 @@
  * module: a pull request's feedback with the jobs no runner took taken out of it (HEY-394), before anything else sees it: no round, no red on a card, no whole-run rerun. What is taken out and leaves no other red is pending, never green.
  */
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { forget, lookAtRun, type LookContext, recordsOf } from "./look.ts";
 import { recordKey, type UnacquiredRecord } from "./store.ts";
 
@@ -14,7 +14,7 @@ const JOB_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+
  * @param url the pull request's address
  */
 export const recordsOfPull = (ctx: LookContext, url: string): UnacquiredRecord[] =>
-  Object.values(recordsOf(ctx) ?? {}).filter((record) => record.pull !== null && samePull(record.pull, url));
+  Object.values(recordsOf(ctx) ?? {}).filter((record) => record.pull !== null && isSamePull(record.pull, url));
 
 const runOf = (detailsUrl: string | null): Readonly<{ repository: string; runId: number }> | null => {
   const match = JOB_ADDRESS.exec(detailsUrl ?? "");

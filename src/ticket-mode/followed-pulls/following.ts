@@ -2,7 +2,7 @@
 /** A person's start and end of the board's following of a pull request no run opened (`follow_pr`), and the list of what is followed. */
 import { attempt } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { type HandReview, HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -36,7 +36,7 @@ async function startFollowing(ctx: PoolContext, url: string): Promise<HandReview
   const { stateDir } = ctx.settings;
   const isNew = addFollowed(stateDir, { url, since: ctx.now() });
   await lookAtFollowed(ctx, [url]);
-  const line = followedLines(ctx).find((followed) => samePull(followed.url, url));
+  const line = followedLines(ctx).find((followed) => isSamePull(followed.url, url));
   return { said: `${isNew ? "following" : "already following"} ${line === undefined ? `${pullLabel(url)}, which ended meanwhile` : followedWords(line)}` };
 }
 

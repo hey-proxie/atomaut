@@ -9,7 +9,7 @@
  */
 import { pullLabel } from "./pull-label.ts";
 import { speaksOfMerge } from "./pull-readiness.ts";
-import { completedEarly } from "./pull-settled.ts";
+import { isCompletedEarly } from "./pull-settled.ts";
 import { isRereviewLine, shortHead } from "./pull-review-state.ts";
 import { isStaleBlockNote } from "./stale-block.ts";
 import { hasBoardNote, hasEdit, workStatus } from "./pull-status-and-notes.ts";
@@ -38,7 +38,7 @@ function heldBlocks(entry: ViewEntry, reviews: Readonly<Record<string, string>>)
 }
 
 /** Whether the run `entry` needs a person for something no review can answer: a ticket completed early, a note of the board's, a proposed edit to the ticket, or a question under another item of the escalation list. PURE. */
-const asksBesidesReview = (entry: ViewEntry): boolean => [completedEarly, hasBoardNote, hasEdit, asksAnotherItem].some((asks) => asks(entry));
+const asksBesidesReview = (entry: ViewEntry): boolean => [isCompletedEarly, hasBoardNote, hasEdit, asksAnotherItem].some((asks) => asks(entry));
 
 /** Whether a run that ended with `outcome` asks a person about something other than a review: an item of the escalation list that is not `contradicts`, or an outcome file nobody could read. PURE. */
 function asksAnotherItem({ outcome }: ViewEntry): boolean {

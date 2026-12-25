@@ -7,25 +7,14 @@ import { waitsOn, workStatus } from "./pull-status-and-notes.ts";
 import { untilOf } from "./wait-deadline.ts";
 import { clockOf } from "./update-banner.ts";
 import { dayOf } from "./run-reason.ts";
+import type { DeclaredWait, HolderMove, LongWait, RunMove, WaitTarget } from "./long-waits.types.ts";
 import { openPulls, RUN_STATUSES, type RunStatus, type ViewEntry } from "./view-types-and-filters.ts";
-
-/** One wait a run's worker declared, as the board reads it. */
-type DeclaredWait = NonNullable<NonNullable<ViewEntry["working"]>["waits"]>[number];
 
 /** How long a queued run may wait on the same ticket before the board and `doctor` list the wait: two hours. */
 export const LONG_WAIT_MS = 2 * 60 * 60_000;
 
-/** The ticket a queued run waits on and why: a `blocker` that holds it back, or the `files` of a run that holds paths it needs. */
-export type WaitTarget = Readonly<{ key: string; kind: "blocker" | "files" }>;
-
 /** The statuses of a run that moves on its own, or when a pull request is reviewed or merged: something is at work on it, or it is only waiting for GitHub. Waiting is read by why it waits ({@link waitingMove}). Any other status needs a person or another ticket first. */
 const MOVES: ReadonlySet<RunStatus> = new Set(["working", "planning", "reviewing", "queued", "awaiting-review", "ready-to-merge", "publishing"]);
-
-/** Whether a ticket's run can move by itself, and the sentence that says why: the status the board shows for it, and what it waits on when it is Blocked or Waiting. */
-export type HolderMove = Readonly<{ moves: boolean; words: string }>;
-
-/** Whether a run moves with no person, and what the sentence names after its status: what it waits on, or what a queued one waits behind. */
-type RunMove = Readonly<{ moves: boolean; on: string }>;
 
 /**
  * The label the board shows for a status, which is the status itself when the board has no label for it.
@@ -33,16 +22,13 @@ type RunMove = Readonly<{ moves: boolean; on: string }>;
  */
 const labelOf = (status: RunStatus): string => RUN_STATUSES.find((each) => each.status === status)?.label ?? status;
 
-/** A queued run that has waited longer than {@link LONG_WAIT_MS} on the same ticket. */
-export type LongWait = Readonly<{ key: string; on: string; kind: WaitTarget["kind"]; since: number; holder: HolderMove }>;
-
 /**
  * Whether a run has waited on `target` for longer than {@link LONG_WAIT_MS} at `now`: the board recorded the start of a wait on that ticket (`waitSince`), not on another one. PURE.
  * @param since when the run's current wait started, and on which ticket, if recorded
  * @param target the ticket the run waits on now
  * @param now the time, in milliseconds
  */
-const waitedLong = (since: ViewEntry["waitSince"], target: WaitTarget, now: number): since is NonNullable<ViewEntry["waitSince"]> =>
+const hasWaitedLong = (since: ViewEntry["waitSince"], target: WaitTarget, now: number): since is NonNullable<ViewEntry["waitSince"]> =>
   since !== undefined && since.on === target.key && now - since.since > LONG_WAIT_MS;
 
 /**
@@ -54,9 +40,9 @@ export function longWaits(entries: readonly ViewEntry[], now: number): LongWait[
   return entries.flatMap((entry): LongWait[] => {
     const target = waitTarget(entry, entries);
     const since = entry.waitSince;
-    if (target === null || !waitedLong(since, target, now)) return [];
+    if (target === null || !hasWaitedLong(since, target, now)) return [];
     return [{ key: entry.ticket.key, on: target.key, kind: target.kind, since: since.since, holder: holderMove(target.key, entries) }];
-  }).sort((a, b) => a.since - b.since || (a.key < b.key ? -1 : 1));
+  }).toSorted((a, b) => a.since - b.since || (a.key < b.key ? -1 : 1));
 }
 
 /**
@@ -111,7 +97,7 @@ function runMove(run: ViewEntry, status: RunStatus, entries: readonly ViewEntry[
 function waitingMove(run: ViewEntry, entries: readonly ViewEntry[]): RunMove {
   if (run.phase !== "finished" && run.loginHeld !== undefined) return { moves: false, on: " for the Claude login on this host" };
   const held = run.allowance;
-  if (run.phase !== "finished" && held !== undefined) return { moves: true, on: ` for its Claude allowance, until ${dayOf(held.until, held.since)}${clockOf(held.until)}` };
+  if (held !== undefined && run.phase !== "finished") return { moves: true, on: ` for its Claude allowance, until ${dayOf(held.until, held.since)}${clockOf(held.until)}` };
   const note = run.working;
   if (run.phase !== "finished" && note?.waiting === true) {
     const others = waitedOnOthers(note.waits ?? [], entries);

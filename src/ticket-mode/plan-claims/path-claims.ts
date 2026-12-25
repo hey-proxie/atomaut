@@ -3,7 +3,8 @@
 
 import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
 import type { Order } from "./batch-order.ts";
-import { otherTicketFolder, type OtherTicketFolder } from "../board-view/other-ticket-folder.ts";
+import { otherTicketFolder } from "../board-view/other-ticket-folder.ts";
+import type { OtherTicketFolder } from "../board-view/other-ticket-folder.types.ts";
 import { parsePaths } from "./overlap.ts";
 import { stepPathsOf } from "./plan-step-sections.ts";
 

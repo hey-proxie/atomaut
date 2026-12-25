@@ -11,7 +11,7 @@
  * be read. A queue or an answers file that cannot be read THROWS before anything is written, which `syncBoardSignals` logs, and the last list stands.
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
@@ -73,7 +73,7 @@ async function stallSignals(ctx: PoolContext, last: readonly BoardSignal[], repo
  * @param asked the keys of the runs with a session ask
  */
 function explainedKeys(entries: readonly Entry[], asked: ReadonlySet<string>): ReadonlySet<string> {
-  const explained = entries.filter((entry) => asked.has(entry.ticket.key) || entry.outcome?.kind === "crashed" || waitsOnPerson(entry) || runStatus(entry, entries) === "needs-you");
+  const explained = entries.filter((entry) => asked.has(entry.ticket.key) || entry.outcome?.kind === "crashed" || isWaitingOnPerson(entry) || runStatus(entry, entries) === "needs-you");
   return new Set(explained.map(({ ticket }) => ticket.key));
 }
 
