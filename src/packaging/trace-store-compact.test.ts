@@ -1,36 +1,27 @@
 /**
  * Fixtures only: nothing here reads `~/.cache/atomaut`, GitHub or a transcript, and the store is a scratch one beside a scratch state.
  * A sum over the store's lines is a sum over its events only because each id is kept once.
- * The rewrite is synchronous, so a second writer that is still writing must be another process.
+ * The rewrite is synchronous, so a second writer that is still writing must be on another thread.
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts compact-store` against a scratch store
+// no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts compact-store` in this process against a scratch store
 import assert from "node:assert/strict";
-import { appendFileSync, closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawn, spawnSync } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import { once } from "node:events";
 import { test } from "node:test";
 import { stateFileFor, loadState, emptyState, saveState, STATE_VERSION } from "../trace/ingest-state.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../trace/store.ts";
-import type { RewriteStage, TraceEvent } from "../trace/store.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import type { RewriteStage } from "../trace/store.ts";
+import { mainOrReportStop } from "../trace/trace.ts";
+import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
+import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const TRACE = new URL("../trace/trace.ts", import.meta.url);
 
-const event = (id: string, extra: Record<string, unknown> = {}, kind = "turn") => ({ id, kind, source: "transcript", at: 1, session: "s", row: null, pr: null, repo: null, ...extra }) as unknown as TraceEvent;
-const line = (e: TraceEvent) => `${JSON.stringify(e)}\n`;
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").filter((text) => text !== "");
 const idsOnDisk = (path: string) => lines(path).map((text) => JSON.parse(text).id as string);
-const write = (path: string, events: TraceEvent[]) => writeFileSync(path, events.map(line).join(""));
-
-/** A scratch store path, its directory holding nothing else, so a leftover temp file or backup shows. */
-const scratch = () => {
-  const dir = tmpDir("trace-store-compact-");
-  return { dir, store: join(dir, "events.ndjson") };
-};
-
 const EVENT_A = event("a", { tokens: 1 });
 const EVENT_B = event("b", { tokens: 2 });
 const EVENT_C = event("c", { tokens: 3 }, "wake");
@@ -111,16 +102,20 @@ test("a line a second writer appended to the OLD file after the rename (it had t
   assert.deepEqual(idsOnDisk(store), ["a", "b", "from-receiver"]);
 });
 
+/** Appends the rest of a line 100 ms on, from a thread of its own, so it writes while the synchronous rewrite waits. */
+const LATE_WRITER = `const { workerData: [path, rest] } = require("node:worker_threads");
+setTimeout(() => require("node:fs").appendFileSync(path, rest), 100);`;
+
 test("a line the second writer is still writing (no newline yet) is not copied half: the rewrite waits for its end", async () => {
   const { store } = scratch();
   write(store, [EVENT_A, EVENT_A_CORRECTED]);
   const whole = line(RECEIVER);
   const half = Math.floor(whole.length / 2);
-  let writer: ReturnType<typeof spawn> | undefined;
+  let writer: Worker | undefined;
   const rewritten = rewriteStore(store, { during: (at) => {
     if (at !== "scanned") return;
     appendFileSync(store, whole.slice(0, half));
-    writer = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").appendFileSync(process.argv[1], process.argv[2]), 100)`, store, whole.slice(half)]);
+    writer = new Worker(LATE_WRITER, { eval: true, workerData: [store, whole.slice(half)] });
   } });
   assert.ok(writer, "positive control: the half line was written during the rewrite");
   await once(writer, "exit");
@@ -152,57 +147,23 @@ test("a store whose last line is not a line (no newline, never completed) is ref
   assert.deepEqual(readdirSync(dir), ["events.ndjson"]);
 });
 
-const ENV_HOST = "ATOMAUT_HOST";
-
 /**
- * `node src/trace/trace.ts compact-store ...`, as the host runs it.
- * @param dir the scratch directory the host file is read from
+ * `trace.ts compact-store ...` in this process, through the entry the program runs. The program itself is started once, in `trace-store-compact.e2e.test.ts`.
  * @param args the compact-store arguments, such as `--store` and `--dry-run`
  */
-function cli(dir: string, ...args: string[]) {
-  const run = spawnSync(process.execPath, ["src/trace/trace.ts", "compact-store", ...args], { cwd: ROOT, env: hostEnv(dir), encoding: "utf8" });
+async function cli(...args: string[]) {
+  const run = await inProcess(asProgram(TRACE, ["compact-store", ...args], crashingAsNode(mainOrReportStop)));
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
-/**
- * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`tmp-fixtures-are-removed.test.ts` does the same).
- * @param dir the scratch directory the fixture project and host file are written into
- */
-function hostEnv(dir: string): NodeJS.ProcessEnv {
-  if (process.env[ENV_HOST]) return process.env;
-  const project = join(dir, "project");
-  cpSync(join(ROOT, "src/packaging/fixtures/org-health/project"), project, { recursive: true });
-  const hostFile = join(dir, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: dir, binDir: join(dir, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-  return { ...process.env, [ENV_HOST]: hostFile };
-}
-
-const DIRTY = [event("x", { n: 1 }), event("y", { n: 1 }, "wake"), event("x", { n: 2 }), event("z", { n: 1 }, "gh_call"), event("y", { n: 2 }, "wake"), event("x", { n: 3 })];
-
-test("compact-store --dry-run changes nothing on disk and prints the lines, the distinct ids, the removed count and the count by kind", () => {
-  const { dir, store } = scratch();
-  write(store, DIRTY);
-  writeFileSync(stateFileFor(store), JSON.stringify({ ...emptyState({ now: 0, since: 0 }), storeBytes: statSync(store).size }));
-  const bytes = readFileSync(store);
-  const state = readFileSync(stateFileFor(store));
-  const run = cli(dir, "--store", store, "--dry-run");
-  assert.equal(run.status, 0, run.err);
-  assert.match(run.out, /before: 6 lines, 3 distinct ids, 3 lines to remove \(by kind: turn 2, wake 1\)/);
-  assert.match(run.out, /dry run: 3 lines would be removed; nothing was written/);
-  assert.ok(readFileSync(store).equals(bytes), "the store's bytes are equal before and after");
-  assert.ok(readFileSync(stateFileFor(store)).equals(state), "so is the state");
-  assert.deepEqual(readdirSync(dir).filter((name) => name.includes("bak") || name.endsWith(".tmp")), [], "no backup, no temp file");
-});
-
-test("compact-store on three copies of one id and two of another leaves lines equal to distinct ids, writes the backup first, and keeps the state valid", () => {
-  const { dir, store } = scratch();
+test("compact-store on three copies of one id and two of another leaves lines equal to distinct ids, writes the backup first, and keeps the state valid", async () => {
+  const { store } = scratch();
   write(store, DIRTY);
   const original = readFileSync(store);
   const events = readStore(store);
   saveState(stateFileFor(store), { ...emptyState({ now: 5, since: 0 }), storeBytes: original.length });
   assert.equal(loadState({ statePath: stateFileFor(store), storePath: store, now: 5, since: 0 }).coldStart, null, "positive control: the state is trusted before");
-  const run = cli(dir, "--store", store);
+  const run = await cli("--store", store);
   assert.equal(run.status, 0, run.err);
   const backup = `${store}.bak-${new Date().toISOString().slice(0, 10)}`;
   assert.ok(existsSync(backup), "the backup is named for the store and the UTC date");
@@ -219,35 +180,35 @@ test("compact-store on three copies of one id and two of another leaves lines eq
   assert.equal(state.state.version, STATE_VERSION);
 });
 
-test("compact-store on a store with nothing to remove writes no backup and does not rewrite", () => {
+test("compact-store on a store with nothing to remove writes no backup and does not rewrite", async () => {
   const { dir, store } = scratch();
   write(store, [EVENT_A, EVENT_B]);
   const inode = statSync(store).ino;
-  const run = cli(dir, "--store", store);
+  const run = await cli("--store", store);
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, /nothing to remove/);
   assert.equal(statSync(store).ino, inode);
   assert.deepEqual(readdirSync(dir).filter((name) => name.includes("bak")), []);
 });
 
-test("compact-store refuses to overwrite a backup of the same day, and leaves the store as it was", () => {
-  const { dir, store } = scratch();
+test("compact-store refuses to overwrite a backup of the same day, and leaves the store as it was", async () => {
+  const { store } = scratch();
   write(store, DIRTY);
   const original = readFileSync(store);
   const earlier = `${store}.bak-${new Date().toISOString().slice(0, 10)}`;
   writeFileSync(earlier, "an earlier backup");
-  const run = cli(dir, "--store", store);
+  const run = await cli("--store", store);
   assert.notEqual(run.status, 0);
   assert.match(run.err, /EEXIST/);
   assert.ok(readFileSync(store).equals(original));
   assert.equal(readFileSync(earlier, "utf8"), "an earlier backup");
 });
 
-test("compact-store refuses an argument it does not know: a misspelt --dry-run must not rewrite the store", () => {
-  const { dir, store } = scratch();
+test("compact-store refuses an argument it does not know: a misspelt --dry-run must not rewrite the store", async () => {
+  const { store } = scratch();
   write(store, DIRTY);
   const original = readFileSync(store);
-  const run = cli(dir, "--store", store, "--dryrun");
+  const run = await cli("--store", store, "--dryrun");
   assert.notEqual(run.status, 0);
   assert.match(run.err, /unknown argument/);
   assert.ok(readFileSync(store).equals(original));

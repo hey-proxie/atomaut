@@ -7,7 +7,10 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { localImports } from "../lib/local-import-closure.ts";
+import { SHIPPED_DIR, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import { parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const NODE = "%h/.local/bin/node";
@@ -59,42 +62,19 @@ function scratch(): string {
   return dir;
 }
 
-const { localImports } = await import("../lib/local-import-closure.ts");
-
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-
-/**
- * Run in a child and not imported, since `host-units.ts` calls `git log --all` and importing it would give this file a history requirement it does not need.
- * The child resolves the tool's modules at import, so `ATOMAUT_HOST` must be the scratch host's.
- */
-const RENDER = `
-const [, , hostUnits, hostConfig, name, hostFile, project, tool] = process.argv;
-const { readFileSync } = await import("node:fs");
-const { join } = await import("node:path");
-const { SHIPPED_DIR, toolForm } = await import(hostUnits);
-const { parseHostConfig, renderTemplate, templateValues } = await import(hostConfig);
-const host = parseHostConfig(readFileSync(hostFile, "utf8"), "scratch host.json");
-const template = readFileSync(join(SHIPPED_DIR, name + ".service.in"), "utf8");
-const values = templateValues(host, { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] });
-process.stdout.write(toolForm(name + ".service.in", renderTemplate(template, values, name), { tool, checkout: project, beforeTicks: [] }));
-`;
-
 /**
  * Renders the shipped template `name` as a unit of this host in tool form, using the real `toolForm` and not a copy of its lines.
- * It runs as a script file and not with `-e`, since the tool's modules check `process.argv[1]` for a path before their CLI half runs.
+ * It renders in this process: the start of the rendered unit is the program under test.
  * @param name the shipped template's name, such as `chairman-listen`
  * @param host the scratch host the unit is rendered for
  * @param tool the checkout the unit runs from
  * @returns the rendered unit text
  */
 function renderedToolForm(name: string, host: Scratch, tool: string): string {
-  const modules = ["host-units/shipped-unit-texts-and-declarations.ts", "host/host-config.ts"].map((file) => pathToFileURL(join(SRC, file)).href);
-  const script = join(dirname(host.project), "render.mjs");
-  writeFileSync(script, RENDER);
-  const run = spawnSync(process.execPath, [script, ...modules, name, host.hostFile, host.project, tool],
-    { env: { ATOMAUT_HOST: host.hostFile }, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
-  assert.equal(run.status, 0, `rendering ${name} in tool form failed: ${run.stderr}`);
-  return run.stdout;
+  const parsed = parseHostConfig(readFileSync(host.hostFile, "utf8"), "scratch host.json");
+  const template = readFileSync(join(SHIPPED_DIR, `${name}.service.in`), "utf8");
+  const values = templateValues(parsed, { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] });
+  return toolForm(`${name}.service.in`, renderTemplate(template, values, name), { tool, checkout: host.project, beforeTicks: [] });
 }
 
 type Started = { workingDirectory: string; execStart: string; env: Record<string, string>; status: number | null; stdout: string; stderr: string };

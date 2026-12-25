@@ -8,7 +8,7 @@
  */
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync }
   from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync, type SpawnSyncOptionsWithStringEncoding, type SpawnSyncReturns } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { diffOrders, LIVE_STATE_DIR } from "./readings/shadow-gate.ts";
@@ -44,6 +44,9 @@ const CANDIDATE_TIMEOUT_MS = 120_000;
 const CANDIDATE_MAX_BUFFER = 32 * 1024 * 1024;
 const STDERR_TAIL_CHARS = 2000;
 
+/** What the runner asks of `spawnSync` to run the candidate's child: a test hands one that answers in its own process. */
+export type CandidateSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
+
 /**
  * @param orders the orders a tick produced
  * @returns the distinct causes that fired, for the window's seven-day coverage rule
@@ -55,7 +58,7 @@ const KNOWN_FLAGS = ["--live-dir=", "--copy-dir=", "--record=", "--candidate=", 
 /**
  * One invocation is one tick. Running it every two minutes for 1,440 ticks is a host arrangement, and this file does not start it.
  */
-async function main() {
+export async function main() {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/shadow-window.ts" });
   const argv = process.argv.slice(2);
   if (argv.includes("--candidate-child")) return runAsCandidateChild(String(flagValue(argv, "module")));
@@ -222,18 +225,19 @@ function armReport({ t0, tEnd, hardStop, candidate, tool, files }: ReturnType<ty
  * @param given.windowed the unit's run, absent for a plain tick
  * @param given.windowed.bootId the host's boot id
  * @param given.windowed.t0Ms the window's T0 in UTC milliseconds
+ * @param given.spawn starts the candidate's child, the real `spawnSync` unless a test hands another
  */
-export function shadowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; now?: Date; windowed?: { bootId: string | null; t0Ms: number; }; }): { status: "QUIET" | "RECORDED"; record?: ReturnType<typeof buildRecord>; } {
+export function shadowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed, spawn = spawnSync }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; now?: Date; windowed?: { bootId: string | null; t0Ms: number; }; spawn?: CandidateSpawn; }): { status: "QUIET" | "RECORDED"; record?: ReturnType<typeof buildRecord>; } {
   refuseBeforeReading({ liveDir, copyDir, recordPath });
   const last = lastRecorded(recordPath, windowed?.t0Ms);
   const next = nextTickFile({ liveDir, after: last?.tickMs ?? null, notBefore: windowed?.t0Ms });
   if (next === null) return { status: "QUIET" };
-  return recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next });
+  return recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next, spawn });
 }
 
-function recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next }: { liveDir: string; copyDir: string; recordPath: string; candidate: string; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; last: { tickMs: number; bootId: string | null; } | null; next: { tickMs: number; path: string; }; }): { status: "RECORDED"; record: ReturnType<typeof buildRecord>; } {
+function recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next, spawn }: { spawn: CandidateSpawn; liveDir: string; copyDir: string; recordPath: string; candidate: string; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; last: { tickMs: number; bootId: string | null; } | null; next: { tickMs: number; path: string; }; }): { status: "RECORDED"; record: ReturnType<typeof buildRecord>; } {
   refreshCopy({ liveDir, copyDir });
-  const { record, gapBefore } = runTick({ next, candidate, copyDir, last, now, windowed });
+  const { record, gapBefore } = runTick({ next, candidate, copyDir, last, now, windowed, spawn });
   mkdirSync(dirname(recordPath), { recursive: true });
   if (windowed !== undefined && gapBefore !== null && last !== null) {
     appendRow(recordPath, gapRow({ gap: gapBefore, tickMs: next.tickMs, last, rows: readRecordRows(recordPath), now, bootId: windowed.bootId }));
@@ -242,9 +246,9 @@ function recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, la
   return { status: "RECORDED", record };
 }
 
-function runTick({ next, candidate, copyDir, last, now, windowed }: { next: { tickMs: number; path: string; }; candidate: string; copyDir: string; last: { tickMs: number; bootId: string | null; } | null; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; }): { record: ReturnType<typeof buildRecord>; gapBefore: ReturnType<typeof gapBetween>; } {
+function runTick({ next, candidate, copyDir, last, now, windowed, spawn }: { spawn: CandidateSpawn; next: { tickMs: number; path: string; }; candidate: string; copyDir: string; last: { tickMs: number; bootId: string | null; } | null; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; }): { record: ReturnType<typeof buildRecord>; gapBefore: ReturnType<typeof gapBetween>; } {
   const { tick, args, orders } = JSON.parse(readFileSync(next.path, "utf8"));
-  const answer = runCandidate({ module: candidate, args, copyDir });
+  const answer = runCandidate({ module: candidate, args, copyDir, spawn });
   const gapBefore = gapBetween(last?.tickMs ?? null, next.tickMs);
   const record = buildRecord({ tickMs: next.tickMs, tick: Number.isInteger(tick) ? tick : null, live: orders, candidate: answer, gapBefore, now,
     ...(windowed === undefined ? {} : { bootId: windowed.bootId }) });
@@ -313,9 +317,10 @@ export function nextTickFile({ liveDir, after, notBefore = 0 }: { liveDir: strin
  * @param given.module the candidate's module path
  * @param given.args the tick's args, as recorded
  * @param given.copyDir the copy the candidate may read
+ * @param given.spawn starts the child, the real `spawnSync` unless a test hands another
  */
-export function runCandidate({ module, args, copyDir }: { module: string; args: unknown; copyDir: string; }): { exit: number | null; orders: any[] | null; error: string | null; } {
-  const run = spawnSync(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
+export function runCandidate({ module, args, copyDir, spawn = spawnSync }: { module: string; args: unknown; copyDir: string; spawn?: CandidateSpawn; }): { exit: number | null; orders: any[] | null; error: string | null; } {
+  const run = spawn(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
     input: JSON.stringify(args), encoding: "utf8", timeout: CANDIDATE_TIMEOUT_MS, maxBuffer: CANDIDATE_MAX_BUFFER, env: { ...process.env, [STATE_DIR_ENV]: copyDir } });
   if (run.status !== 0) {
     const how = run.error?.message ?? (run.signal ? `killed by ${run.signal}` : "");

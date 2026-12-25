@@ -257,7 +257,7 @@ async function trace(dir: string, ...args: string[]) {
 }
 
 /**
- * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`trace-store-compact.test.ts` does the same).
+ * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`trace-store-compact.e2e.test.ts` does the same).
  * @param dir the scratch directory the project and host file are copied and written into
  */
 function hostEnv(dir: string): NodeJS.ProcessEnv {
