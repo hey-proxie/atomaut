@@ -36,7 +36,7 @@ const PRINTED = { darwin: ["\tstate = waiting", "\truns = 50", "\tlast exit code
 function readingsOf(platform: "darwin" | "linux", lines: readonly string[]) {
   const made = machine({ [platform === "darwin" ? "listener" : "instance"]: 50 }, { platform });
   const run = () => ({ status: 0, stdout: `${lines.join("\n")}\n`, stderr: "" });
-  return restartingServices({ ...made.seams, services: { ...made.seams.services, run } });
+  return readServices({ ...made.seams.services, run });
 }
 
 test("a job whose runs, last exit or state is not printed has no reading", () => {

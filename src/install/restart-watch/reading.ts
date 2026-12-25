@@ -35,20 +35,21 @@ function launchdFigures(unit: Unit, services: ServiceDeps): Figures | null {
   const printed = services.run("launchctl", ["print", launchdTarget(unit, services)]);
   if (printed.status !== 0) return null;
   const { stdout } = printed;
-  return figuresOf({ runs: /^\s*runs = (\d+)\s*$/m.exec(stdout), exit: /^\s*last exit code = (\d+|\(never exited\))/m.exec(stdout), stated: /^\s*state = /m.test(stdout), running: /^\s*state = running\s*$/m.test(stdout) });
+  return figuresOf({ runs: /^\s*runs = (\d+)\s*$/m.exec(stdout)?.[1], exit: /^\s*last exit code = (\d+|\(never exited\))/m.exec(stdout)?.[1], stated: /^\s*state = /m.test(stdout), running: /^\s*state = running\s*$/m.test(stdout) });
 }
 
 function systemdFigures(unit: Unit, services: ServiceDeps): Figures | null {
   const shown = services.run("systemctl", ["--user", "show", unit.id, "--property=NRestarts,ExecMainStatus,ActiveState"]);
   if (shown.status !== 0) return null;
   const { stdout } = shown;
-  return figuresOf({ runs: /^NRestarts=(\d+)$/m.exec(stdout), exit: /^ExecMainStatus=(\d+)$/m.exec(stdout), stated: /^ActiveState=/m.test(stdout), running: /^ActiveState=active$/m.test(stdout) });
+  return figuresOf({ runs: /^NRestarts=(\d+)$/m.exec(stdout)?.[1], exit: /^ExecMainStatus=(\d+)$/m.exec(stdout)?.[1], stated: /^ActiveState=/m.test(stdout), running: /^ActiveState=active$/m.test(stdout) });
 }
 
-type Printed = Readonly<{ runs: RegExpExecArray | null; exit: RegExpExecArray | null; stated: boolean; running: boolean }>;
+/** What the service manager printed of one job: a field it did not print is undefined. */
+type Printed = Readonly<{ runs: string | undefined; exit: string | undefined; stated: boolean; running: boolean }>;
 
 /** The figures of a job whose `runs`, last `exit` and state are all `stated`, else null; `running` says that it runs now. An `exit` of `(never exited)` is stated, and is no error. */
 function figuresOf({ runs, exit, stated, running }: Printed): Figures | null {
-  if (runs === null || exit === null || !stated) return null;
-  return { runs: Number(runs[1]), lastExit: Number(exit[1]) || 0, running };
+  if (runs === undefined || exit === undefined || !stated) return null;
+  return { runs: Number(runs), lastExit: Number(exit) || 0, running };
 }
