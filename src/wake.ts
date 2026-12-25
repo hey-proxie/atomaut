@@ -29,7 +29,7 @@ import { START_BUDGET_MS, reviewerAppOf, rosterFrom, type ReviewerEntry } from "
 import { EXIT, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { HOME_SETTINGS } from "./project/project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf } from "./wake/fyi-queue.ts";
-import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
+import { layoutUnder, readRowForTier, isRebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
 import { RESET, VOIDED, deliveryCounts, handoffQueuePath, isLeadSeat, ledgerPathFrom, nothingToDeliver, parseOrders, readHandoffs, undelivered } from "./wake/seat-reset.ts";
 import { WAKE_TTL_MS, deliverHandoffs, dropUnknownHandoffs, endedRuns, holderOf, ledgerLine, readLedger, sparePathsFrom } from "./wake/session-endings.ts";
 import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewerTokenMinter } from "./wake/reviewer-tokens-and-checkouts.ts";
@@ -205,7 +205,7 @@ export function deliverySpawning(wiring: {
 
 function deliveryRuntime(): Partial<DeliverOptions> {
   return {
-    toolchain: rebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
+    toolchain: isRebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
     oneShot: createOrchestratorOneShot({ readRow: readRowForTier }), ceoOneShot: createCeoOneShot({ readRow: readRowForTier }),
     memory: spawnMemoryGate(), hostLoad: readHostLoad,
   };

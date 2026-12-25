@@ -5,9 +5,9 @@ import type { Routed } from "../../routes/engineer-route.ts";
 import type { RefusalOutcome } from "../index.types.ts";
 import type { PathTest } from "../pull-request-spawn-orders/spawn-preconditions.types.ts";
 import type { LaunchedDirectory } from "./claim-launch-and-release.types.ts";
-import type { KeptClaim } from "./kept-trees-and-claim-target.ts";
-import type { RouteKey } from "./spawn-claimability-and-refusals.ts";
-import type { RowForTier } from "./tier-and-route-of-rows.ts";
+import type { KeptClaim } from "./kept-trees-and-claim-target.types.ts";
+import type { RouteKey } from "./spawn-claimability-and-refusals.types.ts";
+import type { RowForTier } from "./tier-and-route-of-rows.types.ts";
 
 /** One process run, without `execFileSync`'s throw: the status decides what a claim MEANS, so it is read, not caught. */
 export type Exec = (command: string, arguments_: string[], options: { cwd: string, env: Record<string, string> }) => { status: number | null, output: string };

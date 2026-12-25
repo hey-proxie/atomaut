@@ -5,7 +5,7 @@ import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/re
 import { firstLine } from "../agents/herdr-agents.ts";
 import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf } from "./exit-and-limits.ts";
 import type { Enrichable, SpareInstance } from "./exit-and-limits.types.ts";
-import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps, type Exec } from "./release-line-and-seats.ts";
+import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDependencies, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDependencies, type Exec } from "./release-line-and-seats.ts";
 import { orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";
 import { PRIMARY_CHECKOUT, backlogReport, handoffBacklog, isAbsent } from "./fyi-queue.ts";
 import { spawnEnvironment } from "./pull-request-spawn-orders.ts";
@@ -32,7 +32,7 @@ export type { ReleaseDependencies, ReleaseRequest } from "./ci-class-and-spares/
  * @param orders the orders the gate wrote
  * @param deps the enrichment dependencies; `read` and `classify` are seams for a test
  */
-export async function withCiFailureClass<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readCiFailure; classify?: typeof classifyCiFailure; now?: number; rerunFlags?: { readonly enabled: boolean } }): Promise<T[]> {
+export async function withCiFailureClass<T extends Enrichable>(orders: readonly T[], deps: EnrichDependencies & { read?: typeof readCiFailure; classify?: typeof classifyCiFailure; now?: number; rerunFlags?: { readonly enabled: boolean } }): Promise<T[]> {
   const { gh = defaultGh, read = readCiFailure, classify = classifyCiFailure, now = Date.now(), rerunFlags = CI_RERUN_ON_5XX } = deps;
   const notes = new Map<string, string>();
   const reds = orders.filter((o) => redPullRequestOf(o) !== null);
@@ -75,7 +75,7 @@ async function readBeyondCapInto({ notes, reds, gh, read, now }: { notes: Map<st
  * @param given.rerunFlags the rerun's switch
  * @param given.rerunFlags.enabled whether the rerun is enabled
  */
-async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; reds: readonly Enrichable[]; deps: EnrichDeps; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
+async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; reds: readonly Enrichable[]; deps: EnrichDependencies; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
   await Promise.all(reds.slice(0, ENRICH_AHEAD).map(async (order) => {
     try {
       await classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags });
@@ -98,7 +98,7 @@ async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify,
  * @param given.rerunFlags the rerun's switch
  * @param given.rerunFlags.enabled whether the rerun is enabled
  */
-async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDeps; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
+async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDependencies; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
   const red = redPullRequestOf(order)!;
   const failure = read(red, gh, { now });
   if (failure === null) return;
@@ -121,8 +121,8 @@ async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, 
  * @param given.failure the check's failure
  * @param given.rerunNote the note of a rerun that did not clear it, or `null`
  */
-async function classifyInto({ notes, order, deps, classify, red, failure, rerunNote }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDeps; classify: typeof classifyCiFailure; red: NonNullable<ReturnType<typeof redPullRequestOf>>; failure: CiFailure; rerunNote: string | null; }): Promise<void> {
-  const decision = await classify(failure, enrichDecisionDeps(deps, order.causeKey));
+async function classifyInto({ notes, order, deps, classify, red, failure, rerunNote }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDependencies; classify: typeof classifyCiFailure; red: NonNullable<ReturnType<typeof redPullRequestOf>>; failure: CiFailure; rerunNote: string | null; }): Promise<void> {
+  const decision = await classify(failure, enrichDecisionDependencies(deps, order.causeKey));
   process.stderr.write(`wake: ${order.causeKey} ${classLine(decision)}\n`);
   const note = classifiedNote({ rerunNote, decision, red, failure });
   if (note !== "") notes.set(order.causeKey, note);
@@ -148,7 +148,7 @@ function classifiedNote({ rerunNote, decision, red, failure }: { rerunNote: stri
  * @param orders the orders the gate wrote
  * @param deps the enrichment dependencies; `read` and `depth` are seams for a test
  */
-export async function withReviewDepth<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readDepthState; depth?: typeof reviewDepth }): Promise<(T & { reviewDepth?: Depth })[]> {
+export async function withReviewDepth<T extends Enrichable>(orders: readonly T[], deps: EnrichDependencies & { read?: typeof readDepthState; depth?: typeof reviewDepth }): Promise<(T & { reviewDepth?: Depth })[]> {
   const { gh = defaultGh, read = readDepthState, depth = reviewDepth } = deps;
   const applied = new Map<string, Depth>();
   await Promise.all(orders.filter((o) => isReviewerOrder(o)).slice(0, ENRICH_AHEAD).map(async (order) => {
@@ -171,12 +171,12 @@ export async function withReviewDepth<T extends Enrichable>(orders: readonly T[]
  * @param given.read reads the state of a pull request's diff
  * @param given.depth chooses the depth of a reviewer
  */
-async function depthOrderInto<T extends Enrichable>({ applied, order, deps, gh, read, depth }: { applied: Map<string, Depth>; order: T; deps: EnrichDeps; gh: Gh; read: typeof readDepthState; depth: typeof reviewDepth; }): Promise<void> {
+async function depthOrderInto<T extends Enrichable>({ applied, order, deps, gh, read, depth }: { applied: Map<string, Depth>; order: T; deps: EnrichDependencies; gh: Gh; read: typeof readDepthState; depth: typeof reviewDepth; }): Promise<void> {
   const ref = orderPullRequestRef(order);
   const repo = ref === null ? null : codeRepositoryOf(ref.key);
   const state = ref === null || repo === null ? null : read({ repo, number: ref.number }, gh);
   if (state === null) return;
-  const answer = await depth(state, enrichDecisionDeps(deps, order.causeKey));
+  const answer = await depth(state, enrichDecisionDependencies(deps, order.causeKey));
   process.stderr.write(`wake: ${order.session} review depth ${answer.depth} by ${answer.by} (${answer.reason}).\n`);
   if (answer.by !== "none") applied.set(order.causeKey, answer.depth);
 }

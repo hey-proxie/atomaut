@@ -8,7 +8,7 @@ import { largestSpans, readCensus, readGateSpans, summariseCensus } from "../lib
 import { clearOwnMarker, recordSlowTick, slowThresholdSeconds, tickRecordPath, TICK_COST_FILE } from "../ticks/work-tick-health.ts";
 import { readUnitFacts } from "./unit-facts.ts";
 import { tickRecordIo } from "./tick-record-io.ts";
-import type { Run } from "./tick-run.ts";
+import type { Run } from "./tick-run.types.ts";
 
 /**
  * The file is cut to its newest half past this size, so the half must hold a day of ticks for the tick-wall readback (a11ign/agent-org#1210) to read
@@ -28,8 +28,8 @@ export const TICK_COST_BYTES = 4 * 1024 * 1024;
 export function recordCost(exit: number, run: Run): ReturnType<typeof tickCostLine> | null {
   try {
     return appendTickCostLine(exit, run);
-  } catch (err) {
-    process.stderr.write(`TICK COST NOT RECORDED at ${run.costPath}: ${String((err as any)?.message ?? err)}.\n`);
+  } catch (error) {
+    process.stderr.write(`TICK COST NOT RECORDED at ${run.costPath}: ${String((error as any)?.message ?? error)}.\n`);
     return null;
   } finally {
     rmSync(run.censusPath, { force: true });
@@ -80,7 +80,8 @@ function tickCostLine(exit: number, run: Run) {
  */
 export function gateSpansOf(spans: import("../lib/spawn-census.ts").GateSpan[] | null, killedWallMs?: number) {
   if (spans === null) return null;
-  const unfinished = killedWallMs === undefined ? [] : [{ name: `unfinished after ${spans[spans.length - 1].name}`, wallMs: Math.max(0, Math.round(killedWallMs - spans.reduce((sum, span) => sum + span.wallMs, 0))), cpuMs: null, ghCalls: null }];
+  const lastSpan = spans.at(-1);
+  const unfinished = killedWallMs === undefined || lastSpan === undefined ? [] : [{ name: `unfinished after ${lastSpan.name}`, wallMs: Math.max(0, Math.round(killedWallMs - spans.reduce((sum, span) => sum + span.wallMs, 0))), cpuMs: null, ghCalls: null }];
   return largestSpans([...spans, ...unfinished]);
 }
 

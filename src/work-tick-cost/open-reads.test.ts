@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
 import { claimRow } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { fakePluginDeps } from "../plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../plugins/fakes/deps.ts";
 import { readElsewherePrs } from "../work-gate/reads.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
@@ -18,9 +18,9 @@ test("#3566: an open list the tick already read is not read again by `readElsewh
     { key: "control", code: { repo: "a11ign/control" }, tracker: null },
   ];
   const asked: string[] = [];
-  const run = (args: string[], repo?: string) => {
-    asked.push(`${repo} ${args.includes("merged") ? "merged" : "open"}`);
-    return JSON.stringify(args.includes("merged") ? [] : [{ number: 38 }]);
+  const run = (commandArguments: string[], repository?: string) => {
+    asked.push(`${repository} ${commandArguments.includes("merged") ? "merged" : "open"}`);
+    return JSON.stringify(commandArguments.includes("merged") ? [] : [{ number: 38 }]);
   };
   readElsewherePrs(scopes as never, { run: run as never });
   assert.deepEqual(asked, ["a11ign/agent-org open", "a11ign/agent-org merged", "a11ign/control open", "a11ign/control merged"], "the control: with nothing known, both lists are asked of both");
@@ -47,14 +47,20 @@ test("#3566: `main` hands the lanes `readOtherScopes` read to the claim-stall re
 
 /**
  * The row's labels and state are read over REST, `gh api repos/<repo>/issues/<n>`, not `gh issue view`, and REST's state is lower case.
- * @param args the argv of one gh call
+ * @param commandArguments the argv of one gh call
  */
-const isLabelRead = (args: string[]) => args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+$/.test(args[1] ?? "");
+const isLabelRead = (commandArguments: string[]) => commandArguments[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+$/.test(commandArguments[1] ?? "");
 
 const labelReadAnswer = (reads: number): string => {
   const labels = reads === 1 ? ["ready"] : ["in-progress", "session:worker-9", "started", "was-ready"];
   return JSON.stringify({ number: 77, title: "A row", state: "open", labels: labels.map((name) => ({ name })) });
 };
+
+/**
+ * The run a claim must never reach: every read it makes goes through the code host instead.
+ * @param command the command the claim tried to run
+ */
+const rejectedRun = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 /**
  * A `gh` for one `ready` row whose body states its template fields and whose `blockedBy` is empty; every call it is asked is kept, in order. The claim's `gh` is the code host's, so the code host is the GitHub
@@ -66,38 +72,37 @@ const labelReadAnswer = (reads: number): string => {
 function claimReads({ failBody = false } = {}) {
   const calls: string[][] = [];
   let labelReads = 0;
-  const answer = (args: string[]): string => {
-    calls.push(args);
-    const json = args[args.indexOf("--json") + 1];
-    if (isLabelRead(args)) {
+  const answer = (commandArguments: string[]): string => {
+    calls.push(commandArguments);
+    const json = commandArguments[commandArguments.indexOf("--json") + 1];
+    if (isLabelRead(commandArguments)) {
       labelReads += 1;
       return labelReadAnswer(labelReads);
     }
-    if (args[1] === "view" && json.split(",").includes("body")) {
+    if (commandArguments[1] === "view" && json.split(",").includes("body")) {
       if (failBody) throw new Error("simulated: the body read failed");
       return JSON.stringify({ body: "Region: none\nAcceptance: x\nOpen-check: y\n" });
     }
-    if (args[1] === "view" && json === "blockedBy") return JSON.stringify({ blockedBy: { nodes: [] } });
+    if (json === "blockedBy" && commandArguments[1] === "view") return JSON.stringify({ blockedBy: { nodes: [] } });
     return "[]";
   };
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, args) => {
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, commandArguments) => {
     try {
-      return { status: 0, stdout: answer([...args]), stderr: "" };
+      return { status: 0, stdout: answer([...commandArguments]), stderr: "" };
     } catch (error) {
-      return { status: 1, stdout: "", stderr: error instanceof Error ? error.message : String(error) };
+      return { status: 1, stdout: "", stderr: Error.isError(error) ? error.message : String(error) };
     }
   } })));
-  const run = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
-  return { calls, run: run as never };
+  return { calls, run: rejectedRun as never };
 }
 /**
  * The `issue view` calls whose `--json` fields are exactly `json` or include it as one field (`body` is asked as `body,labels`).
  * @param calls the argv of each gh call the claim made
  * @param json the field the calls are asked for
  */
-const rowReads = (calls: string[][], json: string) => calls.filter((args) => {
-  const fields = args[args.indexOf("--json") + 1] ?? "";
-  return args[0] === "issue" && args[1] === "view" && (fields === json || fields.split(",").includes(json));
+const rowReads = (calls: string[][], json: string) => calls.filter((commandArguments) => {
+  const fields = commandArguments[commandArguments.indexOf("--json") + 1] ?? "";
+  return commandArguments[0] === "issue" && commandArguments[1] === "view" && (fields === json || fields.split(",").includes(json));
 }).length;
 
 test("#3566: one claim reads the row's body and its blockedBy edge ONCE each, and still reads its labels fresh before and after the write", () => {

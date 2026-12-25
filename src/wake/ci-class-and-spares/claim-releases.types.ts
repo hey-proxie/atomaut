@@ -1,6 +1,6 @@
 import type { HostReads } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { Exec } from "../release-line-and-seats/claim-spawner.types.ts";
-import type { KeptClaim } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
+import type { KeptClaim } from "../release-line-and-seats/kept-trees-and-claim-target.types.ts";
 import type { SpareInstance } from "../exit-and-limits.types.ts";
 import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import type { sparePathsFrom } from "../session-endings.ts";

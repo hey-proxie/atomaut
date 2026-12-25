@@ -23,7 +23,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { deliver, HOST_REPOS } = await import("./wake/fyi-queue.ts");
-const { spawnClaimer, rebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("./wake/release-line-and-seats.ts");
+const { spawnClaimer, isRebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("./wake/release-line-and-seats.ts");
 const { startedPanes } = await import("./packaging/started-pane.ts");
 const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
 const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
@@ -224,9 +224,9 @@ test("#1169 (agent-org#1265) a refusal says `no install ran` when the claim's ST
 test("#1169 `worktree.rebuildCheck` is read from decisions.json and is OFF unless it is `true`", () => {
   const file = join(SCRATCH, "decisions.json");
   assert.equal(REBUILD_CHECK_SWITCH, "worktree.rebuildCheck");
-  assert.equal(rebuildCheckOn(file), false, "an absent file is OFF");
+  assert.equal(isRebuildCheckOn(file), false, "an absent file is OFF");
   writeFileSync(file, JSON.stringify({ [REBUILD_CHECK_SWITCH]: false }));
-  assert.equal(rebuildCheckOn(file), false, "false is OFF");
+  assert.equal(isRebuildCheckOn(file), false, "false is OFF");
   writeFileSync(file, JSON.stringify({ [REBUILD_CHECK_SWITCH]: true }));
-  assert.equal(rebuildCheckOn(file), true, "true is ON");
+  assert.equal(isRebuildCheckOn(file), true, "true is ON");
 });

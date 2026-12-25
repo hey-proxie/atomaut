@@ -17,14 +17,14 @@ import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
 import { parseLedger, wakesBySession } from "../wakes-per-row/ledger-matching.ts";
 import { emptyReadingsOf, placeWakes } from "../wakes-per-row/wake-placement.ts";
 import { refOf, rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
-import type { PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims, Instance } from "../wakes-per-row/wakes-types.ts";
+import type { PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims, Instance } from "../wakes-per-row/index.types.ts";
 import type { ClaimEntry, ClaimsRead, ClaimReader, EndedCycle, GhJsonReader, InstancesRead, LiveInstance, MergedRowOfInput, MergedRowState, MeasureInput, ParsedCycle, PullMerge, ReadAndMeasureInput, ReadClaimOfInput, ReadTrackerClaimInput, RowWindow } from "./wakes-per-row.types.ts";
 
 export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading } from "../wakes-per-row/reading-report.ts";
 export { rowName } from "../wakes-per-row/reading-report.ts";
 export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
 export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
-export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/wakes-types.ts";
+export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/index.types.ts";
 export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
 
