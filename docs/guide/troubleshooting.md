@@ -48,6 +48,10 @@ A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed b
 
 An `event-receiver` that reached its limit takes its `.socket` unit down too (`service-start-limit-hit`), since each delivery that waits on the port starts it again. Clear and start both units.
 
+The receiver's `.socket` unit starts its service again when a delivery arrives, also after `stop` or `disable`. To keep the receiver off, run `systemctl --user disable --now` on both units.
+
+Going back to a version from before the socket needs one step by hand, because that version does not know the unit and its receiver cannot bind a port that is held: `systemctl --user disable --now` the `event-receiver.socket` unit, remove its file from `~/.config/systemd/user`, run `systemctl --user daemon-reload`, then `reset-failed` and restart the service.
+
 To start one again, read why it failed, mend that, and clear the count:
 
 ```bash

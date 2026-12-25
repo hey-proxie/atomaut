@@ -28,19 +28,31 @@ export function handOverSocket(socket: string, deps: HandoverDeps): void {
   const { systemctl, out, changed } = deps;
   const service = socket.replace(/\.socket$/, ".service");
   const listening = isOn(systemctl, "is-active", socket);
-  if (listening && !changed) return;
+  if (listening && !changed) return enableForAPerson(socket, deps);
   if (stoppedBySomebody(service, deps)) return void out(`NOT ENABLED ${socket} -- ${service} is installed and not enabled, so somebody stopped it\n`);
   takePortAndRestore({ socket, service, listening, running: isOn(systemctl, "is-active", service) }, deps);
+}
+
+/** A `socket` that listens and is not enabled would not hold its port after a reboot: a person's install enables it through `systemctl`, without a restart, and says so through `out`. `keepStopped` says the pass is not a person's. */
+function enableForAPerson(socket: string, { systemctl, out, keepStopped }: HandoverDeps): void {
+  if (keepStopped || isOn(systemctl, "is-enabled", socket)) return;
+  systemctl(["enable", socket]);
+  out(`enabled ${socket}\n`);
 }
 
 /** Takes the port for the socket of `handover` through `systemctl`, says so through `out`, and starts a service that was running again whether or not that worked. */
 function takePortAndRestore(handover: Handover, { systemctl, out }: HandoverDeps): void {
   try {
-    takePort(handover, systemctl);
-    out(`enabled ${handover.socket}, which holds the port of ${handover.service}\n`);
+    takePortAndSay(handover, { systemctl, out });
   } finally {
     if (handover.running) startAfresh(["start"], handover.service, systemctl);
   }
+}
+
+/** Takes the port of `handover` through `systemctl`, and says so through `out`. */
+function takePortAndSay(handover: Handover, { systemctl, out }: Pick<HandoverDeps, "systemctl" | "out">): void {
+  takePort(handover, systemctl);
+  out(`enabled ${handover.socket}, which holds the port of ${handover.service}\n`);
 }
 
 /** Through `systemctl`, stops what holds the port and starts `socket`. A `listening` socket is stopped before its `running` `service`, so that no connection starts the service again halfway. */

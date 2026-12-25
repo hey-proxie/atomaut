@@ -87,10 +87,16 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
 export function hostUnitsUpkeep(deps: UnitsInstallDeps = {}): string[] {
   const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = deps;
   const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: true });
-  const upkept = reloadAndStart(writes, units, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
-  restartStaleLongRunning(upkept, restartDepsOf({ ...deps, installedDir, systemctl }));
+  const failed = reloadAndStart(writes, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
+  restartStaleLongRunning(units, restartDepsOf({ ...deps, installedDir, systemctl }));
   removeUnaskedUnits({ ...deps, installedDir, systemctl });
-  return upkept;
+  refuseFailed(failed);
+  return units;
+}
+
+/** Throws what `failed` says, once everything else the pass does is done. */
+function refuseFailed(failed: readonly string[]): void {
+  if (failed.length > 0) throw new Error(failed.join("; "));
 }
 
 /**
@@ -132,7 +138,8 @@ export function hostUnitsInstall(deps: UnitsInstallDeps = {}): string[] {
   const orphans = orphanedUnits({ ...deps, shippedDir, installedDir, readDir, git });
   removeOrphans(orphans, deps, { shippedDir, installedDir, systemctl, rm, out });
   systemctl(["daemon-reload"]);
-  startUnits(units, { ...deps, installedDir, systemctl }, { changedSockets: socketsRewritten(writes, installedDir, deps.read) });
+  const failed = startUnits(units, { ...deps, installedDir, systemctl }, { changedSockets: socketsRewritten(writes, installedDir, deps.read) });
+  refuseFailed(failed.map(({ reason }) => reason));
   return units;
 }
 
