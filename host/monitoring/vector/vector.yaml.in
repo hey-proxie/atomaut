@@ -125,6 +125,8 @@ transforms:
       # A ticket's process that failed is told to the ticket's run, so it is a warning here.
       if stated == "" && match(name, r'-instance\.service$') && match(line, r'^ticket:serve: \S+: its process \S+: failed( |$)') { stated = "warn" }
       if stated == "" && name == "snapd.service" && match(line, r'^\S+\.go:\d+: cannot refresh: snap has no updates available') { stated = "info" }
+      # Tailscale's Funnel entry points open a connection to the public address and hang up before the handshake, about 60 times an hour.
+      if stated == "" && name == "tailscaled.service" && match(line, r'^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$') { stated = "info" }
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
