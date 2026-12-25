@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newestConclusion, newestRun, normaliseConclusion, SUCCESS } from "../ci/newest-check-run.ts";
+import type { CheckRunTiming } from "./newest-check-run.types.ts";
 
 /**
  * GitHub keeps a superseded check run attached to its head for ever, so the newest run decides and a failure in a cancelled run must not outrank the success that replaced it.
@@ -21,7 +22,7 @@ test("newestConclusion: a superseded FAILURE never outranks the newer SUCCESS (#
 });
 
 test("newestConclusion: ARRAY ORDER IS NOT TRUSTED -- newest-first input gives the same answer", () => {
-  assert.equal(newestConclusion([...CANCELLED_THEN_SUCCESS].reverse(), "gate"), SUCCESS);
+  assert.equal(newestConclusion([...CANCELLED_THEN_SUCCESS].toReversed(), "gate"), SUCCESS);
 });
 
 test("newestConclusion: a genuinely failing head is STILL read as failing", () => {
@@ -63,7 +64,7 @@ test("newestConclusion: startedAt is the fallback key when completedAt is absent
   assert.equal(newestConclusion(runs, "gate"), SUCCESS);
 });
 
-const gate = (conclusion: string, startedAt: string, { completedAt, run }: { completedAt: string; run?: number; }) => ({
+const gate = (conclusion: string, startedAt: string, { completedAt, run }: CheckRunTiming) => ({
   name: "gate", conclusion, startedAt, completedAt,
   ...(run ? { detailsUrl: `https://github.com/a11ign/a11ign/actions/runs/${run}/job/1` } : {}),
 });
@@ -81,12 +82,12 @@ const SUCCESS_NEWEST = [
 
 test("newestConclusion: #1617's cancelled gate is newest -- its workflow run is newer -- in either order", () => {
   assert.equal(newestConclusion(CANCELLED_NEWEST, "gate"), "cancelled");
-  assert.equal(newestConclusion([...CANCELLED_NEWEST].reverse(), "gate"), "cancelled");
+  assert.equal(newestConclusion([...CANCELLED_NEWEST].toReversed(), "gate"), "cancelled");
 });
 
 test("newestConclusion: #1605's success, in the later workflow run, stays newest", () => {
   assert.equal(newestConclusion(SUCCESS_NEWEST, "gate"), SUCCESS);
-  assert.equal(newestConclusion([...SUCCESS_NEWEST].reverse(), "gate"), SUCCESS);
+  assert.equal(newestConclusion([...SUCCESS_NEWEST].toReversed(), "gate"), SUCCESS);
 });
 
 test("newestConclusion: entries with no run id are ordered by time alone, so #1617 reads as it did before #1623", () => {

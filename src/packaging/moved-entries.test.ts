@@ -10,15 +10,16 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
-import { entriesOf, grownEntries, renamedSince, type Entries } from "./moved-entries-fixture.ts";
+import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
+import type { Entries } from "./moved-entries-fixture.types.ts";
 
 const OLD = "src/a.test.ts";
 const NEW = "src/sub/renamed.test.ts";
 const SAME_NAME = "src/sub/a.test.ts";
 
-/** What a change from `OLD` at 100 to `current` may not list, in the checkout at `repo` (empty unless a test fills it), where git named `renamed`. */
-const grown = (current: Entries, renamed?: ReadonlyMap<string, string>, repo = temporaryDirectory("moved-entries-")): string[] =>
-  grownEntries({ earlier: { [OLD]: 100 }, current, repo, renamed });
+/** What a change from `OLD` at 100 to `current` may not list, in the checkout at `repository` (empty unless a test fills it), where git named `renamed`. */
+const grown = (current: Entries, renamed?: ReadonlyMap<string, string>, repository = temporaryDirectory("moved-entries-")): string[] =>
+  grownEntries({ earlier: { [OLD]: 100 }, current, repo: repository, renamed });
 
 const gitNamed = new Map([[NEW, OLD]]);
 
@@ -35,10 +36,10 @@ test("ACCEPTANCE: where git names no rename, the same basename with the very num
 });
 
 test("NEGATIVE CONTROL: the old file still there, or still listed, gives no other path its entry, and one entry answers for one path", () => {
-  const repo = temporaryDirectory("moved-entries-");
-  mkdirSync(join(repo, "src"));
-  writeFileSync(join(repo, OLD), "");
-  assert.deepEqual(grown({ [SAME_NAME]: 100 }, undefined, repo), [SAME_NAME]);
+  const repository = temporaryDirectory("moved-entries-");
+  mkdirSync(join(repository, "src"));
+  writeFileSync(join(repository, OLD), "");
+  assert.deepEqual(grown({ [SAME_NAME]: 100 }, undefined, repository), [SAME_NAME]);
   assert.deepEqual(grown({ [OLD]: 100, [NEW]: 100 }, gitNamed), [NEW]);
   assert.deepEqual(grown({ [SAME_NAME]: 100, "src/other/a.test.ts": 100 }), ["src/other/a.test.ts"]);
 });

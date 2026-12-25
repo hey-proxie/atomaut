@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin, type SpawnList } from "../test-host/test-spawn-limit.ts";
-import { grownEntries, renamedSince, type ListChange } from "./moved-entries-fixture.ts";
+import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";
+import type { ListChange } from "./moved-entries-fixture.types.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 
 type Limits = Record<string, number>;

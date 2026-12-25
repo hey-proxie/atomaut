@@ -10,6 +10,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import type { AskedRead, BatchCall, GateRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { lookupClaimedRegions } from "../row-claim/file-overlap-rule.ts";
 import { readChairmanBlocked } from "../work-gate/causes/rows-chairman.ts";
 import { readClaimedRowComments, readPromotableRows, readReadyRows } from "../work-gate/reads.ts";
@@ -36,7 +38,7 @@ const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "q
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);
-  const siblings = readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort();
+  const siblings = readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).toSorted(compareCodeUnits);
   return [moduleSource(file), ...siblings.map((f) => readFileSync(join(SRC, folder, f), "utf8"))].join("\n");
 };
 const LIMIT_TEXT = "GraphQL: API rate limit already exceeded for installation ID 170075049";
@@ -46,7 +48,7 @@ const LIMIT_TEXT = "GraphQL: API rate limit already exceeded for installation ID
  *
  * @param held the rows the tracker holds: each a number, the file it holds and its labels
  */
-function trackerHolding(...held: { number: number; file: string; labels?: string[] }[]) {
+function trackerHolding(...held: HeldRow[]) {
   const host = createFakeCodeHost();
   for (const { number, file, labels = ["in-progress"] } of held) {
     host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { labels, body: `## Region\n\n\`\`\`\n${file}\n\`\`\`\n`, blockedBy: [number + 1] }));
@@ -113,12 +115,15 @@ const PLUGIN_ROWS = join(SRC, "..", "plugins", "github", "rows");
 test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mode builds a list argv carrying `--label` or `--search`", () => {
   const files = readdirSync(PLUGIN_ROWS, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
   assert.ok(files.includes("row-lifecycle/rows-by-label.ts") && files.includes("row-lifecycle/rows-since.ts"), "the walk sees the two connection readers: an empty walk would pass for the wrong reason");
-  for (const file of files) assert.deepEqual(searchBackedLists(readFileSync(join(PLUGIN_ROWS, file), "utf8")), [], `plugins/github/rows/${file} lists rows through a SEARCH`);
+  for (const file of files) {
+    const text = readFileSync(join(PLUGIN_ROWS, file), "utf8");
+    assert.deepEqual(searchBackedLists(text), [], `plugins/github/rows/${file} lists rows through a SEARCH`);
+  }
 });
 
 test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, and each still lists rows -- with a plain list, which is no search", () => {
   assert.ok(COVERED.includes("wake.ts") && COVERED.includes("row-file.ts"), "the walk sees the two files this row converted");
-  const asked: Record<string, { by: string; call: RegExp; in: string }> = {
+  const asked: Record<string, AskedRead> = {
     "wake/merge-queue-wait.ts": { by: "openRowsOf", call: /rows\(\)\.openRowsOf\(/, in: "pulls/gate-pull-reads.ts" },
     "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
@@ -150,17 +155,17 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
 /**
  * The `run` a gate reader is handed when the code host acts on its own rows: a call to it would be a call to a `gh` nobody has.
  *
- * @param args the command the reader tried to run
+ * @param commandArguments the command the reader tried to run
  */
-const noGh = (args: string[]): string => { throw new Error(`no gh is run here: ${args.join(" ")}`); };
+const noGh = (commandArguments: string[]): string => { throw new Error(`no gh is run here: ${commandArguments.join(" ")}`); };
 
 /** The gate's readers, each with the one call it makes, so a test can drive them all through one code host. */
-const GATE_READS: { name: string; read: () => unknown; }[] = [
+const GATE_READS: GateRead[] = [
   { name: "readChairmanBlocked", read: () => readChairmanBlocked(noGh) },
   { name: "readPromotableRows", read: () => readPromotableRows(noGh) },
   { name: "readReadyRows", read: () => readReadyRows(noGh) },
   { name: "readClaimedRowComments", read: () => readClaimedRowComments(noGh, TRACKER) },
-  { name: "readClosedClaimLabelRows", read: () => readClosedClaimLabelRows((args) => noGh(args), [undefined]).rows },
+  { name: "readClosedClaimLabelRows", read: () => readClosedClaimLabelRows((commandArguments) => noGh(commandArguments), [undefined]).rows },
   { name: "readClosedAnswerRows", read: () => readClosedAnswerRows(noGh) },
   { name: "readRecentlyClosed", read: () => readRecentlyClosed(noGh) },
 ];
@@ -182,7 +187,7 @@ test("NEGATIVE CONTROL: a gate list read that FAILS is `null`, never `[]` -- for
  * @param reader.name the name of the read, named in a failure
  * @param reader.read the gate read to call
  */
-function assertFailedReadIsNull({ name, read }: { name: string; read: () => unknown }): void {
+function assertFailedReadIsNull({ name, read }: GateRead): void {
   const world = trackerOfTheGate();
   for (const operation of ["readRowsByLabel", "closedRowsCarryingLabels", "labelNamesWithPrefix", "recentlyClosedRowsOf", "closedClaimedRowsOf"]) world.failures.set(operation, new Error("gh: 502"));
   assert.equal(read(), null, `${name} answers null for a failed read`);
@@ -215,18 +220,18 @@ const backlogRow = (number: number) => ({ number, title: `row ${number}`, create
 function trackerWithBacklog(count: number) {
   const open = Array.from({ length: count }, (_, at) => backlogRow(count - at));
   const sent: string[][] = [];
-  const answer = (args: string[]): string => {
-    if (args[0] === "issue" && args[1] === "list") return JSON.stringify(open);
-    const asked = readsRowsByLabel(args);
-    if (asked === null) throw new Error(`unexpected call: ${args.join(" ")}`);
-    sent.push(args);
+  const answer = (commandArguments: string[]): string => {
+    if (commandArguments[0] === "issue" && commandArguments[1] === "list") return JSON.stringify(open);
+    const asked = readsRowsByLabel(commandArguments);
+    if (asked === null) throw new Error(`unexpected call: ${commandArguments.join(" ")}`);
+    sent.push(commandArguments);
     if (asked.label !== "backlog") return connectionOf([]);
-    const after = args.find((arg) => arg.startsWith("after="));
+    const after = commandArguments.find((argument) => argument.startsWith("after="));
     const page = after === undefined ? open.slice(0, 100) : open.slice(100);
     return connectionOf(page, { hasNextPage: after === undefined && open.length > 100 });
   };
-  const run = (args: string[]): string => answer(args);
-  const batch = (calls: { args: string[]; }[]) => calls.map(({ args }) => ({ stdout: answer(args) }));
+  const run = (commandArguments: string[]): string => answer(commandArguments);
+  const batch = (calls: BatchCall[]) => calls.map(({ args }) => ({ stdout: answer(args) }));
   return { run, batch, sent };
 }
 
@@ -234,14 +239,14 @@ test("the fold answers a label from the open list when it fits ONE page of the c
   const { run, batch, sent } = trackerWithBacklog(40);
   const lanes = readTrackerLanes(run, batch as never);
   assert.equal(lanes.promotableRows?.length, 40, "all forty backlog rows came back");
-  assert.deepEqual(sent.filter((args) => readsRowsByLabel(args)?.label === "backlog"), [], "and the connection was never asked: they were made from the open list");
+  assert.deepEqual(sent.filter((commandArguments) => readsRowsByLabel(commandArguments)?.label === "backlog"), [], "and the connection was never asked: they were made from the open list");
 });
 
 test("a label with MORE rows than one page of the connection is NOT answered from the open list: it is asked, and no row past the first page is lost", () => {
   const { run, batch, sent } = trackerWithBacklog(150);
   const lanes = readTrackerLanes(run, batch as never);
   assert.equal(lanes.promotableRows?.length, 150, "the hundred and fifty rows: a first page folded and called whole would have returned 100");
-  assert.ok(sent.some((args) => readsRowsByLabel(args)?.label === "backlog"), "the connection WAS asked, because the open list cannot say there is no second page");
+  assert.ok(sent.some((commandArguments) => readsRowsByLabel(commandArguments)?.label === "backlog"), "the connection WAS asked, because the open list cannot say there is no second page");
 });
 
 /**
@@ -254,7 +259,7 @@ const TWELVE = ["queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/b
  * A file reads through the connection readers when it imports them, or when it asks the code host's rows, whose reads by label and by window are those readers.
  */
 const CONNECTION_IMPORT = /from "(?:\.\.?\/)+(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts"/;
-const readsThroughConnections = (source: string): boolean => CONNECTION_IMPORT.test(source);
+const isReadingThroughConnections = (source: string): boolean => CONNECTION_IMPORT.test(source);
 
 /**
  * Asserts that `file` lists nothing through a search, and that a `--label` list appended to it is seen.
@@ -288,9 +293,9 @@ function searchBackedLists(source: string): string[] {
 
 function searchListLine(node: ts.ArrayLiteralExpression, file: ts.SourceFile): string | null {
   const strings = node.elements.map(literalText);
-  const lists = (strings[0] === "issue" || strings[0] === "pr") && strings[1] === "list";
+  const isLists = (strings[0] === "issue" || strings[0] === "pr") && strings[1] === "list";
   const flags = strings.filter((s) => s !== null && SEARCH_FLAGS.has(s));
-  if (!lists || flags.length === 0) return null;
+  if (!isLists || flags.length === 0) return null;
   return `${strings[0]} list ${flags.join(" ")} (line ${file.getLineAndCharacterOfPosition(node.getStart()).line + 1})`;
 }
 
@@ -308,9 +313,9 @@ function literalText(node: ts.Node | undefined): string | null {
  */
 function assertReadsThroughConnection(file: string): void {
   const source = sourceOf(file);
-  assert.ok(readsThroughConnections(source), `${file} reads through ticket-port/rows-by-label.ts or rows-since.ts, or asks the code host's rows`);
-  const without = source.replace(/^import .*(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts.*$/gm, "");
-  assert.equal(readsThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);
+  assert.ok(isReadingThroughConnections(source), `${file} reads through ticket-port/rows-by-label.ts or rows-since.ts, or asks the code host's rows`);
+  const without = source.replaceAll(/^import .*(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts.*$/gm, "");
+  assert.equal(isReadingThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);
 }
 
 test("POSITIVE CONTROL (source, #5076): the twelve are walked, and each reads through a connection reader -- the marker is tested with the import there and with it removed", () => {
@@ -344,7 +349,7 @@ test("POSITIVE CONTROL: the readers of a window and of a label answer from the c
  * Asserts what the window and label readers answer from the substituted code host, then forgets the substitution.
  * @param merged records a merged pull request of the fake code host, given its number and its merge and update times
  */
-function assertWindowAndLabelReadersAnswer(merged: (number: number, mergedAt: string, updatedAt: string) => unknown): void {
+function assertWindowAndLabelReadersAnswer(merged: MergedRecorder): void {
   try {
     assertClosedAndMergedRowsAnswer();
     assertBoardAndSweepRowsAnswer(merged);
@@ -356,10 +361,10 @@ function assertWindowAndLabelReadersAnswer(merged: (number: number, mergedAt: st
 function assertClosedAndMergedRowsAnswer(): void {
   assert.deepEqual(readClosedRows(SINCE_MS, SINCE_MS + 3_600_000).map((row) => [row.number, row.haiku]), [[9, true]], "the haiku report's closed rows answered: the row closed inside its window");
   assert.deepEqual(readClosedRows(SINCE_MS + 7_200_000, SINCE_MS + 10_800_000), [], "control: none was closed in a later window");
-  assert.deepEqual((readMergedSince("a11ign/a11ign", SINCE_MS) as { number: number }[]).map((pr) => pr.number), [3], "the retrospective's merged list answered: only the row MERGED in the window");
+  assert.deepEqual((readMergedSince("a11ign/a11ign", SINCE_MS) as NumberedItem[]).map((pr) => pr.number), [3], "the retrospective's merged list answered: only the row MERGED in the window");
 }
 
-function assertBoardAndSweepRowsAnswer(merged: (number: number, mergedAt: string, updatedAt: string) => unknown): void {
+function assertBoardAndSweepRowsAnswer(merged: MergedRecorder): void {
   assert.deepEqual(fetchReadyIssueNumbers(), [3, 2, 1], "the board snapshot's ready list answered");
   assert.deepEqual(ghReadyReader({ key: "", repo: "a11ign/a11ign" }).listRows().map((row) => row.number), [3, 2, 1], "and the untiered count's");
   const recently = new Date(Date.now() - 10 * 60_000).toISOString();

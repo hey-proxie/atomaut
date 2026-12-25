@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const ATOMAUT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCRIPT_NAME = "update-branch-sweep";
@@ -19,7 +20,7 @@ const SCANNED = /^(src|host)\//;
 
 function assertOnlyOffenderFound(fixture: string): void {
   const files = sourceFilesOf(fixture);
-  assert.deepEqual([...files].sort(), ["host/innocent.sh", "src/innocent.mjs", "src/offender.mjs"]);
+  assert.deepEqual([...files].toSorted(compareCodeUnits), ["host/innocent.sh", "src/innocent.mjs", "src/offender.mjs"]);
   assert.deepEqual(namingTheSweep(fixture, files), ["src/offender.mjs"]);
 }
 
@@ -28,7 +29,7 @@ function assertOnlyOffenderFound(fixture: string): void {
  * @param root the checkout to walk
  */
 function sourceFilesOf(root: string): string[] {
-  const listed = (args: string[]) => execFileSync("git", ["ls-files", "-z", ...args], { cwd: root, encoding: "utf8", env: sandboxGitEnvironment() })
+  const listed = (commandArguments: string[]) => execFileSync("git", ["ls-files", "-z", ...commandArguments], { cwd: root, encoding: "utf8", env: sandboxGitEnvironment() })
     .split("\0").filter(Boolean);
   return [...new Set([...listed([]), ...listed(["--others", "--exclude-standard"])])]
     .filter((file) => SCANNED.test(file) && existsSync(join(root, file)));
@@ -57,7 +58,7 @@ test("#3047: no file under src/ or host/ imports or names the update-branch swee
 
 function writeSweepFixture(fixture: string): void {
   execFileSync("git", ["init", "-q"], { cwd: fixture, env: sandboxGitEnvironment() });
-  for (const dir of ["src", "host"]) execFileSync("mkdir", ["-p", join(fixture, dir)]);
+  for (const directory of ["src", "host"]) execFileSync("mkdir", ["-p", join(fixture, directory)]);
   writeFileSync(join(fixture, "src", "innocent.mjs"), "export const fine = true;\n");
   writeFileSync(join(fixture, "host", "innocent.sh"), "echo fine\n");
   writeFileSync(join(fixture, "src", "offender.mjs"), `import { x } from "./${SCRIPT_NAME}.mjs";\n`);
