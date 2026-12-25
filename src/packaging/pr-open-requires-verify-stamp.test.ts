@@ -275,3 +275,8 @@ test("a check that exits red and names no reason did not answer, and says what i
   const reading = readingFromCheck({ status: 1, stdout: "Error: cannot find verify\n", stderr: "" }, "p");
   assert.deepEqual(reading.reasons, ["the project's verify check did not answer (exit 1): Error: cannot find verify"]);
 });
+
+test("a red check's reasons are the lines it lists on stdout, one for one", () => {
+  const reading = readingFromCheck({ status: 1, stdout: "verify: RED\n  - step ts: fail\n  - step changed: did not run\n", stderr: "warning: slow\n" }, "p");
+  assert.deepEqual(reading.reasons, ["step ts: fail", "step changed: did not run"]);
+});
