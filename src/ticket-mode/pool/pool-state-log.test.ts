@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- `log` only writes to stderr, which is captured; no `gh` account is read
 /** HEY-413: the journal takes each line break as a new entry, so the board logs one message as one line. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
