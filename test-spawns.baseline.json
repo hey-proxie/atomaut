@@ -136,7 +136,6 @@
     "src/packaging/outcome-clock-feed.test.ts",
     "src/packaging/outcome-clock.test.ts",
     "src/packaging/outside-arm.test.ts",
-    "src/packaging/parent-recheck-summary.test.ts",
     "src/packaging/persistent-seat-running.test.ts",
     "src/packaging/pr-hold.test.ts",
     "src/packaging/primary-checkout-guard.test.ts",

@@ -35,7 +35,6 @@
     "src/packaging/org-retro-tick-budget.test.ts": 66,
     "src/packaging/outcome-clock-feed.test.ts": 108,
     "src/packaging/outcome-clock.test.ts": 83,
-    "src/packaging/parent-recheck-summary.test.ts": 59,
     "src/packaging/primary-checkout-guard.test.ts": 166,
     "src/packaging/region-paths-checkout.test.ts": 65,
     "src/packaging/release-dry-run.test.ts": 101,
