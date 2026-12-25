@@ -89,7 +89,6 @@
     "src/packaging/decision-declaration.test.ts",
     "src/packaging/door-finalises-review-claim.test.ts",
     "src/packaging/door-refuses-repeat-decision.test.ts",
-    "src/packaging/door-refuses-stale-head.test.ts",
     "src/packaging/door-retries-a-failed-mint.test.ts",
     "src/packaging/flag-switch-ledger.test.ts",
     "src/packaging/fyi-does-not-wake-a-seat.test.ts",

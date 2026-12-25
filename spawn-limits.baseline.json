@@ -14,7 +14,6 @@
     "src/install/install-sh-ui-build.test.ts": 496,
     "src/install/install-sh.test.ts": 770,
     "src/install/update/update-from-own-unit.test.ts": 92,
-    "src/packaging/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-call-ledger.test.ts": 69,
     "src/packaging/gh-read-cache.test.ts": 149,
     "src/packaging/installed-layout.test.ts": 56,
