@@ -7,20 +7,19 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { holdRepository } from "../plugins/fakes/code-host-health.ts";
+import type { CapturedBody, FixtureRepository, FixtureRow } from "./ready-label-audit.types.ts";
 
 const HOME = "a11ign/a11ign";
 const ORG = "a11ign/agent-org";
 
 afterEach(() => forgetActivation());
 
-type FixtureRepository = { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; };
-
 /**
  * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as `gh` refused it.
  * @param fixture each repository's open rows, and whether its reads fail
  * @param body the audit, run while its stdout and stderr are captured
  */
-function withFakeHost<T>(fixture: Record<string, FixtureRepository>, body: () => T) {
+function withFakeHost<T>(fixture: Record<string, FixtureRepository>, body: CapturedBody<T>) {
   holdFixtureRepos(fixture);
   return captureOutput(body);
 }
@@ -35,12 +34,14 @@ function holdFixtureRepos(fixture: Record<string, FixtureRepository>): void {
 
 function holdFixtureRepository(world: FakeRowsWorld, repository: string, held: FixtureRepository): void {
   const rows = held.open.map((r) => fakeRow(world, r.number, { title: r.title, labels: [...r.labels] }));
-  if (repository === HOME) rows.forEach((row) => world.rows.set(row.number, row));
+  if (repository === HOME) {
+    for (const row of rows) world.rows.set(row.number, row);
+  }
   else holdRepository(world, repository, { rows });
   if (held.fail) for (const operation of ["issueListingOf", "reportedOpenIssueNumbersOf"]) world.failures.set(`${operation} ${repository}`, new Error(`HTTP 502 reading ${repository}`));
 }
 
-function captureOutput<T>(body: () => T) {
+function captureOutput<T>(body: CapturedBody<T>) {
   const { captured, restore } = redirectOutput();
   try {
     return { result: body(), ...captured };
@@ -134,7 +135,7 @@ test("with ONE declared tracker the output is today's: no header, no key form, t
  * The fake code host holding `rows` as the tracker's open rows, which the audit reads by label.
  * @param rows the tracker's open rows
  */
-function holdingReadyRows(rows: { number: number; title: string; body: string | undefined; labels: string[] }[]) {
+function holdingReadyRows(rows: FixtureRow[]) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const row of rows) world.rows.set(row.number, fakeRow(world, row.number, { title: row.title, body: row.body as string, labels: row.labels }));
@@ -148,7 +149,7 @@ test("#5076 POSITIVE CONTROL: the ready rows with bodies come back in the `gh is
     { number: 8, title: "empty body", body: "", labels: ["ready"] },
     { number: 9, title: "not ready", body: "x", labels: ["backlog"] },
   ]);
-  const rows = audit.fetchReadyRowsWithBodies().sort((a, b) => a.number - b.number);
+  const rows = audit.fetchReadyRowsWithBodies().toSorted((a, b) => a.number - b.number);
   assert.deepEqual(rows, [
     { number: 7, title: "a row", labels: ["ready", "lane:any"], body: "## Region\n\nsrc/a.ts\n" },
     { number: 8, title: "empty body", labels: ["ready"], body: "" },

@@ -14,6 +14,12 @@ import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
+import type { GitRunner } from "./index.types.ts";
+import type {
+  AgeAgainstThreshold, ArmedPr, ConflictFinding, ExamineResult, FailedGateInput, FailedGateVerdict, FailedGitCall,
+  FindingSinks, GateRunsInput, HeadDateRunner, MergeTreeConflict, NeverScheduledInput, PrCheckInput, PrFinding, QueuedPr,
+  StallVerdict, StalledInput, SupersessionInput, SupersessionVerdict, SupersedingGateVerdict, ArmedPrCheckInput,
+} from "./queue-stalled.types.ts";
 /**
  * A lookup that failed exits CANNOT_ASK, which is inconclusive and never read as fine.
  */
@@ -39,10 +45,10 @@ export const DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS = 5 * 60 * 1000;
  * @param headSha the PR's head commit
  * @param runGit runs git and returns its status and stdout
  */
-export function behindByCount(base: string, headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout: string; }): number {
+export function behindByCount(base: string, headSha: string, runGit: GitRunner): number {
   const { status, stdout } = runGit(["rev-list", "--count", `${headSha}..${base}`]);
   if (status !== 0) return 0;
-  const commitsBehind = Number.parseInt(stdout.trim(), 10);
+  const commitsBehind = Number(stdout.trim());
   return Number.isFinite(commitsBehind) ? commitsBehind : 0;
 }
 
@@ -53,8 +59,6 @@ export function behindByCount(base: string, headSha: string, runGit: (commandArg
  */
 const gh: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments).trim();
 
-export type CheckRun = { name?: string, conclusion?: string | null, completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null };
-export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: { enabledAt: string } | null, statusCheckRollup?: CheckRun[], isDraft?: boolean };
 
 /**
  * The report reads and reports: the flag only decides whether the copy run from outside the project exists, which is made only when the project's `decisions.json` switches `outside.arm` on.
@@ -66,7 +70,7 @@ function main() {
   const prs = listOpenPullsOrExit(repository);
   fetchBranchTipsOrExit();
   const now = Date.now();
-  const sinks = { stalled: [], superseded: [], neverScheduled: [] };
+  const sinks: FindingSinks = { stalled: [], superseded: [], neverScheduled: [] };
   for (const pr of prs) reportExaminedPr(examinePr(pr, now), sinks);
   printSummary(sinks);
   process.exit(EXIT.EXAMINED);
@@ -109,7 +113,7 @@ function fetchBranchTipsOrExit() {
   }
 }
 
-function printSummary(sinks: { stalled: number[]; superseded: number[]; neverScheduled: number[]; }) {
+function printSummary(sinks: FindingSinks) {
   if (sinks.stalled.length === 0) {
     console.log("QUEUE: nothing stalled -- every armed, green PR merges cleanly against origin/main.");
   } else {
@@ -131,11 +135,7 @@ function printSummary(sinks: { stalled: number[]; superseded: number[]; neverSch
  * @param now the current time, in milliseconds since the epoch
  * @param runGit reads git's answer; a test supplies a fake, and the default is the real git binary
  */
-export function examinePr(pr: QueuedPr, now: number, runGit: (commandArguments: string[]) => { status: number; stdout: string; } = runGitForReal): {
-    conflicting?: { number: number; reason: string; files: string[]; };
-    superseded?: { number: number; reason: string; };
-    neverScheduled?: { number: number; reason: string; }; examined: boolean;
-} {
+export function examinePr(pr: QueuedPr, now: number, runGit: GitRunner = runGitForReal): ExamineResult {
   const isArmed = pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined;
   const superseded = supersededOf({ pr, armed: isArmed });
   const neverScheduled = neverScheduledOf({ pr, now, runGit });
@@ -144,16 +144,16 @@ export function examinePr(pr: QueuedPr, now: number, runGit: (commandArguments: 
   return { conflicting, neverScheduled, examined: true };
 }
 
-function supersededOf({ pr, armed }: { pr: QueuedPr; armed: boolean; }) {
+function supersededOf({ pr, armed }: ArmedPr): PrFinding | undefined {
   const blocking = supersedingGateVerdict({ armed, runs: pr.statusCheckRollup });
   return blocking.code === "SUPERSEDED" ? { number: pr.number, reason: blocking.reason } : undefined;
 }
 
-function isGreen({ pr, armed }: { pr: QueuedPr; armed: boolean; }): boolean {
+function isGreen({ pr, armed }: ArmedPr): boolean {
   return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate")) === SUCCESS;
 }
 
-function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runGit: (commandArguments: string[]) => { status: number; stdout: string; }; }) {
+function neverScheduledOf({ pr, now, runGit }: PrCheckInput): PrFinding | undefined {
   const headCommitAt = headCommittedAt(pr.headRefOid, runGit);
   const prAgeMs = headCommitAt ? now - Date.parse(headCommitAt) : 0;
   const checkRunCount = (pr.statusCheckRollup ?? []).length;
@@ -161,7 +161,7 @@ function neverScheduledOf({ pr, now, runGit }: { pr: QueuedPr; now: number; runG
   return scheduleVerdict.stalled ? { number: pr.number, reason: scheduleVerdict.reason } : undefined;
 }
 
-function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolean; now: number; runGit: (commandArguments: string[]) => { status: number; stdout: string; }; }) {
+function conflictingOf({ pr, armed, now, runGit }: ArmedPrCheckInput): ConflictFinding | undefined {
   const ageMs = armed && pr.autoMergeRequest ? now - Date.parse(pr.autoMergeRequest.enabledAt) : 0;
   const { conflict, files } = mergeTreeConflict("origin/main", pr.headRefOid, runGit);
   const verdict = stalledVerdict({ armed, gateConclusion: newestConclusion(pr.statusCheckRollup, "gate"), conflict, ageMs });
@@ -196,23 +196,23 @@ function conflictingOf({ pr, armed, now, runGit }: { pr: QueuedPr; armed: boolea
  */
 export function neverScheduledVerdict({
   isDraft, ageMs, checkRunCount, thresholdMs = DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS,
-}: { isDraft: boolean; ageMs: number; checkRunCount: number; thresholdMs?: number; }): { stalled: boolean; code: string; reason: string; } {
+}: NeverScheduledInput): StallVerdict {
   if (isDraft) {
     return { stalled: false, code: "DRAFT", reason: "draft -- not yet asking for a run" };
   }
-  if (checkRunCount > 0) return hasRunsVerdict(checkRunCount);
+  if (checkRunCount > 0) return scheduledRunsVerdict(checkRunCount);
   if (ageMs < thresholdMs) return tooRecentVerdict({ ageMs, thresholdMs });
   return unscheduledVerdict(ageMs);
 }
 
-function hasRunsVerdict(checkRunCount: number): { stalled: boolean; code: string; reason: string; } {
+function scheduledRunsVerdict(checkRunCount: number): StallVerdict {
   return {
     stalled: false, code: "HAS_RUNS",
     reason: `${checkRunCount} check run(s) on this head -- GitHub scheduled something, whatever it concluded`,
   };
 }
 
-function tooRecentVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: number; }): { stalled: boolean; code: string; reason: string; } {
+function tooRecentVerdict({ ageMs, thresholdMs }: AgeAgainstThreshold): StallVerdict {
   return {
     stalled: false, code: "TOO_RECENT",
     reason: `no check runs yet, but only ${Math.round(ageMs / 1000)}s old -- below the `
@@ -220,7 +220,7 @@ function tooRecentVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: 
   };
 }
 
-function unscheduledVerdict(ageMs: number): { stalled: boolean; code: string; reason: string; } {
+function unscheduledVerdict(ageMs: number): StallVerdict {
   return {
     stalled: true, code: "NEVER_SCHEDULED",
     reason: `open, not draft, ${Math.round(ageMs / 60000)}m old with zero check runs on its head -- `
@@ -238,7 +238,7 @@ function unscheduledVerdict(ageMs: number): { stalled: boolean; code: string; re
  * @param given.runs the check runs on the PR's head, or null for none
  * @returns the verdict's code and the reason for it
  */
-export function supersedingGateVerdict({ armed, runs }: { armed: boolean; runs: CheckRun[] | null | undefined; }): { code: "NOT_ARMED" | "NO_GATE" | "RUNNING" | "GREEN" | "RED" | "UNORDERED" | "SUPERSEDED"; reason: string; } {
+export function supersedingGateVerdict({ armed, runs }: GateRunsInput): SupersedingGateVerdict {
   if (!armed) return { code: "NOT_ARMED", reason: "not armed -- not this check's concern" };
   const newest = newestRun(runs, "gate");
   if (!newest) return { code: "NO_GATE", reason: "no gate run on this head" };
@@ -248,7 +248,8 @@ export function supersedingGateVerdict({ armed, runs }: { armed: boolean; runs: 
   return failedGateVerdict({ runs, newest, conclusion });
 }
 
-function failedGateVerdict({ runs, newest, conclusion }: { runs: CheckRun[] | null | undefined; newest: CheckRun; conclusion: string; }): { code: "RED" | "UNORDERED" | "SUPERSEDED"; reason: string; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- runs may be null, and a destructuring default only replaces undefined
+function failedGateVerdict({ runs, newest, conclusion }: FailedGateInput): FailedGateVerdict {
   const succeeded = (runs ?? []).find((run) => run !== newest && run?.name === "gate"
     && normaliseConclusion(run.conclusion) === SUCCESS);
   if (!succeeded) {
@@ -258,7 +259,7 @@ function failedGateVerdict({ runs, newest, conclusion }: { runs: CheckRun[] | nu
   return supersessionVerdict({ newest, succeeded, conclusion });
 }
 
-function supersessionVerdict({ newest, succeeded, conclusion }: { newest: CheckRun; succeeded: CheckRun; conclusion: string; }): { code: "UNORDERED" | "SUPERSEDED"; reason: string; } {
+function supersessionVerdict({ newest, succeeded, conclusion }: SupersessionInput): SupersessionVerdict {
   const [newestId, succeededId] = [workflowRunIdOf(newest), workflowRunIdOf(succeeded)];
   if (newestId === null || succeededId === null || newestId <= succeededId) {
     return { code: "UNORDERED", reason: `the newest gate by time concluded ${conclusion} after a gate on this head `
@@ -275,7 +276,7 @@ function runGitForReal(commandArguments: string[]) {
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: sandboxGitEnvironment() });
     return { status: 0, stdout };
   } catch (error) {
-    const failure = (error as { status?: number, stdout?: string });
+    const failure = (error as FailedGitCall);
     return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
   }
 }
@@ -296,7 +297,7 @@ function runGitForReal(commandArguments: string[]) {
  * @param runGit runs git and returns its status and stdout
  * @returns the commit's committer date, or null when git could not answer
  */
-export function headCommittedAt(headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout?: string; }): string | null {
+export function headCommittedAt(headSha: string, runGit: HeadDateRunner): string | null {
   const result = runGit(["log", "-1", "--format=%cI", headSha]);
   if (result.status !== 0) return null;
   const value = (result.stdout ?? "").trim();
@@ -312,7 +313,7 @@ export function headCommittedAt(headSha: string, runGit: (commandArguments: stri
  * @param runGit runs git and returns its status and stdout; a test supplies captured output
  * @returns whether the merge conflicts, and the conflicting paths
  */
-export function mergeTreeConflict(base: string, headSha: string, runGit: (commandArguments: string[]) => { status: number; stdout: string; }): { conflict: boolean; files: string[]; } {
+export function mergeTreeConflict(base: string, headSha: string, runGit: GitRunner): MergeTreeConflict {
   const { status, stdout } = runGit(["merge-tree", "--write-tree", "--name-only", base, headSha]);
   if (status === 0) return { conflict: false, files: [] };
   const [fileSection = ""] = stdout.split("\n\n", 1);
@@ -332,26 +333,23 @@ export function mergeTreeConflict(base: string, headSha: string, runGit: (comman
  * @returns whether the PR is stalled, with its code and reason
  */
 export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict, ageMs,
-  thresholdMs = DEFAULT_STALL_THRESHOLD_MS }: {
-        armed: boolean; gateConclusion: string | null; conflict: boolean; ageMs: number;
-        thresholdMs?: number;
-    }): { stalled: boolean; code: string; reason: string; } {
-  const gateConclusion = normaliseConclusion(rawConclusion);
+  thresholdMs = DEFAULT_STALL_THRESHOLD_MS }: StalledInput): StallVerdict {
   if (!armed) return { stalled: false, code: "NOT_ARMED", reason: "not armed for auto-merge -- not this check's concern" };
+  const gateConclusion = normaliseConclusion(rawConclusion);
   if (gateConclusion !== SUCCESS) return waitingVerdict(gateConclusion);
   if (!conflict) return { stalled: false, code: "HEALTHY", reason: "armed, green, no conflict -- waiting its turn" };
   return conflictVerdict({ ageMs, thresholdMs });
 }
 
-function waitingVerdict(gateConclusion: string | null): { stalled: boolean; code: string; reason: string; } {
+function waitingVerdict(gateConclusion: string | null): StallVerdict {
   return {
     stalled: false, code: "WAITING",
-    reason: `gate has not concluded SUCCESS (${gateConclusion ?? "no conclusion yet"}) -- healthy, still `
+    reason: `gate has not concluded SUCCESS (${gateConclusion === null ? "no conclusion yet" : gateConclusion}) -- healthy, still `
       + "running or not yet checked",
   };
 }
 
-function conflictVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: number; }): { stalled: boolean; code: string; reason: string; } {
+function conflictVerdict({ ageMs, thresholdMs }: AgeAgainstThreshold): StallVerdict {
   if (ageMs < thresholdMs) return {
     stalled: false, code: "TOO_RECENT",
     reason: `conflict detected but only armed ${Math.round(ageMs / 60000)}m ago -- below the `
@@ -372,23 +370,23 @@ function conflictVerdict({ ageMs, thresholdMs }: { ageMs: number; thresholdMs: n
  * @param sinks.superseded the PR numbers blocked by a superseding gate
  * @param sinks.neverScheduled the PR numbers GitHub never scheduled a run for
  */
-function reportExaminedPr(result: ReturnType<typeof examinePr>, sinks: { stalled: number[]; superseded: number[]; neverScheduled: number[]; }) {
+function reportExaminedPr(result: ExamineResult, sinks: FindingSinks) {
   if (result.superseded) reportBlocked(result.superseded, sinks.superseded);
   if (result.neverScheduled) reportNeverScheduled(result.neverScheduled, sinks.neverScheduled);
   if (result.conflicting) reportStalled(result.conflicting, sinks.stalled);
 }
 
-function reportBlocked(blocked: { number: number; reason: string; }, numbers: number[]) {
+function reportBlocked(blocked: PrFinding, numbers: number[]) {
   console.log(`#${blocked.number} BLOCKED -- ${blocked.reason}`);
   numbers.push(blocked.number);
 }
 
-function reportNeverScheduled(flagged: { number: number; reason: string; }, numbers: number[]) {
+function reportNeverScheduled(flagged: PrFinding, numbers: number[]) {
   console.log(`#${flagged.number} NEVER_SCHEDULED -- ${flagged.reason}`);
   numbers.push(flagged.number);
 }
 
-function reportStalled(stalled: { number: number; reason: string; files: string[]; }, numbers: number[]) {
+function reportStalled(stalled: ConflictFinding, numbers: number[]) {
   console.log(`#${stalled.number} STALLED -- ${stalled.reason}`);
   console.log(`  conflicting: ${stalled.files.join(", ")}`);
   numbers.push(stalled.number);

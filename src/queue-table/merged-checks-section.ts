@@ -1,6 +1,8 @@
 /**
  * Section 4 of the queue table: the checks that were not green on the last commits on main, counted by name, and how each one reads.
  */
+import type { SectionReading } from "./index.types.ts";
+import type { CheckConclusion, CheckRunResult, MergedCommit, MergeStamp, NonSuccessTally } from "./merged-checks-section.types.ts";
 
 /**
  * SUCCESS, SKIPPED and NEUTRAL are not red, because `gate`'s own loop treats skipped as success, or every path-filtered job would read as a failure.
@@ -15,7 +17,7 @@ export const NOT_RED = ["SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", ""];
  * @param required the required check names on main, or null when they could not be read
  * @returns the section's lines, and whether it is incomplete
  */
-export function renderMergedChecks(merged: any[] | null, required: string[] | null): { lines: string[]; incomplete: boolean; } {
+export function renderMergedChecks(merged: any[] | null, required: string[] | null): SectionReading {
   if (!merged) return { lines: ["   ? could not list merged PRs"], incomplete: true };
   const since = windowOf(merged);
   const isTimesMissing = merged.length > 0 && since === null;
@@ -30,7 +32,7 @@ export function renderMergedChecks(merged: any[] | null, required: string[] | nu
 
 function nameLines(byName: Map<string, (number | null)[]>, total: number, required: string[] | null): string[] {
   return [...byName]
-    .sort((a, b) => b[1].length - a[1].length)
+    .toSorted((a, b) => b[1].length - a[1].length)
     .map(([name, prsWith]) => `   ${name.padEnd(18)} ${prsWith.length} of ${total}  `
       + `(#${prsWith.slice(0, 6).join(", #")}${prsWith.length > 6 ? ", ..." : ""})${blockingWord(name, required)}`);
 }
@@ -44,9 +46,9 @@ function blockingWord(name: string, required: string[] | null): string {
  * The window these merged PRs span: the oldest merge time among them.
  * @param merged the merged PRs, each with its merge time
  */
-export function windowOf(merged: { mergedAt?: string | null; }[]) {
-  const stamps = merged.map((pr) => pr.mergedAt).filter((t: any) => typeof t === "string");
-  return stamps.length === 0 ? null : stamps.sort()[0];
+export function windowOf(merged: MergeStamp[]) {
+  const stamps = merged.map((pr) => pr.mergedAt).filter((t): t is string => typeof t === "string");
+  return stamps.length === 0 ? null : stamps.toSorted((a, b) => (a < b ? -1 : Number(a > b)))[0];
 }
 
 /**
@@ -55,17 +57,27 @@ export function windowOf(merged: { mergedAt?: string | null; }[]) {
  * A commit's `number` is null when nothing merged it. A direct push to main is still red, and it is exactly what this section exists to surface, so it is carried rather than dropped.
  * @param merged the merged commits on main, each with its PR number and its check runs, or null when they could not be read
  */
-export function nonSuccessByName(merged: { number: number | null; sha?: string; checks: { name: string; conclusion: string; }[] | null; }[]): { byName: Map<string, (number | null)[]>; unreadable: (number | null)[]; } {
-  const byName = new Map();
-  const unreadable = [];
+export function nonSuccessByName(merged: MergedCommit[]): NonSuccessTally {
+  const byName = new Map<string, (number | null)[]>();
+  const unreadable: (number | null)[] = [];
   for (const pr of merged) {
-    if (pr.checks === null) { unreadable.push(pr.number); continue; }
-    pr.checks.filter(isRed).forEach((check) => {
-      if (!byName.has(check.name)) byName.set(check.name, []);
-      byName.get(check.name).push(pr.number);
-    });
+    if (pr.checks === null) unreadable.push(pr.number);
+    else recordRedChecks(byName, pr.number, pr.checks);
   }
   return { byName, unreadable };
+}
+
+/**
+ * Adds the PR number under each red check's name, so each name lists the PRs it was red on.
+ * @param byName the PR numbers by check name, updated in place
+ * @param number the PR whose checks these are, or null when nothing merged it
+ * @param checks the PR's check runs
+ */
+function recordRedChecks(byName: Map<string, (number | null)[]>, number: number | null, checks: CheckRunResult[]): void {
+  const red = checks.filter(isRed);
+  for (const check of red) {
+    byName.set(check.name, [...(byName.get(check.name) ?? []), number]);
+  }
 }
 
 /**
@@ -73,6 +85,6 @@ export function nonSuccessByName(merged: { number: number | null; sha?: string; 
  * @param check the check run, with its conclusion
  * @param check.conclusion the conclusion the check run reached, or null while it is in flight
  */
-export function isRed(check: { conclusion?: string | null; }) {
+export function isRed(check: CheckConclusion) {
   return !NOT_RED.includes((check.conclusion ?? "").toUpperCase());
 }

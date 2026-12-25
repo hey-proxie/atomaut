@@ -26,6 +26,10 @@ export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
 import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
 import type { StaleClaim } from "../ready-label-audit/dead-claims.ts";
+import type {
+  AuditCheck, AuditCheckInput, AuditResult, AuditTrackerInput, BranchAgeLine, CommandRunner, CredentialGapInput, FailedCheck,
+  AuditOptions, PartialAudit, RefusalInput, RunCheckInput, SkippedCheckInput, TrackerDeclaration, CheckGaps,
+} from "./ready-label-audit.types.ts";
 import {  reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
 export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
 export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
@@ -48,7 +52,7 @@ export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrell
  * @param command the program to run
  * @param commandArguments its arguments
  */
-const defaultRun: (command: string, commandArguments: string[]) => string = (command, commandArguments): string => execFileSync(command, commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
+const defaultRun: CommandRunner = (command, commandArguments): string => execFileSync(command, commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** Reports the claims nobody is working. Returns the count, so the caller decides severity. */
 function reportDeadClaims() {
@@ -110,7 +114,7 @@ function branchAges(numbers: number[], run: typeof defaultRun): Map<number, numb
  * @param given.now the current time, in unix seconds
  * @param given.numbers the row numbers to look for
  */
-function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: { line: string; now: number; numbers: number[]; }): void {
+function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: BranchAgeLine): void {
   const [name, when] = line.trim().split(/\s+/, 2);
   if (!name || !when) return;
   const match = /-(\d+)$/.exec(name);
@@ -127,7 +131,7 @@ function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: { li
  * `state labels` exists because a row can carry other labels and still have no state; `half-promoted rows` is the opposite defect to `rows no cause can reach`.
  * `unclaimable ready rows` catches a ready row whose template a claim would refuse, and `status vs ready label` is the only check that compares a label with the board Status.
  */
-export const CHECKS: [string, () => number][] = [
+export const CHECKS: AuditCheck[] = [
   ["open issues", reportMutexViolations],
   ["hand claims", reportHandClaims],
   ["labelless rows", reportLabelless],
@@ -186,7 +190,7 @@ function main() {
  * @param given.notRun the checks that could not run for the named credential gap
  * @param given.total how many checks were asked
  */
-function reportPartialAudit({ refused, notRun, total }: { refused: string[]; notRun: string[]; total: number; }): void {
+function reportPartialAudit({ refused, notRun, total }: PartialAudit): void {
   const partial = refused.length + notRun.length;
   if (partial > 0) {
     process.stderr.write(`\n${partial} of ${total} check(s) did not answer -- ${partialClauses({ refused, notRun }).join("; ")}. `
@@ -201,7 +205,7 @@ function reportPartialAudit({ refused, notRun, total }: { refused: string[]; not
  * @param given.refused the checks that refused for an unexplained reason
  * @param given.notRun the checks that could not run for the named credential gap
  */
-function partialClauses({ refused, notRun }: { refused: string[]; notRun: string[]; }): string[] {
+function partialClauses({ refused, notRun }: CheckGaps): string[] {
   const clauses: string[] = [];
   if (notRun.length > 0) {
     clauses.push(`${notRun.length} could not run for #546's one named, ungrantable credential gap: `
@@ -231,7 +235,7 @@ function reportSkippedChecks(skipped: string[]): void {
  * @param options the checks to run
  * @param options.checks the checks to run, `CHECKS` by default
  */
-export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { checks?: [string, () => number][]; } = {}): { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; } {
+export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: AuditOptions = {}): AuditResult {
   const isSeveral = scopes.length > 1;
   const result: AuditResult = { findings: 0, refused: [], notRun: [], skipped: [], total: checks.length * scopes.length };
   for (const [position, scope] of scopes.entries()) {
@@ -239,8 +243,6 @@ export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { check
   }
   return result;
 }
-
-type AuditResult = { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; };
 
 /**
  * Runs every check of one tracker, under its heading when the run has several trackers.
@@ -251,13 +253,13 @@ type AuditResult = { findings: number; refused: string[]; notRun: string[]; skip
  * @param given.checks the checks to run
  * @param given.result the run's outcome, updated in place
  */
-function auditTracker({ position, scope, several, checks, result }: { position: number; scope: AuditScope; several: boolean; checks: [string, () => number][]; result: AuditResult; }): number {
+function auditTracker({ position, scope, several, checks, result }: AuditTrackerInput): number {
   const suffix = several || scope.key !== "" ? ` (${scope.key === "" ? scope.repo : scope.key})` : "";
   if (several) process.stdout.write(`${position > 0 ? "\n" : ""}== tracker ${scope.key === "" ? "(primary)" : scope.key} -- ${scope.repo} ==\n`);
   let findings = 0;
-  checks.forEach(([what, check], index) => {
+  for (const [index, [what, check]] of checks.entries()) {
     findings += auditCheck({ what, check, index, scope, suffix, result });
-  });
+  }
   return findings;
 }
 
@@ -272,7 +274,7 @@ function auditTracker({ position, scope, several, checks, result }: { position: 
  * @param given.result the run's outcome, whose lists are updated in place
  * @returns the findings this check reported
  */
-function auditCheck({ what, check, index, scope, suffix, result }: { what: string; check: () => number; index: number; scope: AuditScope; suffix: string; result: AuditResult; }): number {
+function auditCheck({ what, check, index, scope, suffix, result }: AuditCheckInput): number {
   if (index > 0) process.stdout.write("\n");
   const reason = scope.key === "" ? undefined : PRIMARY_ONLY.get(what);
   if (reason !== undefined) {
@@ -289,7 +291,7 @@ function auditCheck({ what, check, index, scope, suffix, result }: { what: strin
  * @param given.reason why the check is not run
  * @param given.result the run's outcome, updated in place
  */
-function skipCheck({ label, reason, result }: { label: string; reason: string; result: AuditResult; }): void {
+function skipCheck({ label, reason, result }: SkippedCheckInput): void {
   process.stdout.write(`NOT RUN  ${label}: ${reason}\n`);
   result.skipped.push(label);
 }
@@ -303,7 +305,7 @@ function skipCheck({ label, reason, result }: { label: string; reason: string; r
  * @param given.refused the list that unexplained failures join
  * @param given.notRun the list that the named credential gap joins
  */
-function runCheck({ what, check, refused, notRun = [] }: { what: string; check: () => number; refused: string[]; notRun?: string[]; }): number {
+function runCheck({ what, check, refused, notRun = [] }: RunCheckInput): number {
   try {
     return check();
   } catch (error) {
@@ -320,7 +322,7 @@ function runCheck({ what, check, refused, notRun = [] }: { what: string; check: 
  * @param given.refused the list that unexplained failures join
  * @param given.notRun the list that the named credential gap joins
  */
-function recordFailure({ what, message, refused, notRun }: { what: string; message: string; refused: string[]; notRun: string[]; }): void {
+function recordFailure({ what, message, refused, notRun }: FailedCheck): void {
   if (isProjectsCredentialGap(message)) {
     noteCredentialGap({ what, message, notRun });
   } else {
@@ -335,7 +337,7 @@ function recordFailure({ what, message, refused, notRun }: { what: string; messa
  * @param given.message the error's message
  * @param given.notRun the list that the named credential gap joins
  */
-function noteCredentialGap({ what, message, notRun }: { what: string; message: string; notRun: string[]; }): void {
+function noteCredentialGap({ what, message, notRun }: CredentialGapInput): void {
   process.stderr.write(`NOT RUN ${what}: ${message} -- a named credential is absent (#546); only a `
     + "human can widen it, so this is counted apart from a genuine refusal.\n");
   notRun.push(what);
@@ -348,7 +350,7 @@ function noteCredentialGap({ what, message, notRun }: { what: string; message: s
  * @param given.message the error's message
  * @param given.refused the list that unexplained failures join
  */
-function noteRefusal({ what, message, refused }: { what: string; message: string; refused: string[]; }): void {
+function noteRefusal({ what, message, refused }: RefusalInput): void {
   process.stderr.write(`COULD NOT AUDIT ${what}: ${message}\n`);
   refused.push(what);
 }
@@ -369,7 +371,7 @@ function isProjectsCredentialGap(message: string): boolean {
  * @param declaration.tracker the trackers, each with `key` and `repo`
  * @param declaration.code the code repositories, each with `key` and `repo`
  */
-export function trackersOf(declaration: { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; } = homeProjectDeclaration()): AuditScope[] {
+export function trackersOf(declaration: TrackerDeclaration = homeProjectDeclaration()): AuditScope[] {
   return declaration.tracker.map(({ key, repo }) => ({ key, repo, codeRepo: declaration.code.find((code) => code.key === key)?.repo ?? repo }));
 }
 

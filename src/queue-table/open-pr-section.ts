@@ -1,23 +1,20 @@
 /**
  * Sections 2 and 3 of the queue table: each open PR with its counted `behind`, its arm state and its holds, and the PRs that are stalled or absorbed.
  */
+import type { SectionReading } from "./index.types.ts";
+import type { ArmedRow, OpenPrRow } from "./open-pr-section.types.ts";
 
 /**
  * A held PR is unarmed by decision, so HELD outranks UNARMED. Held-and-armed keeps its own word, since the label says stop and auto-merge says go, the pair the hold exists to prevent.
  * @param prs the open PRs, or null when they could not be listed
  * @returns the section's lines, and whether it is incomplete
  */
-export function renderOpenPRs(prs: any[] | null): { lines: string[]; incomplete: boolean; } {
+export function renderOpenPRs(prs: any[] | null): SectionReading {
   if (!prs) return { lines: ["   ? could not list open PRs"], incomplete: true };
   if (prs.length === 0) return { lines: ["   none open"], incomplete: false };
   const lines = prs.map((row) => openPrLine(row));
   return { lines, incomplete: prs.some((r) => r.behind === null || r.red === null || r.armed === null) };
 }
-
-type OpenPrRow = {
-  number: number; owner: string; behind: number | null; red: string[] | null;
-  armed: boolean | null; holders: string[]; queue?: { position?: number; } | null;
-};
 
 function openPrLine(row: OpenPrRow): string {
   const behind = row.behind === null ? "?" : String(row.behind);
@@ -34,7 +31,7 @@ function openPrLine(row: OpenPrRow): string {
  * @param row.armed whether auto-merge is armed, or null when that could not be read
  * @param row.queue the PR's merge-queue reading, if any
  */
-export function armedWord(row: { armed: boolean | null; queue?: { position?: number; } | null; }) {
+export function armedWord(row: ArmedRow) {
   if (row.armed === null) return "armed? ";
   if (!row.armed) return "UNARMED";
   return row.queue ? `QUEUED(${row.queue.position ?? "?"})` : "armed  ";

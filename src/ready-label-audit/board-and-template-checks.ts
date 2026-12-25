@@ -7,6 +7,7 @@ import { READY_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { fetchOpenIssuesChecked, fetchReadyRowsWithBodies, rowName } from "./tracker-walk.ts";
 import type { LabelledIssue, ReadyRowWithBody } from "./tracker-walk.ts";
+import type { BoardItemStatus, StatusLabelDisagreement, UnclaimableReadyRow } from "./board-and-template-checks.types.ts";
 
 /**
  * The Project Status option that says the same thing as the `ready` label, the name `row-file.ts` writes on a promotion.
@@ -90,14 +91,16 @@ function promoteCommand(number: number) {
  * @param issues the open issues, as `fetchOpenIssuesChecked` returns them
  * @param boardItems the Project board's items, each with its issue number and Status
  */
-function statusLabelDisagreements(issues: LabelledIssue[], boardItems: Array<{ number: number | null; status: string | null; }>): Array<{ number: number; title: string; status: string; labels: string[]; kind: string; }> {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- either list can be null from a refused read, and a default parameter only replaces undefined
+function statusLabelDisagreements(issues: LabelledIssue[], boardItems: BoardItemStatus[]): StatusLabelDisagreement[] {
   const openByNumber = new Map((issues ?? []).map((i) => [Number(i.number), i]));
-  const found: ReturnType<typeof statusLabelDisagreements> = [];
-  for (const { number, status } of boardItems ?? []) {
+  const found: StatusLabelDisagreement[] = [];
+  const items = boardItems ?? [];
+  for (const { number, status } of items) {
     const row = statusLabelRowFor(number === null ? undefined : openByNumber.get(number), status);
     if (row !== null) found.push(row);
   }
-  return found.sort((a, b) => a.number - b.number);
+  return found.toSorted((a, b) => a.number - b.number);
 }
 
 function statusLabelRowFor(issue: LabelledIssue | undefined, status: string | null) {
@@ -162,15 +165,23 @@ function warnUnclaimableReadyRows(count: number) {
  * It is its own population, not folded into the mutex or debris checks, because its remedy is adding a section, not removing a label.
  * @param rows the open `ready` rows, with their bodies
  */
-function unclaimableReadyRows(rows: ReadyRowWithBody[]): Array<{ number: number; title: string; missing: string[]; reason: string; }> {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- rows can be null from a refused read, and a default parameter only replaces undefined
+function unclaimableReadyRows(rows: ReadyRowWithBody[]): UnclaimableReadyRow[] {
   return (rows ?? [])
     .filter((row) => (row.labels ?? []).includes(READY_LABEL))
-    .flatMap((row) => {
-      const number = Number(row.number);
-      const reason = templateFieldsReason(row.body ?? "", number);
-      if (reason === null) return [];
-      return [{ number, title: String(row.title ?? ""), missing: missingTemplateFields(row.body ?? ""), reason }];
-    });
+    .map(unclaimableRowOf)
+    .filter((found) => found !== null);
+}
+
+/**
+ * The reason a `ready` row fails the template, with the sections it lacks, or null when it passes.
+ * @param row the open `ready` row, with its body
+ */
+function unclaimableRowOf(row: ReadyRowWithBody): UnclaimableReadyRow | null {
+  const number = Number(row.number);
+  const reason = templateFieldsReason(row.body ?? "", number);
+  if (reason === null) return null;
+  return { number, title: String(row.title ?? ""), missing: missingTemplateFields(row.body ?? ""), reason };
 }
 
 /**

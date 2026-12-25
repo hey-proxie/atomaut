@@ -3,8 +3,8 @@
  */
 import type { Pool } from "../gh/api-pool.ts";
 import { REPO } from "../project/project-identity.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
+import type { ApiBudget, ApiBudgetOptions } from "./api-budget-reading.types.ts";
 
 /**
  * The API budget this table is spending, and what is left, read from the response headers. `gh api rate_limit` reports zero used for these tokens, and core and GraphQL are separate pools, both shared across every session of the same user, so a table reading one pool reports a healthy budget during an outage of the other.
@@ -13,7 +13,7 @@ import { rows } from "../plugins/rows.ts";
  * @param given the options
  * @param given.run returns a `gh ... -i` call's raw output, and throws with the response on `error.stdout` when gh exits non-zero, as `execFileSync` does
  */
-export function apiBudget({ run }: { run?: RowsRun; } = {}): { core: Pool | null; graphql: Pool | null; } | null {
+export function apiBudget({ run }: ApiBudgetOptions = {}): ApiBudget | null {
   if (typeof run !== "function") {
     throw new TypeError("apiBudget: no run given -- it is required, because a defaulted one is two live gh calls "
       + "(#1405: render() reached them on every run of queue-table.test.ts, 24 calls a run).");
@@ -30,7 +30,7 @@ export function apiBudget({ run }: { run?: RowsRun; } = {}): { core: Pool | null
  * @param spent how many `gh` calls this table itself made
  * @returns the budget's lines, joined with newlines
  */
-export function renderBudget(budget: { core: Pool | null; graphql: Pool | null; } | null, spent: number): string {
+export function renderBudget(budget: ApiBudget | null, spent: number): string {
   if (budget === null) return `   api budget: could not read either pool (this table spent ${spent} call(s))`;
   const lines = [`   api budget: ${poolText("core", budget.core)}   ${poolText("graphql", budget.graphql)}`
     + `   this table spent ${spent}`];
