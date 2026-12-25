@@ -173,7 +173,7 @@ const NOT_RUNNING = 3;
  * @param options.moveDeps a test's seams for the move of herdr
  * @returns the exit code
  */
-export async function main(argv: string[], dependencies: ServiceDependencies = defaultServiceDependencies(), { out = console, moveDeps }: MainOptions = {}): Promise<number> {
+export async function main(argv: string[], dependencies: ServiceDependencies, { out = console, moveDeps }: MainOptions = {}): Promise<number> {
   try {
     return await runAction(argv, { deps: dependencies, out, moveDeps });
   } catch (error) {

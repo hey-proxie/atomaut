@@ -32,7 +32,7 @@ const webhookHost = () => hostWith({ events: WEBHOOK });
 const pollHost = () => hostWith({ events: { source: "poll" } });
 const noEventsHost = () => hostWith({});
 
-const listed = (host: ReturnType<typeof hostWith>) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
+const listed = (host: ReturnType<typeof hostWith>) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
 const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT, { host, units: UNITS, projectUnitsDir: null }) ?? "";
 
 function assertReceiverNotShipped(name: string, host: ReturnType<typeof hostWith>, withReceiver: string[]) {

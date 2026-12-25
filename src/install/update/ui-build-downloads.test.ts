@@ -96,7 +96,7 @@ test("A11-191: a release before the marker installs as it always did: no request
 async function installedWithLateRelease() {
   const made = await shippingInstalledAt();
   shipRelease(made);
-  made.rig.release("0.3.0", "a fix", SHIPS);
+  made.rig.release("0.3.0", SHIPS);
   return made;
 }
 
@@ -107,7 +107,7 @@ async function installedWithLateRelease() {
  * @param parts.attach attaches a release's UI build, by its tag
  */
 function shipRelease({ rig, attach }: Pick<Awaited<ReturnType<typeof shipping>>, "rig" | "attach">): void {
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   attach("v0.2.0");
 }
 
@@ -140,7 +140,7 @@ function distributionFor(root: string, tag: string): string {
 /** `shipping()` with `version` installed and current, running from its folder; it ships a UI build, attached, when `ships` is true. */
 async function shippingInstalledAt({ ships = false }: ShippingOptions = {}) {
   const made = await shipping();
-  made.rig.release("0.1.0", "a fix", ships ? SHIPS : {});
+  made.rig.release("0.1.0", ships ? SHIPS : {});
   if (ships) made.attach("v0.1.0");
   didUpdate({ version: undefined, channel: "release" }, made.rig.deps());
   made.rig.runFromVersion("v0.1.0");
@@ -150,7 +150,7 @@ async function shippingInstalledAt({ ships = false }: ShippingOptions = {}) {
 test("A11-284: a release whose declared build is not attached yet is not released: the update stays on the current version without an error, restarts nothing, and moves once the build is attached", async () => {
   const { rig, server, attach } = await shippingInstalledAt();
   rig.states.ui = "running";
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   for (const record of [rig.installs, rig.restarted, rig.said, rig.statuses]) record.length = 0;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
@@ -183,7 +183,7 @@ test("A11-284: only the release whose build is late is skipped: the update moves
 test("A11-284: the walk stops at the installed version and never asks about it, and a release before the marker is released without a request", async () => {
   const { rig, server } = await shippingInstalledAt({ ships: true });
   const before = server.requests().length;
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual(server.requests().slice(before), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256"], "v0.2.0 is asked about, and the installed v0.1.0 is not");
   rig.release("0.3.0");
@@ -194,7 +194,7 @@ test("A11-284: the walk stops at the installed version and never asks about it, 
 
 test("A11-284: every 404 is not released, however long ago the tag was cut: the update stays put and exits 0 until the build is attached", async () => {
   const { rig, attach } = await shippingInstalledAt();
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   rig.state.now = Date.now() + 48 * 3600e3;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
@@ -230,7 +230,7 @@ test("A11-284: a probe that cannot tell (HTTP 503, no server) is not 'not releas
 
 async function assertBuildFailureKeepsCurrent(breakServer: (made: Awaited<ReturnType<typeof shipping>>) => void): Promise<void> {
   const made = await shippingInstalledAt();
-  made.rig.release("0.2.0", "a fix", SHIPS);
+  made.rig.release("0.2.0", SHIPS);
   breakServer(made);
   assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(error.message));
   assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
@@ -238,7 +238,7 @@ async function assertBuildFailureKeepsCurrent(breakServer: (made: Awaited<Return
 
 test("A11-284: a version named with --version is not walked: an unattached one is refused as before and current stays", async () => {
   const { rig } = await shippingInstalledAt();
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   rig.installs.length = 0;
   assert.throws(() => didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusal && /stays at v0\.1\.0, not moved to v0\.2\.0.*v0\.2\.0 has not attached its UI build yet \(CI attaches it a few minutes after the release\)/.test(error.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
@@ -248,7 +248,7 @@ test("A11-284: a version named with --version is not walked: an unattached one i
 
 test("A11-191: a checksum that does not match fails the move, leaves current where it was, and leaves no folder", async () => {
   const { rig, attach } = await shippingInstalledAt();
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   const { checksum } = attach("v0.2.0");
   writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.2.0.tar.gz\n`);
   assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), /because building it failed: UI build checksum failed: atomaut-ui-v0\.2\.0\.tar\.gz did not match its checksum, so it was not installed/);
@@ -299,7 +299,7 @@ const DOWNLOADS: readonly (readonly [string, (shipped: Awaited<ReturnType<typeof
 for (const [label, breakServer, message] of DOWNLOADS) {
   test(`A11-266: ${label} fails the update, naming the step and the error, and leaves current, the folders and the services alone`, async () => {
     const made = await shippingInstalledAt();
-    made.rig.release("0.2.0", "a fix", SHIPS);
+    made.rig.release("0.2.0", SHIPS);
     breakServer(made);
     made.rig.restarted.length = 0;
     assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusal && message.test(error.message));
@@ -319,7 +319,7 @@ test("A11-266: a nothing-newer update whose build is missing and whose server ca
 
 test("A11-266: a folder that is built and in place, but declares a UI build and has none, is never pointed at by current", async () => {
   const { rig } = await shippingInstalledAt();
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   const folder = versionDirectory(rig, "v0.2.0");
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "// atomaut 0.2.0\n");
@@ -344,7 +344,7 @@ test("A11-266: on macOS (launchd services, bsdtar), an update installs ui-build/
   rig.release("0.1.0");
   didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.runFromVersion("v0.1.0");
-  rig.release("0.2.0", "a fix", SHIPS);
+  rig.release("0.2.0", SHIPS);
   attach("v0.2.0");
   rig.said.length = 0;
   rig.restarted.length = 0;
@@ -380,7 +380,7 @@ test("A11-191 pinning: a folder a run still names keeps its own build across an 
 
 test("A11-191: the main channel has no Release, so it asks for nothing and says so", async () => {
   const { rig, server } = await shipping();
-  rig.release("0.1.0", "a fix", SHIPS);
+  rig.release("0.1.0", SHIPS);
   rig.onMain("a commit on main");
   assert.equal(didUpdate({ version: undefined, channel: "main" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), rig.mainName());

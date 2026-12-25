@@ -9,9 +9,6 @@ import type { PinnedPnpm, PnpmSearch } from "./pnpm.types.ts";
 /** The pnpm atomaut's releases are built with: `release.yml`'s `pnpm-version`. A test holds this, install.sh and CI to one value. */
 export const TOOL_PNPM_VERSION = "10.34.5";
 
-/** The three ways to reach the pinned pnpm, in the order they are tried. */
-export type PnpmRunner = "corepack beside node" | "corepack on PATH" | "npm exec";
-
 /** The commands that give a machine a runner, shown first on a Homebrew Node. Both are what the ticket (A11-185) names. */
 export const COREPACK_FIXES = ["brew install corepack", "npm install -g corepack"];
 

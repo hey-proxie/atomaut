@@ -151,7 +151,7 @@ test("A11-294: with no run starting, or a queue that cannot be read, the update 
 test("A11-294: `--force` applies at once: it waits for no start before it restarts", () => {
   const rig = installed({ states: { instance: "running", ui: "running" } });
   rig.state.starting = 1;
-  rig.release("0.11.0", "Breaking: the queue file moves");
+  rig.release("0.11.0", { summary: "Breaking: the queue file moves" });
   rig.restarted.length = 0;
   assert.equal(didUpdate({ version: undefined, channel: "release", force: true }, rig.deps()), true);
   assert.deepEqual([rig.state.pauses, rig.restarted], [[], ["instance", "ui"]]);

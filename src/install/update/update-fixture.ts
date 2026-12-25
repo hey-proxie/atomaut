@@ -194,7 +194,7 @@ export function stubServices(home: string, states: Partial<Record<ServiceName, S
 export function releaseRemote(world: ReleaseWorld) {
   const { root, work } = newRemote(world);
   let changelog = "# atomaut\n";
-  const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: ReleaseOptions = {}) => {
+  const release = (version: string, { summary = "a fix", shipsUiBuild = false, files = {} }: ReleaseOptions = {}) => {
     writeRelease({ work, version, files, shipsUiBuild });
     changelog = nextChangelog({ work, previous: changelog, version, summary });
     world.commit(work, `v${version}`);

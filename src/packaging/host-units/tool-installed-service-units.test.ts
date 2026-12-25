@@ -82,7 +82,7 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
   const timer = read("confidence-post.timer.in");
 
   assert.ok(TOOL_ENTRIES.includes("confidence-post.service.in") && TOOL_ENTRIES.includes("confidence-post.timer.in"));
-  const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-confidence-post.service") && listed.includes("a11ign-confidence-post.timer"), `the pair is shipped (${listed.join(", ")})`);
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
@@ -130,7 +130,7 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   assert.ok(TOOL_ENTRIES.includes("otel-receiver.service.in"));
   assert.ok(LONG_RUNNING_TEMPLATES.includes("otel-receiver.service.in"), "`enable --now` on the SERVICE is what starts it: no timer does");
   assert.ok(!TOOL_ENTRIES.includes("otel-receiver.timer.in"));
-  const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-otel-receiver.service"), "and `host:check` / `host:install` see it");
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 

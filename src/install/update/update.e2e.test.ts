@@ -18,7 +18,7 @@ test("a real update moves to the newest release from its tag with its UI build, 
   rig.release("0.1.0");
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   rig.runFromVersion("v0.1.0");
-  rig.release("0.2.0", "a fix", { shipsUiBuild: true });
+  rig.release("0.2.0", { shipsUiBuild: true });
   const distribution = join(rig.root, "dist");
   mkdirSync(distribution);
   writeFileSync(join(distribution, "index.html"), "<title>v0.2.0</title>\n");

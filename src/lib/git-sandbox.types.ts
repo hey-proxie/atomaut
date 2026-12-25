@@ -29,5 +29,8 @@ export type SandboxWorkflow = { concurrency?: { group?: string; "cancel-in-progr
 /** The test body that a sandbox is handed to run in. */
 export type SandboxBody<T> = (sandbox: GitSandbox) => T;
 
+/** The options of `withGitSandbox`: the folder the sandbox is made in, and how its removal runs. */
+export type GitSandboxOptions = { root?: string; plan?: RemovalPlan };
+
 /** The removal of one sandbox directory, as a single attempt. */
 export type RemoveDirectory = (directory: string) => void;

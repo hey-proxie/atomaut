@@ -25,7 +25,7 @@ test("node started through current has TOOL_ROOT = the version folder, and a uni
   const rig = installedAtFirst();
   didUpdate({ version: undefined, channel: "release" }, rig.deps());
   const real = readFileSync(fileURLToPath(new URL("../paths.ts", import.meta.url)), "utf8");
-  const expression = "export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));";
+  const expression = "const modulePath = fileURLToPath(import.meta.url);\nexport const TOOL_ROOT = dirname(dirname(dirname(modulePath)));";
   assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");
   const folder = join(rig.tool, "versions", "v0.2.0");
   mkdirSync(join(folder, "src", "install"), { recursive: true });

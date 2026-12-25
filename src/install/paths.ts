@@ -12,7 +12,8 @@ import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
  * The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`.
  * `install.sh` keeps each release under `<home>/tool`, so this is that release's folder.
  */
-export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const modulePath = fileURLToPath(import.meta.url);
+export const TOOL_ROOT = dirname(dirname(dirname(modulePath)));
 
 /**
  * The file onboard writes the host file's path into, so a shell with no `ATOMAUT_HOST` finds the same one.

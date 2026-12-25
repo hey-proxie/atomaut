@@ -52,7 +52,7 @@ const refusalField = (events: unknown) => {
 };
 /** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
 const exposureProvider = () => "tailscale";
-const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
+const listed = (events?: unknown) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
 const unitText = (name: string) => shippedUnitText(name, { host: hostWith(FUNNEL), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
 
 test("#5197: `events.tunnel` and `events.publicUrl` read back whole, and a host that names neither reads exactly as it did", () => {

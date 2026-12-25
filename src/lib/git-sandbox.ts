@@ -21,7 +21,7 @@
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { attempt } from "./attempt.ts";
-import type { RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
+import type { GitSandboxOptions, RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
 import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
@@ -47,10 +47,11 @@ const removeTree = (directory: string): void => rmSync(directory, { recursive: t
  * `withGitSandbox` from the toolchain, over a repository that never maintains itself and whose removal waits for a late writer.
  * `root` is the toolchain helper's own, and is left at its default unless a test points it at a decoy.
  * @param body the test's body, given the sandbox repository
- * @param root the folder the sandbox is made in; the toolchain helper's own unless a test points it at a decoy
- * @param plan how the removal runs, a seam for a test
+ * @param options the sandbox's seams
+ * @param options.root the folder the sandbox is made in; the toolchain helper's own unless a test points it at a decoy
+ * @param options.plan how the removal runs, a seam for a test
  */
-export function withGitSandbox<T>(body: SandboxBody<T>, root?: string, plan: RemovalPlan = {}): T {
+export function withGitSandbox<T>(body: SandboxBody<T>, { root, plan = {} }: GitSandboxOptions = {}): T {
   return toolchainWithGitSandbox(
     (sandbox) => {
       sandbox.run(["config", "maintenance.auto", "false"]);

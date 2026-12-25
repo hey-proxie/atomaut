@@ -113,13 +113,13 @@ function itemsMismatch(items: JsonSchema, values: readonly unknown[], path: stri
  */
 function objectMismatch(schema: JsonSchema, value: Record<string, unknown>, path: string): string | null {
   const { required, properties, additionalProperties } = schema;
-  const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !(key in value)) : undefined;
+  const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !Object.hasOwn(value, key)) : undefined;
   if (missing !== undefined) return `${path}.${missing}: required and missing`;
   const props = isRecord(properties) ? properties : {};
   for (const [key, sub] of Object.entries(props)) {
-    const bad = key in value ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
+    const bad = Object.hasOwn(value, key) ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
     if (bad !== null) return bad;
   }
-  const extra = additionalProperties === false ? Object.keys(value).find((key) => !(key in props)) : undefined;
+  const extra = additionalProperties === false ? Object.keys(value).find((key) => !Object.hasOwn(props, key)) : undefined;
   return extra === undefined ? null : `${path}.${extra}: not an allowed property`;
 }
