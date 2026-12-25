@@ -54,7 +54,7 @@ export type SweepOutcome = { failed: number[]; unsettled: Refusal[]; skipped: nu
  * It runs on each push to main, not on a schedule, because GitHub disables scheduled workflows after 60 days of inactivity.
  * Every line says SWEEP, so a sweep that does all the work shows that the pull_request trigger has degraded.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--window"], { entry: import.meta.url, command: "node packages/agent-org/src/close-rows-sweep.ts" });
   const repo = repoOrExit();
   const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
