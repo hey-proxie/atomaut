@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
+import { hostPrimaryCheckout, primaryToUpdate, type PrimaryToUpdateSeams } from "./checkout/primary-to-update.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
 import { statusPaths } from "./lib/status-paths.ts";
@@ -27,14 +27,31 @@ async function printDrift(): Promise<never> {
   return process.exit(0);
 }
 
-/** Move the primary `primaryToUpdate` names for this process, saying which one it was. */
-async function moveRequestedPrimary() {
-  const root = await primaryToUpdate({
-    argv: process.argv.slice(2), env: process.env, cwd: process.cwd(), readHost: readHostFile,
-    git: (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
-  });
+/** What the move of the requested primary reads and runs: what names the primary (`primaryToUpdate`), and in `moves`, `updatePrimary`'s options for the root named. */
+export type MoveSeams = Pick<PrimaryToUpdateSeams, "argv" | "env" | "cwd" | "git"> & { moves?: (root: string) => Parameters<typeof updatePrimary>[1] };
+
+/**
+ * Move the primary `primaryToUpdate` names, saying which one it was. The command hands it this process's own seams; `moves` is what a test moves it with.
+ *
+ * @param seams what names the primary and moves it
+ * @param seams.argv the command's arguments
+ * @param seams.env the environment the host file is named in
+ * @param seams.cwd the directory the command is run in
+ * @param seams.git asks which repository `cwd` is in
+ * @param seams.moves `updatePrimary`'s options for the root named; its own when not given
+ */
+export async function moveRequestedPrimary({ moves = () => ({}), ...seams }: MoveSeams = processSeams()) {
+  const root = await primaryToUpdate({ ...seams, readHost: readHostFile });
   console.log(`primary:update: ${root}`);
-  console.log(`primary checkout detached at origin/main (${updatePrimary(root)})`);
+  console.log(`primary checkout detached at origin/main (${updatePrimary(root, moves(root))})`);
+}
+
+/** This process's arguments, environment and directory, and the real git. */
+function processSeams(): MoveSeams {
+  return {
+    argv: process.argv.slice(2), env: process.env, cwd: process.cwd(),
+    git: (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+  };
 }
 
 /** The parsed JSON of the host file at `path`, or `null` when it is missing or does not parse. */

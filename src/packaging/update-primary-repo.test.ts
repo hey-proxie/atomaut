@@ -4,138 +4,51 @@
  * On agents, a ticket run's shell has no `ATOMAUT_HOST`, and the file imported `project-config.ts`, which resolves the project as it loads and threw
  * before the command read its argv. With `ATOMAUT_HOST` set it moved the host's primary project (a11y-witness) whatever repository it was run in, so
  * control's primary stayed stale.
+ *
+ * Which primary is moved is decided here, over an in-memory git (`update-primary-git-memory.test.support.ts`); the command itself is `update-primary-repo.e2e.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { primaryToUpdate } from "../update-primary.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { moveRequestedPrimary, primaryToUpdate } from "../update-primary.ts";
+import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE, type MemoryPrimary } from "./update-primary-git-memory.test.support.ts";
 
-const SCRIPT = fileURLToPath(new URL("../update-primary.ts", import.meta.url));
-
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-
-/** Builds the world, runs `body` in it, and removes it. */
-function inTwoPrimaries(body: (world: ReturnType<typeof twoPrimaries>) => void) {
-  const world = twoPrimaries();
-  try {
-    body(world);
-  } finally {
-    rmSync(world.base, { recursive: true, force: true });
-  }
+/** Runs the move with `argv` and `env` from the directory `cwd`, over the `witness` and `control` primaries, as the command does. */
+function move({ witness, control }: ReturnType<typeof twoPrimaries>, { cwd, argv = [], env }: { cwd: string; argv?: string[]; env: Record<string, string | undefined> }) {
+  const all = [witness, control];
+  const git = commonDirectoryGit({ primaries: new Map(all.map((p) => [p.primary, p.state])), worktrees: new Map(all.map((p) => [p.worktree, p.primary])) });
+  return moveRequestedPrimary({ argv, env, cwd, git, moves: (root) => ({ run: primaryGit(all.find((p) => p.primary === root)!.state), changed: () => [] }) });
 }
 
-/** Runs `body` with a fresh directory made from `prefix`, and removes it. */
-function inTempDir(prefix: string, body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  try {
-    body(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** Two primaries on one host, each behind its origin, a linked worktree of each, and the host file naming both (`witness` is its primary project). */
+/** Two primaries on one host, each behind its origin, a worktree of each, and the host file naming both (`witness` is its primary project). The folders are real, since the move reads them. */
 function twoPrimaries() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "primary-update-repo-")));
-  const witness = repositoryBehindItsOrigin(base, "witness");
-  const control = repositoryBehindItsOrigin(base, "control");
-  const worktreeOf = (primary: string, name: string) => {
-    const path = join(base, "worktrees", name);
-    git(primary, "worktree", "add", "-q", "--detach", path);
-    return path;
-  };
+  const base = realpathSync(tmpDir("primary-update-repo-"));
+  const [witness, control] = ["witness", "control"].map((name) => {
+    const primary = join(base, "repos", name);
+    mkdirSync(join(primary, ".git"), { recursive: true });
+    return { primary, worktree: join(base, "worktrees", name), state: primaryAtStale() };
+  }) as [Primary, Primary];
   const host = join(base, "host.json");
-  writeFileSync(host, JSON.stringify({ primary: "witness", projects: [{ id: "witness", checkout: witness.primary }],
-    clones: { witness: witness.primary, control: control.primary } }));
-  return { base, host, witness, control, controlWorktree: worktreeOf(control.primary, "control"), witnessWorktree: worktreeOf(witness.primary, "witness") };
+  writeFileSync(host, JSON.stringify({ primary: "witness", projects: [{ id: "witness", checkout: witness.primary }], clones: { witness: witness.primary, control: control.primary } }));
+  return { host, witness, control };
 }
 
-/** A bare origin named `name` under `base` with one commit on `main`, its primary clone, and then one more commit on the origin: the clone is one behind. */
-function repositoryBehindItsOrigin(base: string, name: string) {
-  const origin = join(base, `${name}.git`);
-  const primary = join(base, "repos", name);
-  const seed = join(base, "seed", name);
-  git(base, "init", "--bare", "-q", "-b", "main", origin);
-  mkdirSync(seed, { recursive: true });
-  git(seed, "init", "-q", "-b", "main");
-  git(seed, "config", "user.email", "t@example.com");
-  git(seed, "config", "user.name", "t");
-  writeFileSync(join(seed, "a.txt"), "1");
-  git(seed, "add", ".");
-  git(seed, "commit", "-q", "-m", "one");
-  git(seed, "remote", "add", "origin", origin);
-  git(seed, "push", "-q", "origin", "main");
-  git(base, "clone", "-q", origin, primary);
-  git(primary, "checkout", "-q", "--detach", "origin/main");
-  writeFileSync(join(seed, "a.txt"), "2");
-  git(seed, "commit", "-q", "-am", "two");
-  git(seed, "push", "-q", "origin", "main");
-  return { primary, newest: git(seed, "rev-parse", "HEAD"), stale: git(primary, "rev-parse", "HEAD") };
-}
+type Primary = { primary: string; worktree: string; state: MemoryPrimary };
 
-/** Runs the command with `args` in `cwd`, its environment the shell's with `env` laid over it (`undefined` removes a variable). */
-function run(cwd: string, args: string[], env: Record<string, string | undefined>) {
-  const child: Record<string, string | undefined> = { ...process.env, ...env };
-  for (const [key, value] of Object.entries(child)) if (value === undefined) delete child[key];
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env: child as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
-}
-
-test("a ticket run with no ATOMAUT_HOST updates the repository it is run in", () => {
-  inTwoPrimaries((world) => {
-    const result = run(world.controlWorktree, [], { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: world.host });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, new RegExp(`primary:update: ${world.control.primary}\\n`));
-    assert.match(result.stdout, /primary checkout detached at origin\/main \([0-9a-f]{40}\)/);
-    assert.equal(git(world.control.primary, "rev-parse", "HEAD"), world.control.newest, "control's primary is at control's origin/main");
-    assert.equal(git(world.witness.primary, "rev-parse", "HEAD"), world.witness.stale, "witness's primary, the host's primary project, did not move");
-  });
+test("two primaries on one host: running it in control updates control only, and with ATOMAUT_HOST naming the host too", async () => {
+  const world = twoPrimaries();
+  await move(world, { cwd: world.control.worktree, env: { ATOMAUT_HOST: world.host, ATOMAUT_TICKET_HOST: world.host } });
+  assert.equal(world.control.state.head, NEWEST);
+  assert.equal(world.witness.state.head, STALE);
 });
 
-test("two primaries on one host: running it in control updates control only, and with ATOMAUT_HOST naming the host too", () => {
-  inTwoPrimaries((world) => {
-    const result = run(world.controlWorktree, [], { ATOMAUT_HOST: world.host, ATOMAUT_TICKET_HOST: world.host });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(git(world.control.primary, "rev-parse", "HEAD"), world.control.newest);
-    assert.equal(git(world.witness.primary, "rev-parse", "HEAD"), world.witness.stale);
-  });
-});
-
-test("--repo=control from witness's worktree updates control only", () => {
-  inTwoPrimaries((world) => {
-    const result = run(world.witnessWorktree, ["--repo=control"], { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: world.host });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(git(world.control.primary, "rev-parse", "HEAD"), world.control.newest);
-    assert.equal(git(world.witness.primary, "rev-parse", "HEAD"), world.witness.stale);
-  });
-});
-
-test("an unknown --repo refuses, naming the host file and the names it holds, and moves nothing", () => {
-  inTwoPrimaries((world) => {
-    const result = run(world.controlWorktree, ["--repo=nope"], { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: world.host });
-    assert.notEqual(result.status, 0);
-    assert.ok(result.stderr.includes(world.host), result.stderr);
-    assert.match(result.stderr, /holds: witness, control/);
-    assert.equal(git(world.control.primary, "rev-parse", "HEAD"), world.control.stale);
-    assert.equal(git(world.witness.primary, "rev-parse", "HEAD"), world.witness.stale);
-  });
-});
-
-test("the module loads without a project: a bad flag is refused by the flag check, and the host-primary fallback is the project-config refusal", () => {
-  inTempDir("primary-update-outside-", (dir) => {
-    const outside = realpathSync(dir);
-    const env = { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: undefined };
-    const flag = run(outside, ["--nonsense"], env);
-    assert.equal(flag.status, 2, flag.stderr);
-    assert.match(flag.stderr, /unknown flag --nonsense/);
-    const fallback = run(outside, [], env);
-    assert.notEqual(fallback.status, 0);
-    assert.match(fallback.stderr, /ProjectDeclarationRefusal[^\n]*ATOMAUT_HOST/);
-  });
+test("--repo=control from witness's worktree updates control only", async () => {
+  const world = twoPrimaries();
+  await move(world, { cwd: world.witness.worktree, argv: ["--repo=control"], env: { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: world.host } });
+  assert.equal(world.control.state.head, NEWEST);
+  assert.equal(world.witness.state.head, STALE);
 });
 
 /** `primaryToUpdate` with git and the host file stubbed, `seams` laid over the defaults. */
