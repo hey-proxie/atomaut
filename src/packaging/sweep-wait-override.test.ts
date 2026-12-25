@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { confirmArmed, mergedMeanwhile, waitBetweenReads, SWEEP_WAIT_ENV, CONFIRM_ARMED_READS, CONFIRM_ARMED_WAIT_MS,
   MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS } from "../pulls/auto-arm-sweep.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import type { OverrideBody } from "./sweep-wait-override.types.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 /** Read from the paths, not through `host-units.ts`, which wants git history that the acceptance job does not have. */
@@ -29,8 +30,8 @@ function sleptBy(reread: typeof confirmArmed): number[] {
   return slept;
 }
 
-function withEnvironment<T>(value: string | undefined, body: () => T): T {
-  const before = overrideWaitEnv(value);
+function withEnvironment<T>(value: string | undefined, body: OverrideBody<T>): T {
+  const before = overrideWaitEnvironment(value);
   try { return body(); } finally {
     if (before === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = before;
   }
@@ -40,7 +41,7 @@ function withEnvironment<T>(value: string | undefined, body: () => T): T {
  * Sets the override to `value` (or unsets it when undefined) and returns the value it replaced.
  * @param value the new value of the override, or undefined to unset it
  */
-function overrideWaitEnv(value: string | undefined): string | undefined {
+function overrideWaitEnvironment(value: string | undefined): string | undefined {
   const before = process.env[SWEEP_WAIT_ENV];
   if (value === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = value;
   return before;
@@ -71,13 +72,13 @@ test("a value that is not a whole number of milliseconds is the real wait, never
 });
 
 /**
- * Every regular file under `dir`, recursively; a missing directory is empty.
- * @param dir the directory to walk
+ * Every regular file under `directory`, recursively; a missing directory is empty.
+ * @param directory the directory to walk
  */
-function filesUnder(dir: string): string[] {
+function filesUnder(directory: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-      entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]);
+    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? filesUnder(join(directory, entry.name)) : [join(directory, entry.name)]);
   } catch { return []; }
 }
 
@@ -103,24 +104,24 @@ test("nothing sets the override but the tests: no shipped unit, project unit, wo
   assert.deepEqual(namingTheOverride(sources), []);
 });
 
-function plantOverrideUnits(dir: string): void {
-  mkdirSync(join(dir, "units"));
-  writeFileSync(join(dir, "units", "a.service"), `[Service]\nEnvironment=${SWEEP_WAIT_ENV}=0\n`);
-  writeFileSync(join(dir, "clean.service"), "[Service]\nExecStart=/bin/true\n");
+function plantOverrideUnits(directory: string): void {
+  mkdirSync(join(directory, "units"));
+  writeFileSync(join(directory, "units", "a.service"), `[Service]\nEnvironment=${SWEEP_WAIT_ENV}=0\n`);
+  writeFileSync(join(directory, "clean.service"), "[Service]\nExecStart=/bin/true\n");
 }
 
 test("CONTROL: the scan notices the variable in a unit, and in a source, when one is planted", () => {
-  const dir = mkdtempSync(join(tmpdir(), "sweep-wait-3768-"));
+  const directory = mkdtempSync(join(tmpdir(), "sweep-wait-3768-"));
   try {
-    plantOverrideUnits(dir);
-    assert.deepEqual(namingTheOverride(filesUnder(dir)), [join(dir, "units", "a.service")]);
+    plantOverrideUnits(directory);
+    assert.deepEqual(namingTheOverride(filesUnder(directory)), [join(directory, "units", "a.service")]);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("the owner and this file name it, and every other file that does is a test: the discovery is real, not vacuous", () => {
-  const named = namingTheOverride(filesUnder(SRC)).map((file) => file.slice(SRC.length)).sort();
+  const named = namingTheOverride(filesUnder(SRC)).map((file) => file.slice(SRC.length)).toSorted((left, right) => Number(left > right) - Number(left < right));
   assert.ok(named.includes("pulls/auto-arm-sweep.ts") && named.includes("packaging/sweep-wait-override.test.ts"), "the owner and this file are found, so the walk reaches what it should");
   assert.deepEqual(named.filter((file) => file !== "pulls/auto-arm-sweep.ts" && !isTest(file)), [], "nothing else but a test names it");
 });
