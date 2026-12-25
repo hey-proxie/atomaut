@@ -5,5 +5,5 @@
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/decision-rounds/board-records-ask-nothing.test.ts src/ticket-mode/decisions/board-records.test.ts src/ticket-mode/decision-rounds/settled-by-approval.test.ts src/ticket-mode/pool/pool-answer.test.ts src/ticket-mode/checked-runs/sweep.test.ts src/ticket-mode/settings-view/settings-key-route.test.ts src/ticket-mode/decisions/start-anyway-route.test.ts src/ticket-mode/pool/pool-after-merge-move.test.ts src/ticket-mode/queue-store/history.test.ts src/ticket-mode/pool/sweep-preflight-and-start-waits.test.ts src/ticket-mode/pool/plan-stamps-and-replans.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/decision-rounds/board-records-ask-nothing.test.ts src/ticket-mode/decisions/board-records.test.ts src/ticket-mode/decision-rounds/settled-by-approval.test.ts src/ticket-mode/pool/pool-answer.test.ts src/ticket-mode/checked-runs/sweep.test.ts src/ticket-mode/settings-view/settings-key-route.test.ts src/ticket-mode/decisions/start-anyway-route.test.ts src/ticket-mode/pool/pool-after-merge-move.test.ts src/ticket-mode/queue-store/history.test.ts src/ticket-mode/pool/sweep-preflight-and-start-waits.test.ts src/ticket-mode/pool/plan-stamps-and-replans.test.ts
 ```
