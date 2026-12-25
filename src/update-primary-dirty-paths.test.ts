@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPrimaryDrift } from "./update-primary.ts";
 
-/** `git` as it answers for a primary with odd dirty names: NUL-separated when its `args` hold `-z`, else quoted and escaped by line. */
-const fakeRun = (args: string[]): string => {
-  if (args[0] === "rev-parse") return "sha\n";
-  if (args[0] === "rev-list") return "0\n";
-  return args.includes("-z")
+/** `git` as it answers for a primary with odd dirty names: NUL-separated when its `commandArguments` hold `-z`, else quoted and escaped by line. */
+const fakeRun = (commandArguments: string[]): string => {
+  if (commandArguments[0] === "rev-parse") return "sha\n";
+  if (commandArguments[0] === "rev-list") return "0\n";
+  return commandArguments.includes("-z")
     ? " M a file.ts\0 M café.ts\0R  new name.ts\0old name.ts\0"
     : ' M "a file.ts"\n M "caf\\303\\251.ts"\nR  "old name.ts" -> "new name.ts"\n';
 };

@@ -18,7 +18,8 @@ import { changedFiles } from "./lib/changed-files.ts";
 import { statusPaths } from "./lib/status-paths.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 
-export { primaryToUpdate };
+export { primaryToUpdate } from "./checkout/primary-to-update.ts";
+
 
 /** `--drift`: print where the host's primary stands against `origin/main`, and exit. */
 async function printDrift(): Promise<never> {
@@ -50,7 +51,7 @@ export async function moveRequestedPrimary({ moves = () => ({}), ...seams }: Mov
 function processSeams(): MoveSeams {
   return {
     argv: process.argv.slice(2), env: process.env, cwd: process.cwd(),
-    git: (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+    git: (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
   };
 }
 
@@ -81,8 +82,8 @@ export const LOCKFILE = "pnpm-lock.yaml";
  * @param options.runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
  * @param options.changed the paths a range touched
  */
-export function updatePrimary(root: string, options: { run?: (args: string[]) => string; runAt?: (root: string, argv: string[]) => void; changed?: (range: string[], pathspec: string[]) => string[]; } = {}) {
-  const { run = (args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
+export function updatePrimary(root: string, options: { run?: (commandArguments: string[]) => string; runAt?: (root: string, argv: string[]) => void; changed?: (range: string[], pathspec: string[]) => string[]; } = {}) {
+  const { run = (commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
   refuseWhenNotPrimary(root);
   const { before, sha } = detachAtOriginMain(run);
@@ -99,7 +100,7 @@ function refuseWhenNotPrimary(root: string) {
   }
 }
 
-function detachAtOriginMain(run: (args: string[]) => string): { before: string; sha: string; } {
+function detachAtOriginMain(run: (commandArguments: string[]) => string): { before: string; sha: string; } {
   run(["fetch", "origin"]);
   const before = run(["rev-parse", "HEAD"]).trim();
   run(["checkout", "--detach", "origin/main", "--quiet"]);
@@ -156,14 +157,13 @@ export function lockfileMoved(changed: (range: string[], pathspec: string[]) => 
  * @param run runs a git command and returns its output
  * @param sha the commit `origin/main` is at
  */
-function moveLocalMain(run: (args: string[]) => string, sha: string) {
+function moveLocalMain(run: (commandArguments: string[]) => string, sha: string) {
   const before = localMainOrNull(run);
-  if (before === null || before === sha) return;
-  if (!warnUnlessMainIsAncestor(run, sha)) return;
+  if (before === null || before === sha || !warnUnlessMainIsAncestor(run, sha)) return;
   run(["update-ref", "refs/heads/main", sha, before]);
 }
 
-function localMainOrNull(run: (args: string[]) => string): string | null {
+function localMainOrNull(run: (commandArguments: string[]) => string): string | null {
   try {
     return run(["rev-parse", "refs/heads/main"]).trim();
   } catch {
@@ -171,7 +171,7 @@ function localMainOrNull(run: (args: string[]) => string): string | null {
   }
 }
 
-function warnUnlessMainIsAncestor(run: (args: string[]) => string, sha: string): boolean {
+function warnUnlessMainIsAncestor(run: (commandArguments: string[]) => string, sha: string): boolean {
   try {
     run(["merge-base", "--is-ancestor", "refs/heads/main", sha]);
     return true;
@@ -208,13 +208,13 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * @param root the checkout to read
  * @param run runs a git command and returns its output
  */
-export function readPrimaryDrift(root: string, run: (args: string[]) => string = (args) =>
-  execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
+export function readPrimaryDrift(root: string, run: (commandArguments: string[]) => string = (commandArguments) =>
+  execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
   if (root === "" || !isPrimaryWorktree(root)) return null;
   return driftOrNullWhenUnaskable(run);
 }
 
-function driftOrNullWhenUnaskable(run: (args: string[]) => string): PrimaryDrift | null {
+function driftOrNullWhenUnaskable(run: (commandArguments: string[]) => string): PrimaryDrift | null {
   try {
     return measureDrift(run);
   } catch {
@@ -222,7 +222,7 @@ function driftOrNullWhenUnaskable(run: (args: string[]) => string): PrimaryDrift
   }
 }
 
-function measureDrift(run: (args: string[]) => string): PrimaryDrift | null {
+function measureDrift(run: (commandArguments: string[]) => string): PrimaryDrift | null {
   const sha = run(["rev-parse", "HEAD"]).trim();
   const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();
   const count = (range: string) => Number(run(["rev-list", "--count", range]).trim());
@@ -295,7 +295,7 @@ const BUILD_STAMP = join(".git", "primary-build-stamp.json");
  * @param moved.sha the commit HEAD is at now
  */
 function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) => void, { before, sha }: { before: string; sha: string; }) {
-  if (!declaresBuildScript(root)) return;
+  if (!doesDeclareBuildScript(root)) return;
   if (before === sha && buildIsCurrent(root, sha)) return;
   buildAt(root, runAt);
   writeFileSync(join(root, BUILD_STAMP), JSON.stringify({ sha, outputs: builtOutputs(root) }));
@@ -305,7 +305,7 @@ function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) 
  * Does the root `package.json` of the checkout at `root` declare `scripts.build`? A missing or unreadable manifest answers no: there is nothing to build.
  * A consumer's primary (control) may have none, and `pnpm run build` there fails with "Missing script" after a move that succeeded.
  */
-function declaresBuildScript(root: string): boolean {
+function doesDeclareBuildScript(root: string): boolean {
   try {
     const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))?.scripts;
     return typeof scripts?.build === "string";
@@ -324,9 +324,8 @@ function declaresBuildScript(root: string): boolean {
  */
 function buildIsCurrent(root: string, sha: string) {
   const stamp = readBuildStamp(root);
-  if (stamp === null || stamp.sha !== sha) return false;
-  if (!Array.isArray(stamp.outputs) || stamp.outputs.length === 0) return false;
-  return stamp.outputs.every((dist) => typeof dist === "string" && existsSync(join(root, dist)) && readdirSync(join(root, dist)).length > 0);
+  if (stamp === null || stamp.sha !== sha || !Array.isArray(stamp.outputs) || stamp.outputs.length === 0) return false;
+  return stamp.outputs.every((distribution) => typeof distribution === "string" && existsSync(join(root, distribution)) && readdirSync(join(root, distribution)).length > 0);
 }
 
 /**
@@ -359,7 +358,7 @@ function builtOutputs(root: string): string[] {
   return readdirSync(packages, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => join("packages", entry.name, "dist"))
-    .filter((dist) => existsSync(join(root, dist)) && readdirSync(join(root, dist)).length > 0);
+    .filter((distribution) => existsSync(join(root, distribution)) && readdirSync(join(root, distribution)).length > 0);
 }
 
 /**
@@ -408,9 +407,9 @@ function buildAt(root: string, runAt: (root: string, argv: string[]) => void) {
  * @param argv the tool and its arguments
  */
 function runTool(root: string, argv: string[]) {
-  const [tool, ...args] = argv;
+  const [tool, ...commandArguments] = argv;
   if (tool !== "pnpm") throw new Error(`update-primary runs pnpm and nothing else, not \`${tool}\``);
-  const invocation = pnpmCliInvocation(args);
+  const invocation = pnpmCliInvocation(commandArguments);
   execFileSync(invocation.command, invocation.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 }
 

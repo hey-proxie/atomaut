@@ -36,16 +36,16 @@ const FIXTURE = [row(9, [READY_LABEL]), row(8, [BACKLOG_LABEL]), row(7, [NEEDS_C
  * @param open the open rows, newest first, as `gh issue list` orders them
  */
 function serverSide(open: ReturnType<typeof row>[]) {
-  return (args: string[]): string => {
-    const byLabel = readsRowsByLabel(args);
+  return (commandArguments: string[]): string => {
+    const byLabel = readsRowsByLabel(commandArguments);
     if (byLabel !== null) {
-      assert.equal(byLabel.state, "OPEN", `an unexpected by-label read: gh ${args.join(" ")}`);
-      return connectionOfSelected(open.filter((r) => r.labels.some((label) => label.name === byLabel.label)) as never, args);
+      assert.equal(byLabel.state, "OPEN", `an unexpected by-label read: gh ${commandArguments.join(" ")}`);
+      return connectionOfSelected(open.filter((r) => r.labels.some((label) => label.name === byLabel.label)) as never, commandArguments);
     }
-    if (args[0] === "api") return args.some((a) => a.endsWith("/events")) ? "2026-10-10T11:00:00Z\n" : "";
-    assert.deepEqual(args.slice(0, 2), ["issue", "list"], `an unexpected call: gh ${args.join(" ")}`);
-    assert.ok(!args.includes("--label") && !args.includes("--search"), `a SEARCH-backed list is no longer asked (#5050): gh ${args.join(" ")}`);
-    const at = (flag: string) => args[args.indexOf(flag) + 1];
+    if (commandArguments[0] === "api") return commandArguments.some((a) => a.endsWith("/events")) ? "2026-10-10T11:00:00Z\n" : "";
+    assert.deepEqual(commandArguments.slice(0, 2), ["issue", "list"], `an unexpected call: gh ${commandArguments.join(" ")}`);
+    assert.ok(!commandArguments.includes("--label") && !commandArguments.includes("--search"), `a SEARCH-backed list is no longer asked (#5050): gh ${commandArguments.join(" ")}`);
+    const at = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     const fields = at("--json").split(",");
     const rows = open.slice(0, Number(at("--limit")));
     return JSON.stringify(rows.map((r) => Object.fromEntries(fields.map((f) => [f, (r as any)[f]]))));
@@ -56,7 +56,7 @@ function serverSide(open: ReturnType<typeof row>[]) {
  * A `batch` that answers as the server does and keeps what it was asked.
  * @param server answers one call's arguments with its stdout
  */
-function countingBatch(server: (args: string[]) => string) {
+function countingBatch(server: (commandArguments: string[]) => string) {
   const asked: string[][] = [];
   const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
     for (const call of calls) asked.push(call.args);
@@ -69,7 +69,7 @@ function countingBatch(server: (args: string[]) => string) {
  * The reference: each reader asked of the server, one by one, as the gate did before the fold.
  * @param server answers one call's arguments with its stdout
  */
-const reference = (server: (args: string[]) => string) => ({
+const reference = (server: (commandArguments: string[]) => string) => ({
   promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows(server),
 });
 
@@ -95,7 +95,7 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   assert.ok(JSON.parse(server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"])).length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
   const unfolded = reference(server);
   const direct: string[][] = [];
-  const answeringAlone = (args: string[]) => { direct.push(args); return server(args); };
+  const answeringAlone = (commandArguments: string[]) => { direct.push(commandArguments); return server(commandArguments); };
   const { asked, batch } = countingBatch(server);
   const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), { run: answeringAlone, batch });
   assert.deepEqual(folded, unfolded);
@@ -108,10 +108,10 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
   const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
   const { asked, batch } = countingBatch(server);
-  const byLabel = (select: string, read: (args: string[]) => string) => {
+  const byLabel = (select: string, read: (commandArguments: string[]) => string) => {
     try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
   };
-  const wave = (read: (args: string[]) => string) => ({
+  const wave = (read: (commandArguments: string[]) => string) => ({
     open: read(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]),
     narrower: byLabel("number assignees", read),
     same: byLabel("number", read),
@@ -126,17 +126,17 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
 test("(1d) each repository's tracker is folded into its OWN open list: two trackers, two calls where it was eight", () => {
   const serverA = serverSide(FIXTURE);
   const serverB = serverSide([row(31, [READY_LABEL]), row(30, [BACKLOG_LABEL])]);
-  const bySide = (repo: string | undefined) => (repo === "o/b" ? serverB : serverA);
+  const bySide = (repository: string | undefined) => (repository === "o/b" ? serverB : serverA);
   const asked: { args: string[]; repo: string | undefined }[] = [];
   const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
     asked.push(...calls);
     return calls.map((call) => ({ stdout: bySide(call.repo)(call.args) }));
   };
-  const lanes = (read: (args: string[], repo?: string) => string) => ["o/a", "o/b"].map((repo) => {
-    const aim = (args: string[]) => read(args, repo);
+  const lanes = (read: (commandArguments: string[], repository?: string) => string) => ["o/a", "o/b"].map((repository) => {
+    const aim = (commandArguments: string[]) => read(commandArguments, repository);
     return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
   });
-  const run = (args: string[], repo?: string) => bySide(repo)(args);
+  const run = (commandArguments: string[], repository?: string) => bySide(repository)(commandArguments);
   const folded = readWithFirstWaveTogether(lanes, { run, batch });
   const unfolded = lanes(run);
   assert.deepEqual(folded, unfolded);
@@ -151,7 +151,7 @@ const NOW = "2026-10-10T20:00:00Z";
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(tmpDirForFile("gh-etag-render-"), "gh");
-  writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -162,9 +162,9 @@ const WRAPPER = (() => {
  */
 const host = () => {
   const root = tmpDir("gh-etag-4899-");
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
   const log = join(root, "calls.log");
   const version = join(root, "version");
   writeFileSync(version, "1");
@@ -180,18 +180,18 @@ const host = () => {
     "fi",
     'if [ -n "$STUB_404" ]; then printf "HTTP/2.0 404 Not Found\\r\\nContent-Type: application/json\\r\\n\\r\\n{\\"message\\":\\"Not Found\\"}\\n"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi',
     'printf "HTTP/2.0 200 OK\\r\\nEtag: W/\\"v%s\\"\\r\\nContent-Type: application/json\\r\\n\\r\\nbody-v%s\\n" "$ver" "$ver"', ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const rc = join(cfg, "read-cache");
-  const call = (extra: Record<string, string>, ...args: string[]) => {
-    const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", input: "", cwd: root,
-      env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
+  const ledger = join(config, "gh-calls.tsv");
+  const rc = join(config, "read-cache");
+  const call = (extra: Record<string, string>, ...commandArguments: string[]) => {
+    const result = spawnSync("sh", [WRAPPER, ...commandArguments], { encoding: "utf8", input: "", cwd: root,
+      env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
-  const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")[2]) : []);
+  const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t", 3)[2]) : []);
   const agedEntry = (path: string) => {
     const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
+    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ", 2)[1] ?? ""}`, ...rest].join("\n"));
   };
   const age = () => {
     for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) agedEntry(join(rc, "e", name));
@@ -250,11 +250,11 @@ test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form
   assert.deepEqual(fakeGh.resources().slice(-2), ["etag", "etag"]);
 });
 
-function callTwiceAged(fakeGh: ReturnType<typeof host>, args: string[]): void {
+function callTwiceAged(fakeGh: ReturnType<typeof host>, commandArguments: string[]): void {
   fakeGh.age();
-  fakeGh.call({}, ...args);
+  fakeGh.call({}, ...commandArguments);
   fakeGh.age();
-  fakeGh.call({}, ...args);
+  fakeGh.call({}, ...commandArguments);
 }
 
 test("(2d) a call whose printed bytes the wrapper could not cut a header block off is left exactly as it was: no `-i`, no condition, and a write is never conditional", () => {
@@ -269,7 +269,7 @@ test("(2d) a call whose printed bytes the wrapper could not cut a header block o
     ["api", PATH, "-i"],
     ["api", "rate_limit"],
   ];
-  for (const args of cases) callTwiceAged(fakeGh, args);
+  for (const commandArguments of cases) callTwiceAged(fakeGh, commandArguments);
   const withCondition = fakeGh.calls().filter((c) => c.includes("If-None-Match"));
   assert.deepEqual(withCondition, [], "none of these asks conditionally");
   assert.ok(fakeGh.calls().every((c) => c.split(" ").filter((a) => a === "-i").length <= 1 && !/^api -i .*(--paginate|--method PATCH|graphql)/.test(c)), `no \`-i\` was added to them: ${fakeGh.calls().join(" | ")}`);

@@ -82,7 +82,7 @@ test("5. a failed create is `failed`; a failed link is reported BESIDE the filed
 test("6. a build with no epic adds no sub-issue; a `Not-before:` on the BUILD does not hide its reading", () => {
   const orphan = recorder();
   fileVerifyRow(build({ parent: null }), CTX, orphan.effects);
-  assert.ok(!orphan.calls.some((call) => call.startsWith("sub ")));
+  assert.ok(orphan.calls.every((call) => !call.startsWith("sub ")));
   const gated = recorder();
   const outcome = fileVerifyRow(build({ body: `${LIVE.body}Not-before: 2026-10-01T00:00:00Z\n` }), CTX, gated.effects);
   assert.equal(outcome.kind, "filed", "the build's own Not-before gates its START, not the reading");

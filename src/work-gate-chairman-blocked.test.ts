@@ -81,7 +81,7 @@ test("between windows the order is ABSENT, so the ledger sees the cause stop and
 });
 
 function assertOneTtlWindowPerKey(key: string, at: number[]) {
-  const span = at[at.length - 1] - at[0];
+  const span = (at.at(-1) ?? 0) - at[0];
   assert.ok(span < JUDGMENT_TTL_MS, `${key} is emitted over ${span / MIN} min, inside one TTL, so wake delivers it ONCE`);
   const deliveries = Math.floor(span / JUDGMENT_TTL_MS) + 1;
   assert.ok(deliveries < MAX_DELIVERIES, `${key}: ${deliveries} delivery(ies) against a cap of ${MAX_DELIVERIES}`);

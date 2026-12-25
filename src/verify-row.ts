@@ -95,16 +95,16 @@ function filePlan({ build, plan, effects, said }: { build: BuildRow; plan: Verif
 function findExistingOrFailure({ build, effects }: { build: BuildRow; effects: VerifyEffects; }): { existing: number | null } | { kind: "failed"; reason: string } {
   try {
     return { existing: effects.findExisting(build) };
-  } catch (cause) {
-    return { kind: "failed", reason: `could not check whether #${build.number} already has a verify row, so none was filed (${cause instanceof Error ? cause.message : cause})` };
+  } catch (error) {
+    return { kind: "failed", reason: `could not check whether #${build.number} already has a verify row, so none was filed (${Error.isError(error) ? error.message : error})` };
   }
 }
 
 function createOrFailure({ plan, effects }: { plan: VerifyPlan; effects: VerifyEffects; }): { child: number } | { kind: "failed"; reason: string } {
   try {
     return { child: effects.create(plan) };
-  } catch (cause) {
-    return { kind: "failed", reason: `creating the verify row failed (${cause instanceof Error ? cause.message : cause})` };
+  } catch (error) {
+    return { kind: "failed", reason: `creating the verify row failed (${Error.isError(error) ? error.message : error})` };
   }
 }
 
@@ -120,8 +120,8 @@ function attempt(problems: string[], what: string, step: () => string | null | v
   try {
     const refused = step();
     if (typeof refused === "string") problems.push(`${what}: ${refused}`);
-  } catch (cause) {
-    problems.push(`${what}: ${cause instanceof Error ? cause.message : cause}`);
+  } catch (error) {
+    problems.push(`${what}: ${Error.isError(error) ? error.message : error}`);
   }
 }
 
@@ -190,7 +190,7 @@ function placedSpan(evidence: string, mergedAt: number): number | null {
   const span = /^(?:(?:in|after|within)\s+(\w+)\s+(\w+)|(\w+)\s+(\w+)\s+(?:later|after|from now))$/i.exec(evidence);
   if (!span) return null;
   const [count, unit] = span[1] ? [span[1], span[2]] : [span[3], span[4]];
-  const wait = countOf(count) * (unitMs(unit) ?? Number.NaN);
+  const wait = countOf(count) * (unitMs(unit) ?? NaN);
   return Number.isFinite(wait) && wait > 0 ? mergedAt + wait : null;
 }
 
@@ -250,7 +250,7 @@ export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }:
   const texts = leftoverItems(build, reason);
   const items: LeftoverItem[] = texts.map((text) => ({ text, kind: "leftover", evidence: "", rows: [] }));
   const now = new Date(mergedAt);
-  const stamps = texts.flatMap((text) => unfinishableItems(`## Done-when\n\n- ${text.replace(/\s*\n\s*/g, " ")}\n`, { now })
+  const stamps = texts.flatMap((text) => unfinishableItems(`## Done-when\n\n- ${text.replaceAll(/\s*\n\s*/g, " ")}\n`, { now })
     .flatMap((item) => (item.kind === "future-time" ? [notBeforeFor(item, mergedAt)] : []))
     .flatMap((wait) => (wait.placed ? [wait.stamp] : [])));
   const notBefore = stamps.length === 0 ? null : stamps.reduce((last, stamp) => (Date.parse(stamp) > Date.parse(last) ? stamp : last));
@@ -276,6 +276,6 @@ export function leftoverItems(build: BuildRow, reason: string): string[] {
 function leftoverBody(build: BuildRow, { items, notBefore, reason, pr }: { items: string[]; notBefore: string | null; reason: string; pr: string; }): string {
   const wait = notBefore === null ? "" : `Not-before: ${notBefore}\n`;
   return `## What it is\n\nWhat #${build.number} (\`${build.title}\`) left after its merge (${pr}). The pull request declared \`Closes: none\` naming the row as its own, so the build `
-    + `closed with the merge and the pipeline filed what remained here (agent-org#750). Its reason, as written:\n\n> ${reason.replace(/\n/g, "\n> ")}\n\n`
+    + `closed with the merge and the pipeline filed what remained here (agent-org#750). Its reason, as written:\n\n> ${reason.replaceAll('\n', "\n> ")}\n\n`
     + `## Done-when\n\n${items.map((item, i) => `${i + 1}. ${item}`).join("\n")}\n\n${wait}Verifies: #${build.number}\n\n${verifyMarker(build.number)}\n`;
 }

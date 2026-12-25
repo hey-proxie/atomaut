@@ -38,11 +38,11 @@ function withPrimaryDirectory(fn: any) {
  */
 function fakeGit({ tags, dirty = "" }: { tags: any; dirty?: string }) {
   const calls: any[] = [];
-  const run = (args: any) => {
-    calls.push(args);
-    if (args[0] === "status") return dirty;
-    if (args[0] === "tag") return tags.map((tag: any) => `${tag}\n`).join("");
-    return args[0] === "rev-parse" ? "0123abc\n" : "";
+  const run = (commandArguments: any) => {
+    calls.push(commandArguments);
+    if (commandArguments[0] === "status") return dirty;
+    if (commandArguments[0] === "tag") return tags.map((tag: any) => `${tag}\n`).join("");
+    return commandArguments[0] === "rev-parse" ? "0123abc\n" : "";
   };
   return { run, calls, checkouts: () => calls.filter((call) => call[0] === "checkout") };
 }
@@ -96,7 +96,7 @@ test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same
     const none = fakeGit({ tags: [] });
     assert.throws(() => updateTool(root, { run: none.run }), /does NOT fall back to origin\/main/);
     assert.deepEqual(none.checkouts(), [], "no checkout of any kind");
-    assert.ok(!none.calls.flat().some((arg) => arg.includes("origin/main")), "and no call names origin/main");
+    assert.ok(none.calls.flat().every((argument) => !argument.includes("origin/main")), "and no call names origin/main");
     const one = fakeGit({ tags: ["v0.1.0"] });
     updateTool(root, { run: one.run });
     assert.equal(one.checkouts().length, 1, "POSITIVE CONTROL: the identical run with one tag checks out");
@@ -104,7 +104,7 @@ test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same
 });
 
 test("#3443: the live version is READ off the checkout -- the newest release pointing at HEAD, a line for none, and a line that never throws", () => {
-  const at = (answer: any) => (args: any) => (args[0] === "tag" ? answer : "9f8e7d6\n");
+  const at = (answer: any) => (commandArguments: any) => (commandArguments[0] === "tag" ? answer : "9f8e7d6\n");
   assert.equal(liveToolVersion(at("v0.7.9\nv0.7.10\nsnapshot\n")), "v0.7.10");
   assert.equal(liveToolVersion(at("snapshot\n")), null, "a tag that is no release names no version");
   assert.equal(toolVersionLine(at("v0.8.3\n")), "atomaut v0.8.3");
@@ -116,15 +116,15 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
   const lines: { log: string[]; error: string[] } = { log: [], error: [] };
   const out = { log: (line: any) => lines.log.push(line), error: (line: any) => lines.error.push(line) };
   const asked: any[] = [];
-  const exec = (file: any, args: any) => {
-    asked.push([file, ...args]);
-    if (args.at(-1) === "gone.service") throw Object.assign(new Error("Unit gone.service not found."), { status: 5 });
-    if (args.at(-1) === "broken.service") throw Object.assign(new Error("Failed to connect to bus"), { status: 1 });
+  const exec = (file: any, commandArguments: any) => {
+    asked.push([file, ...commandArguments]);
+    if (commandArguments.at(-1) === "gone.service") throw Object.assign(new Error("Unit gone.service not found."), { status: 5 });
+    if (commandArguments.at(-1) === "broken.service") throw Object.assign(new Error("Failed to connect to bus"), { status: 1 });
   };
   restartLongRunning(["listen.service", "gone.service", "broken.service", "after.service"], { exec, out });
   assert.deepEqual(asked.map((call) => call.slice(0, 3)), Array.from({ length: 4 }, () => ["systemctl", "--user", "try-restart"]), "every unit is asked, the failure not ending the walk");
   assert.deepEqual(asked.map((call) => call.at(-1)), ["listen.service", "gone.service", "broken.service", "after.service"]);
-  assert.deepEqual(lines.log.map((line) => (line as any).split(" ")[0] + " " + (line as any).split(" ")[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
+  assert.deepEqual(lines.log.map((line) => (line as any).split(" ", 1)[0] + " " + (line as any).split(" ", 2)[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
   assert.equal(lines.error.length, 1, "exactly the unit that failed is reported as a failure");
   assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
@@ -140,7 +140,7 @@ const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
 /** What #522 declared, and a dependency that is not in `node_modules` at all. */
 const NEW_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.7.0", "added-dep": "^1.0.0" };
 
-type DependencyHost = { world: ReleaseWorld; tool: string; units: string; git: (args: string[]) => string; v100: string; v101: string };
+type DependencyHost = { world: ReleaseWorld; tool: string; units: string; git: (commandArguments: string[]) => string; v100: string; v101: string };
 /** The upstream repository a release is made in. */
 type Upstream = Readonly<{ dir: string }>;
 
@@ -230,15 +230,15 @@ const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, to
  */
 function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean } = {}) {
   const calls: PnpmCall[] = [];
-  const exec = (file: string, args: string[], options: any) => {
-    calls.push({ file, args, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: host.world.gitIn(options.cwd)(["rev-parse", "HEAD"]).trim() });
+  const exec = (file: string, commandArguments: string[], options: any) => {
+    calls.push({ file, args: commandArguments, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: host.world.gitIn(options.cwd)(["rev-parse", "HEAD"]).trim() });
     if (fails) throw Object.assign(new Error("Command failed: pnpm install"), { stderr: " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@hey-proxie%2ftoolchain: ENOTFOUND\n" });
     const { dependencies } = JSON.parse(readFileSync(join(options.cwd, "package.json"), "utf8"));
     for (const [name, range] of Object.entries(dependencies as Record<string, string>)) {
       writeFile(join(options.cwd, "node_modules", name, "package.json"), JSON.stringify({ name, version: range.replace(/^\D+/, "") }));
     }
   };
-  const pnpm = (args: string[]) => ({ command: "pnpm", args });
+  const pnpm = (commandArguments: string[]) => ({ command: "pnpm", args: commandArguments });
   return { exec, pnpm, calls };
 }
 
@@ -329,9 +329,9 @@ test("#714 (D4): a checkout ALREADY at a release whose dependencies it lacks (an
 });
 
 test("#714 (D5): an unpinned dependency drifts on what can be told -- absent, or a range that CHANGED -- and an unreadable range that is unchanged is left alone", () => {
-  const at = (heads: Record<string, string>, declared: Record<string, string>) => (args: string[]) => {
-    if (args[0] === "ls-tree") return "package.json\n";
-    const ref = args[1].split(":")[0];
+  const at = (heads: Record<string, string>, declared: Record<string, string>) => (commandArguments: string[]) => {
+    if (commandArguments[0] === "ls-tree") return "package.json\n";
+    const ref = commandArguments[1].split(":", 1)[0];
     return JSON.stringify({ dependencies: ref === "HEAD" ? heads : declared });
   };
   const installed = (versions: Record<string, string>) => ((path: any) => {

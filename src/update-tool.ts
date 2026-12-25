@@ -70,7 +70,7 @@ export { dependenciesAt, dependencyDrift, type DependencyDrift, type DependencyI
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 
 /** @param run @returns {string[]} */
-const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
+const tagNames = (run: (commandArguments: string[]) => string): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
 
 /**
  * THE INSTALL THE HELD CHECKOUT IS WAITING FOR, as `host:check` findings (`host-units.ts` adds them to `hostUnitDrift`, so the gate's `hostDriftOrders` wakes `orchestrator` with the
@@ -95,19 +95,19 @@ const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--l
  */
 export function installPendingFindings({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run = gitIn(tool) }: {
   tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
-  read?: typeof readFileSync; readDir?: typeof readdirSync; run?: (args: string[]) => string;
+  read?: typeof readFileSync; readDir?: typeof readdirSync; run?: (commandArguments: string[]) => string;
 }): { unit: string; problem: string; detail: string }[] {
   try {
     return pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run });
-  } catch (err) {
-    process.stderr.write(`CANNOT TELL whether a host install is pending (${String((err as any)?.message ?? err).split("\n")[0]}).\n`);
+  } catch (error) {
+    process.stderr.write(`CANNOT TELL whether a host install is pending (${String((error as any)?.message ?? error).split("\n", 1)[0]}).\n`);
     return [];
   }
 }
 
 function pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run }: {
   tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
-  read?: typeof readFileSync; readDir?: typeof readdirSync; run: (args: string[]) => string;
+  read?: typeof readFileSync; readDir?: typeof readdirSync; run: (commandArguments: string[]) => string;
 }): ReturnType<typeof installPendingFindings> {
   const tag = chooseReleaseTag(tagNames(run), toolVersion);
   if (tag === null) return [];
@@ -154,9 +154,9 @@ export function readProgramHolders({ installedDir, prefix, launcher }: { install
     .map((name) => ({ holder: name, text: String(read(join(installedDir, name), "utf8")) }));
   try {
     return [...units, { holder: "the atomaut launcher", text: String(read(launcher, "utf8")) }];
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return units;
-    throw new Error(`cannot read the installed launcher ${launcher}`, { cause: err });
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return units;
+    throw new Error(`cannot read the installed launcher ${launcher}`, { cause: error });
   }
 }
 
@@ -172,7 +172,7 @@ export type LostPrograms = { holder: string; programs: string[] };
  * @param move.root the string
  * @param move.run the function
  */
-export function programsLostByMove({ tag, holders, root, run }: { tag: string; holders: ProgramHolder[]; root: string; run: (args: string[]) => string }): LostPrograms[] {
+export function programsLostByMove({ tag, holders, root, run }: { tag: string; holders: ProgramHolder[]; root: string; run: (commandArguments: string[]) => string }): LostPrograms[] {
   const filesAt = (ref: string) => new Set(run(["ls-tree", "-r", "--name-only", ref]).split("\n"));
   const [now, then] = [filesAt("HEAD"), filesAt(`refs/tags/${tag}`)];
   return holders
@@ -190,7 +190,7 @@ export function programsNamedBy(text: string, root: string): string[] {
   const directory = [...text.matchAll(/^WorkingDirectory=-?(.*)$/gm)].map((m) => m[1].trim()).at(-1) || NO_DIRECTORY;
   const commands = [...text.matchAll(/^(?:Exec[A-Za-z]*=|exec\s)(.*)$/gm)].map((m) => m[1]);
   const named = commands.flatMap((command) => command.split(/[\s=]+/))
-    .map((token) => token.replace(/^["']|["']$/g, ""))
+    .map((token) => token.replaceAll(/^["']|["']$/g, ""))
     .filter((token) => PROGRAM_FILE.test(token))
     .map((token) => relative(root, resolve(directory, token)));
   return [...new Set(named.filter((path) => path !== "" && !path.startsWith("..") && !isAbsolute(path)))];
@@ -227,7 +227,7 @@ async function updateFromCommandLine(): Promise<void> {
  * @param root the tool's checkout
  * @param run git, run in `root`
  */
-function recordingInstaller(root: string, run: (args: string[]) => string): { installDeps: (tag: string) => DependencyInstall; state: { installed: boolean } } {
+function recordingInstaller(root: string, run: (commandArguments: string[]) => string): { installDeps: (tag: string) => DependencyInstall; state: { installed: boolean } } {
   const state = { installed: false };
   const installDeps = (tag: string): DependencyInstall => {
     const result = installDependencies({ root, tag, run });
@@ -254,7 +254,7 @@ function recordingInstaller(root: string, run: (args: string[]) => string): { in
  * @returns
  */
 export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: {
-  run?: (args: string[]) => string; toolVersion?: string; lostByMove?: (tag: string) => LostPrograms[]; installDeps?: (tag: string) => DependencyInstall;
+  run?: (commandArguments: string[]) => string; toolVersion?: string; lostByMove?: (tag: string) => LostPrograms[]; installDeps?: (tag: string) => DependencyInstall;
 } = {}): string {
   const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
   const tag = releaseToMove(root, run, toolVersion);
@@ -266,7 +266,7 @@ export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-topl
   return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
 }
 
-function releaseToMove(root: string, run: (args: string[]) => string, toolVersion: string): string {
+function releaseToMove(root: string, run: (commandArguments: string[]) => string, toolVersion: string): string {
   assertPrimaryCheckout(root);
   assertCleanCheckout(root, run);
   run(["fetch", "--force", "--tags", "--quiet", "origin"]);
@@ -283,7 +283,7 @@ function assertPrimaryCheckout(root: string): void {
   }
 }
 
-function assertCleanCheckout(root: string, run: (args: string[]) => string): void {
+function assertCleanCheckout(root: string, run: (commandArguments: string[]) => string): void {
   const dirty = dirtyPaths(run);
   if (dirty.length > 0) {
     throw new Error(`${root} has uncommitted changes to tracked files, so it was NOT moved:\n${dirty.join("\n")}\nThe tool's `
@@ -334,7 +334,7 @@ function noTagRefusal(root: string, toolVersion: string, tags: string[]) {
  * The tracked files a checkout has modified, staged or not: what makes it dirty. A list, so a refusal can name them.
  * @param run @returns {string[]}
  */
-function dirtyPaths(run: (args: string[]) => string): string[] {
+function dirtyPaths(run: (commandArguments: string[]) => string): string[] {
   return run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter((line) => line !== "");
 }
 
@@ -348,8 +348,8 @@ async function longRunningUnits(): Promise<string[]> {
   try {
     const names = await renderedLongRunningNames();
     return names;
-  } catch (err) {
-    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((err as any)?.message ?? err).split("\n")[0]}): none will be restarted if the checkout moves.`);
+  } catch (error) {
+    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): none will be restarted if the checkout moves.`);
     return [];
   }
 }
@@ -369,8 +369,8 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
     const { homeHostConfig, readUnitsDeclaration } = await import("./host/host-config.ts");
     return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
-  } catch (err) {
-    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((err as any)?.message ?? err).split("\n")[0]}): the checkout moves without checking them.`);
+  } catch (error) {
+    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): the checkout moves without checking them.`);
     return [];
   }
 }
@@ -384,25 +384,25 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
  * @param deps.exec the function
  * @param deps.out the Pick
  */
-export function restartLongRunning(units: string[], { exec = execService, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
+export function restartLongRunning(units: string[], { exec = execService, out = console }: { exec?: (file: string, commandArguments: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
   for (const unit of units) restartUnit({ unit, exec, out });
 }
 
 /** `execFileSync` for the service manager, as `file` with `args` and `options`: a test run is refused before anything starts (HEY-373). */
-function execService(file: string, args: string[], options: object): unknown {
-  assertServiceManagerAllowed(file, args);
-  return execFileSync(file, args, options);
+function execService(file: string, commandArguments: string[], options: object): unknown {
+  assertServiceManagerAllowed(file, commandArguments);
+  return execFileSync(file, commandArguments, options);
 }
 
-function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, args: string[], options: object) => unknown; out: Pick<Console, "log" | "error">; }): void {
+function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, commandArguments: string[], options: object) => unknown; out: Pick<Console, "log" | "error">; }): void {
   try {
     exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
     out.log(`restarted ${unit} (try-restart) so it runs the version above`);
-  } catch (err) {
-    if ((err as any)?.status === NOT_INSTALLED) {
+  } catch (error) {
+    if ((error as any)?.status === NOT_INSTALLED) {
       out.log(`${unit} is not installed; nothing to restart`);
       return;
     }
-    out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
+    out.error(`COULD NOT RESTART ${unit}: ${String((error as any)?.message ?? error)}. It still runs the PREVIOUS atomaut version.`);
   }
 }

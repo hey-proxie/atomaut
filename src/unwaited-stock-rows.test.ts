@@ -41,7 +41,7 @@ function readerOf(rows: any, timelines: any) {
       timelineReads.push(number);
       if (!(number in timelines)) throw new Error(`no timeline for #${number}`);
       const timeline = timelines[number];
-      if (timeline instanceof Error) throw timeline;
+      if (Error.isError(timeline)) throw timeline;
       return timeline;
     },
   };
