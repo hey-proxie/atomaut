@@ -24,7 +24,7 @@ export async function startAnywayRoute(deps: StartAnywayDeps, key: string, body:
   if (!isAbsentOrName(who)) return [400, { error: `who is one line of at most ${WHO_CHARS} characters` }];
   if (said === "" || said.length > ANSWER_CHARS) return [400, { error: `reason must say in at most ${ANSWER_CHARS} characters why the run starts now` }];
   const passed = startAnyway(deps.queue(), key, deps.now()).entries.find(({ ticket }) => ticket.key === key)!.overlapOverride!;
-  const [status, written] = await recordDecision(deps, key, { text: `${START_ANYWAY_MARK} ${said} (it overlapped ${overlapWords(passed)})`, ...(who === undefined ? {} : { who }) });
+  const [status, written] = await recordDecision(deps, key, { text: `${START_ANYWAY_MARK} ${said} (it overlapped ${overlapWords(passed)})`, ...(who === undefined ? {} : { who }), recordOnly: true });
   if (status !== 200) return [status, written];
   const { heading } = written as DecisionWritten;
   if (isStartingOnItsOwn(deps.queue(), key)) return [200, { startedAnyway: { heading, past: null } }];

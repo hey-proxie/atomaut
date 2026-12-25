@@ -3,6 +3,7 @@
  * A run's files, written before its agent starts: its brief, its refusals and connectors, and its settings file.
  */
 
+import { boardRecordsOf } from "../decisions/board-records.ts";
 import { heldName } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
@@ -140,7 +141,7 @@ async function reviewRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Pr
   const { ticket, folder, dir, notes, connectors, read, replaced } = run;
   const resumed = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
   writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced }));
+    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords: boardRecordsOf(ctx.store.get(), ticket.key) }));
   await writeDecisionsMark(ctx, entry, { dir, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;

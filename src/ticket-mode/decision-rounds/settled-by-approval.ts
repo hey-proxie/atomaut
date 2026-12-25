@@ -16,11 +16,15 @@ import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyFor
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type TicketRead, ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 /** What each open pull request of a round is judged by: the run's ticket, the Decisions its reviewer is to have been briefed with, and when the run last ended. */
-type Judged = Readonly<{ key: string; decisions: string; since: number }>;
+type Judged = Readonly<{ key: string; decisions: string; records: readonly string[]; since: number }>;
+
+/** Whether a reviewer briefed with `briefed` was given `decisions`, the recorded entries `records` aside; false when what it was given is not known. */
+const isBriefedWith = (briefed: string | undefined, decisions: string, records: readonly string[] | undefined): boolean => briefed !== undefined && withoutBoardRecords(briefed, records) === decisions;
 
 /**
  * End every queued Decisions round whose open pull requests a reviewer has approved since reading the newest decision. A round with no such approval on the pool's last read costs no request. Nothing is done while a pass is filling slots, which
@@ -36,10 +40,11 @@ export async function settleApprovedDecisionRounds(ctx: PoolContext): Promise<vo
 /** Whether the round `entry` of the pool `ctx` exists only for a decision, and the pool's last look saw every open pull request of it approved by a reviewer briefed with the run's Decisions. */
 function mayBeSettled(ctx: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
-  const decisions = decisionsOf(entry.ticket.description) ?? "";
+  const records = entry.boardRecords;
+  const decisions = withoutBoardRecords(decisionsOf(entry.ticket.description) ?? "", records);
   return waitsOnlyForDecision(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => {
     const read = ctx.pullReads.get(url);
-    return read?.verdict === "approved" && ctx.reviewerMemory.looks.get(`${url}@${read.head}`)?.briefed === decisions;
+    return read?.verdict === "approved" && isBriefedWith(ctx.reviewerMemory.looks.get(`${url}@${read.head}`)?.briefed, decisions, records);
   });
 }
 
@@ -54,7 +59,8 @@ async function settlementOf(ctx: PoolContext, entry: Entry): Promise<Omit<Settle
   const { key } = entry.ticket;
   const read = await textOf(ctx, key);
   if (read === null) return null;
-  const judged = { key, decisions: decisionsOf(read.description) ?? "", since: lastEndOf(ctx.store.get(), key)?.at ?? 0 };
+  const records = boardRecordsOf(ctx.store.get(), key);
+  const judged = { key, records, decisions: withoutBoardRecords(decisionsOf(read.description) ?? "", records), since: lastEndOf(ctx.store.get(), key)?.at ?? 0 };
   const pulls = await Promise.all(openPulls(entry).map(({ url }) => settledPull(ctx, judged, url)));
   const approved = pulls.filter((pull) => pull !== null);
   return approved.length === pulls.length ? { read, approved } : null;
@@ -74,12 +80,12 @@ async function settledPull(ctx: PoolContext, judged: Judged, url: string): Promi
 }
 
 /** The head of `url` when its reviewer, started with exactly the judged `decisions` of ticket `key`, approved it after that start, else null. `ctx` is the pool. */
-async function approvedAfter(ctx: PoolContext, { key, decisions }: Judged, url: string): Promise<ApprovedPull | null> {
+async function approvedAfter(ctx: PoolContext, { key, decisions, records }: Judged, url: string): Promise<ApprovedPull | null> {
   const state = await readOrSay(key, `the reviews of ${url}`, () => ctx.codeHost.readReviewState(url, { fresh: true }));
   if (state === null) return null;
   const { head, reviews } = state;
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
-  if (look?.briefed !== decisions || reviewVerdict(reviews, head) !== "convinced") return null;
+  if (look === undefined || !isBriefedWith(look.briefed, decisions, records) || reviewVerdict(reviews, head) !== "convinced") return null;
   return (newestReviewOn(reviews, head)?.at ?? 0) > startOfLook(look) ? { url, head } : null;
 }
 

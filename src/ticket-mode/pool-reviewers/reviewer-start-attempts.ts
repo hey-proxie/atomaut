@@ -1,6 +1,7 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
+import { withoutBoardRecords } from "../decisions/board-records.ts";
 import { type Look, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewState, reviewPostedAt, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
@@ -379,7 +380,8 @@ export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { rep
  */
 export function decisionsChangeSince(look: Look | undefined, held: Entry | undefined): ReviewBodyLine[] {
   if (look?.decisions === undefined || held === undefined) return [];
-  const lines = changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !asksNothingOfReviewer(text));
+  const now = decisionsOf(held.ticket.description) ?? "";
+  const lines = changedLines(withoutBoardRecords(look.decisions, held.boardRecords), withoutBoardRecords(now, held.boardRecords)).filter(({ text }) => !asksNothingOfReviewer(text));
   return areLinksOnly(lines) ? [] : lines;
 }
 

@@ -82,3 +82,11 @@ testEach("HEY-297: a who that is no name writes and starts nothing", [{ name: "n
   assert.equal((await post("idle", "HEY-2", who))[0], 400);
   assert.deepEqual([await held(), started], ["Body.\n", []]);
 });
+
+test("HEY-406: the recorded reason is the board's own entry", async () => {
+  const recorded: [string, string][] = [];
+  const tracker = createFakeTracker([ticket("HEY-2")]);
+  const queue = { now: heldQueue() };
+  await startAnywayRoute({ source: tracker, now: () => NOW, queue: () => queue.now, start: async () => {}, recorded: (key, text) => { recorded.push([key, text]); } }, "HEY-2", { reason: "idle" });
+  assert.deepEqual(recorded, [["HEY-2", "Start anyway: idle (it overlapped HEY-1 on src/a.ts)"]]);
+});

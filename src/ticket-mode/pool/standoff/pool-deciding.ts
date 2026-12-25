@@ -1,3 +1,4 @@
+import { boardRecordsOf, isSameApartFromRecords } from "../../decisions/board-records.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { withDecision } from "../../decisions/answer-decision.ts";
@@ -14,7 +15,7 @@ import type { PlannerDecision } from "../../queue/standoff-types.ts";
 import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "../../round-limits/standoff-words.ts";
 import { overrideRefusal } from "../../round-limits/standoff-override.ts";
-import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;
@@ -89,7 +90,7 @@ function isBriefedUpTo(ctx: PoolContext, entry: Entry, { before, text }: Readonl
   const briefed = entry.briefedAgainst;
   if (before === undefined || briefed === undefined) return false;
   const withIt = withDecision(briefed.description, { text: text.trim(), who: DECIDING_AGENT, date: dateOf(ctx.now()) }).description;
-  return [briefed.hash, descriptionHash(withIt)].includes(descriptionHash(before));
+  return [briefed.description, withIt].some((text) => isSameApartFromRecords(text, before, boardRecordsOf(ctx.store.get(), entry.ticket.key)));
 }
 
 /**

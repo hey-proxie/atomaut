@@ -16,7 +16,7 @@ const HEADING = /^#{1,6}\s/;
  * @param label the bold word the bullet starts with, such as Question
  * @param text what the bullet says, over one or more lines
  */
-const bulletOf = (label: string, text: string): string =>
+export const bulletOf = (label: string, text: string): string =>
   `* **${label}:** ${closedFences(text.trim()).split("\n").map((line, at) => (at === 0 || line === "" ? line : `  ${line}`)).join("\n")}`;
 
 /**

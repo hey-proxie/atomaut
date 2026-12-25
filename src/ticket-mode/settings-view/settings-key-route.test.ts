@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the host file is in a temporary folder and the tracker is the fake in memory; nothing is spawned and no network is reached
+import { decisionRoute } from "../decisions/decision-route.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -233,4 +234,14 @@ test("a set refuses an unknown core key, and a file that holds a setting the str
   const [refused, answer] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true });
   assert.equal(refused, 400);
   assert.match((answer as { error: string }).error, /newSetting/);
+});
+
+test("HEY-406: the entry a set writes is the board's own, and a decision asked for over the decision route never is", async () => {
+  const { deps, tracker } = setup();
+  const recorded: string[] = [];
+  const decision = { ...deps.decision, recorded: (_key: string, text: string) => { recorded.push(text); } };
+  await settingsKeyRoute({ ...deps, decision }, { method: "POST", path: "/api/settings/set", body: { key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true }, query: new URLSearchParams() });
+  assert.deepEqual(recorded, [`Set \`${LABEL}\` in host.json from \`not set\` to \`Ticket mode\`: no reason given`]);
+  await decisionRoute({ source: tracker, now: () => NOW, recorded: decision.recorded }, "A11-504", { text: "Keep it.", recordOnly: true });
+  assert.equal(recorded.length, 1);
 });

@@ -4,6 +4,7 @@
  * finished, and at each tracker refresh the board closes a finished one with the run's reason, unless something is left of it: a plan step, an open pull request, an open sub-issue, a planning or review run, a description changed since the run read it, or a fact that cannot be read.
  * Each ticket it leaves open is one `needs-you` item (`detect.ts`), a ticket the tracker would not close included, and the runs that did not say are listed in one. A close or a read that fails is said and tried again at the next refresh.
  */
+import { isSameApartFromRecords } from "../decisions/board-records.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
@@ -15,7 +16,6 @@ import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
 import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { type CheckedRun, checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 
 /** Where a line is said: the board's log. */
@@ -98,8 +98,8 @@ async function trackerLeft(source: TicketSource, run: CheckedRun): Promise<strin
 }
 
 /** Whether `ticket`'s description is no longer the one the run's worker was briefed with (`briefedAgainst`): what it called finished may not be the ticket there is now. */
-const textChanged = ({ briefedAgainst }: CheckedRun, ticket: Ticket): string | null =>
-  (briefedAgainst === undefined || descriptionHash(ticket.description) === briefedAgainst.hash ? null : "its description changed after the run read it");
+const textChanged = ({ briefedAgainst, boardRecords }: CheckedRun, ticket: Ticket): string | null =>
+  (briefedAgainst === undefined || isSameApartFromRecords(briefedAgainst.description, ticket.description, boardRecords) ? null : "its description changed after the run read it");
 
 /** What is left of the plan of `run`'s ticket on `ctx`'s board: what its pull request declared partial, or the steps after the run's own. A plan that cannot be read is something left. */
 function planLeft(ctx: PoolContext, run: CheckedRun): string | null {

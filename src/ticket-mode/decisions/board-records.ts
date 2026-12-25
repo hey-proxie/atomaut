@@ -1,0 +1,70 @@
+// @ts-check
+/**
+ * module: the Decisions entries the board wrote for the record alone, an arm or a disarm above all (HEY-406). Each asks nothing of a worker or a reviewer, so whatever asks what changed in a ticket compares both texts without them.
+ * The board knows its own entries by the text it kept as it wrote them, never by how an entry opens, so a person's decision that begins "Arm" counts.
+ */
+import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import { bulletOf, wordsOf } from "./answer-decision.ts";
+import { decisionsChange, type DecisionsChange } from "./decisions-change.ts";
+import { DECISIONS_HEADING, linesOf, sectionEnd, span, type Line } from "./ticket-decisions.ts";
+
+const ENTRY_START = /^[*+-] \*\*Decision:\*\*/;
+const ENTRY_END = /^(?:(?:[*+-]|\d+[.)])\s|#{1,6}\s)/;
+/** A markdown link, `[text](url)` or `[text](<url>)`: a tracker writes a bare address back as one. */
+const LINK = /\[([^\]]*)\]\((?:<[^>]*>|[^)]*)\)/g;
+
+/** `queue` with `text` on the record of the run of ticket `key`; unchanged when the board has no run of that key, or the record holds the text already. PURE. */
+export function withBoardRecord(queue: Queue, key: string, text: string): Queue {
+  const records = boardRecordsOf(queue, key);
+  if (records.includes(text) || !queue.entries.some(({ ticket }) => ticket.key === key)) return queue;
+  return replace(queue, key, (entry) => ({ ...entry, boardRecords: [...records, text] }));
+}
+
+/** The record of the run of ticket `key` on `queue`, empty when it has none. PURE. */
+export const boardRecordsOf = (queue: Queue, key: string): readonly string[] => queue.entries.find(({ ticket }) => ticket.key === key)?.boardRecords ?? [];
+
+/**
+ * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` heading that leaves with nothing under it. With a record, blank lines are collapsed too, so two texts that differ only in recorded entries come out the same;
+ * with none, the description is returned as it is. PURE.
+ * @param description the ticket's description, or its Decisions alone
+ * @param records the texts of the entries the board wrote for the record
+ */
+export function withoutBoardRecords(description: string, records: readonly string[] = []): string {
+  if (records.length === 0) return description;
+  const lines = linesOf(description);
+  const recorded = new Set(records.map((text) => entryWords(bulletOf("Decision", text))));
+  const dropped = new Set(lines.flatMap((_, at) => (isRecordedAt(lines, at, recorded) ? span(at, entryEnd(lines, at)) : [])));
+  for (const at of emptiedHeadings(lines, dropped)) dropped.add(at);
+  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** What changed in the Decisions between `before` and `after` once the recorded entries are out of both, as {@link decisionsChange} reads it. PURE. */
+export function changeApartFromRecords(before: string | undefined, after: string, records: readonly string[] | undefined): DecisionsChange | null {
+  return decisionsChange(before === undefined ? before : withoutBoardRecords(before, records), withoutBoardRecords(after, records));
+}
+
+/** Whether the descriptions `a` and `b` are the same once the recorded entries are out of both. PURE. */
+export const isSameApartFromRecords = (a: string, b: string, records: readonly string[] | undefined): boolean =>
+  descriptionHash(withoutBoardRecords(a, records)) === descriptionHash(withoutBoardRecords(b, records));
+
+const entryWords = (entry: string): string => wordsOf(entry.replace(LINK, "$1"));
+
+const isRecordedAt = (lines: readonly Line[], at: number, recorded: ReadonlySet<string>): boolean =>
+  !lines[at].fenced && ENTRY_START.test(lines[at].text) && recorded.has(entryWords(lines.slice(at, entryEnd(lines, at)).map(({ text }) => text).join("\n")));
+
+/** The index past the last line of the entry whose bullet is at `from`: the next top-level bullet or heading, outside a fence. */
+function entryEnd(lines: readonly Line[], from: number): number {
+  const next = lines.findIndex(({ text, fenced }, at) => at > from && !fenced && ENTRY_END.test(text));
+  return next === -1 ? lines.length : next;
+}
+
+/** The lines of the `## Decisions` headings that lose an entry to `dropped` and keep nothing but blank lines. */
+function emptiedHeadings(lines: readonly Line[], dropped: ReadonlySet<number>): number[] {
+  return lines.flatMap(({ text, fenced }, at) => {
+    if (fenced || !DECISIONS_HEADING.test(text)) return [];
+    const under = span(at + 1, sectionEnd(lines, at, text.indexOf(" ")));
+    const isEmptied = under.some((line) => dropped.has(line)) && under.every((line) => dropped.has(line) || lines[line].text.trim() === "");
+    return isEmptied ? [at] : [];
+  });
+}

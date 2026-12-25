@@ -10,7 +10,10 @@ import { decisionEntryCount } from "./ticket-decisions.ts";
  * What the route reads and writes the ticket through, and the clock its entry is dated by. `landed` is told of the ticket as the tracker shows it with the decision, for a caller that keeps a copy (HEY-207); `wait` is the pause
  * before a read-back that lacks the entry is made again.
  */
-export type DecisionDeps = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void> }>;
+export type DecisionDeps = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void>; recorded?: (key: string, text: string) => void }>;
+
+/** A decision to record. `recordOnly` is one the board writes for the record alone (HEY-406): only its own routes set it, never a request's body, and `recorded` is told of its text. */
+export type GivenDecision = Readonly<{ text: string; who?: string; recordOnly?: true }>;
 
 /** How long a read-back without the entry waits before it is made again: a tracker may answer a read from before the write. */
 const READ_BACK_PAUSE_MS = 1000;
@@ -46,13 +49,13 @@ export async function decisionRoute(deps: DecisionDeps, key: string, body: Reado
  * (this route, and A11-476's state and link routes). A ticket whose Decisions another write holds is a 409; otherwise as {@link decisionRoute} answers.
  * @param deps what the route reads and writes the ticket through, and its clock
  * @param key the ticket's key
- * @param given the decision's text, and who it is from when given
+ * @param given the decision's text, who it is from when given, and whether it is for the record alone
  */
-export async function recordDecision(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
+export async function recordDecision(deps: DecisionDeps, key: string, given: GivenDecision): Promise<[number, unknown]> {
   return holdDecisions(key) ? writeHeld(deps, key, given) : busyAnswer(key);
 }
 
-async function writeHeld(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
+async function writeHeld(deps: DecisionDeps, key: string, given: GivenDecision): Promise<[number, unknown]> {
   try {
     return await writeDecision(deps, key, given);
   } finally {
@@ -72,7 +75,7 @@ function busyAnswer(key: string): [number, unknown] {
  * @param key the ticket's key
  * @param given the decision's text, and who it is from when given
  */
-async function writeDecision(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
+async function writeDecision(deps: DecisionDeps, key: string, given: GivenDecision): Promise<[number, unknown]> {
   if (deps.source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
   const read = await readTicket(deps.source, key);
   if ("error" in read) return [503, { error: read.error }];
@@ -89,9 +92,10 @@ async function readTicket(source: TicketSource, key: string): Promise<{ ticket: 
   }
 }
 
-async function recordFresh({ deps, key, given, fresh }: Readonly<{ deps: DecisionDeps; key: string; given: Readonly<{ text: string; who?: string }>; fresh: NonNullable<FreshTicket> }>): Promise<[number, unknown]> {
+async function recordFresh({ deps, key, given, fresh }: Readonly<{ deps: DecisionDeps; key: string; given: GivenDecision; fresh: NonNullable<FreshTicket> }>): Promise<[number, unknown]> {
   const { source, now } = deps;
   const entered = entryFor(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
+  if (entered.added && given.recordOnly === true) deps.recorded?.(key, given.text.trim());
   const refusal = entered.added ? await writeConfirmed(deps, key, { before: fresh.description, after: entered.description }) : tellOfHeld(deps, fresh);
   const written: DecisionWritten = { key, added: entered.added, heading: entered.heading };
   return refusal === null ? [200, written] : [502, { error: refusal }];

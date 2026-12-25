@@ -197,3 +197,13 @@ test("A11-250: the same question answered one way, then another, then the first 
   assert.equal(made.writes.length, 3);
   assert.ok(made.held.description.endsWith("* **Answer:** Keep it.\n"));
 });
+
+test("HEY-406: an answer moves the run's briefing on when the only text it was not briefed with is the board's own entry", async () => {
+  const made = answerFixture();
+  await made.endsOn(ASKED);
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], boardRecords: ["Arm it."] }] });
+  made.held.description = `${made.held.description}\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Decision:** Arm it.\n`;
+  await made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" });
+  assert.equal(made.entry("NBF-1").briefedAgainst?.hash, descriptionHash(made.held.description));
+});

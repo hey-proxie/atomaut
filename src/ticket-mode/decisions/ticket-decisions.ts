@@ -4,7 +4,7 @@ const DECISION_HEADING = /^(#{2,4})\s+(?:decisions|behaviou?r)\b/i;
 const ANY_HEADING = /^(#{1,6})\s/;
 /** A code fence's opening or closing line: the group is its marker. */
 export const FENCE = /^\s*(```|~~~)/;
-const DECISIONS_HEADING = /^#{2,4}\s+decisions\s*(?:\(.*\))?\s*$/i;
+export const DECISIONS_HEADING = /^#{2,4}\s+decisions\s*(?:\(.*\))?\s*$/i;
 const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided by the chairman/i;
 
 /** One line of a description, and whether a code fence holds it (a fence's own opening and closing lines are held). */

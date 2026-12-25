@@ -14,7 +14,7 @@ import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
-import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
+import { PLANNER, settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
 import { capPlannerRound } from "../queue/queue-cap.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
@@ -24,7 +24,7 @@ import { finish, markRunning, recordPullStates, respond } from "../queue/queue-t
 import { retry, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -481,4 +481,55 @@ test("HEY-365: a round started for something else after a link opens with no cha
   assert.ok(brief.includes("Linked: NBF-1 blocks NBF-2"), "the ticket's text still shows the link");
   assert.ok(!brief.includes("## The ticket's Decisions changed"));
   assert.ok(!existsSync(join(run.dir, DECISIONS_ROUND_FILE)));
+});
+
+const RECORDED = "Arm https://github.com/a11ign/nbl-ui-netbox/pull/1 at h1.";
+const ARMED = `${BEFORE}\n## Decisions (the chairman, 2026-10-26)\n\n* **Decision:** ${RECORDED}\n`;
+
+test("HEY-406: a live worker is not prompted for the board's own entry, and the change it is told of for a person's leaves that entry out", async () => {
+  const { pool, entry, text, fixture, dir } = finishedRun({ description: ARMED, over: { boardRecords: [RECORDED] } });
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), ...AT_WORK, review: entry().review, workspace: "w1", pane: "w1:p1" }] });
+  mkdirSync(dir, { recursive: true });
+  await pool.refreshTracker();
+  assert.equal(entry().ticketChanges, undefined);
+  assert.equal(entry().decisionsPending, undefined);
+  text.description = `${ARMED}${NEW_LINE}\n`;
+  await pool.refreshTracker();
+  await settled();
+  const told = readFileSync(join(dir, "ticket-changed-1.md"), "utf8").split("## The description now")[0];
+  assert.ok(told.includes(NEW_LINE));
+  assert.doesNotMatch(told, /Arm https/);
+});
+
+test("HEY-406: the deciding agent's decision starts no round when the only thing the run was not briefed with is the board's own entry", async () => {
+  const { fixture, entry, text } = finishedRun({ description: ARMED, over: { boardRecords: [RECORDED] } });
+  const run = { ...entry(), standoff: { ...STANDOFF!, stage: "planner" as const } };
+  fixture.store.set({ ...fixture.store.get(), entries: [run] });
+  const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); } };
+  const ctx = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(ctx, run, { decision: "upheld", reason: "the worker is right" });
+  assert.ok(entry().briefedAgainst?.description.includes("upheld") || entry().briefedAgainst?.description.includes("the worker is right"), "the run's briefing moved on to the decision");
+});
+
+test("HEY-406: a queued run held on other tickets is not let go for the board's own entry", async () => {
+  const { pool, entry, fixture } = finishedRun({ description: ARMED, over: { boardRecords: [RECORDED] } });
+  fixture.store.set({ ...fixture.store.get(), max: 0, entries: [{ ...entry(), phase: "queued", review: undefined, stoppedForBlocker: { keys: ["NBF-9"] } as Entry["stoppedForBlocker"] }] });
+  await pool.refreshTracker();
+  assert.deepEqual(entry().stoppedForBlocker?.keys, ["NBF-9"]);
+});
+
+test("HEY-406: a stamped plan is not marked stale for the board's own entry", async () => {
+  clock.ms = 30 * MIN;
+  const stamp = { updatedAt: null, hash: descriptionHash(BEFORE), files: [], description: BEFORE };
+  const { tracker } = trackerOf({ description: ARMED });
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false, ...PLANNER }, now: () => clock.ms, descriptions: { "NBF-1": BEFORE }, source: tracker });
+  const queue = fixture.store.get();
+  const stamped = { ...queue.entries[0], phase: "queued" as const, plannedAgainst: stamp };
+  fixture.store.set({ ...queue, max: 0, entries: [{ ...stamped, boardRecords: [RECORDED] }] });
+  const pool = fixture.restart({ codeHost: createFakeCodeHost("worker-bot") });
+  await pool.refreshTracker();
+  assert.equal(fixture.store.get().entries[0].ticketChange, undefined);
+  fixture.store.set({ ...queue, max: 0, entries: [stamped] });
+  await pool.refreshTracker();
+  assert.ok(fixture.store.get().entries[0].ticketChange, "without the record the same entry marks it");
 });

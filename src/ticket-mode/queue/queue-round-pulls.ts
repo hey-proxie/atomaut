@@ -1,4 +1,5 @@
 // @ts-check
+import { withoutBoardRecords } from "../decisions/board-records.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -78,7 +79,7 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
   const { read, approved, now } = settlement;
   const moved = ticketTextRead(queue, key, read);
   const entry = find(moved, key);
-  if (entry === undefined || !waitsOnlyForDecision(moved, entry) || decisionsOf(entry.ticket.description) !== decisionsOf(read.description)) return queue;
+  if (entry === undefined || !waitsOnlyForDecision(moved, entry) || withoutBoardRecords(decisionsOf(entry.ticket.description) ?? "", entry.boardRecords) !== withoutBoardRecords(decisionsOf(read.description) ?? "", entry.boardRecords)) return queue;
   if (!openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
   const settled = replace(moved, key, () => ({ ...unheld(entry), briefedAgainst: read, decisionsSettled: { pulls: approved } }));
   const logged = logEvent(settled, key, { at: now, body: { kind: "round-dropped", ...droppedCause(moved, entry), approved } });
