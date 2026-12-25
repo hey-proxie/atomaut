@@ -165,7 +165,6 @@
     "src/packaging/org-retro-kept-as-read.test.ts": 4,
     "src/packaging/org-retro.test.ts": 2,
     "src/packaging/persistent-seat-running.test.ts": 5,
-    "src/packaging/pr-hold-any-declared-repository.test.ts": 19,
     "src/packaging/pr-template-acceptance.test.ts": 1,
     "src/packaging/project-config.test.ts": 8,
     "src/packaging/project-vocabulary.test.ts": 8,
