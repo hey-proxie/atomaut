@@ -85,10 +85,10 @@ test("(b) acceptanceSourceOfThisPullRequest takes the author as its third argume
   const directory = mkdtempSync(join(tmpdir(), "acceptance-author-"));
   try {
     for (const author of NOT_EXEMPT) {
-      const source = acceptanceSourceOfThisPullRequest(BODY, { cwd: directory, author });
+      const source = acceptanceSourceOfThisPullRequest(BODY, directory, { author });
       assert.equal(source.kind, "refused", `author ${JSON.stringify(author)}: a directory that is no checkout has no added file, and the body is not a source`);
     }
-    assert.equal(acceptanceSourceOfThisPullRequest(BODY, { cwd: directory, author: BOT }).kind, "body", "CONTROL: the same directory, the exempt author");
+    assert.equal(acceptanceSourceOfThisPullRequest(BODY, directory, { author: BOT }).kind, "body", "CONTROL: the same directory, the exempt author");
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -407,7 +407,7 @@ assert.equal(shadow.agreement, agreement, `${job} vs ${ok}`);
 
 function assertInputCarriesAuthor(directory: string): void {
 const viaArgument = spyReader();
-acceptanceSourceOfThisPullRequest(BODY, { cwd: directory, author: "dependabot[bot]", resolveSource: viaArgument.resolveSource });
+acceptanceSourceOfThisPullRequest(BODY, directory, { author: "dependabot[bot]", resolveSource: viaArgument.resolveSource });
 assert.deepEqual(viaArgument.seen.map((input) => input.author), ["dependabot[bot]"]);
 assert.equal(thisPullRequestInput(BODY, directory, { author: "a-person" }).author, "a-person");
 

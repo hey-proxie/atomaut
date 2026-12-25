@@ -33,6 +33,13 @@ export const reviewingHelpers = (collaborators: BoardCollaborators): ReviewerHel
   };
 };
 
+/** The reads of herdr a reviewer plugin is given. The plugin contract passes `run` first and the options second. */
+const HERDR_HELPERS: ReviewerBoard["herdr"] = {
+  ORG_SESSION, firstLine, agentName: herdrAgentName, readDialogLines,
+  readAgents: (run, options) => readAgents({ run, ...options }),
+  readAgentsAsync: (run, options) => readAgentsAsync({ run, ...options }),
+};
+
 /**
  * The board a reviewer plugin reads through. `runAsync` is core's own `herdr` unless a board gives one (a test does): `server.ts` and
  * `review-command.ts` name `run` alone.
@@ -45,11 +52,7 @@ function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): 
     runAsync: collaborators.runAsync ?? ((commandArguments) => herdrRunAsync(commandArguments)),
     seen,
     attribution: { reviewerInstance, reviewerSeat, cloneKeys },
-    herdr: {
-      ORG_SESSION, firstLine, agentName: herdrAgentName, readDialogLines,
-      readAgents: (run, options) => readAgents({ run, ...options }),
-      readAgentsAsync: (run, options) => readAgentsAsync({ run, ...options }),
-    },
+    herdr: HERDR_HELPERS,
     claims: { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf },
     verdict: { headMatches, reviewVerdict, isReviewerAuthor },
   };

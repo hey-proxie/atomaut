@@ -15,7 +15,7 @@ import type { EditionOptions } from "./edition-document.types.ts";
  * @param options how the edition is marked, when it is a late one
  * @param options.lateAt the London time a late edition was written
  */
-export function document(factSet: any, summary: EditionSummary | null | undefined, options?: EditionOptions) {
+export function document(factSet: any, summary?: EditionSummary | null, options?: EditionOptions) {
   return [
     `# a11ign — board report, ${longDate(new Date().toISOString())}`,
     "",

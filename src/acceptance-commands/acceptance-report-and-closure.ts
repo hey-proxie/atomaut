@@ -7,7 +7,7 @@ import type { Classification, ClosesListDeclaration, ClosesReference, Section } 
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
 import { mutationRecordReport, measuredSectionReport, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
-import type { CommandRunner, CommandResult, BodyReport, BodyReportInput, ThisPullRequestOptions, ClosedRow, HandRunReportOptions, LineRunOptions, MissingOrDuplicateSection, ReportDependencies, RowLabelReader, SectionOccurrences, SectionReport, SectionRunOptions } from "./acceptance-report-and-closure.types.ts";
+import type { CommandRunner, CommandResult, BodyReport, BodyReportInput, ClosedRow, HandRunReportOptions, LineRunOptions, MissingOrDuplicateSection, ReportDependencies, RowLabelReader, SectionOccurrences, SectionReport, SectionRunOptions } from "./acceptance-report-and-closure.types.ts";
 import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 import type { FileArgumentRefusal } from "./acceptance-report-and-closure/command-line-checks.types.ts";
 import { ciClosesReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
@@ -317,10 +317,11 @@ export const CI_BODY_REPORTS: BodyReport[] = [
 /**
  * The same, for a caller that holds only the body: the public entry for the workflow's own reads of the sections (`hasFullHistoryDeclaration`), which must come from the same text the commands do. Reads the checkout at `cwd`.
  * @param body the pull request's body text
- * @param options the checkout the diff and the files are read from, and any other field laid over the input built from it
- * @param options.cwd the checkout the diff and the files are read from
+ * @param cwd the checkout the diff and the files are read from
+ * @param given the pull request's author, when known, and any other field laid over the input built from the checkout
  */
-export function acceptanceSourceOfThisPullRequest(body: string, { cwd = process.cwd(), ...given }: ThisPullRequestOptions = {}): AcceptanceSource {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./acceptance-commands`, and another project's call with these arguments in this order must keep working
+export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), given: Partial<BodyReportInput> = {}): AcceptanceSource {
   return acceptanceSourceOf(thisPullRequestInput(body, cwd, given));
 }
 

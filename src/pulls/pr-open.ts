@@ -128,7 +128,8 @@ async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<Ticke
  * @param dependencies.out the function
  * @param dependencies.err the function
  */
-export function main(argv: string[], dependencies: MainSeams = {}): number {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./pr-open`, and another project's call with these arguments in this order must keep working
+export function main(argv: string[] = process.argv.slice(2), dependencies: MainSeams = {}): number {
   const invocation = invocationOf(argv, dependencies);
   const seams = withDefaults(dependencies);
   if ("refusal" in invocation) {

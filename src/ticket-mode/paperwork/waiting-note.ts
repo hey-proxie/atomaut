@@ -120,7 +120,7 @@ function untold({ context, told, url, head }: Readonly<{ context: PoolContext; t
  * @param read.entry the run
  */
 async function isIdle({ context, entry }: WaitingRead): Promise<boolean> {
-  const agents = await readAgentsAsync((args) => context.herdrCall(args, HERDR_LIST_MS), context.session);
+  const agents = await readAgentsAsync({ run: (commandArguments) => context.herdrCall(commandArguments, HERDR_LIST_MS), ...context.session });
   const { name } = runPlace(context, entry);
   const status = agents?.find((agent) => agent.label === name)?.status;
   return status === "idle" || status === "done";

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import * as acceptanceCommands from "../specs/acceptance-commands.ts";
 import * as pullOpening from "../pulls/pr-open.ts";
 import * as projectConfig from "../project/project-config.ts";
-import type { PublishedTypes } from "./published-names.types.ts";
+import { document } from "../board/board-document.ts";
+import type { PublishedCalls, PublishedTypes } from "./published-names.types.ts";
 
 test("a function renamed inside is still published under the name other projects import", () => {
   assert.equal(projectConfig.toolRepoIn, projectConfig.toolRepositoryIn);
@@ -18,4 +19,9 @@ test("a function renamed inside is still published under the name other projects
 test("a type moved to a types file is still published by its entry point", () => {
   const home: PublishedTypes["homeProject"] = { checkout: "/srv/project", settings: "/srv/settings" };
   assert.deepEqual(Object.keys(home), ["checkout", "settings"], "the type check of published-names.types.ts is what fails when a type is no longer published");
+});
+
+test("a published function takes its arguments in the places other projects give them", () => {
+  const calls: PublishedCalls = { acceptanceSourceOfThisPullRequest: acceptanceCommands.acceptanceSourceOfThisPullRequest, document, main: pullOpening.main };
+  for (const [name, call] of Object.entries(calls)) assert.equal(typeof call, "function", `${name} is published; the type check is what fails when its arguments move`);
 });
