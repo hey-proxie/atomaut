@@ -85,14 +85,6 @@ const nothingToCheck = ({ hostPath }: ToolCheckIo): ToolCheckOutcome => ({ lines
 
 const rowLine = (row: Check): string => `${row.ok ? "✓" : "✗"} ${row.name}: ${row.detail}`;
 
-/** The edit of the host file that points a `judged` tool at the link, or none for one that is there. THROWS for a link the host file may not name. */
-function editsOf(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>) {
-  if (judged.kind === "link") return [];
-  const reason = linkRefusal(judged.link);
-  if (reason !== null) throw new Error(`${reason}, so nothing is written`);
-  return [{ path: ["tool"], value: judged.link }];
-}
-
 /**
  * Plans the wrapper from the host file `text` as it will read, so a refusal stops before anything is written, then writes the two files through `io`.
  * A `judged` tool that is already the link has only its wrapper to write, which mends a run that stopped between the two.
@@ -108,6 +100,14 @@ async function mend(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>, t
   if ("write" in plan) lines.push(`  fixed: rewrote ${plan.write()}`);
   else if (plan.skipped !== null) lines.push(`  ${plan.skipped}`);
   return lines;
+}
+
+/** The edit of the host file that points a `judged` tool at the link, or none for one that is there. THROWS for a link the host file may not name. */
+function editsOf(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>) {
+  if (judged.kind === "link") return [];
+  const reason = linkRefusal(judged.link);
+  if (reason !== null) throw new Error(`${reason}, so nothing is written`);
+  return [{ path: ["tool"], value: judged.link }];
 }
 
 /** What to do about the `gh` wrapper of `io`'s code host for the host file `text`: THROWS what the render or the wrapper refuses. */
