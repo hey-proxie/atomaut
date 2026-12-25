@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, temporaryDirectoryForFile } from "../../src/lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import { claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
 import { readReviewClaims, writeReviewClaim } from "./reviews/review-claims.ts";
@@ -19,7 +19,7 @@ const STATUSES_PATH = `repos/${REPO}/commits/${SHA}/statuses?per_page=100`;
 
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("./wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(temporaryDirectoryForFile("review-claim-read-cache-render-"), "gh");
+  const rendered = join(tmpDirForFile("review-claim-read-cache-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

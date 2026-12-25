@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown> }
 interface Job { permissions?: Record<string, string> | string; env?: Record<string, string>; needs?: string[] | string; steps?: Step[]; uses?: string; with?: Record<string, unknown> }
@@ -221,7 +221,7 @@ test("each structural property is seen to FAIL on a copy with exactly that thing
   assert.notDeepEqual(gateProblems(broke((w) => withFieldAt(w, "jobs.gate.steps", (w.jobs.gate?.steps ?? []).map((s) => ({ ...s, run: (s.run ?? "").replace(`needs.${JOB}.result`, "needs.suite.result") }))))), [], "gate that never reads the job's result");
 });
 
-const SCRATCH = temporaryDirectoryForFile("release-dry-run-");
+const SCRATCH = tmpDirForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
 let counter = 0;
 const fresh = (label: string): string => { const dir = join(SCRATCH, `${label}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };

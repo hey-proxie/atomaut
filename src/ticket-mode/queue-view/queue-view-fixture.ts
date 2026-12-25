@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsSeam } from "../plugin-settings/plugins-api.ts";
@@ -131,7 +131,7 @@ const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { pro
  * @param options.plugins the plugins seam, when the board has one
  */
 export async function serveBoard({ queue, beforeTickets, tickets = 0, plugins }: ServeOptions): Promise<Served> {
-  const dir = temporaryDirectoryForFile("queue-view-");
+  const dir = tmpDirForFile("queue-view-");
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } }));
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } });

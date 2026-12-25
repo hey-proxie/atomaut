@@ -15,9 +15,7 @@ import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import type { CannotAskFiring, FiringResult, FleetGatedListing, FleetGatedRow, NumberedRow, PerformFiringDependencies, WakeSeams } from "./fleet-gated-nightly.types.ts";
 
 /** The row the examined count is posted to. It is kept as a string to match `gh`'s own argv shape. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test names this row to pin the #914 comment, so the script exports it
 export const STANDING_ROW = "914";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test names this session to pin the wake, so the script exports it
 export const SESSION = "orchestrator";
 
 /** `0` the firing completed (whether it woke anyone or not); `2` the read could not be asked at all. */
@@ -85,7 +83,6 @@ function reportFiring(result: Exclude<FiringResult, CannotAskFiring>): void {
  * @param deps.now the clock, as an ISO time, for the examined comment
  * @param deps.sleep the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test runs a whole firing against injected seams, so the script exports it
 export function performFiring({ herdrRun = defaultHerdrRun, stateDir: stateDirectory = REVIEWER_STATE_DIR,
   allowance = allowanceRead(herdrRun, stateDirectory), now = () => new Date().toISOString(), sleep }: PerformFiringDependencies = {}): FiringResult {
   const listed = listFleetGatedOrMessage();
@@ -146,7 +143,6 @@ function wakeSeat(comment: string, issues: NumberedRow[], { herdrRun, allowance,
  * returns `[]` or a partial list for either. A refused read must never read as zero rows: `gh` exits non-zero with empty output on a refusal.
  * The listing is the code host's (`openRowsCarryingLabel`), run as the board's `gh` runs.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the listing's refusals, so the script exports it
 export function fleetGatedRows(): FleetGatedRow[] {
   const issues = rows().openRowsCarryingLabel({ repo: REPO, label: FLEET_GATED_SELECTOR.label, limit: LIMIT, run: gh });
   if (issues.length >= LIMIT) {
@@ -163,7 +159,6 @@ export function fleetGatedRows(): FleetGatedRow[] {
  * @param issues the fleet-gated rows the firing examined
  * @param firedAtIso when the firing ran, as an ISO time
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the examined count's wording, so the script exports it
 export function examinedComment(issues: NumberedRow[], firedAtIso: string) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
   return `Nightly fleet-gated firing (#1830) at ${firedAtIso}: examined ${issues.length} row(s) `
@@ -179,7 +174,6 @@ export function examinedComment(issues: NumberedRow[], firedAtIso: string) {
  * This firing does not judge the captures: `orchestrator` still decides what each row's capture means, and the firing only replaces the remembering to ask.
  * @param issues the rows to name in the order
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the order's wording, so the script exports it
 export function wakeText(issues: NumberedRow[]) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
   return `Nightly fleet-gated firing (#1830): ${issues.length} row(s) carry \`fleet-gated\` and are open `

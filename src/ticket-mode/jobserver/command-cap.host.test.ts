@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/session-bus.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, main, RUN_ENV } from "./budget-command.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
@@ -33,7 +33,7 @@ function whyNot(): string | false {
 }
 
 const skip = whyNot();
-const dir = skip === false ? temporaryDirectoryForFile("command-cap-host-") : "";
+const dir = skip === false ? tmpDirForFile("command-cap-host-") : "";
 const started: ChildProcess[] = [];
 
 after(() => {

@@ -6,7 +6,7 @@ import { TERMINAL, byName, deps, recordingSeams, CODEX_HOME } from "../fake-mach
 import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { temporaryDirectoryForFile } from "../../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync } from "node:fs";
 import { repairAll } from "../doctor-repair.ts";
@@ -35,7 +35,7 @@ test("A11-144: a provider row says where its settings came from, and a block a h
 });
 
 test("A11-500: a host file the reader refuses for another reason, with no old key, is not said to be repaired", async () => {
-  const dir = temporaryDirectoryForFile("doctor-host-nothing-");
+  const dir = tmpDirForFile("doctor-host-nothing-");
   const path = join(dir, "host.json");
   writeFileSync(path, "{}\n");
   const { seams } = recordingSeams();

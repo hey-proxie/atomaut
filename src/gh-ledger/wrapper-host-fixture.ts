@@ -5,13 +5,13 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { temporaryDirectoryForFile, tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { QUEUE_DIR } from "./retry-queue.ts";
 
 export const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 export const WRAPPER = (() => {
-  const rendered = join(temporaryDirectoryForFile("gh-ledger-render-"), "gh");
+  const rendered = join(tmpDirForFile("gh-ledger-render-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

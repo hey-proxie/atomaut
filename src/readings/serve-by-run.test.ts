@@ -379,7 +379,7 @@ test("the order's cause and item are read from its key, and a tracker the projec
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 /** `src/acceptance-commands/`, the directory that stays beside the moved module: the module's text is `src/specs/acceptance-commands.ts` and its siblings. */
 const acceptanceFolderText = (): string => readdirSync(new URL("../acceptance-commands/", import.meta.url), { recursive: true, encoding: "utf8" })
-  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted((a, b) => a.localeCompare(b)).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
+  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted((a, b) => (a < b ? -1 : 1)).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 /**

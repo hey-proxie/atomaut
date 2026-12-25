@@ -10,14 +10,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "./prune-worktrees.ts";
 import { memoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
 import { isLive, SETTLED, type Entry } from "./ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "./ticket-mode/worktree-ready/worktree-hold.ts";
 import { REMOVAL_LOG_ENV } from "./worktree/worktree-removal.ts";
 
-const BASE = realpathSync(temporaryDirectoryForFile("prune-ticket-hold-"));
+const BASE = realpathSync(tmpDirForFile("prune-ticket-hold-"));
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });

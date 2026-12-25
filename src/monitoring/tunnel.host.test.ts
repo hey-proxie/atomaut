@@ -13,7 +13,7 @@ import { connect, createServer as createListener, type AddressInfo } from "node:
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 
@@ -60,8 +60,8 @@ interface World {
 
 /** A store's tunnel folder and a shipper on 127.0.0.2 that accepts its key with the line `authorizedKeys` makes. */
 async function world(authorizedKeys: (dir: string, key: string, ports: Ports) => string = lineFor): Promise<World> {
-  const store = temporaryDirectoryForFile("tunnel-store-");
-  const dir = temporaryDirectoryForFile("tunnel-shipper-");
+  const store = tmpDirForFile("tunnel-store-");
+  const dir = tmpDirForFile("tunnel-shipper-");
   const ports = { logs: await freePort(), metrics: await freePort() };
   const receive = { logs: await freePort(), metrics: await freePort() };
   const key = keyAt(join(store, "key"));
@@ -308,7 +308,7 @@ describe("the monitoring tunnel", () => {
   });
 
   test("the printed sshd block stops the user's other keys from creating Unix sockets too, and leaves them their -L to one", { skip, timeout: 120 * SECOND_MS }, async () => {
-    const ownKey = join(temporaryDirectoryForFile("tunnel-own-"), "key");
+    const ownKey = join(tmpDirForFile("tunnel-own-"), "key");
     const made = await world((dir, key, ports) => `${lineFor(dir, key, ports)}\n${keyAt(ownKey)}`);
     await startSshd(made.shipper.dir, made.shipper.sshd, socketBlock(userInfo().username));
     const own = (...args: string[]) => ["-i", ownKey, ...loginWith(made.store)(...args)];

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import type { Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type RepairableRow, type RepairSeams } from "./doctor-repair.ts";
@@ -143,7 +143,7 @@ test("A11-500: the real seams start no program under the test runner", async () 
 });
 
 test("A11-500: a host file edit keeps every other byte and the old file, writes through a link, and writes nothing when there is nothing to change", () => {
-  const dir = temporaryDirectoryForFile("repair-host-");
+  const dir = tmpDirForFile("repair-host-");
   const real = join(dir, "real.json");
   const text = '{\n  "clones": { "x": "/src/x" },\n  "tickets": {}\n}\n';
   writeFileSync(real, text);

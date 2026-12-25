@@ -12,12 +12,12 @@ import { deliverHandoffs } from "../wake/session-endings.ts";
 import { clearBeforeOrder, orderClockIn } from "../wake/merge-queue-wait.ts";
 import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
 import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../sessions/prompt-session.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const noSettle = () => {};
 const MINUTE = 60_000;
 const NOW = 20 * 60 * 60 * 1000;
-const scratch = temporaryDirectoryForFile("keep-3440-");
+const scratch = tmpDirForFile("keep-3440-");
 
 /** A transcript root holding no transcript at all: "cannot tell". */
 const NO_TRANSCRIPTS = join(scratch, "no-transcripts");

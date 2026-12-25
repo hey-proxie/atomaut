@@ -11,7 +11,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket-mode reader names a reviewer's session through this module, so the re-export stays
 export {reviewerTarget} from "../ticket-mode/outcomes/session-subject.ts";
 import { MS_PER_DAY, renderReading, report, rowName } from "../wakes-per-row/reading-report.ts";
 import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
@@ -21,19 +20,12 @@ import { refOf, rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-ro
 import type { PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims, Instance } from "../wakes-per-row/wakes-types.ts";
 import type { ClaimEntry, ClaimsRead, ClaimReader, EndedCycle, GhJsonReader, InstancesRead, LiveInstance, MergedRowOfInput, MergedRowState, MeasureInput, ParsedCycle, PullMerge, ReadAndMeasureInput, ReadClaimOfInput, ReadTrackerClaimInput, RowWindow } from "./wakes-per-row.types.ts";
 
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging tests pin the wire format of the readings, so the script exports its type names
 export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading } from "../wakes-per-row/reading-report.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the row name is shared with the readers that name a row, so the script exports it
 export { rowName } from "../wakes-per-row/reading-report.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the transcript reader is tested through this module, so the script exports it
 export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ledger reader is tested through this module, so the script exports it
 export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the readers and the report name these types, so the script re-exports them for its tests
 export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/wakes-types.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the closing-row reader is tested through this module, so the script exports it
 export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the placement of a worker's row is tested through this module, so the script exports it
 export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
 
 /** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */
@@ -51,7 +43,6 @@ const CLAIM_MARKER = "<!-- row-claim: claim record -->";
  * @param window.to the number
  * @param rowRepository the repository the rows live in
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the merged rows of one project are tested through this module, so the script exports it
 export function mergedRows(pulls: PullRequest[], window: RowWindow, rowRepository: string) {
   return mergedTrackerRows(pulls, window, [{ key: "", repo: rowRepository }]);
 }
@@ -65,7 +56,6 @@ export function mergedRows(pulls: PullRequest[], window: RowWindow, rowRepositor
  * @param window.to the number
  * @param trackers the declared trackers
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the merged rows of every tracker are tested through this module, so the script exports it
 export function mergedTrackerRows(pulls: PullRequest[], window: RowWindow, trackers: TrackerRef[]) {
   const rows: Map<RowRef, MergedRowState> = new Map();
   for (const pull of pulls) recordPullRows(rows, pull, trackers);
@@ -130,7 +120,6 @@ function readAndMeasure({ window, pulls, trackers, rowRepo, cache }: ReadAndMeas
   return measure({ window, pulls, claimedAt, rowRepo, trackers, unreadClaims, transcripts, ledger, instances, unreadInstances: skipped, codexRollouts });
 }
 
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the argument reader is tested through this module, so the script exports it
 export function parseArguments(argv: string[]) {
   const flags: Record<string, string> = {};
   for (let index = 0; index < argv.length; index += 2) flags[argv[index].replace(/^--/, "")] = argv[index + 1];
@@ -148,7 +137,6 @@ export function parseArguments(argv: string[]) {
  * @param window.from the window's start, in milliseconds
  * @param window.to the window's end, in milliseconds
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the Codex rollout count is tested through this module, so the script exports it
 export function countCodexRollouts(root: string, window: RowWindow) {
   let count = 0;
   for (let day = Math.floor(window.from / MS_PER_DAY) * MS_PER_DAY; day < window.to; day += MS_PER_DAY) {
@@ -174,7 +162,6 @@ function rolloutsOfDay(root: string, day: number): number {
  * does not abort the whole aggregate; the reading names the count.
  * @returns `rows` are what the org recorded: bare numbers of the project's own tracker today, and `key#n` for a keyed one the day it records them
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the instance reader is tested through this module, so the script exports it
 export function readInstances(cache: string): InstancesRead {
   const instances: Instance[] = [];
   let skipped = 0;
@@ -211,7 +198,6 @@ function liveInstancesOf(cache: string): Instance[] {
  * @param root the projects directory
  * @param since the window's start, in milliseconds
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the transcript list is tested through this module, so the script exports it
 export function readTranscripts(root: string, since: number): Transcript[] {
   return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) => transcriptsOf(join(root, entry.name), since));
 }
@@ -227,7 +213,6 @@ function transcriptsOf(directory: string, since: number): Transcript[] {
  * @param trackers the list of TrackerRef
  * @param read the reader of one row's claim time, which a test replaces so it reads no GitHub
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the claim reader is tested through this module, so the script exports it
 export function readClaims(rows: ClaimEntry[], trackers: TrackerRef[], read: ClaimReader = readClaimedAt): ClaimsRead {
   const claimedAt: Map<RowRef, number | null> = new Map();
   const unread: Map<string, UnreadClaims> = new Map();
@@ -263,7 +248,6 @@ function rememberUnread(unread: Map<string, UnreadClaims>, name: string, cause: 
  * @param row the row's number
  * @param rowRepository the repository the row lives in
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the claim time of a row is tested through this module, so the script exports it
 export function readClaimedAt(row: number, rowRepository: string): number | null {
   const first = rows().firstCommentTimeStartingWith({ repo: rowRepository, number: row, prefix: CLAIM_MARKER, pageSize: SEARCH_PAGE, run: gh });
   return first ? Date.parse(first) : null;
@@ -288,7 +272,6 @@ function gh(arguments_: string[]): string {
  * The import is at the call, not at load, because `trace` and the modules it loads import this one back, and a static import would make a cycle.
  * @param [ghJson] one `gh api` call, parsed; injected so a test reads no GitHub
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the pull request reader is tested through this module, so the script exports it
 export async function readMergedPulls(repository: string, window: RowWindow, ghJson: GhJsonReader = (arguments_) => rows().readRestJson({ args: arguments_, run: gh })): Promise<PullRequest[]> {
   const { listMergedPulls } = await import("../trace/trace.ts");
   try {
@@ -316,7 +299,6 @@ export async function readMergedPulls(repository: string, window: RowWindow, ghJ
  * @param input.codexRollouts the number
  * @param input.unreadInstances `unreadInstances` is the count of `spare-cycles` lines `readInstances` skipped (agent-org#1122), named in the reading.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the measurement is tested through this module on fixtures, so the script exports it
 export function measure(input: MeasureInput) {
   const { window, pulls, transcripts, ledger, claimedAt, rowRepo } = input;
   const trackers = input.trackers ?? [{ key: "", repo: rowRepo }];
@@ -335,7 +317,6 @@ export function measure(input: MeasureInput) {
  * @param instances the instances, as the org records them
  * @param trackers the declared trackers
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the keyed instance rows are tested through this module, so the script exports it
 export function keyInstanceRows(instances: Instance[], trackers: TrackerRef[]): Instance[] {
   const keys = trackers.map((tracker) => tracker.key).filter((key) => key !== "");
   return instances.map((instance) => {
@@ -346,7 +327,7 @@ export function keyInstanceRows(instances: Instance[], trackers: TrackerRef[]): 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await here makes a cycle with `trace`, which imports this module back (see the header)
+   
   main().catch((error) => {
     console.error(error);
     process.exitCode = 1;

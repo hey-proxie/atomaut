@@ -20,7 +20,7 @@ import { registerReviewer, reviewerPathsFrom } from "../wake/reviewer-tokens-and
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -79,7 +79,7 @@ function fakeCheckout(events: string[]) {
 
 /** A ledger that holds `count` deliveries of the cause, as the gate writes them (`<epochMs>\t<causeKey>`). */
 function ledgerWithDeliveries(count: number) {
-  const dir = temporaryDirectoryForFile("seat-retire-reset-");
+  const dir = tmpDirForFile("seat-retire-reset-");
   const ledger = join(dir, "ledger");
   writeFileSync(ledger, Array.from({ length: count }, (_, i) => `${1000 + i}\t${CAUSE}\n`).join(""));
   return ledger;

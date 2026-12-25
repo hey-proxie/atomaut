@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const CONFIG = JSON.parse(readFileSync(`${REPO}.changeset/config.json`, "utf8")) as Record<string, unknown>;
@@ -20,7 +20,7 @@ const NEXT_VERSION = "0.344.0";
 const LAST_TAG_SECTION = `## ${LAST_TAG_VERSION}\n\n### Minor Changes\n\n- 10a2cba: The section the last tag's release wrote.\n`;
 const CHANGESET_COUNT = 14;
 
-const SCRATCH = temporaryDirectoryForFile("changelog-from-changesets-");
+const SCRATCH = tmpDirForFile("changelog-from-changesets-");
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 let counter = 0;
 

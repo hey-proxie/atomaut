@@ -26,7 +26,7 @@ export function nextNotBefore({ body, comments }: NextNotBeforeInput): string | 
  *
  * @param comments the row's comments, each with its body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the comments may be null as well as absent, and a default parameter would not replace null
+ 
 export function readingsPosted(comments: readonly CommentWithBody[] | null | undefined): Set<number> {
   const posted = new Set<number>();
   const listed = comments ?? [];
@@ -42,7 +42,7 @@ export function readingsPosted(comments: readonly CommentWithBody[] | null | und
  *
  * @param body the row's body, or `null` when it has none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the body may be null as well as absent, and String(null) would read as the text "null"
+ 
 export function readingsDeclared(body: string | null | undefined): Reading[] {
   const byNumber = new Map<number, Reading>();
   const text = String(body ?? "");

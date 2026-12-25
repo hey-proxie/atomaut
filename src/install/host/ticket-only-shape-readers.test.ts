@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -33,7 +33,7 @@ const BROWSERS_READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium-1243/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
   unchecked: null,
 };
-const CODEX_HOME = temporaryDirectoryForFile("shape-readers-codex-");
+const CODEX_HOME = tmpDirForFile("shape-readers-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
 /** Linear as the tracker's rows ask it: the workspace's one team, FAKE, and the ticket FAKE-1; `init` carries the query. Nothing reaches the network. */

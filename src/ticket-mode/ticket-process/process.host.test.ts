@@ -18,7 +18,7 @@ import { withSessionBus } from "../../lib/session-bus.ts";
 import { fileURLToPath } from "node:url";
 import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { unitArguments } from "./command.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
@@ -61,7 +61,7 @@ const skip = whyNot();
 function restoreSessionBus(): void {
   Object.assign(process.env, withSessionBus(process.env));
 }
-const root = skip === false ? temporaryDirectoryForFile("ticket-process-host-") : "";
+const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
 const stateDir = join(root, "state");
 const ticketDir = ticketFilesDir(stateDir, KEY);
 const machine = liveMachine();

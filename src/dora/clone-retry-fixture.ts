@@ -42,7 +42,7 @@ function retryAfterRemovedClone({ attempt, error }: { attempt: number; error: un
 const FIXTURE = fileURLToPath(new URL("../lib/tmp-fixture.ts", import.meta.url));
 
 /**
- * A child that makes a `temporaryDirectoryForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made.
+ * A child that makes a `tmpDirForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made.
  * @param scratch where the script and the child's temporary folder are
  * @param name the child script's name, without its extension
  * @param exitFallback `kept` to keep the helper's exit fallback, `removed` to take it away
@@ -55,8 +55,8 @@ export function childMakingADirectory(scratch: string, name: string, exitFallbac
 
 const childScript = (exitFallback: "kept" | "removed"): string => `import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from ${JSON.stringify(FIXTURE)};
-const dir = temporaryDirectoryForFile("fixture-exit-");
+import { tmpDirForFile } from ${JSON.stringify(FIXTURE)};
+const dir = tmpDirForFile("fixture-exit-");
 writeFileSync(join(dir, "kept"), "1");
 console.log(dir);
 ${exitFallback === "kept" ? "" : "process.removeAllListeners('exit');"}

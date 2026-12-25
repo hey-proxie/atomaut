@@ -200,7 +200,7 @@ function watchChild({ child, options, resolve, reject }: WatchChildInput): void 
     watch.clear();
     reject(error);
   });
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a signal kill closes with a null code, which only the nullish fallback turns into 1; a default parameter would leave it null
+   
   child.on("close", (code) => {
     watch.clear();
     resolve({ exitCode: code ?? 1, stdout: watch.text(), timedOut: watch.timedOut() });

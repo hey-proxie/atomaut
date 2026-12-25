@@ -14,10 +14,10 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 
-const SCRATCH = temporaryDirectoryForFile("tick-snapshot-events-");
+const SCRATCH = tmpDirForFile("tick-snapshot-events-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");

@@ -11,7 +11,7 @@ import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { childMakingADirectory, cloneNoTags, cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { readRepository, tagReleasesFrom } from "./dora.ts";
 import type { UntypedFixture } from "./index.types.ts";
 
@@ -23,7 +23,7 @@ const NOW = Date.parse("2026-10-06T00:00:00Z");
 const FIRST_RELEASE_AT = Date.parse("2026-10-05T00:00:00Z");
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 
-const scratch = temporaryDirectoryForFile("dora-budget-e2e-");
+const scratch = tmpDirForFile("dora-budget-e2e-");
 
 /** A linear history of `TAGS` commits with a tag `v<i>` at each: the even ones lightweight, the odd ones annotated (a tag OBJECT, whose commit is the peeled one). */
 const repositories = copiedRepository("dora-tags-", (root) => {

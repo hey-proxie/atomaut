@@ -20,7 +20,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "./host/host-config.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { BATCH_MAX_CALLS, readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readElsewherePrs } from "./work-gate/reads.ts";
@@ -51,7 +51,7 @@ const OPEN_LIST = "fake-open-pull-list";
 /**
  * The state directory is this file's own, because `readTrunkRed` remembers a missing workflow for a day: a host's markers would change the call count this file checks.
  */
-const STATE =temporaryDirectoryForFile("other-scopes-state-");
+const STATE =tmpDirForFile("other-scopes-state-");
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
 const SHADOW_BEFORE = process.env[SHADOW_STATE_DIR_ENV];
 process.env[SHADOW_STATE_DIR_ENV] = STATE;

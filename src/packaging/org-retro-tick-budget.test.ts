@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as retro_0 from "../org-retro.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
 
 const NOW = Date.parse("2026-10-12T01:00:00Z");
@@ -22,10 +22,10 @@ const NEXT_TICK = NOW + 2 * 60 * 1000;
 
 /** `gh` and `journalctl` answer nothing: every read they make is refused, which is a reading that says so, not a throw. */
 function installRefusingTools() {
-  const bin = temporaryDirectoryForFile("retro-budget-tools-");
+  const bin = tmpDirForFile("retro-budget-tools-");
   for (const name of ["gh", "journalctl"]) writeRefusingScript(bin, name);
   process.env.PATH = `${bin}:${process.env.PATH}`;
-  process.env.HOME = temporaryDirectoryForFile("retro-budget-home-");
+  process.env.HOME = tmpDirForFile("retro-budget-home-");
 }
 installRefusingTools();
 

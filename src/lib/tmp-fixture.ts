@@ -93,7 +93,7 @@ export function tmpDir(prefix: string, parent = tmpdir()): string {
  * It is made at import time or in a `before`, so `afterEach` would take it from under the second test; it goes in `after`.
  * @param prefix what a reader of `/tmp` sees if the removal ever fails
  */
-export function temporaryDirectoryForFile(prefix: string): string {
+export function tmpDirForFile(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   perFile.add(dir);
   return dir;

@@ -10,11 +10,11 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { holdersIn, startTimeOf, waitersIn, WAITING_PREFIX } from "../suite-slots/suite-slot-record.ts";
 import { runUnderSlot, SLOT_ENV, SLOT_DIR_ENV, waitReport } from "../suite-slots/suite-slots.ts";
 
-const scratch = temporaryDirectoryForFile("suite-waiting-");
+const scratch = tmpDirForFile("suite-waiting-");
 const started: ChildProcess[] = [];
 after(() => { for (const child of started) child.kill("SIGKILL"); });
 /** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */

@@ -13,9 +13,9 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAbsentSeats } from "../wake/release-line-and-seats.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-const scratch = temporaryDirectoryForFile("seat-start-budget-1052-");
+const scratch = tmpDirForFile("seat-start-budget-1052-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
 /** The panes herdr's answer must list: `listingIsComplete` reads a listing without them as partial and starts nothing. */

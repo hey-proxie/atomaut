@@ -76,7 +76,6 @@ function cloneFresh(repositoryUrl: string) {
  * Runs the drill against one checkout path, returning a report. Gaps are included, never thrown past: a gap that needs something only this machine has is the drill's result, not its failure.
  * @param checkoutPath the checkout to read the README, the roster and the memory index from
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test calls runDrill directly on a fixture checkout, so it stays exported
 export function runDrill(checkoutPath: string) {
   const readmePath = resolve(checkoutPath, README_REL);
   if (!existsSync(readmePath)) return { ok: false, gap: `${README_REL} does not exist at ${checkoutPath} -- the drill cannot start`, agents: [] };

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, WATCH_SCRIPT, watchArguments } from "../suite-slots/suite-slots.ts";
 
@@ -26,7 +26,7 @@ const CEILING = { maxHoldMs: 1500, graceMs: 1000 };
 /** A loop that ends by itself after about a minute (600 rounds of 0.1 s): a worker that is killed runs no `after` hook, and what it started must still end. */
 const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";
 
-const scratch = temporaryDirectoryForFile("suite-ceiling-");
+const scratch = tmpDirForFile("suite-ceiling-");
 const started: ChildProcess[] = [];
 
 /** The pid of every process whose environment names a slot directory under `root`: the children of this file's runs, wherever their parents are now. */

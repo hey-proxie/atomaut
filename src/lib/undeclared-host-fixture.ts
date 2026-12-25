@@ -8,14 +8,14 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "./tmp-fixture.ts";
+import { tmpDirForFile } from "./tmp-fixture.ts";
 
 /**
  * Write a copy of the host this process runs under that declares no `stateDir`, and return its path: what a child's `ATOMAUT_HOST` names so that its
  * state is under its `HOME`.
  */
 export function hostFileWithoutStateDir(): string {
-  const path = join(temporaryDirectoryForFile("host-without-state-dir-"), "host.json");
+  const path = join(tmpDirForFile("host-without-state-dir-"), "host.json");
   writeFileSync(path, JSON.stringify(withoutStateDir(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"))));
   return path;
 }

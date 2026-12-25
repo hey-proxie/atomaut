@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callerScript, SESSION_SHELL, renderReport, topCallers } from "../gh-ledger/top-callers.ts";
 import { parseLedger, parseLine } from "../gh-ledger/parse-ledger.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 /** A status nothing else here returns, so a failure carrying it can only have come from the stub. */
 const STUB_EXIT = 7;
@@ -30,7 +30,7 @@ const GRAPHQL_BODY = `{"data":{"viewer":{"login":"x"}},"rateLimit":{"remaining":
  */
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(temporaryDirectoryForFile("gh-ledger-render-"), "gh");
+  const rendered = join(tmpDirForFile("gh-ledger-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

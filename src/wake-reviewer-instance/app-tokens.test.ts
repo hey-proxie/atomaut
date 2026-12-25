@@ -13,7 +13,7 @@ import { REVIEWER_TOKEN_REFRESH_SECONDS, reviewerAppOf } from "../wake/pull-requ
 import { ensureReviewerToken, refreshLiveReviewerTokens, reviewerTokenMinter } from "../wake/reviewer-tokens-and-checkouts.ts";
 import type { homeHostConfig } from "../host/host-config.ts";
 import { OUTSIDE } from "../review/review-trust.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
 
 const APP_KEY = "/home/h/.config/agent-org/apps/a11ign-reviewer.pem";
@@ -62,7 +62,7 @@ test("#1348 (1b): a refused token refuses the spawn -- no pane, no prompt, the r
 });
 
 test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory through the minter, with the KEY PATH given to the minter alone", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-mint-");
+  const dir = tmpDirForFile("reviewer-token-mint-");
   const tree = join(dir, "tree");
   const stub = stubMinter(dir);
   assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);
@@ -76,7 +76,7 @@ test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory thr
  * @param prefix the prefix of the scratch directory's name
  */
 function tokenCacheIn(prefix: string) {
-  const dir = temporaryDirectoryForFile(prefix);
+  const dir = tmpDirForFile(prefix);
   const tree = join(dir, "tree");
   const tokens = join(tree, "node_modules/.cache/app-tokens");
   mkdirSync(tokens, { recursive: true });
@@ -106,7 +106,7 @@ test("#1348 (2c): a FAILED refresh keeps the token that is there, and says why",
 });
 
 test("#1348 (2e): a cache that cannot be written is a NAMED refusal, not a throw: a checkout that is a file mints nothing and the tick goes on", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-enotdir-");
+  const dir = tmpDirForFile("reviewer-token-enotdir-");
   const tree = join(dir, "tree");
   writeFileSync(tree, "not a checkout\n");
   const stub = stubMinter(dir);
@@ -117,7 +117,7 @@ test("#1348 (2e): a cache that cannot be written is a NAMED refusal, not a throw
 });
 
 test("#1348 (2d): a host that does not declare the reviewer as an app mints NOTHING and makes no directory", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-none-");
+  const dir = tmpDirForFile("reviewer-token-none-");
   const tree = join(dir, "tree");
   const stub = stubMinter(dir);
   assert.equal(ensureReviewerToken(tree, null, { now: NOW_MS, script: stub.script }), null);
@@ -126,7 +126,7 @@ test("#1348 (2d): a host that does not declare the reviewer as an app mints NOTH
 });
 
 test("#1348 (3): the per-tick refresh mints for a live INSIDE reviewer with a checkout, and skips an OUTSIDE one, a missing checkout, a fresh token and a non-reviewer", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-tick-");
+  const dir = tmpDirForFile("reviewer-token-tick-");
   const tree = (label: string) => join(dir, label);
   for (const label of ["reviewer-1", "reviewer-2", "reviewer-4", "worker-1"]) mkdirSync(tree(label));
   mkdirSync(join(tree("reviewer-4"), "node_modules/.cache/app-tokens"), { recursive: true });
@@ -144,7 +144,7 @@ test("#1348 (3): the per-tick refresh mints for a live INSIDE reviewer with a ch
 });
 
 test("#1348 (3a): a failed refresh is RETURNED, labelled, so `main` can say which reviewer's token is stale", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-tick-fail-");
+  const dir = tmpDirForFile("reviewer-token-tick-fail-");
   const tree = (label: string) => join(dir, label);
   mkdirSync(tree("reviewer-1"));
   const failures = refreshLiveReviewerTokens([{ label: "reviewer-1" }], {}, { mint: (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stubMinter(dir, { fail: true }).script }), seams: { tree } });
@@ -159,7 +159,7 @@ test("#1348 (3b): `main` hands `deliver` the refresh, once, and the same minter 
 });
 
 test("#1348 (4): an UNREADABLE host declaration is NOT 'no app': the reviewer's app is unknown, and every mint is refused by name, with no directory made", () => {
-  const dir = temporaryDirectoryForFile("reviewer-token-unreadable-");
+  const dir = tmpDirForFile("reviewer-token-unreadable-");
   const tree = join(dir, "tree");
   mkdirSync(tree);
   const app = reviewerAppOf(() => { throw new Error("the declaration cannot be read: /nowhere/host.json"); });
@@ -172,7 +172,7 @@ test("#1348 (4): an UNREADABLE host declaration is NOT 'no app': the reviewer's 
 test("#1348 (4a): a host that declares the reviewer on user accounts has NO app, and mints nothing (as before)", () => {
   const app = reviewerAppOf(() => ({}) as ReturnType<typeof homeHostConfig>);
   assert.deepEqual(app, { app: null });
-  assert.equal(reviewerTokenMinter(app)(join(temporaryDirectoryForFile("reviewer-token-user-"), "tree")), null);
+  assert.equal(reviewerTokenMinter(app)(join(tmpDirForFile("reviewer-token-user-"), "tree")), null);
 });
 
 test("#1348 (5): THE TICK REFRESHES: `deliver` asks for the live reviewers' tokens every tick, even with no order in it, and returns what they could not get", () => {

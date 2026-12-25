@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { persistentEntries, persistentRoles } from "./project-roles.ts";
-import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-const scratch = temporaryDirectoryForFile("roles-4740-");
+const scratch = tmpDirForFile("roles-4740-");
 let files = 0;
 function assertBadFieldRefused(fields: object, field: string): void {
   const path = roster([{ name: "liaison", persistent: true, brief: "b.md", ...fields }]);

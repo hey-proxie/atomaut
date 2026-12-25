@@ -18,7 +18,7 @@ import * as retroPatterns from "../org-retro/retro-window-and-journal-patterns.t
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads, type FakeForeignPull } from "../plugins/fakes/code-host-health.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
 
 const MIN = 60_000;
@@ -32,10 +32,10 @@ const ACCEPTANCE_TEXT = "option: on\n";
 
 /** `gh` and `journalctl` answer nothing, so every other read the tick makes is refused (a reading that says so), and HOME is empty. */
 function installRefusingTools() {
-  const bin = temporaryDirectoryForFile("retro-kept-tools-");
+  const bin = tmpDirForFile("retro-kept-tools-");
   for (const name of ["gh", "journalctl"]) writeRefusingTool(bin, name);
   process.env.PATH = `${bin}:${process.env.PATH}`;
-  process.env.HOME = temporaryDirectoryForFile("retro-kept-home-");
+  process.env.HOME = tmpDirForFile("retro-kept-home-");
 }
 
 /**

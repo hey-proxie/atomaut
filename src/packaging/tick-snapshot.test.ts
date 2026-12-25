@@ -14,10 +14,10 @@ import { MAX_UNCHANGED_SECONDS, probeOnce, probePaths, refreshTickSnapshot, slug
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeReading } from "../plugins/contracts/code-host-rows-readouts.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 
-const SCRATCH = temporaryDirectoryForFile("tick-snapshot-project-");
+const SCRATCH = tmpDirForFile("tick-snapshot-project-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");

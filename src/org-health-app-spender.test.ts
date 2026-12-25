@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ledgerAccountOf, spenderPhraseFor, topSpender } from "./gh-ledger/top-spender.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-const SCRATCH = temporaryDirectoryForFile("org-health-app-spender-");
+const SCRATCH = tmpDirForFile("org-health-app-spender-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST = {

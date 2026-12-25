@@ -23,7 +23,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
@@ -33,7 +33,7 @@ import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.t
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(temporaryDirectoryForFile("gh-secondary-1518-"), "gh");
+  const rendered = join(tmpDirForFile("gh-secondary-1518-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
@@ -297,7 +297,7 @@ for (const [name, stderr, left, kind, reads] of [
   ["(d) a secondary phrase on a retry is SECONDARY, and the pool is not read for it", SECONDARY_REFUSAL, 4560, "secondary", 0],
 ] as const) {
   test(name, () => {
-    const dir = join(temporaryDirectoryForFile("gh-secondary-retry-"), QUEUE_DIR);
+    const dir = join(tmpDirForFile("gh-secondary-retry-"), QUEUE_DIR);
     queuedCall(dir);
     const asked: string[] = [];
     const outcomes = retryDue(dir, {

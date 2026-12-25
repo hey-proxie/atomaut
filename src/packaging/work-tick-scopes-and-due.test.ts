@@ -14,10 +14,10 @@ import type { QueueLine } from "../event-receiver.ts";
 import { readTickScopes } from "../ticks/tick-scopes.ts";
 import { writeDueIndex } from "../readings/due-index.ts";
 import type { DueEntry } from "../readings/due-index.types.ts";
-import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 
-const SCRATCH = temporaryDirectoryForFile("work-tick-scopes-and-due-");
+const SCRATCH = tmpDirForFile("work-tick-scopes-and-due-");
 /** A copy of the fixture, since work-tick.ts resolves the checkout it serves when it is imported. */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
