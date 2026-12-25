@@ -60,6 +60,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { LATEST, chooseReleaseTag, isReleaseTag } from "./lib/release-tag.ts";
+import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { gitIn } from "./lib/tool-version.ts";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { dependenciesPendingFinding, dependencyDrift, type DependencyInstall, installDependencies } from "./update-tool/dependency-install.ts";
@@ -383,8 +384,14 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
  * @param deps.exec the function
  * @param deps.out the Pick
  */
-export function restartLongRunning(units: string[], { exec = execFileSync, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
+export function restartLongRunning(units: string[], { exec = execService, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
   for (const unit of units) restartUnit({ unit, exec, out });
+}
+
+/** `execFileSync` for the service manager, as `file` with `args` and `options`: a test run is refused before anything starts (HEY-373). */
+function execService(file: string, args: string[], options: object): unknown {
+  assertServiceManagerAllowed(file, args);
+  return execFileSync(file, args, options);
 }
 
 function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, args: string[], options: object) => unknown; out: Pick<Console, "log" | "error">; }): void {

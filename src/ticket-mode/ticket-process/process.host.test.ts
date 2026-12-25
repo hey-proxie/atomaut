@@ -16,6 +16,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withSessionBus } from "../../lib/session-bus.ts";
 import { fileURLToPath } from "node:url";
+import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { unitArguments } from "./command.ts";
@@ -25,6 +26,7 @@ import { processDir, processUnit, readState, ticketFilesDir, writeSpec, writeSta
 
 const KEY = `HEYTEST-${process.pid}`;
 const RUN_UNIT = `agent-org-run-HEYTEST_${process.pid}`;
+askForOwnUnits();
 const COMMAND = fileURLToPath(new URL("./command.ts", import.meta.url));
 const WAIT_MS = 15_000;
 const LOOK_MS = 100;
@@ -40,6 +42,11 @@ function layOut(): void {
 }
 
 restoreSessionBus();
+
+/** Ask the real manager for this file's own units by name (HEY-373). The commands it starts inherit the variable. */
+function askForOwnUnits(): void {
+  process.env[SERVICE_UNITS_ENV] = processUnit(KEY, "").replace(".service", "");
+}
 
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {

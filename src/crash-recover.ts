@@ -22,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { herdrRun } from "./agents/herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
 import { planPaneActions, resumeCommand, type HerdrAgent, type LaunchProfile, type PaneAction } from "./crash-recover/pane-plan.ts";
@@ -220,8 +221,13 @@ function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
   }
 }
 
-function resetFailedUnits(): void {
-  execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
+/**
+ * Clears the units systemd keeps as failed; a test run is refused before anything starts (HEY-373).
+ * @param spawn what starts the program
+ */
+export function resetFailedUnits(spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
+  assertServiceManagerAllowed("systemctl", ["--user", "reset-failed"]);
+  spawn("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
 }
 
 function fileCrashIncident(stateDir: string, title: string, body: string): void {

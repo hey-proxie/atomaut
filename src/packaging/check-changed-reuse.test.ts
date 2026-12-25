@@ -19,8 +19,10 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
-import { type CheckPlan, changedSince, describePlan, mergeBaseOf, parseArguments, planChecksIn, readTree, suiteEnvironment } from "../../scripts/check-changed.ts";
-import { changedBetween, describeReuse, hashFiles, readReport, planReuse, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
+import { describePlan, main, parseArguments, planInChild, readPlan, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree } from "../../scripts/check-plan.ts";
+import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
+import { planReuse } from "../../scripts/plan-reuse.ts";
 
 type Tree = Record<string, string>;
 
@@ -398,4 +400,53 @@ test("--fresh is an argument, and the others are as they were", () => {
   assert.deepEqual(parseArguments(["--fresh"]), { plan: false, base: undefined, fresh: true });
   assert.deepEqual(parseArguments(["--", "--plan", "--fresh", "--base", "origin/dev"]), { plan: true, base: "origin/dev", fresh: true });
   assert.equal(parseArguments(["--fresh", "stray"]), null);
+});
+
+testEach("the plan a child process makes is the one made in this process (HEY-389)", [
+  { name: "a first run", record: false, fresh: false },
+  { name: "a run with a record to reuse", record: true, fresh: false },
+  { name: "a run with a record and --fresh", record: true, fresh: true },
+], ({ record, fresh }) => {
+  const repo = repository();
+  repo.edit("src/asset.json", '{"a":1}\n');
+  if (record) writeRecord(repo.root, { format: RECORD_FORMAT, node: process.version, hashes: hashFiles(repo.root, readTree(repo.root).present), passed: SUITE });
+  const here = planWithReuse(repo.root, mergeBaseOf(repo.root, "main"), { fresh });
+  assert.deepStrictEqual(planInChild(repo.root, { base: "main", ...(fresh ? { fresh: true as const } : {}) }), here);
+});
+
+test("a base that is not a commit fails the run with the flag that fixes it, before any stage starts (HEY-389)", async () => {
+  const { root } = repository();
+  await assert.rejects(main(["--base", "no-such-branch"], root), /Pass --base <ref>/);
+  assert.equal(existsSync(join(root, "node_modules")), false, "no stage ran: each leaves its cache or record there");
+});
+
+test("the planner is handed a base that starts with a dash as the base it is (HEY-389)", () => {
+  assert.throws(() => planInChild(repository().root, { base: "-x" }), /none of -x is a commit here\. Pass --base <ref>/);
+});
+
+test("the planner runs with the Node flags the run was started with (HEY-389)", () => {
+  const { root } = repository();
+  withNodeFlag("--require=/no-such-preload", () => assert.throws(() => planInChild(root, { base: "main" }), /no-such-preload/));
+});
+
+/** Run `check` as in a process that Node was started for with `flag`. */
+function withNodeFlag(flag: string, check: () => void): void {
+  const flags = process.execArgv;
+  try {
+    process.execArgv = [...flags, flag];
+    check();
+  } finally {
+    process.execArgv = flags;
+  }
+}
+
+const PLANNER_ENDED = { status: 0, signal: null, stdout: "{}", stderr: "" };
+
+testEach("a planner that did not end well, or wrote no plan, fails the run and says how (HEY-389)", [
+  { name: "a non-zero exit", ended: { status: 1, stderr: "boom" }, says: /exit 1\nboom/ },
+  { name: "a signal", ended: { status: null, signal: "SIGKILL" as const }, says: /ended by SIGKILL/ },
+  { name: "it could not start", ended: { status: null, error: new Error("spawn ENOENT") }, says: /spawn ENOENT/ },
+  { name: "output that is not a plan", ended: { stdout: "{half", stderr: "why" }, says: /no plan it can read\nwhy/ },
+], ({ ended, says }) => {
+  assert.throws(() => readPlan({ ...PLANNER_ENDED, ...ended }), says);
 });

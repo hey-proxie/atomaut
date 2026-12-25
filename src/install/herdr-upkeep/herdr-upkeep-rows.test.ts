@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
@@ -44,7 +45,7 @@ function scratchMachine() {
   writeFileSync(spyLog, "");
   writeFileSync(preload, networkSpy(spyLog));
   for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
-  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
+  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
   const node = (...args: string[]) => spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: CHILD_LIMIT_MS });
   const run = (...args: string[]) => node(BIN, "herdr-upkeep:rows", ...args);
   const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");

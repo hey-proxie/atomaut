@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding, WindowEnd } from "./finding-types.ts";
 import { windowEnd } from "./unit-window-end.ts";
@@ -218,5 +219,7 @@ export function systemdUserAvailable(systemctl: (args: string[]) => string = def
   }
 }
 
-export const defaultSystemctl = (args: string[]) =>
-  execFileSync("systemctl", ["--user", ...args], { encoding: "utf8", ...(args[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
+export const defaultSystemctl = (args: string[]) => {
+  assertServiceManagerAllowed("systemctl", ["--user", ...args]);
+  return execFileSync("systemctl", ["--user", ...args], { encoding: "utf8", ...(args[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
+};
