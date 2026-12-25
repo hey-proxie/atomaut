@@ -12,6 +12,7 @@ import { PR_OPEN_ENV } from "./pr-open.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { Ask, HostCheck } from "./pr-open-only-creates.types.ts";
 
 /** The status the stub exits with: nothing else here returns it, so it can only have come from the stub. */
 const STUB_EXIT = 7;
@@ -21,7 +22,7 @@ const STUB_EXIT = 7;
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
   const rendered = join(tmpDirForFile("pr-open-only-creates-render-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -35,16 +36,16 @@ function inHost(check: (sandbox: ReturnType<typeof host>) => void): void {
 /** A host whose `gh-real` leaves `reached` behind and exits `STUB_EXIT`. */
 const host = () => {
   const root = mkdtempSync(join(tmpdir(), "pr-open-only-creates-4397-"));
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
   const reached = join(root, "reached");
   const stub = join(root, "gh-real");
   writeFileSync(stub, ["#!/bin/sh", `echo "$*" > "${reached}"`, `exit ${STUB_EXIT}`, ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", ...extra };
-    const spawned = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env, input: "" });
+  const ledger = join(config, "gh-calls.tsv");
+  const run = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const environment = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", ...extra };
+    const spawned = spawnSync("sh", [WRAPPER, ...arguments_], { encoding: "utf8", env: environment, input: "" });
     return { status: spawned.status, stderr: spawned.stderr, reached: existsSync(reached) ? readFileSync(reached, "utf8").trim() : null };
   };
   return { root, run, ledgerExists: () => existsSync(ledger) };
@@ -99,18 +100,16 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
   });
 });
 
-type Ask = { request: any; args: readonly string[] };
-
 /** Points the code host at one that records each `defaultGh` ask, and returns the list the asks go into. */
 function recordedAsks(): Ask[] {
   const asked: Ask[] = [];
   const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => { asked.push({ request, args }); return ""; } } });
+  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (arguments_: readonly string[]) => { asked.push({ request, args: arguments_ }); return ""; } } });
   return asked;
 }
 
-function withPrOpenUnset(check: () => void): void {
-  const { [PR_OPEN_ENV]: before } = process.env;
+function withPrOpenUnset(check: HostCheck): void {
+  const before = process.env[PR_OPEN_ENV];
   try {
     delete process.env[PR_OPEN_ENV];
     check();

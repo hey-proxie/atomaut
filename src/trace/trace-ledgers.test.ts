@@ -7,7 +7,7 @@ import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, readStore } 
 import { ingestDeferrals, ingestTranscripts, render } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { LEDGER, ORCHESTRATOR, ROW_REPO, WORKER, at } from "./trace-fixture.ts";
-import type { EndedDeferral } from "../queue/deferral-log.ts";
+import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 
 /**
  * A directory holding one worker's transcript, `projects/p/worker-9001.jsonl`, as a run's `root` reads it under `projects/`.

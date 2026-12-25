@@ -6,13 +6,13 @@
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
-import { messageOf, flagAfter, bodyFromArgs, usage } from "../pr-open/invocation-args.ts";
+import { messageOf, flagAfter, bodyFromArgs as bodyFromArguments, usage } from "../pr-open/invocation-args.ts";
 import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists } from "../pr-open/git-and-row-reads.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
-import { type OpenPull, regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
+import { regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
 import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
-import { writeErr, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
+import { writeErr as writeError, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
 import { runForReal, checkBody, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
 import { realpathSync } from "node:fs";
@@ -26,10 +26,11 @@ import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
-import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
+import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
+import type { CommandRunner, LineWriter, MainSeams, Seams, Invocation, InvocationDependencies, HeadRefusalDependencies, AcceptanceStepDependencies, BeforeBodyCheckInput, TicketBodyCheckInput, BodyAndRest, Refusal, InvocationPair, MutationReport, MutationVerdict } from "./pr-open.types.ts";
 
 
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
@@ -57,12 +58,13 @@ const writeOut = (line: string) => {
  * An unreadable ticket refuses the create before anything is sent, as an unreadable row does.
  * It checks only the bodies that `gh pr create` and `gh pr edit` send from a script: a body typed into the web UI is not checked.
  * A host with no project has no CI that reads an acceptance file, so its workers are not asked for one.
- * @param env the process environment; the ticket variable in it selects ticket mode
+ * @param environment the process environment; the ticket variable in it selects ticket mode
  * @returns the exit code (see the `EXIT_` constants)
  */
-export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
-  if (!env[TICKET_ENV.key]) return runRowFromCli();
-  const ticket = await readTicketOrRefuse(env);
+export async function runFromCli(environment: NodeJS.ProcessEnv): Promise<number> {
+  const ticketKey = environment[TICKET_ENV.key];
+  if (!ticketKey) return runRowFromCli();
+  const ticket = await readTicketOrRefuse(environment);
   if (typeof ticket === "number") return ticket;
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
   return main(undefined, { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
@@ -78,19 +80,19 @@ function runRowFromCli(): number {
     return EXIT_USAGE;
   }
   return main(undefined, { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
-    claimedRows: (prRepo) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepo)), branchHead: defaultBranchHead,
-    rowLabels: defaultRowLabels, openPulls: (repo) => openPullsOf(repo, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile });
+    claimedRows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)), branchHead: defaultBranchHead,
+    rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile });
 }
 
 /**
  * The ticket the run is checked against, or the exit code of the refusal printed when it cannot be read.
- * @param env the process environment, which names the ticket
+ * @param environment the process environment, which names the ticket
  */
-async function readTicketOrRefuse(env: NodeJS.ProcessEnv): Promise<TicketContext | number> {
+async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<TicketContext | number> {
   try {
-    return await readTicketContext(env, { git: defaultGit });
+    return await readTicketContext(environment, { git: defaultGit });
   } catch (error) {
-    process.stderr.write(`pr-open: REFUSED -- the ticket could not be read (${messageOf(error).split("\n")[0]}), so the pull request cannot be checked against it. `
+    process.stderr.write(`pr-open: REFUSED -- the ticket could not be read (${messageOf(error).split("\n", 1)[0]}), so the pull request cannot be checked against it. `
       + "Nothing was sent to GitHub (A11-74).\n");
     return EXIT_NOTHING_SENT;
   }
@@ -101,33 +103,34 @@ async function readTicketOrRefuse(env: NodeJS.ProcessEnv): Promise<TicketContext
  * write that landed and a step after it that failed, is driven end to end (#1479).
  * It returns 0 when the body passed and `gh pr` ran, with a ready create armed. The launch gate is not here, because a refusal in `main` would refuse the tests that call it in CI's plain clone.
  * @param argv the arguments after the script: `create` or `edit`, then the `gh pr` arguments
- * @param [deps]
- * @param deps.run the function
- * @param deps.git the function
- * @param deps.prHead the function
- * @param deps.runAcceptance the function
- * @param deps.runMutation the function
- * @param deps.owner the function
- * @param deps.rowBody the function
- * @param deps.rootFiles the Set
- * @param deps.rowLabels the function
- * @param deps.labelExists the function
- * @param deps.claimedRows the function
- * @param deps.code the readonly list of object with `key`, `repo`
- * @param deps.login the function
- * @param deps.lanes the object with `lanes` or literal
- * @param deps.verifyStamp the function
- * @param deps.write the function
- * @param deps.readFile the function
- * @param deps.branchHead the function
- * @param deps.openPulls the function
- * @param deps.ticket a ticket-mode run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run
- * @param deps.out the function
- * @param deps.err the function
+ * @param [dependencies]
+ * @param dependencies.run the function
+ * @param dependencies.git the function
+ * @param dependencies.prHead the function
+ * @param dependencies.runAcceptance the function
+ * @param dependencies.runMutation the function
+ * @param dependencies.owner the function
+ * @param dependencies.rowBody the function
+ * @param dependencies.rootFiles the Set
+ * @param dependencies.rowLabels the function
+ * @param dependencies.labelExists the function
+ * @param dependencies.claimedRows the function
+ * @param dependencies.code the readonly list of object with `key`, `repo`
+ * @param dependencies.login the function
+ * @param dependencies.lanes the object with `lanes` or literal
+ * @param dependencies.verifyStamp the function
+ * @param dependencies.write the function
+ * @param dependencies.readFile the function
+ * @param dependencies.branchHead the function
+ * @param dependencies.openPulls the function
+ * @param dependencies.ticket a ticket-mode run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run
+ * @param dependencies.out the function
+ * @param dependencies.err the function
  */
-export function main(argv: string[] = process.argv.slice(2), deps: MainSeams = {}): number {
-  const invocation = invocationOf(argv, deps);
-  const seams = withDefaults(deps);
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the CLI and every test call main with argv first and the seams second, so the signature is its contract
+export function main(argv: string[] = process.argv.slice(2), dependencies: MainSeams = {}): number {
+  const invocation = invocationOf(argv, dependencies);
+  const seams = withDefaults(dependencies);
   if ("refusal" in invocation) {
     seams.err(invocation.refusal);
     return EXIT_USAGE;
@@ -150,46 +153,32 @@ function sendNamed(given: Invocation, seams: Seams): number {
 }
 
 /**
+ * Whether an argument is the `--body` or `--body-file` flag.
+ * @param argument the argument to test
+ */
+const isBodyFlag = (argument: string | undefined) => argument === "--body" || argument === "--body-file";
+
+/**
  * The invocation with every After-merge line of a ticket run's ticket named in its body (HEY-343), before any check, so each reads the body that is sent. A changed body is sent as `--body`, and the
  * worker's file is not rewritten; an unchanged one leaves the args as they were.
  * The verify stamp alone is read against the body as given: it holds the hash of the body the worker verified, and the part added here is in no file the worker could verify.
  * @param invocation the invocation as given
  * @param ticket the ticket run's context, absent outside one
  */
-function namingAfterMerge<T extends { body: string; rest: string[] }>(invocation: T, ticket: TicketContext | undefined): T | { refusal: string } {
+function namingAfterMerge<T extends BodyAndRest>(invocation: T, ticket: TicketContext | undefined): T | Refusal {
   if (ticket?.afterMerge === undefined) return invocation;
   const sent = withAfterMergePart(invocation.body, ticket.afterMerge, ticket.keywords);
   if ("refusal" in sent) return sent;
   if (sent.body === invocation.body) return invocation;
-  const isBodyFlag = (arg: string | undefined) => arg === "--body" || arg === "--body-file";
-  const kept = invocation.rest.filter((arg, at) => !isBodyFlag(arg) && !isBodyFlag(invocation.rest[at - 1]));
+  const kept = invocation.rest.filter((argument, at) => !isBodyFlag(argument) && !isBodyFlag(invocation.rest[at - 1]));
   return { ...invocation, body: sent.body, rest: [...kept, "--body", sent.body] };
 }
 
-/** The seams `main` takes: the readers and writers a test injects, and the output lines. */
-type MainSeams = {
-          run?: (args: string[]) => void; git?: (args: string[]) => string;
-          prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null;
-          runAcceptance?: (command: string) => number; runMutation?: (command: string) => number;
-          owner?: () => string | null; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
-          rowLabels?: (number: number, repo: string) => string[]; labelExists?: (name: string, repo?: string) => boolean;
-          claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null;
-          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
-          verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
-          readFile?: (path: string) => string; branchHead?: (repo: string, branch: string) => string | null;
-          openPulls?: (repo: string) => OpenPull[] | null;
-          ticket?: TicketContext;
-          out?: (line: string) => void; err?: (line: string) => void;
-};
 
-/** The seams of a run, with the output defaults that `main` applies when a caller names none. */
-type Seams = MainSeams & { out: (line: string) => void; err: (line: string) => void; runMutation: (command: string) => number; };
 
-/** The invocation `main` checks and sends: its mode, body, args, and the repository it opens in when that is not this tree's. */
-type Invocation = { mode: string; body: string; rest: string[]; crossRepo: string | null; };
 
-function withDefaults(deps: MainSeams): Seams {
-  return { ...deps, out: deps.out ?? writeOut, err: deps.err ?? writeErr, runMutation: deps.runMutation ?? runForReal };
+function withDefaults(dependencies: MainSeams): Seams {
+  return { ...dependencies, out: dependencies.out ?? writeOut, err: dependencies.err ?? writeError, runMutation: dependencies.runMutation ?? runForReal };
 }
 
 /**
@@ -200,7 +189,7 @@ function withDefaults(deps: MainSeams): Seams {
  * @param invocations.given the invocation as given
  * @param seams the seams `main` runs with
  */
-function checksBeforeSend({ named, given }: { named: Invocation; given: Invocation }, seams: Seams): number | null {
+function checksBeforeSend({ named, given }: InvocationPair, seams: Seams): number | null {
   return headStep(named, seams) ?? checksBeforeBody(named, seams) ?? acceptanceStep({ ...named, ...seams })
     ?? verifyStampStep({ ...given, ...seams });
 }
@@ -234,11 +223,6 @@ function checksBeforeBody(invocation: Invocation, seams: Seams): number | null {
     code: seams.code, openPulls: seams.openPulls, claimedRows: seams.claimedRows, out: seams.out, err: seams.err });
 }
 
-/** The readers the invocation is asked of: git, the row body, the project's code, and the branch head. */
-type InvocationDeps = {
-  git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
-  code?: readonly { key: string; repo: string; }[]; branchHead?: (repo: string, branch: string) => string | null;
-};
 
 /**
  * The invocation `main` checks and sends: the mode, the body, the args `gh` is handed, and the repository a row's
@@ -247,23 +231,17 @@ type InvocationDeps = {
  * and --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it
  * was never given.
  * @param argv the CLI's arguments
- * @param deps the readers the invocation is asked of
+ * @param dependencies the readers the invocation is asked of
  */
-function invocationOf(argv: string[], deps: InvocationDeps): { mode: string; body: string; rest: string[]; crossRepo: string | null; } | { refusal: string; } {
+function invocationOf(argv: string[], dependencies: InvocationDependencies): Invocation | Refusal {
   const [mode, ...given] = argv;
   if (mode !== "create" && mode !== "edit") return { refusal: usage() };
-  const body = bodyFromArgs(given);
+  const body = bodyFromArguments(given);
   if (body === null) return { refusal: `pr-open ${mode}: --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it was never given. Use \`gh pr ${mode}\` directly, unguarded, for an interactive editor session.\n` };
-  const crossRepo = otherRepositoryOf({ mode, rest: given, body, ...deps });
-  return { mode, body, crossRepo, rest: crossRepo !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepo] : given };
+  const crossRepository = otherRepositoryOf({ mode, rest: given, body, ...dependencies });
+  return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepository] : given };
 }
 
-/** The refusals' seams: the invocation's mode, args and body, and the readers each refusal asks. */
-type HeadRefusalDeps = {
-  mode: string; rest: string[]; body: string; git?: (args: string[]) => string; crossRepo: string | null;
-  branchHead?: (repo: string, branch: string) => string | null; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null;
-  login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
-};
 
 /**
  * The refusals the tree and the body make before anything is sent, in the places they always ran: the head's tree
@@ -272,34 +250,29 @@ type HeadRefusalDeps = {
  * own session opens a draft when the person asked for one, so it is not asked for a `Draft-because:` line a worker
  * is), and the machinery's (a11ign#5100: after the cheap pure refusals, so the diff is read only for a body that
  * survived them). Null when nothing refuses.
- * @param deps the invocation's mode, args and body, and the readers each refusal asks
+ * @param dependencies the invocation's mode, args and body, and the readers each refusal asks
  */
-function headRefusals(deps: HeadRefusalDeps): string | null {
-  const interactive = deps.ticket === undefined && (deps.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
-  return headTreeRefusal(deps.mode, deps.rest, { git: deps.git, crossRepo: deps.crossRepo, branchHead: deps.branchHead }) ?? editTreeRefusal(deps.mode, deps.rest, { git: deps.git, prHead: deps.prHead })
-    ?? declarationRefusal(deps.body) ?? (deps.ticket === undefined && !interactive ? draftRefusal(deps.mode, deps.rest, deps.body) : null) ?? authorshipRefusal(deps.mode, deps.rest, { git: deps.git, login: deps.login, lanes: deps.lanes })
-    ?? machineryRefusal(localDiffReading(deps.rest, deps.git), deps.body);
+function headRefusals(dependencies: HeadRefusalDependencies): string | null {
+  const isInteractive = dependencies.ticket === undefined && (dependencies.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
+  return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead })
+    ?? declarationRefusal(dependencies.body) ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
+    ?? machineryRefusal(localDiffReading(dependencies.rest, dependencies.git), dependencies.body);
 }
 
-/** The body check's seams: the invocation's mode, args and body, the acceptance runner, and the readers the reports ask. */
-type AcceptanceStepDeps = {
-  mode: string; body: string; rest: string[]; git?: (args: string[]) => string; runAcceptance?: (command: string) => number;
-  readFile?: (path: string) => string; rowLabels?: (number: number, repo: string) => string[]; ticket?: TicketContext; out: (line: string) => void; err: (line: string) => void;
-};
 
 /**
  * The body's own check: `checkBody` runs the Acceptance in this working tree, its lines are printed, and a body that
  * would fail CI's acceptance job is refused with nothing sent. #4123: a bare `#N` is the tracker's, as in `rowsNamed`.
- * @param deps the invocation's mode, args and body, the acceptance runner, and the readers the reports ask
+ * @param dependencies the invocation's mode, args and body, the acceptance runner, and the readers the reports ask
  */
-function acceptanceStep(deps: AcceptanceStepDeps): number | null {
-  const { body, rowLabels } = deps;
-  const result = checkBody(body, { run: deps.runAcceptance, diff: localDiffReading(deps.rest, deps.git), readFile: deps.readFile,
+function acceptanceStep(dependencies: AcceptanceStepDependencies): number | null {
+  const { body, rowLabels } = dependencies;
+  const result = checkBody(body, { run: dependencies.runAcceptance, diff: localDiffReading(dependencies.rest, dependencies.git), readFile: dependencies.readFile,
     rowLabels: rowLabels && ((row) => rowLabels(row.number, row.repo ?? REPO)),
-    reports: deps.ticket === undefined ? undefined : ticketBodyReports(deps.ticket.key, { prReview: deps.ticket.prReview, keywords: deps.ticket.keywords, acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
-  for (const line of result.lines) deps.out(`${line}\n`);
+    reports: dependencies.ticket === undefined ? undefined : ticketBodyReports(dependencies.ticket.key, { prReview: dependencies.ticket.prReview, keywords: dependencies.ticket.keywords, acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
+  for (const line of result.lines) dependencies.out(`${line}\n`);
   if (!result.ok) {
-    deps.err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before gh pr ${deps.mode} runs (nothing was sent to GitHub).\n`);
+    dependencies.err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before gh pr ${dependencies.mode} runs (nothing was sent to GitHub).\n`);
     return EXIT_NOTHING_SENT;
   }
   return null;
@@ -343,19 +316,14 @@ function ownerStampedSend(invocation: Invocation, seams: Seams): number {
  * @param step.err prints a refusal
  * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
-function beforeBodyCheck({ mode, rest, body, ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: {
-    mode: string; rest: string[]; body: string;
-    ticket?: TicketContext; git?: (args: string[]) => string; rootFiles?: Set<string>; rowBody?: (number: number, repo?: string) => string;
-    code?: readonly { key: string; repo: string; }[]; openPulls?: (repo: string) => OpenPull[] | null; claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null;
-    out: (line: string) => void; err: (line: string) => void;
-}): number | null {
+function beforeBodyCheck({ mode, rest, body, ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: BeforeBodyCheckInput): number | null {
   if (ticket !== undefined) return ticketBodyCheck({ mode, rest, body, ticket, git, rootFiles, out, err });
   return regionStep(body, rest, { git, rowBody, rootFiles, code, openPulls: mode === "create" ? openPulls : undefined, out, err })
     ?? claimedRowStep(body, rest, { git, code, claimedRows, out, err });
 }
 
-function ticketBodyCheck(deps: { mode: string; rest: string[]; body: string; ticket: TicketContext; git?: (args: string[]) => string; rootFiles?: Set<string>; out: (line: string) => void; err: (line: string) => void; }): number | null {
-  const { mode, rest, body, ticket, git, rootFiles, out, err } = deps;
+function ticketBodyCheck(dependencies: TicketBodyCheckInput): number | null {
+  const { mode, rest, body, ticket, git, rootFiles, out, err } = dependencies;
   const checked = ticketChecks(mode, rest, { body, ticket, git: git ?? defaultGit, base: diffBaseOf(rest, git ?? defaultGit),
     diff: localDiffReading(rest, git), rootFiles });
   for (const note of checked.notes) out(`${note}\n`);
@@ -373,7 +341,7 @@ function ticketBodyCheck(deps: { mode: string; rest: string[]; body: string; tic
  * @param runMutation runs one `Mutation:` command and returns its exit code
  * @param out prints one line
  */
-function printMutationReport(body: string, runMutation: (command: string) => number, out: (line: string) => void) {
+function printMutationReport(body: string, runMutation: CommandRunner, out: LineWriter) {
   for (const line of mutationReport(body, runMutation).lines) out(`${line}\n`);
 }
 
@@ -396,7 +364,7 @@ function printMutationReport(body: string, runMutation: (command: string) => num
  * @param body the pull request body
  * @param run runs one command and returns its exit code
  */
-export function mutationReport(body: string, run: (command: string) => number): { lines: string[]; warned: boolean; } {
+export function mutationReport(body: string, run: CommandRunner): MutationReport {
   const section = extractMutationSection(body);
   if (section.kind !== "commands") return { lines: [], warned: false };
   const verdicts = section.commands.filter((command) => MUTATE_COMMAND.test(command))
@@ -411,7 +379,7 @@ export function mutationReport(body: string, run: (command: string) => number): 
  * @param command the `pnpm run mutate` line the author declared
  * @param code the exit code `mutate` returned
  */
-function mutationVerdict(command: string, code: number): { line: string; warned: boolean; } {
+function mutationVerdict(command: string, code: number): MutationVerdict {
   const named = `\`${command}\``;
   if (code === 0) {
     return { warned: false, line: `MUTATION: ${named} -> the guard bites (exit 0). That means the suite went red, `
@@ -434,8 +402,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   if (launchGate(`pr-open ${process.argv[2] ?? ""}`.trim())) {
     process.exitCode = EXIT_NOTHING_SENT;
   } else {
-    runFromCli(process.env).then((code) => {
-      process.exitCode = code;
-    });
+    process.exitCode = await runFromCli(process.env);
   }
 }

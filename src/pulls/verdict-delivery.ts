@@ -1,16 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { IDLE_STATUSES, type Agent } from "../claims/idle-claimant.ts";
+import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
+import type { ConflictingIdleInput, ConflictingPrsInput, DirectoryPull, LedgerKeyInput, PullOf, PullsNamedInput, PullRead, ReconcileResult,
+  RunCommand, VerdictLedger, VerdictUndeliveredInput, WrittenVerdict, WrittenVerdictsRecord } from "./verdict-delivery.types.ts";
 import { headMatches, verdictAtHead, verdictBearers } from "../review/review-verdict.ts";
 import { conflictStateOf, CONFLICT_STATE } from "../work-gate/pr-state.ts";
 import { pullRequestFieldsOf } from "../ticket-port/pull-request-fields.ts";
 
 export const VERDICT_LEDGER_FILE = "verdict-written.json";
 
-export type Verdict = "convinced" | "not-convinced";
-/** One verdict block a pane shows, as the record keeps it: who wrote it, for which pull request and head, and the word, and the time it was first seen. */
-export type WrittenVerdict = { session: string; pr: number; head: string; verdict: Verdict; seenAt: number };
-export type VerdictLedger = Record<string, WrittenVerdict>;
+/** A held test file imports this type from this module; it stays here until that file is rewritten. */
+export type { PullRead } from "./verdict-delivery.types.ts";
 
 /**
  * The key of a written verdict: one per reviewer and head, as `postedOutside` keys them.
@@ -18,10 +18,7 @@ export type VerdictLedger = Record<string, WrittenVerdict>;
  * @param written.session the reviewer's session
  * @param written.head the head the verdict is at
  */
-export const ledgerKey = ({ session, head }: { session: string; head: string }): string => `${session}@${head}`;
-
-/** What GitHub says of one pull request, or `null` when the read was refused. */
-export type PullRead = { open: boolean; head: string; comments: any[]; reviews: any[] } | null;
+export const ledgerKey = ({ session, head }: LedgerKeyInput): string => `${session}@${head}`;
 
 /**
  * Wake's side: record the verdict blocks the outside panes show this tick, read bulleted, so the signal sees the block the strict reader misses. A tick that wrote nothing and has no record does not create one.
@@ -31,33 +28,33 @@ export type PullRead = { open: boolean; head: string; comments: any[]; reviews: 
  * @param options.written the verdict blocks the panes show this tick
  * @param options.now the time of the tick
  */
-export function recordWrittenVerdicts({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): string | null {
+export function recordWrittenVerdicts({ dir: directory, written, now }: WrittenVerdictsRecord): string | null {
   if (written.length === 0) return null;
-  return recordOrExplain({ dir, written, now });
+  return recordOrExplain({ dir: directory, written, now });
 }
 
-function recordOrExplain({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): string | null {
+function recordOrExplain({ dir: directory, written, now }: WrittenVerdictsRecord): string | null {
   try {
-    recordSeenVerdicts({ dir, written, now });
+    recordSeenVerdicts({ dir: directory, written, now });
     return null;
   } catch (error) {
-    return `verdict-written not recorded (${String((error as Error).message).split("\n")[0]})`;
+    return `verdict-written not recorded (${String((error as Error).message).split("\n", 1)[0]})`;
   }
 }
 
-function recordSeenVerdicts({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): void {
-  const before = readLedgerFile(dir);
+function recordSeenVerdicts({ dir: directory, written, now }: WrittenVerdictsRecord): void {
+  const before = readLedgerFile(directory);
   const after = withWrittenVerdicts(before, written, now);
-  if (Object.keys(after).length !== Object.keys(before).length) writeLedgerFile(dir, after);
+  if (Object.keys(after).length !== Object.keys(before).length) writeLedgerFile(directory, after);
 }
 
 /**
  * Write the record through a rename, so a killed tick leaves the old record whole (`realCanaryIo`'s rule).
- * @param dir the state directory the record is kept in
+ * @param directory the state directory the record is kept in
  * @param ledger the record to write
  */
-function writeLedgerFile(dir: string, ledger: VerdictLedger): void {
-  const path = join(dir, VERDICT_LEDGER_FILE);
+function writeLedgerFile(directory: string, ledger: VerdictLedger): void {
+  const path = join(directory, VERDICT_LEDGER_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(ledger, null, 1)}\n`);
   renameSync(`${path}.tmp`, path);
@@ -65,10 +62,10 @@ function writeLedgerFile(dir: string, ledger: VerdictLedger): void {
 
 /**
  * The record as the file holds it, or an empty one when the file is not there yet.
- * @param dir the state directory the record is kept in
+ * @param directory the state directory the record is kept in
  */
-function readLedgerFile(dir: string): VerdictLedger {
-  const path = join(dir, VERDICT_LEDGER_FILE);
+function readLedgerFile(directory: string): VerdictLedger {
+  const path = join(directory, VERDICT_LEDGER_FILE);
   return parseVerdictLedger(existsSync(path) ? readFileSync(path, "utf8") : null);
 }
 
@@ -94,7 +91,7 @@ export function withWrittenVerdicts(ledger: VerdictLedger, written: Omit<Written
   const next = { ...ledger };
   for (const verdict of written) {
     const key = ledgerKey(verdict);
-    if (!(key in next)) next[key] = { ...verdict, seenAt: now };
+    if (!Object.hasOwn(next, key)) next[key] = { ...verdict, seenAt: now };
   }
   return next;
 }
@@ -107,14 +104,14 @@ export function withWrittenVerdicts(ledger: VerdictLedger, written: Omit<Written
  * @param options.dir the state directory the record is kept in
  * @param options.pull reads a pull request from GitHub, or `null` when refused
  */
-export function verdictUndeliveredNow({ on, dir, pull }: { on: boolean; dir: string; pull: (pr: number) => PullRead; }): number[] | null {
+export function verdictUndeliveredNow({ on, dir: directory, pull }: VerdictUndeliveredInput): number[] | null {
   if (!on) return null;
-  return reconcileOrUnread({ dir, pull });
+  return reconcileOrUnread({ dir: directory, pull });
 }
 
-function reconcileOrUnread({ dir, pull }: { dir: string; pull: (pr: number) => PullRead; }): number[] | null {
+function reconcileOrUnread({ dir: directory, pull }: DirectoryPull): number[] | null {
   try {
-    return reconcileLedgerNow({ dir, pull });
+    return reconcileLedgerNow({ dir: directory, pull });
   } catch {
     return null;
   }
@@ -128,25 +125,25 @@ function reconcileOrUnread({ dir, pull }: { dir: string; pull: (pr: number) => P
  * @param options.dir the state directory the record is kept in
  * @param options.pull reads a pull request from GitHub, or `null` when refused
  */
-export function reconcileLedgerNow({ dir, pull }: { dir: string; pull: (pr: number) => PullRead; }): number[] | null {
-  const ledger = readLedgerOrNull(dir);
+export function reconcileLedgerNow({ dir: directory, pull }: DirectoryPull): number[] | null {
+  const ledger = readLedgerOrNull(directory);
   if (ledger === null) return null;
   if (Object.keys(ledger).length === 0) return [];
   const reconciled = reconcileVerdictLedger(ledger, pullsNamedBy({ ledger, pull }));
   if (reconciled.undelivered === null) return null;
-  if (Object.keys(reconciled.ledger).length !== Object.keys(ledger).length) writeLedgerFile(dir, reconciled.ledger);
+  if (Object.keys(reconciled.ledger).length !== Object.keys(ledger).length) writeLedgerFile(directory, reconciled.ledger);
   return reconciled.undelivered;
 }
 
-function readLedgerOrNull(dir: string): VerdictLedger | null {
+function readLedgerOrNull(directory: string): VerdictLedger | null {
   try {
-    return readLedgerFile(dir);
+    return readLedgerFile(directory);
   } catch {
     return null;
   }
 }
 
-function pullsNamedBy({ ledger, pull }: { ledger: VerdictLedger; pull: (pr: number) => PullRead; }): Map<number, PullRead | undefined> {
+function pullsNamedBy({ ledger, pull }: PullsNamedInput): Map<number, PullRead | undefined> {
   const pulls = new Map<number, PullRead | undefined>();
   for (const written of Object.values(ledger)) if (!pulls.has(written.pr)) pulls.set(written.pr, pull(written.pr));
   return pulls;
@@ -160,17 +157,11 @@ function pullsNamedBy({ ledger, pull }: { ledger: VerdictLedger; pull: (pr: numb
  * @param ledger the record as it is
  * @param pulls the pull request read for each pull request the record names
  */
-export function reconcileVerdictLedger(ledger: VerdictLedger, pulls: ReadonlyMap<number, PullRead | undefined>): { ledger: VerdictLedger; undelivered: number[] | null } {
-  const kept: VerdictLedger = {};
-  const undelivered: number[] = [];
-  for (const [key, written] of Object.entries(ledger)) {
-    if (isRefusedIn(pulls, written)) return { ledger, undelivered: null };
-    if (isUndeliveredIn(pulls, written)) {
-      kept[key] = written;
-      undelivered.push(written.seenAt);
-    }
-  }
-  return { ledger: kept, undelivered };
+export function reconcileVerdictLedger(ledger: VerdictLedger, pulls: ReadonlyMap<number, PullRead | undefined>): ReconcileResult {
+  const entries = Object.entries(ledger);
+  if (entries.some(([, written]) => isRefusedIn(pulls, written))) return { ledger, undelivered: null };
+  const kept: VerdictLedger = Object.fromEntries(entries.filter(([, written]) => isUndeliveredIn(pulls, written)));
+  return { ledger: kept, undelivered: Object.values(kept).map((written) => written.seenAt) };
 }
 
 function isRefusedIn(pulls: ReadonlyMap<number, PullRead | undefined>, written: WrittenVerdict): boolean {
@@ -181,7 +172,8 @@ function isRefusedIn(pulls: ReadonlyMap<number, PullRead | undefined>, written: 
 function isUndeliveredIn(pulls: ReadonlyMap<number, PullRead | undefined>, written: WrittenVerdict): boolean {
   const pull = pulls.get(written.pr);
   if (pull === undefined || pull === null) return false;
-  if (!pull.open || !headMatches(written.head, pull.head)) return false;
+  const isOpenAtHead = pull.open && headMatches(written.head, pull.head);
+  if (!isOpenAtHead) return false;
   const at = verdictAtHead({ comments: verdictBearers({ comments: pull.comments, reviews: pull.reviews }), head: written.head });
   return at.verdict !== written.verdict;
 }
@@ -195,7 +187,7 @@ function isUndeliveredIn(pulls: ReadonlyMap<number, PullRead | undefined>, writt
  * @param options.agents the seat listing, or `null` when herdr was not asked
  * @param options.ownerOf the pane that owns a pull request
  */
-export function conflictingIdleNow({ on, prs, agents, ownerOf }: { on: boolean; prs: any[] | null; agents: Agent[] | null; ownerOf: (pr: any) => { session: string | null }; }): number[] | null {
+export function conflictingIdleNow({ on, prs, agents, ownerOf }: ConflictingIdleInput): number[] | null {
   return on && prs !== null ? conflictingIdlePrs({ prs, agents, ownerOf }) : null;
 }
 
@@ -207,7 +199,7 @@ export function conflictingIdleNow({ on, prs, agents, ownerOf }: { on: boolean; 
  * @param options.agents the seat listing, or `null` when herdr was not asked
  * @param options.ownerOf the pane that owns a pull request
  */
-export function conflictingIdlePrs({ prs, agents, ownerOf }: { prs: any[]; agents: Agent[] | null; ownerOf: (pr: any) => { session: string | null }; }): number[] | null {
+export function conflictingIdlePrs({ prs, agents, ownerOf }: ConflictingPrsInput): number[] | null {
   if (agents === null) return null;
   return prs
     .filter((pr) => conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING)
@@ -222,11 +214,11 @@ export function conflictingIdlePrs({ prs, agents, ownerOf }: { prs: any[]; agent
 /**
  * The state, the head and the verdict-bearing fields of a pull request through the ticket port, or `null` when the read was refused.
  * @param run the command runner the ticket port reads through
- * @param repo the repository the pull requests are of
+ * @param repository the repository the pull requests are of
  */
-export function pullReadOf(run: (args: string[]) => string, repo: string): (pr: number) => PullRead {
+export function pullReadOf(run: RunCommand, repository: string): PullOf {
   return (pr) => {
-    const raw = pullRequestFieldsOf({ repo, number: pr, fields: "state,headRefOid,comments,reviews", run });
+    const raw = pullRequestFieldsOf({ repo: repository, number: pr, fields: "state,headRefOid,comments,reviews", run });
     if (raw === null) return null;
     return { open: raw.state === "OPEN", head: String(raw.headRefOid ?? ""), comments: raw.comments ?? [], reviews: raw.reviews ?? [] };
   };

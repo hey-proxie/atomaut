@@ -6,7 +6,7 @@ import { holdCycleOf, holdCycleText, refKey } from "../holds/hold-cycle.ts";
 import type { CycleParty } from "../holds/hold-cycle.ts";
 import { closedRefsOf } from "../board/board-truth-audit.ts";
 import { holdTargetIdleReason } from "../pulls/pr-hold-state.ts";
-import type { PullRequestRef } from "../pulls/pr-hold-state.ts";
+import type { PullRequestRef } from "../pulls/pr-hold-state.types.ts";
 import { parseWaits, MANUAL_WAIT_HOURS, waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
 import { mention, readPullRequest, readTargetFacts } from "./host-reads.ts";
 import type { HeldPr } from "./host-reads.ts";

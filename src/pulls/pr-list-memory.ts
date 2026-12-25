@@ -3,20 +3,19 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Scope } from "../events/event-queue.ts";
 import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import type {
+  AddScopeNamesInput, ApplyNamedViewInput, FileRead, NamedNumbers, NamedPullRequestsInput, NarrowedPrList, PrEntry, PrListNarrowing, PrListRead, PrView,
+  PrListRequest, PrListWrite, ScopeOutcome, ScopeOutcomeInput, UnreadableFile, ViewedPullRequest, ViewNamedInput, WholeVerdict,
+} from "./pr-list-memory.types.ts";
+
+/** Held test files import these two types from this module; they stay here until those files are rewritten. */
+export type { PrEntry, PrListRead } from "./pr-list-memory.types.ts";
 
 const VERSION = 1;
 
-/** One open pull request as `pr list --json` shaped it. Only `number` is read here; the rest is carried untouched. */
-export type PrEntry = { number: number; [field: string]: unknown; };
-
-export type PrListRead =
-  | { ok: true; readAtMs: number; prs: PrEntry[]; }
-  | { ok: false; reason: "missing" | "unreadable" | "too-old"; detail: string; };
-
-const isEntry = (value: unknown): value is PrEntry => typeof value === "object" && value !== null && !Array.isArray(value) && Number.isInteger((value as PrEntry).number);
+const isEntry = (value: unknown): value is PrEntry => typeof value === "object" && value !== null && !Array.isArray(value) && Number.isSafeInteger((value as PrEntry).number);
 
 /**
  * Stores `prs` as `repo`'s list, read WHOLE at `readAtMs`, and keeps every other repository's. Written whole to a sibling and renamed over, so a
@@ -33,7 +32,7 @@ const isEntry = (value: unknown): value is PrEntry => typeof value === "object" 
  * @param given.prs the open pull requests, as the whole read listed them
  * @param given.readAtMs the instant of the whole read
  */
-export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo: string; prs: readonly PrEntry[]; readAtMs: number; }): void {
+export function writePrList({ path, repo, prs, readAtMs }: PrListWrite): void {
   const bad = prs.find((pr) => !isEntry(pr));
   if (bad !== undefined) throw new TypeError(`writePrList: not a pull request entry: ${JSON.stringify(bad)}`);
   if (!Number.isFinite(readAtMs)) throw new TypeError(`writePrList: readAtMs ${readAtMs} is not an instant`);
@@ -44,10 +43,6 @@ export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo:
   writeFileSync(partial, `${JSON.stringify({ version: VERSION, repos })}\n`);
   renameSync(partial, path);
 }
-
-type Stored = Record<string, { readAtMs: number; prs: PrEntry[]; }>;
-
-type FileRead = { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; };
 
 /**
  * The file's repositories, or why there are none. An unreadable file is never an empty list: an empty list would tell the next tick there are no open pull requests.
@@ -60,7 +55,7 @@ function readFile(path: string): FileRead {
   return storedOfText(text.value);
 }
 
-function unreadableFileOf(error: unknown): { reason: "missing" | "unreadable"; detail: string; } {
+function unreadableFileOf(error: unknown): UnreadableFile {
   const code = (error as NodeJS.ErrnoException).code;
   return { reason: code === "ENOENT" ? "missing" : "unreadable", detail: code === "ENOENT" ? "no memory file" : `cannot read: ${(error as Error).message}` };
 }
@@ -69,13 +64,13 @@ function storedOfText(text: string): FileRead {
   const parsed = attempt(() => JSON.parse(text));
   if (!parsed.ok) return { error: { reason: "unreadable", detail: `not JSON: ${(parsed.error as Error).message}` } };
   const repos = parsed.value?.repos;
-  if (parsed.value?.version !== VERSION || !isRepoMap(repos)) return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
-  const malformed = Object.entries(repos).find(([, memory]) => malformedMemory(memory));
+  if (parsed.value?.version !== VERSION || !isRepositoryMap(repos)) return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
+  const malformed = Object.entries(repos).find(([, memory]) => isMalformedMemory(memory));
   if (malformed !== undefined) return { error: { reason: "unreadable", detail: `malformed memory for ${malformed[0]}` } };
   return { repos };
 }
 
-function isRepoMap(repos: unknown): boolean {
+function isRepositoryMap(repos: unknown): boolean {
   return typeof repos === "object" && repos !== null && !Array.isArray(repos);
 }
 
@@ -84,7 +79,7 @@ function isRepoMap(repos: unknown): boolean {
  * @param memory the memory as the file holds it
  * @returns whether the memory is malformed
  */
-function malformedMemory(memory: any): boolean {
+function isMalformedMemory(memory: any): boolean {
   return !Number.isFinite(memory?.readAtMs) || !Array.isArray(memory.prs) || !memory.prs.every(isEntry);
 }
 
@@ -99,7 +94,7 @@ function malformedMemory(memory: any): boolean {
  * @param given.nowMs the instant now, which the caller supplies
  * @param given.maxAgeMs how old a whole read may be before it is too old to patch
  */
-export function readPrList({ path, repo, nowMs, maxAgeMs }: { path: string; repo: string; nowMs: number; maxAgeMs: number; }): PrListRead {
+export function readPrList({ path, repo, nowMs, maxAgeMs }: PrListRequest): PrListRead {
   const file = readFile(path);
   if (file.error !== undefined) return { ok: false, ...file.error };
   const memory = Object.hasOwn(file.repos, repo) ? file.repos[repo] : undefined;
@@ -109,23 +104,6 @@ export function readPrList({ path, repo, nowMs, maxAgeMs }: { path: string; repo
   if (age > maxAgeMs) return { ok: false, reason: "too-old", detail: `read whole ${age} ms ago, more than ${maxAgeMs}` };
   return { ok: true, readAtMs: memory.readAtMs, prs: memory.prs };
 }
-
-/** Distinct on purpose: each is a different thing for the wiring to log, and a test pins one case to each. */
-export type WholeReason = "missing" | "unreadable" | "too-old" | "unnamed-scope" | "view-failed";
-
-export type NarrowedPrList =
-  | {
-    mode: "narrowed";
-    /** The patched list, newest first, as `pr list` orders it (a pull request's number rises with its creation). */
-    prs: PrEntry[];
-    /** The whole read's instant: write a patched list back with THIS as `readAtMs`, never the current tick's. */
-    readAtMs: number;
-    /** The numbers `view` was called for, in call order. */
-    viewed: number[];
-    /** The numbers carried over from the memory without a call. */
-    remembered: number[];
-  }
-  | { mode: "whole"; reason: WholeReason; detail: string; };
 
 /**
  * `repo`'s open pull requests from the remembered list and the pull requests this tick's events named, or `whole` when the list cannot be patched.
@@ -149,25 +127,20 @@ export type NarrowedPrList =
  * @param given.scopes the scopes of every repository this tick's events named
  * @param given.view answers one pull request as `pr list --json` shapes it, plus `state`, which says it left the list: a patched entry and a listed one must have one shape, so the fields are the `openPrsArgs` list in `work-gate.ts`
  */
-export function narrowedPrList({ repo, memory, scopes, view }: {
-  repo: string;
-  memory: PrListRead;
-  scopes: readonly Scope[];
-  view: (number: number) => unknown;
-}): NarrowedPrList {
+export function narrowedPrList({ repo, memory, scopes, view }: PrListNarrowing): NarrowedPrList {
   if (!memory.ok) return { mode: "whole", reason: memory.reason, detail: memory.detail };
-  const namedPull = namedPullRequests(memory, repo, scopes);
+  const namedPull = namedPullRequests({ memory, repo, scopes });
   if ("whole" in namedPull) return namedPull.whole;
   return viewNamed({ memory, named: namedPull.named, view });
 }
 
-function viewNamed({ memory, named, view }: { memory: Extract<PrListRead, { ok: true }>; named: Set<number>; view: (number: number) => unknown; }): NarrowedPrList {
+function viewNamed({ memory, named, view }: ViewNamedInput): NarrowedPrList {
   const byNumber = new Map(memory.prs.map((pr) => [pr.number, pr]));
   for (const number of named) {
     const outcome = applyNamedView({ number, view, byNumber });
     if (outcome !== undefined) return outcome;
   }
-  const prs = [...byNumber.values()].sort((a, b) => b.number - a.number);
+  const prs = byNumber.values().toArray().toSorted((a, b) => b.number - a.number);
   return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed: [...named], remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
 }
 
@@ -179,7 +152,7 @@ function viewNamed({ memory, named, view }: { memory: Extract<PrListRead, { ok: 
  * @param given.view answers one pull request as `pr list --json` shapes it, plus `state`
  * @param given.byNumber the list, patched in place
  */
-function applyNamedView({ number, view, byNumber }: { number: number; view: (number: number) => unknown; byNumber: Map<number, PrEntry>; }): NarrowedPrList | undefined {
+function applyNamedView({ number, view, byNumber }: ApplyNamedViewInput): NarrowedPrList | undefined {
   const viewed = viewPullRequest(view, number);
   if ("whole" in viewed) return viewed.whole;
   const seen = viewed.answer;
@@ -191,7 +164,7 @@ function applyNamedView({ number, view, byNumber }: { number: number; view: (num
   return undefined;
 }
 
-function viewPullRequest(view: (number: number) => unknown, number: number): { answer: any } | { whole: NarrowedPrList } {
+function viewPullRequest(view: PrView, number: number): ViewedPullRequest {
   try {
     return { answer: view(number) };
   } catch (error) {
@@ -201,12 +174,13 @@ function viewPullRequest(view: (number: number) => unknown, number: number): { a
 
 /**
  * The numbers of the pull requests this tick's scopes name for `repo`, or the whole-list verdict when a scope names none this list can place.
- * @param memory the remembered list, read whole
- * @param repo the repository the scopes are for
- * @param scopes the scopes this tick's events named
+ * @param given what the scopes are read against
+ * @param given.memory the remembered list, read whole
+ * @param given.repo the repository the scopes are for
+ * @param given.scopes the scopes this tick's events named
  * @returns the named numbers, or the whole-list verdict
  */
-function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: string, scopes: readonly Scope[]): { named: Set<number>; } | { whole: NarrowedPrList; } {
+function namedPullRequests({ memory, repo, scopes }: NamedPullRequestsInput): NamedNumbers | WholeVerdict {
   const named = new Set<number>();
   for (const scope of scopes) {
     const whole = addScopeNames({ named, scope, memory, repo });
@@ -215,16 +189,16 @@ function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: stri
   return { named };
 }
 
-function addScopeNames({ named, scope, memory, repo }: { named: Set<number>; scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { whole: NarrowedPrList; } | undefined {
+function addScopeNames({ named, scope, memory, repo }: AddScopeNamesInput): WholeVerdict | undefined {
   const outcome = scopeOutcome({ scope, memory, repo });
   if ("whole" in outcome) return outcome;
-  outcome.named.forEach((number) => named.add(number));
+  for (const number of outcome.named) named.add(number);
   return undefined;
 }
 
-function scopeOutcome({ scope, memory, repo }: { scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { named: number[]; } | { whole: NarrowedPrList; } {
+function scopeOutcome({ scope, memory, repo }: ScopeOutcomeInput): ScopeOutcome {
   if (scope.repo !== repo) return { named: [] };
-  if ("number" in scope) return scope.kind === "pr" || memory.prs.some((pr) => pr.number === scope.number) ? { named: [scope.number] } : { named: [] };
+  if ("number" in scope) return ({ named: scope.kind === "pr" || memory.prs.some((pr) => pr.number === scope.number) ? [scope.number] : [] });
   const head = scope.kind === "sha" ? memory.prs.find((pr) => pr.headRefOid === scope.sha) : undefined;
   if (head === undefined) return { whole: { mode: "whole", reason: "unnamed-scope", detail: `${scope.kind} ${scope.sha} names no remembered pull request` } };
   return { named: [head.number] };
