@@ -6,7 +6,7 @@ import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
 import type { PaperworkReader } from "../paperwork/command-read.ts";
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
-import { type DrainStore } from "../pool-start/pool-drain.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
 import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { type HookCommand } from "../worker-files/worker-files.ts";

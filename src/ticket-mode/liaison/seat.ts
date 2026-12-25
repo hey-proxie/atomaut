@@ -26,7 +26,7 @@ import { agentStartArgs, closedNoteAsync, herdrRefusal, openPaneAsync, readAgent
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
 import { parseTicketHostMessaging } from "../../messaging/config.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { paneShellNotReady } from "../pool-start/pool-start.ts";
+import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
@@ -277,7 +277,7 @@ class SeatKeeper {
   /** Run herdr's `agent start` for `args`, trying again while the pane's shell is not ready. Null when it started; else what herdr refused with. */
   async #startAgent(args: string[]): Promise<unknown> {
     let refused = await this.#tryStart(args);
-    for (let attempt = 1; refused !== null && paneShellNotReady(refused) && attempt < SHELL_TRIES; attempt++) {
+    for (let attempt = 1; refused !== null && isPaneShellNotReady(refused) && attempt < SHELL_TRIES; attempt++) {
       await this.#ctx.wait(SHELL_TRY_MS);
       refused = await this.#tryStart(args);
     }

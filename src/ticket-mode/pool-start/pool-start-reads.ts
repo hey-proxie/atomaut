@@ -2,7 +2,7 @@
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "../queue/queue-start-reads.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
-import { headsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
+import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
 import { sameList } from "../queue/queue-overlap-stack.ts";
@@ -134,7 +134,7 @@ function readBeside(ctx: PoolContext, beside: Readonly<{ held: readonly string[]
 async function readBlockersAndHeads(ctx: PoolContext, keys: readonly string[]): Promise<void> {
   const read = await readBlockersRecorded(ctx, keys);
   const heads = await attemptAsync(async () => {
-    if (headsToRead(ctx, read)) await readHeads(ctx, read);
+    if (isHeadsToRead(ctx, read)) await readHeads(ctx, read);
   });
   if (!heads.ok) log(`${keys.join(", ")}: the heads of the blockers' branches could not be read (${whyOf(heads.error)})`);
 }

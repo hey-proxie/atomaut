@@ -7,6 +7,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool/pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
+import type { AgentLookup, CrashedRunReadopt, LiveRunReconcile, PaneSeat, Seated, WriterReconcile } from "./pool-readopt.types.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
@@ -28,53 +29,56 @@ const RESTARTED = "the pool restarted while it was running";
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
  * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}), and then the scopes finished runs left are looked at (`end-left-scopes.ts`, HEY-292).
  * Herdr decides whether a run is lost, whatever phase the queue file holds it in.
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-export async function reconcile(ctx: PoolContext): Promise<void> {
-  const listed = await listedByName(ctx);
+export async function reconcile(context: PoolContext): Promise<void> {
+  const listed = await listedByName(context);
   if (listed === null) return;
   const withPane = panesIn(listed);
-  reconcileLiveRuns(ctx, listed, withPane);
-  unparkAbsent(ctx, listed);
-  reconcilePublish(ctx, withPane, listed);
-  reconcileWriters(ctx, withPane, listed);
-  await capListed(ctx, withPane);
-  await endLeftScopes(ctx);
+  reconcileLiveRuns(context, listed, withPane);
+  unparkAbsent(context, listed);
+  reconcilePublish(context, withPane, listed);
+  reconcileWriters(context, withPane, listed);
+  await capListed(context, withPane);
+  await endLeftScopes(context);
 }
 
-function reconcileLiveRuns(ctx: PoolContext, listed: ReadonlyMap<string, ListedAgent>, withPane: (name: string) => ListedAgent | undefined): void {
+function reconcileLiveRuns(context: PoolContext, listed: ReadonlyMap<string, ListedAgent>, withPane: AgentLookup): void {
   const seen = new Set<string>();
-  for (const entry of ctx.store.get().entries.filter(isLive)) {
-    const { name } = runPlace(ctx, entry);
-    if (markSeen(seen, name)) reconcileLiveRun(ctx, entry, { name, listed, withPane });
+  const live = context.store.get().entries.filter(isLive);
+  for (const entry of live) {
+    const { name } = runPlace(context, entry);
+    if (isNewlySeen(seen, name)) reconcileLiveRun(context, entry, { name, listed, withPane });
   }
 }
 
-function unparkAbsent(ctx: PoolContext, listed: ReadonlyMap<string, ListedAgent>): void {
-  for (const entry of ctx.store.get().entries.filter(isParked)) {
-    if (!listed.has(runPlace(ctx, entry).name)) update(ctx, (queue) => unpark(queue, entry.ticket.key));
+function unparkAbsent(context: PoolContext, listed: ReadonlyMap<string, ListedAgent>): void {
+  const parked = context.store.get().entries.filter(isParked);
+  for (const entry of parked) {
+    if (!listed.has(runPlace(context, entry).name)) update(context, (queue) => unpark(queue, entry.ticket.key));
   }
 }
 
-function markSeen(seen: Set<string>, name: string): boolean {
+function isNewlySeen(seen: Set<string>, name: string): boolean {
   if (seen.has(name)) return false;
   seen.add(name);
   return true;
 }
 
-function reconcileLiveRun(ctx: PoolContext, entry: Entry, { name, listed, withPane }: { name: string; listed: ReadonlyMap<string, ListedAgent>; withPane: (name: string) => ListedAgent | undefined; }): void {
-  const members = runMembers(ctx, entry);
+function reconcileLiveRun(context: PoolContext, entry: Entry, { name, listed, withPane }: LiveRunReconcile): void {
+  const members = runMembers(context, entry);
   const agent = withPane(name);
-  if (agent === undefined) requeueOrLose(ctx, members, listed.get(name));
-  else if (entry.phase === "starting") adoptRun(ctx, members, agent);
+  if (agent === undefined) requeueOrLose(context, members, listed.get(name));
+  else if (entry.phase === "starting") adoptRun(context, members, agent);
 }
 
 /**
- * herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides.
+ * herdr's listing of the board of `context` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides.
  * A run caught `starting` has no workspace on record, but its herdr name is fixed before it opens anything, so one listing by name finds it.
+ * @param context the pool whose herdr agents are read
  */
-async function listedByName(ctx: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
-  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
+async function listedByName(context: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
+  const agents = await readAgentsAsync((arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), context.session);
   return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
 }
 
@@ -85,43 +89,47 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
 };
 
 /**
- * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
+ * The runs' scopes and OOM scores, checked again while the instance of `context` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
  * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244). The tickets' own
  * processes are looked after first (HEY-261), since that needs no answer of herdr's.
  * The board's figures (HEY-338) are sent on this minute too, with or without run scopes, and beside the caps, so a slow store delays none.
+ * @param context the pool whose herdr agents are read
  */
-export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
-  await Promise.all([publishBoardFigures(ctx), capRuns(ctx)]);
+export async function keepRunsCapped(context: PoolContext): Promise<void> {
+  await Promise.all([publishBoardFigures(context), capRuns(context)]);
 }
 
-/** The caps and clean-ups of {@link keepRunsCapped} on `ctx`, which a board with no run scopes has none of. */
-async function capRuns(ctx: PoolContext): Promise<void> {
-  if (ctx.deps.runScopes === undefined) return;
-  await keepTicketProcesses(ctx);
-  const listed = await listedByName(ctx);
+/**
+ * The caps and clean-ups of {@link keepRunsCapped} on `context`, which a board with no run scopes has none of.
+ * @param context the pool whose herdr agents are read
+ */
+async function capRuns(context: PoolContext): Promise<void> {
+  if (context.deps.runScopes === undefined) return;
+  await keepTicketProcesses(context);
+  const listed = await listedByName(context);
   if (listed === null) return;
-  await capListed(ctx, panesIn(listed));
-  await raisePanes(ctx);
-  await endLeftScopes(ctx);
-  await endLeftProcesses(ctx);
+  await capListed(context, panesIn(listed));
+  await raisePanes(context);
+  await endLeftScopes(context);
+  await endLeftProcesses(context);
 }
 
 /**
  * A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim).
  * An adopted pane is sent no key and no second start (A11-78), and its only prompt is the watch's resume of a run left idle at a prompt with no outcome (A11-279, `pool-resume.ts`).
  * The ordinary watch takes over: its outcome file is read, and a workspace with no agent still ends after two listings.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param members the queue entries of the run's tickets
  * @param agent the agent herdr lists for the run
  */
-function adoptRun(ctx: PoolContext, members: readonly Entry[], agent: ListedAgent): void {
-  const { now, store } = ctx;
+function adoptRun(context: PoolContext, members: readonly Entry[], agent: ListedAgent): void {
+  const { now, store } = context;
   const seat = seatOrLog(agent, `the run of ${members.map(({ ticket }) => ticket.key).join(", ")}`);
   if (seat === null) return;
-  updateEach(ctx, members, (queue, key) => adoptStarting(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
+  updateEach(context, members, (queue, key) => adoptStarting(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
   for (const { ticket } of members) {
-    const adopted = store.get().entries.find((e) => e.ticket.key === ticket.key);
-    if (adopted?.phase === "running") takeBack(ctx, adopted);
+    const adopted = store.get().entries.find((each) => each.ticket.key === ticket.key);
+    if (adopted?.phase === "running") takeBack(context, adopted);
   }
 }
 
@@ -130,7 +138,7 @@ function adoptRun(ctx: PoolContext, members: readonly Entry[], agent: ListedAgen
  * @param agent the agent herdr lists
  * @param what the run, as the log names it
  */
-function seatOrLog(agent: ListedAgent, what: string): Readonly<{ workspace: string; pane: string }> | null {
+function seatOrLog(agent: ListedAgent, what: string): PaneSeat | null {
   const seat = seatOf(agent);
   if (seat === null) log(`herdr lists ${agent.label} with no workspace id, so ${what} caught starting by the restart was not adopted`);
   return seat;
@@ -140,90 +148,94 @@ function seatOrLog(agent: ListedAgent, what: string): Readonly<{ workspace: stri
  * The workspace herdr lists for a run and its root pane, or null when herdr lists the run with no workspace id (it always gives one, so this is only a listing that cannot be used).
  * @param agent the agent herdr lists
  */
-function seatOf(agent: ListedAgent): Readonly<{ workspace: string; pane: string }> | null {
+function seatOf(agent: ListedAgent): PaneSeat | null {
   return agent.workspace === undefined ? null : { workspace: agent.workspace, pane: rootPaneOf(agent.workspace) };
 }
 
 /**
  * What a start does in the tracker once the agent is open, for a run adopted without having done it. A talk session starts none of it. Nothing waits on it: a failure goes to the log.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queue entry of the adopted run
  */
-function takeBack(ctx: PoolContext, entry: Entry): void {
+function takeBack(context: PoolContext, entry: Entry): void {
   if (entry.talk === true) return;
-  void takeTicket(ctx, entry).catch((err) => log(`${entry.ticket.key}: its ticket could not be taken for the run adopted after a restart (${messageOf(err)})`));
+  void takeTicket(context, entry).catch((error) => log(`${entry.ticket.key}: its ticket could not be taken for the run adopted after a restart (${messageOf(error)})`));
 }
 
 /**
  * A run herdr does not list (or lists with its pane gone): requeued as it was when none of its tickets had an agent open (A11-294), lost in the restart when one had (every ticket of a batch's run is ended, and each is queued again by its own pull requests).
  * `unknown` alone does not lose a run: it cannot tell a seat still starting from an ended one (`herdr-agents.ts`), only a pane that is gone can, and the watch ends one that never shows an agent.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param members the queue entries of the run's tickets
  * @param leftover the workspace herdr still lists for the run, with no pane, if any
  */
-function requeueOrLose(ctx: PoolContext, members: readonly Entry[], leftover: ListedAgent | undefined): void {
-  closeLeftover(ctx, leftover);
-  if (members.every(agentNotOpened)) updateEach(ctx, members, (queue, key) => requeueStarting(queue, key, ctx.now()));
-  else updateEach(ctx, members, (queue, key) => loseInRestart(queue, key, ctx.now()));
+function requeueOrLose(context: PoolContext, members: readonly Entry[], leftover: ListedAgent | undefined): void {
+  closeLeftover(context, leftover);
+  if (members.every(agentNotOpened)) updateEach(context, members, (queue, key) => requeueStarting(queue, key, context.now()));
+  else updateEach(context, members, (queue, key) => loseInRestart(queue, key, context.now()));
 }
 
 /**
  * A workspace herdr still lists with no pane is closed first, so the run queued again does not open a second under its name.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param leftover the workspace herdr still lists for the run, if any
  */
-function closeLeftover(ctx: PoolContext, leftover: ListedAgent | undefined): void {
-  if (leftover?.workspace !== undefined) closeWorkspaceLater(ctx, leftover.workspace);
+function closeLeftover(context: PoolContext, leftover: ListedAgent | undefined): void {
+  if (leftover?.workspace !== undefined) closeWorkspaceLater(context, leftover.workspace);
 }
 
 /**
  * A publish run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, and is started again once when it posted nothing (A11-494).
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param withPane what herdr lists with a pane, by name
  * @param listed the agents herdr lists, by name
  */
-function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined, listed: ReadonlyMap<string, ListedAgent>): void {
-  const { store } = ctx;
+function reconcilePublish(context: PoolContext, withPane: AgentLookup, listed: ReadonlyMap<string, ListedAgent>): void {
+  const { store } = context;
   const publish = store.get().publish;
   if (publish === undefined) return;
-  const name = publishPlace(ctx, publish).name;
+  const name = publishPlace(context, publish).name;
   const agent = withPane(name);
-  if (publish.phase === "starting" && agent !== undefined) return seatStartingPublish(ctx, agent);
-  if (unadoptable(publish.phase, name, listed)) failPublish(ctx);
+  if (agent !== undefined && publish.phase === "starting") return seatStartingPublish(context, agent);
+  if (isUnadoptable(publish.phase, name, listed)) failPublish(context);
 }
 
-function seatStartingPublish(ctx: PoolContext, agent: ListedAgent): void {
+function seatStartingPublish(context: PoolContext, agent: ListedAgent): void {
   const seat = seatOrLog(agent, "the publish run");
-  if (seat !== null) update(ctx, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
+  if (seat !== null) update(context, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
 }
 
-/** The publish run of the pool `ctx` failed in the restart, and is started again once when it posted nothing (A11-494). */
-function failPublish(ctx: PoolContext): void {
-  recordPublishFailure(ctx, RESTARTED);
-  retryPublishOnce(ctx);
+/**
+ * The publish run of the pool `context` failed in the restart, and is started again once when it posted nothing (A11-494).
+ * @param context the pool whose publish run failed
+ */
+function failPublish(context: PoolContext): void {
+  recordPublishFailure(context, RESTARTED);
+  retryPublishOnce(context);
 }
 
 /**
  * Each new-ticket run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, with the tickets it filed, and is queued again once when it filed none (A11-494).
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param withPane what herdr lists with a pane, by name
  * @param listed the agents herdr lists, by name
  */
-function reconcileWriters(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined, listed: ReadonlyMap<string, ListedAgent>): void {
-  const { store } = ctx;
-  for (const run of store.get().writers ?? []) reconcileWriter(ctx, run, { withPane, listed });
+function reconcileWriters(context: PoolContext, withPane: AgentLookup, listed: ReadonlyMap<string, ListedAgent>): void {
+  const { store } = context;
+  const writers = store.get().writers ?? [];
+  for (const run of writers) reconcileWriter(context, run, { withPane, listed });
 }
 
-function reconcileWriter(ctx: PoolContext, run: WriterRun, { withPane, listed }: { withPane: (name: string) => ListedAgent | undefined; listed: ReadonlyMap<string, ListedAgent>; }): void {
-  const name = writerPlace(ctx, run).name;
+function reconcileWriter(context: PoolContext, run: WriterRun, { withPane, listed }: WriterReconcile): void {
+  const name = writerPlace(context, run).name;
   const agent = withPane(name);
-  if (run.phase === "starting" && agent !== undefined) seatStartingWriter(ctx, run.id, agent);
-  else if (unadoptable(run.phase, name, listed)) failWriter(ctx, run);
+  if (agent !== undefined && run.phase === "starting") seatStartingWriter(context, run.id, agent);
+  else if (isUnadoptable(run.phase, name, listed)) failWriter(context, run);
 }
 
-function seatStartingWriter(ctx: PoolContext, runId: string, agent: ListedAgent): void {
+function seatStartingWriter(context: PoolContext, runId: string, agent: ListedAgent): void {
   const seat = seatOrLog(agent, "the new-ticket run");
-  if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, runId, { workspace: seat.workspace, pane: seat.pane }));
+  if (seat !== null) update(context, (queue) => markWriterRunning(queue, runId, { workspace: seat.workspace, pane: seat.pane }));
 }
 
 /**
@@ -234,71 +246,82 @@ function seatStartingWriter(ctx: PoolContext, runId: string, agent: ListedAgent)
  * @param listed the agents herdr lists
  * @returns whether the run cannot be adopted
  */
-function unadoptable(phase: Phase, name: string, listed: ReadonlyMap<string, ListedAgent>): boolean {
+function isUnadoptable(phase: Phase, name: string, listed: ReadonlyMap<string, ListedAgent>): boolean {
   return phase === "starting" || (phase === "running" && !listed.has(name));
 }
 
-/** The new-ticket run `run` of the pool `ctx` failed in the restart, with the tickets it filed, and is queued again once when it filed none (A11-494). */
-function failWriter(ctx: PoolContext, run: WriterRun): void {
-  const filed = filedOf(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: filed.tickets, failure: joined(RESTARTED, filed.problem) }, now: ctx.now() }));
-  retryWriterOnce(ctx, run.id, filed.problem);
+/**
+ * The new-ticket run `run` of the pool `context` failed in the restart, with the tickets it filed, and is queued again once when it filed none (A11-494).
+ * @param context the pool whose new-ticket run failed
+ * @param run the new-ticket run that failed
+ */
+function failWriter(context: PoolContext, run: WriterRun): void {
+  const filed = filedOf(context, run);
+  update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: filed.tickets, failure: joined(RESTARTED, filed.problem) }, now: context.now() }));
+  retryWriterOnce(context, run.id, filed.problem);
 }
 
 /**
  * A finished run the board marked crashed that holds no workspace: the kind {@link readoptCrashed} looks for.
  * @param entry the queue entry
  */
-const crashedWithoutPane = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "crashed" && entry.workspace === undefined;
+const isCrashedWithoutPane = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "crashed" && entry.workspace === undefined;
 
 /**
  * Take back each run the board marked crashed whose herdr workspace is listed `working` (A11-240): the worker carried on, so the run is running again in that workspace and pane, with its outcome dropped, and the
  * card says it was marked crashed and found alive. A batch's run is taken back whole, every ticket marked crashed with it. A ticket the board had put back from the working state is moved there and claimed again.
  * `agents` is the listing the pass reads once. Any other status leaves a crashed run crashed. Only `working` counts: an idle or done pane beside a crashed run may be a worker that has finished.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param agents the listing the pass reads once
  */
-export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[]): void {
-  const { store } = ctx;
+export function readoptCrashed(context: PoolContext, agents: readonly ListedAgent[]): void {
+  const { store } = context;
   const working = new Map(agents.filter((agent) => agent.status === "working").map((agent) => [agent.label, agent]));
   if (working.size === 0) return;
   const taken = new Set<string>();
-  for (const entry of store.get().entries.filter(crashedWithoutPane)) readoptCrashedRun(ctx, entry, { working, taken });
+  const crashed = store.get().entries.filter(isCrashedWithoutPane);
+  for (const entry of crashed) readoptCrashedRun(context, entry, { working, taken });
 }
 
-function readoptCrashedRun(ctx: PoolContext, entry: Entry, { working, taken }: { working: ReadonlyMap<string, ListedAgent>; taken: Set<string>; }): void {
-  const { now, store } = ctx;
-  const { name } = runPlace(ctx, entry);
+function readoptCrashedRun(context: PoolContext, entry: Entry, { working, taken }: CrashedRunReadopt): void {
+  const { now, store } = context;
+  const { name } = runPlace(context, entry);
   const agent = working.get(name);
   const seat = agent === undefined ? null : seatOf(agent);
-  if (taken.has(name) || seat === null) return;
+  if (seat === null || taken.has(name)) return;
   taken.add(name);
-  const members = store.get().entries.filter((e) => crashedWithoutPane(e) && runPlace(ctx, e).name === name);
-  updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
+  const members = store.get().entries.filter((each) => isCrashedWithoutPane(each) && runPlace(context, each).name === name);
+  updateEach(context, members, (queue, key) => adoptCrashed(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
   log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
-  for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
+  for (const member of members) if (member.movedFrom === undefined) takeBack(context, store.get().entries.find((each) => each.ticket.key === member.ticket.key) ?? member);
 }
 
 /** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */
-type Seated = Readonly<{ name: string; runId: string; label: string }>;
 
-/** Scope each run of `ctx` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is moved without its pane or herdr being restarted, and one already in its scope has an earlier release's memory cap lifted (HEY-143). */
-async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined): Promise<void> {
-  const runs = new Map(seatedRuns(ctx).map((run) => [run.name, run]));
+/**
+ * Scope each run of `context` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is moved without its pane or herdr being restarted, and one already in its scope has an earlier release's memory cap lifted (HEY-143).
+ * @param context the pool whose runs are capped
+ * @param withPane the lookup of each run's pane
+ */
+async function capListed(context: PoolContext, withPane: AgentLookup): Promise<void> {
+  const runs = new Map(seatedRuns(context).map((run) => [run.name, run]));
   for (const { name, runId, label } of runs.values()) {
     const workspace = withPane(name)?.workspace;
-    if (workspace !== undefined) await capPane(ctx, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
+    if (workspace !== undefined) await capPane(context, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
   }
 }
 
-/** Every run the board of `ctx` holds that may still have a pane: live and parked ticket runs, the publish run, the new-ticket runs, and the reviewers by their seats' labels. */
-function seatedRuns(ctx: PoolContext): Seated[] {
-  const { entries, publish, writers = [] } = ctx.store.get();
+/**
+ * Every run the board of `context` holds that may still have a pane: live and parked ticket runs, the publish run, the new-ticket runs, and the reviewers by their seats' labels.
+ * @param context the pool whose runs are listed
+ */
+function seatedRuns(context: PoolContext): Seated[] {
+  const { entries, publish, writers = [] } = context.store.get();
   const tickets = entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => {
     const runId = entry.batch ?? entry.ticket.key;
-    return { name: runPlace(ctx, entry).name, runId, label: runId };
+    return { name: runPlace(context, entry).name, runId, label: runId };
   });
   const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
-  const reviewers = [...(ctx.deps.reviewerHeads?.keys() ?? [])].map((label) => boardRun(label, "the reviewer"));
-  return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run")), ...reviewers];
+  const reviewers = [...(context.deps.reviewerHeads?.keys() ?? [])].map((label) => boardRun(label, "the reviewer"));
+  return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(context, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(context, run).name, "the new-ticket run")), ...reviewers];
 }

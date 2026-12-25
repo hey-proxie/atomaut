@@ -7,10 +7,11 @@ import { plannedAgainstIn, planFiles } from "../pool-ticket-text/pool-ticket-tex
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
-import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { type Blocker, type Ticket } from "../ticket-source/source.ts";
+import type { BlockerAnswer, BlockerSettlement, BlockersAsk, BranchedBlocker, HeadNote, HeadReadArguments, HeadReads, HeadReadsArguments, HeadRead, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
+import { repoOfProject as repositoryOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
-import { repoOf } from "../board-view/pull-status-and-notes.ts";
+import { repoOf as repositoryOf } from "../board-view/pull-status-and-notes.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
@@ -20,12 +21,6 @@ import { parsePaths } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 
-type ProjectSummaries = NonNullable<TicketSource["projectSummaries"]>;
-type BlockersAsk = NonNullable<TicketSource["blockers"]>;
-type BranchedBlocker = Blocker & Readonly<{ branch: string }>;
-type HeadRead = Promise<readonly [string, string | null]>;
-type HeadReads = Readonly<{ entry: Entry; reads: HeadRead[] }>;
-type PlanPaths = { paths: string[]; stepPaths: Record<string, string[]> };
 
 /**
  * Ask the tracker which tickets block each of `keys`, and which project each is in, and record both on each queued run: the project's repository is the
@@ -33,115 +28,126 @@ type PlanPaths = { paths: string[]; stepPaths: Record<string, string[]> };
  * is read (`readHeads`). A source that cannot say records none, so nothing waits; a key the tracker has no ticket for is recorded with none, so it starts
  * and fails on its own. Each is stamped with when it was read (`blockersReadAt`, A11-364).
  *
- * NEVER WAITS PAST `ctx.readMs`, AND NEVER THROWS FOR A FAILED OR LATE ANSWER (A11-359, A11-364). A run whose blockers have never been read is asked for on its own when the batch fails, so one ticket the tracker cannot read, or
+ * NEVER WAITS PAST `context.readMs`, AND NEVER THROWS FOR A FAILED OR LATE ANSWER (A11-359, A11-364). A run whose blockers have never been read is asked for on its own when the batch fails, so one ticket the tracker cannot read, or
  * cannot read in time, is the one that fails and the runs beside it are read. The runs whose blockers were read before are asked in one batch, and a batch that fails changes nothing: their last good read stands. Returns why each
  * key that could not be read could not, by key: the caller records it with when the board asks again (`pool-start-reads.ts`). The project read starts first so it runs beside the blocker reads: it holds no start, and a failure of it keeps the repository each run last had.
- * Awaited only when the source can say, since an extra turn here would delay a start that waits on nothing (see `headsToRead`). Without the tracker's summaries, a run that already has a repository keeps it, and only a run with none is decided from the summary its ticket was queued with.
- * @param ctx the pool, with its source and its read limit
+ * Awaited only when the source can say, since an extra turn here would delay a start that waits on nothing (see `isHeadsToRead`). Without the tracker's summaries, a run that already has a repository keeps it, and only a run with none is decided from the summary its ticket was queued with.
+ * @param context the pool, with its source and its read limit
  * @param keys the keys of the queued runs to read
  */
-export async function readBlockers(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
-  const { source, store } = ctx;
+export async function readBlockers(context: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const { source, store } = context;
   if (keys.length === 0) return new Map();
-  const projects = summariesOf(ctx, keys);
+  const projects = summariesOf(context, keys);
   const unread = unreadOf(store.get().entries, keys);
-  const answers = source.blockers === undefined ? [{ keys, found: new Map<string, readonly Blocker[]>() }] : await answersOf(ctx, keys, unread);
+  const answers = source.blockers === undefined ? [{ keys, found: new Map<string, readonly Blocker[]>() }] : await answersOf(context, keys, unread);
   const { found, failed } = settled(answers);
   const summaries = projects === undefined ? undefined : await projects;
-  recordProjectRepositories(ctx, keys, summaries);
-  update(ctx, (queue) => recordBlockers(queue, found, ctx.now()));
+  recordProjectRepositories(context, keys, summaries);
+  update(context, (queue) => recordBlockers(queue, found, context.now()));
   return failed;
 }
 
-/** What one ask of the tracker for the blockers of `keys` came back with: the blockers it found, or the reason it failed. */
-type BlockerAnswer = Readonly<{ keys: readonly string[]; found: ReadonlyMap<string, readonly Blocker[]> }> | Readonly<{ keys: readonly string[]; failure: string }>;
-
+/**
+ * What one ask of the tracker for the blockers of `keys` came back with: the blockers it found, or the reason it failed.
+ * @param entries the runs whose blockers are read
+ * @param keys the ticket keys asked about
+ */
 function unreadOf(entries: readonly Entry[], keys: readonly string[]): string[] {
   return keys.filter((key) => entries.find((entry) => entry.ticket.key === key)?.blockers === undefined);
 }
 
-function answersOf(ctx: PoolContext, keys: readonly string[], unread: readonly string[]): Promise<BlockerAnswer[]> {
-  return Promise.all([askEach(ctx, unread), askBlockers(ctx, keys.filter((key) => !unread.includes(key)))]).then((groups) => groups.flat());
+async function answersOf(context: PoolContext, keys: readonly string[], unread: readonly string[]): Promise<BlockerAnswer[]> {
+  const groups = await Promise.all([askEach(context, unread), askBlockers(context, keys.filter((key) => !unread.includes(key)))]);
+  return groups.flat();
 }
 
-/**
- * The blockers each answer found, by key (a key the tracker has no ticket for has none), and the reason each key of a failed answer could not be read. PURE.
- * @param answers what each ask of the tracker came back with: the blockers it found, or why it failed
- */
-function settled(answers: readonly BlockerAnswer[]): { found: Map<string, readonly Blocker[]>; failed: Map<string, string> } {
+function settled(answers: readonly BlockerAnswer[]): BlockerSettlement {
   const found = new Map<string, readonly Blocker[]>();
   const failed = new Map<string, string>();
-  for (const answer of answers) {
-    if ("failure" in answer) answer.keys.forEach((key) => failed.set(key, answer.failure));
-    else answer.keys.forEach((key) => found.set(key, answer.found.get(key) ?? []));
-  }
+  for (const answer of answers) settleAnswer(answer, found, failed);
   return { found, failed };
 }
 
 /**
- * `keys`' blockers asked of the tracker in one call that is given `ctx.readMs`. No key is no call. A source that cannot say finds none. Never throws.
- * @param ctx the pool, with its source and its read limit
- * @param keys the keys whose blockers are asked
+ * The blockers each answer found, by key (a key the tracker has no ticket for has none), and the reason each key of a failed answer could not be read. PURE.
+ * @param answer what one ask of the tracker came back with: the blockers it found, or why it failed
+ * @param found the blockers found so far, by key
+ * @param failed the reason each failed key failed, so far
  */
-function askBlockers(ctx: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
-  const { source } = ctx;
-  if (keys.length === 0) return Promise.resolve([]);
-  if (source.blockers === undefined) return Promise.resolve([{ keys, found: new Map() }]);
-  return askTracker(ctx, keys, source.blockers.bind(source));
-}
-
-async function askTracker(ctx: PoolContext, keys: readonly string[], ask: BlockersAsk): Promise<BlockerAnswer[]> {
-  try {
-    return [{ keys, found: await withinTime(ctx.readMs, `the tracker's read of the blockers of ${keys.join(", ")}`, ask(keys)) }];
-  } catch (err) {
-    return [{ keys, failure: messageOf(err) }];
+function settleAnswer(answer: BlockerAnswer, found: Map<string, readonly Blocker[]>, failed: Map<string, string>): void {
+  if ("failure" in answer) {
+    for (const key of answer.keys) failed.set(key, answer.failure);
+  } else {
+    for (const key of answer.keys) found.set(key, answer.found.get(key) ?? []);
   }
 }
 
 /**
- * The blockers of the runs that have none read, in one call. A call that fails, or does not finish in time, is asked again one run at a time, at once, each given `ctx.readMs`: a ticket the tracker cannot read, or cannot read in time, is
- * the one that fails, and the runs beside it are read (A11-359). A single run's failure is its own.
- * @param ctx the pool, with its source and its read limit
- * @param keys the keys whose blockers were not read in the batch
+ * `keys`' blockers asked of the tracker in one call that is given `context.readMs`. No key is no call. A source that cannot say finds none. Never throws.
+ * @param context the pool, with its source and its read limit
+ * @param keys the keys whose blockers are asked
  */
-async function askEach(ctx: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
-  const together = await askBlockers(ctx, keys);
-  if (keys.length < 2 || together.every((answer) => !("failure" in answer))) return together;
-  return (await Promise.all(keys.map((key) => askBlockers(ctx, [key])))).flat();
+function askBlockers(context: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
+  const { source } = context;
+  if (keys.length === 0) return Promise.resolve([]);
+  if (source.blockers === undefined) return Promise.resolve([{ keys, found: new Map() }]);
+  return askTracker(context, keys, source.blockers.bind(source));
+}
+
+async function askTracker(context: PoolContext, keys: readonly string[], ask: BlockersAsk): Promise<BlockerAnswer[]> {
+  try {
+    return [{ keys, found: await withinTime(context.readMs, `the tracker's read of the blockers of ${keys.join(", ")}`, ask(keys)) }];
+  } catch (error) {
+    return [{ keys, failure: messageOf(error) }];
+  }
 }
 
 /**
- * The project summaries the tracker gives for `keys`, or undefined when it cannot say within `ctx.readMs`: the repositories then come from the ones the runs have, or the summaries the tickets were queued with, and the
- * failure is logged. A failed summary read never stops a start, as it is not a blocker, so a run is not held back by it (A11-116).
- * @param ctx the pool, with its source and its read limit
- * @param keys the keys whose projects are read
+ * The blockers of the runs that have none read, in one call. A call that fails, or does not finish in time, is asked again one run at a time, at once, each given `context.readMs`: a ticket the tracker cannot read, or cannot read in time, is
+ * the one that fails, and the runs beside it are read (A11-359). A single run's failure is its own.
+ * @param context the pool, with its source and its read limit
+ * @param keys the keys whose blockers were not read in the batch
  */
-function summariesOf(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string | null> | undefined> | undefined {
-  const { source } = ctx;
-  return source.projectSummaries === undefined ? undefined : readSummaries(ctx, keys, source.projectSummaries.bind(source));
+async function askEach(context: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
+  const together = await askBlockers(context, keys);
+  if (keys.length < 2 || together.every((answer) => !("failure" in answer))) return together;
+  const groups = await Promise.all(keys.map((key) => askBlockers(context, [key])));
+  return groups.flat();
 }
 
-async function readSummaries(ctx: PoolContext, keys: readonly string[], ask: ProjectSummaries): Promise<ReadonlyMap<string, string | null> | undefined> {
+/**
+ * The project summaries the tracker gives for `keys`, or undefined when it cannot say within `context.readMs`: the repositories then come from the ones the runs have, or the summaries the tickets were queued with, and the
+ * failure is logged. A failed summary read never stops a start, as it is not a blocker, so a run is not held back by it (A11-116).
+ * @param context the pool, with its source and its read limit
+ * @param keys the keys whose projects are read
+ */
+function summariesOf(context: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string | null> | undefined> | undefined {
+  const { source } = context;
+  return source.projectSummaries === undefined ? undefined : readSummaries(context, keys, source.projectSummaries.bind(source));
+}
+
+async function readSummaries(context: PoolContext, keys: readonly string[], ask: ProjectSummaries): Promise<ReadonlyMap<string, string | null> | undefined> {
   try {
-    return await withinTime(ctx.readMs, "the tracker's read of the projects", ask(keys));
-  } catch (err) {
-    log(`the tracker could not say which projects the queued tickets are in: ${messageOf(err)}`);
+    return await withinTime(context.readMs, "the tracker's read of the projects", ask(keys));
+  } catch (error) {
+    log(`the tracker could not say which projects the queued tickets are in: ${messageOf(error)}`);
     return undefined;
   }
 }
 
-function recordProjectRepositories(ctx: PoolContext, keys: readonly string[], summaries: ReadonlyMap<string, string | null> | undefined): void {
-  const { settings, source, store } = ctx;
+function recordProjectRepositories(context: PoolContext, keys: readonly string[], summaries: ReadonlyMap<string, string | null> | undefined): void {
+  const { settings, source, store } = context;
   const clones = Object.keys(settings.clones);
-  const repoKeys = summaries !== undefined || source.projectSummaries === undefined ? keys : keys.filter((key) => store.get().entries.find((e) => e.ticket.key === key)?.projectRepo === undefined);
-  update(ctx, (queue) => recordProjectRepos(queue, projectRepos({ entries: store.get().entries, keys: repoKeys, summaries, clones })));
+  const repositoryKeys = summaries !== undefined || source.projectSummaries === undefined ? keys : keys.filter((key) => store.get().entries.find((each) => each.ticket.key === key)?.projectRepo === undefined);
+  update(context, (queue) => recordProjectRepos(queue, projectRepos({ entries: store.get().entries, keys: repositoryKeys, summaries, clones })));
 }
 
 /**
  * Whether a blocker's branch is to be read: it has one, and the blocker is not done, canceled or a duplicate (`readHeads`). PURE.
  * @param blocker the blocker to check
  */
-const branchToRead = (blocker: Blocker): blocker is BranchedBlocker => blocker.branch !== undefined && !SETTLED.has(blocker.state);
+const isBranchToRead = (blocker: Blocker): blocker is BranchedBlocker => blocker.branch !== undefined && !SETTLED.has(blocker.state);
 
 /**
  * The summary a run's project names: the tracker's now, or, where the source cannot say, the one the ticket was queued with. A project the tracker gives none has none. PURE.
@@ -157,7 +163,7 @@ const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, en
  * @param entry the queued run to check
  * @param keys the keys being read
  */
-const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.phase === "queued" && keys.includes(entry.ticket.key) && (entry.blockers ?? []).some(branchToRead);
+const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.phase === "queued" && keys.includes(entry.ticket.key) && (entry.blockers ?? []).some(isBranchToRead);
 
 /**
  * The repository each of `keys`' projects names, among `clones`, by key (`project-repo.ts`), read from the summaries the tracker gave or each ticket's own. PURE.
@@ -167,17 +173,17 @@ const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.pha
  * @param given.summaries the tracker's summaries by key, or undefined when it could not say
  * @param given.clones the repositories this machine has a clone of
  */
-function projectRepos({ entries, keys, summaries, clones }: Readonly<{ entries: readonly Entry[]; keys: readonly string[]; summaries: ReadonlyMap<string, string | null> | undefined; clones: readonly string[] }>): Map<string, string | null> {
-  return new Map(keys.map((key) => [key, repoOfProject(summaryOf(summaries, entries.find((e) => e.ticket.key === key), key), clones)]));
+function projectRepos({ entries, keys, summaries, clones }: ProjectRepositoryArguments): Map<string, string | null> {
+  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((each) => each.ticket.key === key), key), clones)]));
 }
 
 /**
  * Whether any run `isReadable` names has a clone to read in, so the heads are read this pass.
- * @param ctx the pool, with its settings and its store
+ * @param context the pool, with its settings and its store
  * @param keys the keys being read
  */
-export function headsToRead(ctx: PoolContext, keys: readonly string[]): boolean {
-  const { settings, store } = ctx;
+export function isHeadsToRead(context: PoolContext, keys: readonly string[]): boolean {
+  const { settings, store } = context;
   return store.get().entries.some((entry) => isReadable(entry, keys) && cloneOfRun(settings, entry) !== undefined);
 }
 
@@ -187,49 +193,48 @@ export function headsToRead(ctx: PoolContext, keys: readonly string[]): boolean 
  * @param entry the queued run whose blockers are read
  */
 function cloneOfRun(settings: TicketSettings, entry: Entry): string | undefined {
-  const repo = repoOf(entry);
-  const clone = repo === null ? undefined : settings.clones[repo];
+  const repository = repositoryOf(entry);
+  const clone = repository === null ? undefined : settings.clones[repository];
   return clone !== undefined && existsSync(clone) ? clone : undefined;
 }
 
 /**
  * Record the commit each stacked blocker's branch is at on the remote of the repository its blocked run works in, as `head` (A11-116): a branch that is not
  * pushed there has none, and is not stackable. Only the blockers a run could stack on are asked: those with a branch that are not completed, canceled or a
- * duplicate. The branches are asked at once, each given `ctx.readMs` (A11-359), so a remote that never answers costs the pass one wait and not one for each. A failed or late `ls-remote` keeps the head the blocker last had
+ * duplicate. The branches are asked at once, each given `context.readMs` (A11-359), so a remote that never answers costs the pass one wait and not one for each. A failed or late `ls-remote` keeps the head the blocker last had
  * and is logged once per pass, so the pass is never thrown out of. A repository this machine does not have is no place a branch can be read from, so its blockers carry no head and none of them stacks.
- * @param ctx the pool, with its git, settings, store and read limit
+ * @param context the pool, with its git, settings, store and read limit
  * @param keys the keys whose blockers' heads are read
  */
-export async function readHeads(ctx: PoolContext, keys: readonly string[]): Promise<void> {
-  const { store } = ctx;
+export async function readHeads(context: PoolContext, keys: readonly string[]): Promise<void> {
+  const { store } = context;
   const noteFailure = headFailureNote();
-  const reads = store.get().entries.flatMap((entry) => headReadsOf({ ctx, entry, keys, noteFailure }));
+  const reads = store.get().entries.flatMap((entry) => headReadsOf({ context, entry, keys, noteFailure }));
   const heads = new Map<string, Map<string, string>>();
   for (const { entry, reads: read } of reads) heads.set(entry.ticket.key, await foundHeads(read));
-  update(ctx, (queue) => recordHeads(queue, heads));
+  update(context, (queue) => recordHeads(queue, heads));
 }
 
-type HeadFailure = Readonly<{ entry: Entry; blocker: BranchedBlocker; err: unknown }>;
 
-function headFailureNote(): (failure: HeadFailure) => void {
-  let logged = false;
-  return ({ entry, blocker, err }) => {
-    if (!logged) log(`${entry.ticket.key}: the remote could not say where ${blocker.branch} is: ${messageOf(err)}`);
-    logged = true;
+function headFailureNote(): HeadNote {
+  let isLogged = false;
+  return ({ entry, blocker, error }) => {
+    if (!isLogged) log(`${entry.ticket.key}: the remote could not say where ${blocker.branch} is: ${messageOf(error)}`);
+    isLogged = true;
   };
 }
 
-function headReadsOf({ ctx, entry, keys, noteFailure }: Readonly<{ ctx: PoolContext; entry: Entry; keys: readonly string[]; noteFailure: (failure: HeadFailure) => void }>): HeadReads[] {
-  const clone = cloneOfRun(ctx.settings, entry);
-  if (!isReadable(entry, keys) || clone === undefined) return [];
-  return [{ entry, reads: (entry.blockers ?? []).filter(branchToRead).map((blocker) => readHead({ ctx, entry, clone, blocker, noteFailure })) }];
+function headReadsOf({ context, entry, keys, noteFailure }: HeadReadsArguments): HeadReads[] {
+  const clone = cloneOfRun(context.settings, entry);
+  if (clone === undefined || !isReadable(entry, keys)) return [];
+  return [{ entry, reads: (entry.blockers ?? []).filter(isBranchToRead).map((blocker) => readHead({ context, entry, clone, blocker, noteFailure })) }];
 }
 
-async function readHead({ ctx, entry, clone, blocker, noteFailure }: Readonly<{ ctx: PoolContext; entry: Entry; clone: string; blocker: BranchedBlocker; noteFailure: (failure: HeadFailure) => void }>): Promise<readonly [string, string | null]> {
+async function readHead({ context, entry, clone, blocker, noteFailure }: HeadReadArguments): Promise<readonly [string, string | null]> {
   try {
-    return [blocker.key, await withinTime(ctx.readMs, `the remote's read of ${blocker.branch}`, remoteHead(ctx.git, clone, blocker.branch))] as const;
-  } catch (err) {
-    noteFailure({ entry, blocker, err });
+    return [blocker.key, await withinTime(context.readMs, `the remote's read of ${blocker.branch}`, remoteHead(context.git, clone, blocker.branch))] as const;
+  } catch (error) {
+    noteFailure({ entry, blocker, error: error });
     return [blocker.key, blocker.head ?? null] as const;
   }
 }
@@ -237,52 +242,52 @@ async function readHead({ ctx, entry, clone, blocker, noteFailure }: Readonly<{ 
 async function foundHeads(reads: readonly HeadRead[]): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   const settled = await Promise.all(reads);
-  settled.forEach(([blocker, head]) => {
+  for (const [blocker, head] of settled) {
     if (head !== null) found.set(blocker, head);
-  });
+  }
   return found;
 }
 
 /**
  * Read the paths each of `entries`' plans declares, and record them on the runs, all at once and each as its own read ends, so a plan that is slow to download holds no other. A plan the tracker refuses to give, or does not give
- * within `ctx.readMs` (A11-359, A11-364), or one the board cannot parse, is recorded as that run's failure, with when it is asked again, and said in the log; each other plan is read as it would be: one ticket's plan does not hold the
+ * within `context.readMs` (A11-359, A11-364), or one the board cannot parse, is recorded as that run's failure, with when it is asked again, and said in the log; each other plan is read as it would be: one ticket's plan does not hold the
  * others, since a run whose plan is unread is never started, so a failing one is not started beside a run it may overlap (A11-125). A download that outlives its timeout is not cancelled, and its late files are read by the next try.
  * A machine that names no plan downloads nothing, so its paths are recorded in the pass that asks.
- * @param ctx the pool, with its settings, its clock and its read limit
+ * @param context the pool, with its settings, its clock and its read limit
  * @param entries the queued runs whose plans are read
  */
-export async function readPaths(ctx: PoolContext, entries: readonly Entry[]): Promise<void> {
-  const reading = entries.map(({ ticket }) => readPathsOf(ctx, ticket));
-  if (ctx.settings.plan !== null) await Promise.all(reading);
+export async function readPaths(context: PoolContext, entries: readonly Entry[]): Promise<void> {
+  const reading = entries.map(({ ticket }) => readPathsOf(context, ticket));
+  if (context.settings.plan !== null) await Promise.all(reading);
 }
 
 /**
  * Read one ticket's plan and record its paths and stamp, or why it could not be read. Never throws. The plan's stamp is read from the same download: it says which text of the ticket the plan was written against.
- * @param ctx the pool, with its settings, its clock and its read limit
+ * @param context the pool, with its settings, its clock and its read limit
  * @param ticket the ticket whose plan is read
  */
-async function readPathsOf(ctx: PoolContext, ticket: Ticket): Promise<void> {
-  const retryAt = ctx.now() + READ_RETRY_MS;
-  const why = await readPlanPaths(ctx, ticket);
+async function readPathsOf(context: PoolContext, ticket: Ticket): Promise<void> {
+  const retryAt = context.now() + READ_RETRY_MS;
+  const why = await readPlanPaths(context, ticket);
   if (why === null) return;
-  update(ctx, (queue) => recordPathsFailure(queue, new Map([[ticket.key, why]]), retryAt));
+  update(context, (queue) => recordPathsFailure(queue, new Map([[ticket.key, why]]), retryAt));
   log(`${ticket.key}: its plan could not be read (${why}); the board asks again at ${retryTime(retryAt)}`);
 }
 
-async function readPlanPaths(ctx: PoolContext, ticket: Ticket): Promise<string | null> {
+async function readPlanPaths(context: PoolContext, ticket: Ticket): Promise<string | null> {
   try {
-    await downloadAndRecordPlan(ctx, ticket);
+    await downloadAndRecordPlan(context, ticket);
     return null;
-  } catch (err) {
-    return messageOf(err).split("\n")[0];
+  } catch (error) {
+    return messageOf(error).split("\n", 1)[0];
   }
 }
 
-async function downloadAndRecordPlan(ctx: PoolContext, ticket: Ticket): Promise<void> {
-  const files = ctx.settings.plan === null ? [] : await withinTime(ctx.readMs, `the download of ${ticket.key}'s plan`, planFiles(ctx, ticket));
-  const declared = pathsIn(files, ctx.settings.plan);
-  const stamp = plannedAgainstIn(files, ctx.settings.plan);
-  update(ctx, (queue) => recordPlannedAgainst(recordPaths(queue, new Map([[ticket.key, declared.paths]]), new Map([[ticket.key, declared.stepPaths]])), new Map([[ticket.key, stamp]])));
+async function downloadAndRecordPlan(context: PoolContext, ticket: Ticket): Promise<void> {
+  const files = context.settings.plan === null ? [] : await withinTime(context.readMs, `the download of ${ticket.key}'s plan`, planFiles(context, ticket));
+  const declared = pathsIn(files, context.settings.plan);
+  const stamp = plannedAgainstIn(files, context.settings.plan);
+  update(context, (queue) => recordPlannedAgainst(recordPaths(queue, new Map([[ticket.key, declared.paths]]), new Map([[ticket.key, declared.stepPaths]])), new Map([[ticket.key, stamp]])));
 }
 
 /**
@@ -304,10 +309,11 @@ function pathsIn(files: readonly string[], plan: string | null): PlanPaths {
 
 function withPlanPaths(found: PlanPaths, text: string): PlanPaths {
   const paths = [...found.paths];
-  parsePaths(text).forEach((path) => {
+  for (const path of parsePaths(text)) {
     if (!paths.includes(path)) paths.push(path);
-  });
+  }
   const stepPaths = { ...found.stepPaths };
-  for (const [step, stepped] of Object.entries(stepPathsOf(text))) stepPaths[step] ??= stepped;
+  const stepEntries = Object.entries(stepPathsOf(text));
+  for (const [step, stepped] of stepEntries) stepPaths[step] ??= stepped;
   return { paths, stepPaths };
 }

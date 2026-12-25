@@ -1,13 +1,14 @@
 // @ts-check
 import { markApprovedRounds } from "../decision-rounds/approved-rounds.ts";
 import { type Entry, leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
+import type { ChosenRuns, ChosenRunsArguments, OpeningState, PassBoard, PassHold, RunOpening } from "./pool-start.types.ts";
 import { closesOut, closesSettled } from "../pool/pool-close.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
 import { isDraining, isRebootHeld } from "./pool-drain.ts";
-import { type Wait, fitGate, forgetBoardWaits, recordFitWaits } from "../host-pressure/pool-fit.ts";
-import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
+import { fitGate, forgetBoardWaits, recordFitWaits } from "../host-pressure/pool-fit.ts";
+import { nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { availableParallelism, loadavg } from "node:os";
@@ -18,18 +19,18 @@ import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./start-holds.ts";
 
-export { readBlockers, headsToRead, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
+export { readBlockers, isHeadsToRead, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
 export { PREFLIGHT_FAILING, deliberateHold, whyNothingStarts } from "./start-holds.ts";
 export { start, talkTo } from "./ticket-run-starts.ts";
-export { ensureSession, paneShellNotReady } from "./agent-pane-start.ts";
+export { ensureSession, isPaneShellNotReady } from "./agent-pane-start.ts";
 export { answerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
 export { takeTicket, undoEarlyCompletion } from "./tracker-start-writes.ts";
 
 /** How the short runs open (HEY-284): the publish, writer and preflight starts of `pool-start/`. */
-const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => startPublish(ctx)), writer: (ctx, run) => unlessRebootHeld(ctx, () => startWriter(ctx, run)), preflight: (ctx) => preflightHold(ctx) };
+const STARTERS: Starters = { publish: (context) => unlessRebootHeld(context, () => startPublish(context)), writer: (context, run) => unlessRebootHeld(context, () => startWriter(context, run)), preflight: (context) => preflightHold(context) };
 
 /**
- * Start what there is room for in the pool `ctx`, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
+ * Start what there is room for in the pool `context`, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
  * is what a start is decided on. A run whose blockers or plan have never been read, or whose blockers are too old to start on, is held with the reason on the board and takes no slot; every other run starts. Each start is
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
  * A run that does not fit the host is passed over with why on its card (HEY-143, `host-pressure/pool-fit.ts`), and every pass asks again; the publish run and a new-ticket run are asked too.
@@ -41,142 +42,160 @@ const STARTERS: Starters = { publish: (ctx) => unlessRebootHeld(ctx, () => start
  * A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
  * The instance may have been told to stop during the waits above: the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
  * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A drained kernel reboot holds them the same way (HEY-344), and is asked again before the starts that follow a wait. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
- * @param ctx the pool being filled
+ * @param context the pool being filled
  */
-export function fill(ctx: PoolContext): Promise<void> {
-  return ctx.fillState.isStopping() ? stoppedPass(ctx) : fillPass(ctx);
+export function fill(context: PoolContext): Promise<void> {
+  return context.fillState.isStopping() ? stoppedPass(context) : fillPass(context);
 }
 
-async function stoppedPass(ctx: PoolContext): Promise<void> {
-  holdForStop(ctx);
+async function stoppedPass(context: PoolContext): Promise<void> {
+  holdForStop(context);
 }
 
-async function fillPass(ctx: PoolContext): Promise<void> {
+async function fillPass(context: PoolContext): Promise<void> {
   await Promise.resolve();
-  if (closesOut(ctx)) await closesSettled(ctx);
-  const settling = settleSessions(ctx);
+  if (closesOut(context)) await closesSettled(context);
+  const settling = settleSessions(context);
   if (settling !== null) await settling;
-  const board = boardAfterSettle(ctx);
+  const board = boardAfterSettle(context);
   if (board === null) return;
-  const short = nothingToOffer(ctx, board.at) ?? await startDueShortRuns(ctx, board.at, STARTERS);
-  await openBesideShortRuns(ctx, short.opening, startChosenRuns({ ctx, load: board.load, cores: board.cores, at: board.at, short }));
-  await startWaitingRuns(ctx, board.at, STARTERS);
-  noteFillCompleted(ctx);
+  const short = nothingToOffer(context, board.at) ?? await startDueShortRuns(context, board.at, STARTERS);
+  await openBesideShortRuns(context, short.opening, startChosenRuns({ context: context, load: board.load, cores: board.cores, at: board.at, short }));
+  await startWaitingRuns(context, board.at, STARTERS);
+  noteFillCompleted(context);
 }
 
-type Board = Readonly<{ load: number; cores: number; at: number }>;
 
-function boardAfterSettle(ctx: PoolContext): Board | null {
-  followOverlaps(ctx);
-  markApprovedRounds(ctx);
-  if (!ctx.batches) updateEach(ctx, ctx.store.get().entries.filter((e) => e.phase === "queued" && e.batch !== undefined && !e.talk), leaveBatch);
-  const { load, cores } = (ctx.deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();
-  const at = ctx.now();
-  if (ctx.fillState.isStopping()) return endPass(() => holdForStop(ctx));
-  noteFillHeld(ctx, heldRuns(ctx.store.get(), at));
-  if (isHeldForDrain(ctx)) return null;
-  forgetBoardWaits(ctx);
+function boardAfterSettle(context: PoolContext): PassBoard | null {
+  followOverlaps(context);
+  markApprovedRounds(context);
+  if (!context.batches) updateEach(context, context.store.get().entries.filter((each) => each.phase === "queued" && each.batch !== undefined && !each.talk), leaveBatch);
+  const { load, cores } = (context.deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();
+  const at = context.now();
+  if (context.fillState.isStopping()) return endPass(() => holdForStop(context));
+  noteFillHeld(context, heldRuns(context.store.get(), at));
+  if (isHeldForDrain(context)) return null;
+  forgetBoardWaits(context);
   return { load, cores, at };
 }
 
-function endPass(hold: () => void): null {
+function endPass(hold: PassHold): null {
   hold();
   return null;
 }
 
 /**
- * Whether the pool `ctx` drains, for an update or for a reboot: the pass has then said so, and starts nothing.
- * @param ctx the pool being filled
+ * Whether the pool `context` drains, for an update or for a reboot: the pass has then said so, and starts nothing.
+ * @param context the pool being filled
  */
-function isHeldForDrain(ctx: PoolContext): boolean {
-  if (isDraining(ctx)) holdForDrain(ctx, DRAINING, "an update is draining, so nothing starts until it has applied");
-  else if (isRebootHeld(ctx)) holdForDrain(ctx, REBOOTING, REBOOTING);
+function isHeldForDrain(context: PoolContext): boolean {
+  if (isDraining(context)) holdForDrain(context, DRAINING, "an update is draining, so nothing starts until it has applied");
+  else if (isRebootHeld(context)) holdForDrain(context, REBOOTING, REBOOTING);
   else return false;
   return true;
 }
 
 /**
- * Open the ticket runs of a pass of `ctx` at `at`, under a `load` on so many `cores`, the due deciding rounds of `short` first. A preflight that failed for one of those held a start, although none is chosen.
+ * Open the ticket runs of a pass of `context` at `at`, under a `load` on so many `cores`, the due deciding rounds of `short` first. A preflight that failed for one of those held a start, although none is chosen.
  * A pass that starts nothing because the board holds on purpose says so in `holding`, as this pass decided, not what a fresh load sample between passes would say.
  * A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that lasts keeps when it began.
  * A host's own condition for starting work (`tickets.preflight`): while one fails, no ticket run starts and every queued one stays Queued, with the reason on the board. Publishing and the new-ticket writer need none of it, so they go on.
  * Each start below follows a wait (the preflight, the runs opening), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it.
  */
-async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number; short: DueShortRuns }>): Promise<void> {
+async function startChosenRuns({ context, load, cores, at, short }: ChosenRunsArguments): Promise<void> {
   const { preflight } = short;
-  const { starts, unfit } = await chooseRuns({ ctx, load, cores, at, short });
-  recordFitWaits(ctx, unfit);
-  const none = starts.length === 0 && !preflight;
-  noteFillHolding(ctx, none ? fitHold(unfit) ?? deliberateHold(ctx.store.get(), { load, cores, now: at }) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
-  const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
-  if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
-  saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(ctx.store.get(), { load, cores, now: at }) : held === null ? null : `${held}, so no ticket run starts`);
-  await openStarts(ctx, starts, held);
+  const { starts, unfit } = await chooseRuns({ context, load, cores, at, short });
+  recordFitWaits(context, unfit);
+  const isNone = starts.length === 0 && !preflight;
+  noteFillHolding(context, isNone ? fitHold(unfit) ?? deliberateHold(context.store.get(), { load, cores, now: at }) : (context.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null));
+  const held = preflight === undefined ? await preflightOfStarts(context, starts) : preflight;
+  if (!isNone) noteFillHolding(context, held === null ? null : PREFLIGHT_FAILING);
+  saidWhyIdle(context, isNone ? fitHold(unfit) ?? whyNothingStarts(context.store.get(), { load, cores, now: at }) : (held === null ? null : `${held}, so no ticket run starts`));
+  await openStarts(context, starts, held);
 }
 
-async function openStarts(ctx: PoolContext, starts: readonly Entry[], held: string | null): Promise<void> {
-  if (held === null && !isShutToStarts(ctx)) {
-    recordStacks(ctx, starts);
-    await openChosen(ctx, starts);
+async function openStarts(context: PoolContext, starts: readonly Entry[], held: string | null): Promise<void> {
+  if (held !== null || isShutToStarts(context)) {
+    return;
   }
+
+  recordStacks(context, starts);
+  await openChosen(context, starts);
 }
 
-/** The ticket runs a pass of `ctx` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */
-async function chooseRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number; short: DueShortRuns }>): Promise<{ starts: Entry[]; unfit: ReadonlyMap<string, Wait> }> {
+/** The ticket runs a pass of `context` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */
+async function chooseRuns({ context, load, cores, at, short }: ChosenRunsArguments): Promise<ChosenRuns> {
   let unfit = short.unfit;
-  const chosen = await startsAfterLoginCheck(ctx, () => {
-    const gate = fitGate(ctx);
-    const next = nextStarts(withStarting(ctx.store.get(), short.deciders), { load, cores, now: at, fits: gate.fits });
+  const chosen = await startsAfterLoginCheck(context, () => {
+    const gate = fitGate(context);
+    const next = nextStarts(withStarting(context.store.get(), short.deciders), { load, cores, now: at, fits: gate.fits });
     unfit = new Map([...short.unfit, ...gate.waiting]);
     return next;
   });
   return { starts: [...short.deciders, ...chosen], unfit };
 }
 
-/** Why the preflight holds the `starts` of a pass of `ctx`: null with none to start, or none declared. */
-const preflightOfStarts = async (ctx: PoolContext, starts: readonly Entry[]): Promise<string | null> => (starts.length === 0 || ctx.settings.preflight.length === 0 ? null : preflightHold(ctx));
+/**
+ * Why the preflight holds the `starts` of a pass of `context`: null with none to start, or none declared.
+ * @param context the pool whose starts are checked
+ * @param starts the runs the pass would start
+ */
+const preflightOfStarts = async (context: PoolContext, starts: readonly Entry[]): Promise<string | null> => (starts.length === 0 || context.settings.preflight.length === 0 ? null : preflightHold(context));
 
 /**
  * Open every run a pass chose ({@link nextStarts}), side by side (A11-442), and wait until each has opened or failed. A batch's tickets open as its one run, and a batch's talk sessions as their one session. Stacked review
- * rounds open one after another ({@link mergesBaseFirst}), beside the rest. Stacked review rounds fetch and merge their base in clones they may share before they open, so they keep starting one after another. A chained round starts after the rounds before it have opened, so it asks again whether the instance is stopping.
- * @param ctx the pool being filled
+ * rounds open one after another ({@link isMergingBaseFirst}), beside the rest. Stacked review rounds fetch and merge their base in clones they may share before they open, so they keep starting one after another. A chained round starts after the rounds before it have opened, so it asks again whether the instance is stopping.
+ * @param context the pool being filled
  * @param starts the runs a pass chose to start
  */
-async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<void> {
+async function openChosen(context: PoolContext, starts: readonly Entry[]): Promise<void> {
   const state: OpeningState = { begun: new Set<string>(), opening: [] };
   let rounds: Promise<void> = Promise.resolve();
-  for (const entry of starts) rounds = openChosenEntry({ ctx, entry, starts, state, rounds });
-  await ctx.looks.beside(allStarted([...state.opening, rounds]));
+  for (const entry of starts) rounds = openChosenEntry({ context, entry, starts, state, rounds });
+  await context.looks.beside(allStarted([...state.opening, rounds]));
 }
 
-type OpeningState = { begun: Set<string>; opening: Promise<void>[] };
 
-function openChosenEntry({ ctx, entry, starts, state, rounds }: Readonly<{ ctx: PoolContext; entry: Entry; starts: readonly Entry[]; state: OpeningState; rounds: Promise<void> }>): Promise<void> {
+function openChosenEntry({ context, entry, starts, state, rounds }: RunOpening): Promise<void> {
   if (entry.talk) {
-    startTalkBatch({ ctx, entry, begun: state.begun, opening: state.opening, store: ctx.store });
+    startTalkBatch({ ctx: context, entry, begun: state.begun, opening: state.opening, store: context.store });
     return rounds;
   }
-  const { removing, rebasing } = ctx;
+  const { removing, rebasing } = context;
   if (state.begun.has(entry.ticket.key) || removing.has(entry.ticket.key) || rebasing.has(entry.ticket.key)) return rounds;
-  return openTicketRun({ ctx, entry, starts, state, rounds });
+  return openTicketRun({ context, entry, starts, state, rounds });
 }
 
-function openTicketRun({ ctx, entry, starts, state, rounds }: Readonly<{ ctx: PoolContext; entry: Entry; starts: readonly Entry[]; state: OpeningState; rounds: Promise<void> }>): Promise<void> {
-  const batch = entry.batch === undefined ? [entry] : starts.filter((e) => e.batch === entry.batch && !e.talk);
-  if (batch.some((member) => isAwaitingPushAnswer(ctx, member))) return rounds;
+function openTicketRun({ context, entry, starts, state, rounds }: RunOpening): Promise<void> {
+  const batch = entry.batch === undefined ? [entry] : starts.filter((each) => each.batch === entry.batch && !each.talk);
+  if (batch.some((member) => isAwaitingPushAnswer(context, member))) return rounds;
   for (const member of batch) state.begun.add(member.ticket.key);
-  if (mergesBaseFirst(entry)) return rounds.then(() => (ctx.fillState.isStopping() ? undefined : startOne(ctx, entry)));
-  state.opening.push(batch.length > 1 ? startBatch(ctx, batch) : startOne(ctx, entry));
+  if (isMergingBaseFirst(entry)) return openAfterRounds(context, entry, rounds);
+  state.opening.push(batch.length > 1 ? startBatch(context, batch) : startOne(context, entry));
   return rounds;
 }
 
 /**
- * Wait for the short runs' starts, `opening`, and for `chosen`, the ticket runs being chosen and opened. The quick looks of `ctx` run beside a wait for starts alone (HEY-281): not while `chosen` is still choosing,
- * which {@link openChosen} opens its own wait after.
+ * Opens a run that merges its base first: once the rounds before it are done, and while the pool is not stopping.
+ * @param context the pool the run is opened in
+ * @param entry the run that merges its base first
+ * @param rounds the rounds it waits for
  */
-function openBesideShortRuns(ctx: PoolContext, opening: readonly Promise<void>[], chosen: Promise<void>): Promise<void> {
+async function openAfterRounds(context: PoolContext, entry: Entry, rounds: Promise<void>): Promise<void> {
+  await rounds;
+  if (!context.fillState.isStopping()) await startOne(context, entry);
+}
+
+/**
+ * Wait for the short runs' starts, `opening`, and for `chosen`, the ticket runs being chosen and opened. The quick looks of `context` run beside a wait for starts alone (HEY-281): not while `chosen` is still choosing,
+ * which {@link openChosen} opens its own wait after.
+ * @param context the pool whose short runs are opened
+ * @param opening the starts of the short runs
+ * @param chosen the ticket runs chosen beside them
+ */
+function openBesideShortRuns(context: PoolContext, opening: readonly Promise<void>[], chosen: Promise<void>): Promise<void> {
   const all = allStarted([...opening, chosen]);
-  return opening.length === 0 ? all : ctx.looks.beside(all, chosen);
+  return opening.length === 0 ? all : context.looks.beside(all, chosen);
 }
 
 /**
@@ -186,7 +205,8 @@ function openBesideShortRuns(ctx: PoolContext, opening: readonly Promise<void>[]
  * @param opening the starts a pass chose, each a promise that ends when it has opened
  */
 async function allStarted(opening: readonly Promise<void>[]): Promise<void> {
-  const thrown = (await Promise.allSettled(opening)).flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
+  const settled = await Promise.allSettled(opening);
+  const thrown = settled.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
   for (const later of thrown.slice(1)) log(`a start of this pass failed beside another (${messageOf(later)})`);
   if (thrown.length > 0) throw thrown[0];
 }
@@ -196,4 +216,4 @@ async function allStarted(opening: readonly Promise<void>[]): Promise<void> {
  * once can fail on the remote branch's lock, so these start one after another as before A11-442. PURE.
  * @param entry the queued run to check
  */
-const mergesBaseFirst = (entry: Entry): boolean => entry.review !== undefined && entry.stackBase !== undefined;
+const isMergingBaseFirst = (entry: Entry): boolean => entry.review !== undefined && entry.stackBase !== undefined;

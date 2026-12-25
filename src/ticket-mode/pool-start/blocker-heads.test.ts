@@ -13,7 +13,7 @@ const BLOCKER = { key: "NBF-0", state: "started", status: "In Progress", branch:
 test("A11-116: a remote that cannot say where a blocker's branch is leaves the head the blocker last had", async () => {
   const fixture = poolFixture({ clones: { "nbl-ui-netbox": tmpDir("blocker-heads-") } });
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, plannedRepo: "nbl-ui-netbox", blockers: [BLOCKER] })) });
-  const ctx = newPoolContext(fixture.store, fixture.deps({ ...programStandIns() }));
-  await readHeads(ctx, ["NBF-1"]);
+  const context = newPoolContext(fixture.store, fixture.deps({ ...programStandIns() }));
+  await readHeads(context, ["NBF-1"]);
   assert.deepEqual(fixture.entry("NBF-1").blockers?.map(({ head }) => head), [HEAD]);
 });

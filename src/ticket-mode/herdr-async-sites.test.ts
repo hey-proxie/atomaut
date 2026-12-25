@@ -9,7 +9,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { herdrName } from "./pool/pool.ts";
 import { newPoolContext, type PoolContext } from "./pool/pool-context.ts";
-import { closedOrGone } from "./pool-start/pool-drain.ts";
+import { isClosedOrGone } from "./pool-start/pool-drain.ts";
 import { answerStartDialog } from "./pool-start/pool-start.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
@@ -65,12 +65,12 @@ test("A11-282: closing a workspace to stop a run (closedOrGone) waits for herdr 
   const made = poolFixture({ keys: [KEY], max: 1 });
   const ctx = contextOver(made);
   const entry = { ticket: { key: KEY }, workspace: "w9" } as unknown as Entry;
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), true);
+  assert.equal(await isClosedOrGone(ctx, entry, "for the update"), true);
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["workspace", "close", "w9"]);
   made.herdr.closing.refusal = "workspace_not_found";
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), true, "a workspace herdr no longer has is gone");
+  assert.equal(await isClosedOrGone(ctx, entry, "for the update"), true, "a workspace herdr no longer has is gone");
   made.herdr.closing.refusal = "the pane is busy";
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), false, "any other refusal leaves the run running");
+  assert.equal(await isClosedOrGone(ctx, entry, "for the update"), false, "any other refusal leaves the run running");
 });
 
 /** A run just started whose pane shows the trust dialog of its folder. */

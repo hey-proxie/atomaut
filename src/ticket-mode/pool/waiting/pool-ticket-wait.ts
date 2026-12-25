@@ -1,5 +1,5 @@
 // @ts-check
-import { closedOrGone } from "../../pool-start/pool-drain.ts";
+import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
 import { find, type Entry, type WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
@@ -137,7 +137,7 @@ async function release(ctx: PoolContext, run: BlockerRelease): Promise<boolean> 
   const wait = current === undefined || current.working?.at !== run.entry.working?.at ? null : blockerWaitOf(ctx, current, run.cycle);
   if (current === undefined || wait === null) return false;
   const behind = wait.keys.join(", ");
-  if (!await closedOrGone(ctx, current, `to queue it behind ${behind}`)) return false;
+  if (!await isClosedOrGone(ctx, current, `to queue it behind ${behind}`)) return false;
   if (find(ctx.store.get(), key)?.phase !== "running") return false;
   queueBehind(ctx, { key, current, wait });
   return true;

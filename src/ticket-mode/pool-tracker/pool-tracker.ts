@@ -4,7 +4,7 @@
 import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, writeOnTicket } from "../missing-tickets/post.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
-import { headsToRead, readHeads, undoEarlyCompletion } from "../pool-start/pool-start.ts";
+import { isHeadsToRead, readHeads, undoEarlyCompletion } from "../pool-start/pool-start.ts";
 import { readBlockersRecorded } from "../pool-start/pool-start-reads.ts";
 import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys } from "../queue/queue-transitions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -100,7 +100,7 @@ async function settleAndHeads(ctx: PoolContext, pass: TrackerPass): Promise<void
   pass.finish();
   await restoreStranded(ctx);
   const queued = ctx.store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
-  if (headsToRead(ctx, queued)) await readHeads(ctx, queued);
+  if (isHeadsToRead(ctx, queued)) await readHeads(ctx, queued);
 }
 
 /**

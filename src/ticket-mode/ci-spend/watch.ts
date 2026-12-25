@@ -1,6 +1,6 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { closedOrGone } from "../pool-start/pool-drain.ts";
+import { isClosedOrGone } from "../pool-start/pool-drain.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
@@ -235,7 +235,7 @@ async function hold(ctx: PoolContext, { entry, weighted, budget }: Spending, mul
   const key = entry.ticket.key;
   const facts: HoldFacts = { key, reason: holdReason(weighted, budget, multiple), recorded: { warned: weighted, held: multiple, heldBudget: budget, heldAt: now() } };
   if (entry.phase === "finished") return holdFinishedRun(ctx, facts);
-  if (!actable(entry) || !await closedOrGone(ctx, entry, "for its CI spend")) return;
+  if (!actable(entry) || !await isClosedOrGone(ctx, entry, "for its CI spend")) return;
   if (!actable(find(ctx.store.get(), key) ?? entry)) return;
   requeueRun(ctx, entry, facts);
 }
