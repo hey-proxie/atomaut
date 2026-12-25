@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ReleaseHistory, ToolRelease } from "./tool-release-fixture.types.ts";
 
@@ -12,7 +12,7 @@ export const TOOL_REPOSITORY = "a11ign/agent-org";
 
 const run = promisify(execFile);
 const git = async (cwd: string, ...commandArguments: string[]): Promise<string> => {
-  const { stdout } = await run("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
+  const { stdout } = await run("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: sandboxGitEnv(), encoding: "utf8" });
   return stdout.trim();
 };
 
