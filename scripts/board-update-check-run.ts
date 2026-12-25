@@ -4,40 +4,42 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { toolDir } from "../src/install/tool-copy/tool-versions.ts";
+import { toolDir as toolDirectory } from "../src/install/tool-copy/tool-versions.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+import type { QueueFile, ServicePorts } from "./board-update-check-run.types.ts";
 
 /**
  * Where everything of one run lives, from its folder alone, so the child that applies an update finds it again.
- * @param dir the run's throwaway folder
+ * @param directory the run's throwaway folder
  */
-export function layoutOf(dir: string) {
-  const org = join(dir, "org");
+export function layoutOf(directory: string) {
+  const org = join(directory, "org");
   return {
-    dir, org, tool: toolDir({ ATOMAUT_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
-    queuePath: join(dir, "state", "tickets", "queue.json"), panePid: join(dir, "pane.pid"), pids: join(dir, "services.json"), ports: join(dir, "ports.json"), log: join(dir, "update.log"),
+    directory, org, tool: toolDirectory({ ATOMAUT_HOME: org }, join(directory, "home")), remote: join(directory, "remote"), state: join(directory, "state"), stub: join(directory, "stub"), hostPath: join(directory, "host.json"),
+    queuePath: join(directory, "state", "tickets", "queue.json"), panePid: join(directory, "pane.pid"), pids: join(directory, "services.json"), ports: join(directory, "ports.json"), log: join(directory, "update.log"),
   };
 }
 export type Layout = ReturnType<typeof layoutOf>;
 
-export const servicesEnv = (layout: Layout): NodeJS.ProcessEnv => ({
-  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.dir, "home"), XDG_CONFIG_HOME: join(layout.dir, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
+export const servicesEnvironment = (layout: Layout): NodeJS.ProcessEnv => ({
+  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.directory, "home"), XDG_CONFIG_HOME: join(layout.directory, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
 });
 
-export const portsOf = (layout: Layout): { port: number; uiPort: number } => JSON.parse(readFileSync(layout.ports, "utf8")) as { port: number; uiPort: number };
+export const portsOf = (layout: Layout): ServicePorts => JSON.parse(readFileSync(layout.ports, "utf8")) as ServicePorts;
 
 /**
  * The live runs of the throwaway queue, which `update` reads to decide whether a breaking release drains.
  * @param layout the run's layout
  */
 export function liveRuns(layout: Layout): number {
-  const queue = JSON.parse(readFileSync(layout.queuePath, "utf8")) as { entries: { phase: string }[] };
+  const queue = JSON.parse(readFileSync(layout.queuePath, "utf8")) as QueueFile;
   return queue.entries.filter((entry) => entry.phase === "running" || entry.phase === "starting").length;
 }
 
 export function stopServices(layout: Layout): void {
   if (!existsSync(layout.pids)) return;
-  for (const pid of JSON.parse(readFileSync(layout.pids, "utf8")) as number[]) {
+  const pids = JSON.parse(readFileSync(layout.pids, "utf8")) as number[];
+  for (const pid of pids) {
     try { process.kill(pid, "SIGTERM"); } catch {
       // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
@@ -51,7 +53,7 @@ export function stopServices(layout: Layout): void {
  */
 export function startServices(layout: Layout): ChildProcess[] {
   const bin = join(layout.tool, "current", "src", "bin.ts");
-  const children = ["ticket:serve", "ticket:ui"].map((command) => spawn(process.execPath, [bin, command, ...(command === "ticket:ui" ? ["--no-open"] : [])], { env: servicesEnv(layout), stdio: "ignore", detached: true }));
+  const children = ["ticket:serve", "ticket:ui"].map((command) => spawn(process.execPath, [bin, command, ...(command === "ticket:ui" ? ["--no-open"] : [])], { env: servicesEnvironment(layout), stdio: "ignore", detached: true }));
   for (const child of children) child.unref();
   writeFileSync(layout.pids, JSON.stringify(children.map((child) => child.pid)));
   return children;

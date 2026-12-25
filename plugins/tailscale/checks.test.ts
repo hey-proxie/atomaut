@@ -9,7 +9,8 @@ import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
 import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings, ProbeRequest } from "../../src/plugins/manifest.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, tailnetChecks } from "./checks.ts";
 import type { ProbedDependencies } from "./checks.types.ts";
-import { createTailscale, freshState, type TailscaleState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub.ts";
+import type { TailscaleState } from "./stub.types.ts";
 
 const NAME = "agents.tail1234.ts.net";
 const SETTINGS = { port: 4800, uiPort: 4801, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}" };

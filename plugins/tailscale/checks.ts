@@ -1,7 +1,8 @@
 // @ts-check
 import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 import { tailnetPortsOf } from "./exposure.ts";
-import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self } from "./tailnet.ts";
+import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts } from "./tailnet.ts";
+import type { PortState, Self } from "./tailnet.types.ts";
 import type { AnsweringCheckInput, EntryCheckInput, LocalPorts, ServedChecksInput, ServedPort, TailnetInput } from "./checks.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });

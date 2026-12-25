@@ -9,17 +9,19 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
-import { sandboxGitEnv } from "../src/lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import { withoutKeys } from "../src/lib/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-copy/tool-install.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
-import { update, type UpdateDeps } from "../src/install/update.ts";
+import { update, type UpdateDeps as UpdateDependencies } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { layoutOf, liveRuns, portsOf, servicesEnv, startServices, stopServices, type Layout } from "./board-update-check-run.ts";
+import { layoutOf, liveRuns, portsOf, servicesEnvironment, startServices, stopServices, type Layout } from "./board-update-check-run.ts";
+import type { ServicePorts } from "./board-update-check-run.types.ts";
+import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, Running, RestartHook } from "./board-update-check.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);
@@ -33,17 +35,17 @@ const DRAIN_WAIT_MS = 150 * SECOND_MS;
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
-const gitIn = (cwd: string) => (args: string[]): string => String(spawnSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).stdout);
+const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+const gitIn = (cwd: string) => (arguments_: string[]): string => String(spawnSync("git", arguments_, { cwd, env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).stdout);
 
 /**
  * The dependency install, as a stand-in: it takes a while (the build holds `update.lock` and `<name>.partial` meanwhile), links this checkout's `node_modules`, and gives the release its UI build.
  * @param _file the program, which is not used
- * @param _args its arguments, which are not used
+ * @param _arguments its arguments, which are not used
  * @param options the spawn options, whose `cwd` is the release's folder
  */
-const install: Exec = (_file, _args, options) => {
-  const folder = (options as { cwd: string }).cwd;
+const install: Exec = (_file, _arguments, options) => {
+  const folder = (options as CwdOptions).cwd;
   sleepSync(BUILD_MS);
   symlinkSync(join(CHECKOUT, "node_modules"), join(folder, "node_modules"), "dir");
   cpSync(join(CHECKOUT, "ui", "dist"), join(folder, "ui-build"), { recursive: true });
@@ -58,40 +60,40 @@ const OFFLINE = { releases: () => null, exec: () => { throw new Error("no networ
  */
 function applyUpdate(layout: Layout, downMs: number): void {
   const said: string[] = [];
-  const deps = updateDepsOf(layout, downMs, said);
+  const dependencies = updateDependenciesOf(layout, downMs, said);
   try {
-    const moved = withUpdateLock(layout.tool, () => update({ version: undefined, channel: "release" }, deps));
+    const moved = withUpdateLock(layout.tool, () => update({ version: undefined, channel: "release" }, dependencies));
     said.push(`moved: ${moved}`);
   } finally {
     writeFileSync(layout.log, `${said.join("\n")}\n`, { flag: "a" });
   }
 }
 
-function updateDepsOf(layout: Layout, downMs: number, said: string[]): UpdateDeps {
-  const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
+function updateDependenciesOf(layout: Layout, downMs: number, said: string[]): UpdateDependencies {
+  const environment = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
   const git = mirrorGit(layout.tool);
-  const drainFile = drainPath(env, join(layout.dir, "home"));
+  const drainFile = drainPath(environment, join(layout.directory, "home"));
   return {
     ...releaseSeams(layout, git),
     ...restartSeams(layout, downMs, said),
     ...drainSeams(drainFile),
     ...checkSeams(),
-    out: { log: (line: string) => said.push(line), error: (line: string) => said.push(`error: ${line}`) },
+    out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(`error: ${line}`); } },
   };
 }
 
-function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "swap" | "current"> {
+function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<UpdateDependencies, "root" | "git" | "fetch" | "build" | "completeUi" | "swap" | "current"> {
   return {
     root: join(layout.tool, "versions", "v0.273.0"), git,
     fetch: (channel) => fetchMirror(git, channel),
-    build: (name, ref) => buildVersion({ tool: layout.tool, name, ref, exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE }),
+    build: (name, ref) => buildVersion({ tool: layout.tool, name, ref, exec: install, pnpm: (arguments_) => ({ command: "pnpm", args: arguments_ }), ui: OFFLINE }),
     completeUi: (name) => ({ state: "present", folder: join(layout.tool, "versions", name) }),
     swap: (name) => swapCurrent(layout.tool, name),
     current: () => { try { return readlinkName(join(layout.tool, "current")); } catch { return null; } },
   };
 }
 
-function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<UpdateDeps, "pinned" | "state" | "restartsItself" | "restart" | "liveRuns" | "inUse" | "prune" | "migrate"> {
+function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<UpdateDependencies, "pinned" | "state" | "restartsItself" | "restart" | "liveRuns" | "inUse" | "prune" | "migrate"> {
   return {
     pinned: () => undefined,
     state: () => "running",
@@ -104,19 +106,19 @@ function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<Upda
   };
 }
 
-function restartOnce(layout: Layout, downMs: number, said: string[]): (name: string) => void {
-  let restarted = false;
+function restartOnce(layout: Layout, downMs: number, said: string[]): RestartHook {
+  let isRestarted = false;
   return (name) => {
     said.push(`restart ${name}`);
-    if (restarted) return;
-    restarted = true;
+    if (isRestarted) return;
+    isRestarted = true;
     stopServices(layout);
     sleepSync(downMs);
     startServices(layout);
   };
 }
 
-function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | "startingRuns" | "pause" | "maxDeferHours" | "now" | "status"> {
+function drainSeams(drainFile: string): Pick<UpdateDependencies, "drain" | "released" | "startingRuns" | "pause" | "maxDeferHours" | "now" | "status"> {
   return {
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
     released: () => "attached", startingRuns: () => 0, pause: sleepSync,
@@ -124,7 +126,7 @@ function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | 
   };
 }
 
-function checkSeams(): Pick<UpdateDeps, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "repair"> {
+function checkSeams(): Pick<UpdateDependencies, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "repair"> {
   return {
     upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), hostCheckHistory: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
     watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), listener: () => ({ said: [], failed: [] }), restarts: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
@@ -135,13 +137,20 @@ const readlinkName = (link: string): string => basename(readlinkSync(link));
 
 const checks: string[] = [];
 
-const textOf = (page: Page, selector: string): Promise<string> => page.locator(selector).first().textContent({ timeout: WAIT_MS }).then((text) => text ?? "");
-const queueOf = async (layout: Layout): Promise<{ entries: { ticket: { key: string }; phase: string; toolVersion?: string }[]; update: { version: string | null; note: unknown; next: string | null } }> => {
+const textOf = async (page: Page, selector: string): Promise<string> => (await page.locator(selector).first().textContent({ timeout: WAIT_MS })) ?? "";
+const queueOf = async (layout: Layout): Promise<QueueAnswer> => {
   const { port } = portsOf(layout);
   const answer = await fetch(`http://127.0.0.1:${port}/api/queue`, { headers: { "x-ticket-token": BOARD_KEY } });
-  return answer.json() as Promise<Awaited<ReturnType<typeof queueOf>>>;
+  return answer.json() as Promise<QueueAnswer>;
 };
-const paneAlive = (layout: Layout): boolean => { try { process.kill(Number(readFileSync(layout.panePid, "utf8")), 0); return true; } catch { return false; } };
+const isPaneAlive = (layout: Layout): boolean => {
+  try {
+    process.kill(Number(readFileSync(layout.panePid, "utf8")), 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 async function main(layout: Layout): Promise<void> {
   const release = makeRemote(layout);
@@ -151,10 +160,7 @@ async function main(layout: Layout): Promise<void> {
   await checkThenShutDown({ layout, browser, pane }, ports.uiPort, release);
 }
 
-type Running = Readonly<{ layout: Layout; browser: Browser; pane: ChildProcess }>;
-type Release = ReturnType<typeof makeRemote>;
-
-function installAndStart(layout: Layout, ports: { port: number; uiPort: number }): ChildProcess {
+function installAndStart(layout: Layout, ports: ServicePorts): ChildProcess {
   writeFileSync(layout.ports, JSON.stringify(ports));
   const pane = installFirst(layout, ports);
   startServices(layout);
@@ -182,11 +188,11 @@ async function shutDown({ layout, browser, pane }: Running): Promise<void> {
   stopServices(layout);
 }
 
-function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): void {
-  const ok = holds(got);
-  checks.push(`${ok ? "PASS" : "FAIL"}: ${label}${ok ? "" : ` (got ${JSON.stringify(got)})`}`);
+function expectThat<T>(label: string, got: T, isMet: Holds<T>): void {
+  const isOk = isMet(got);
+  checks.push(`${isOk ? "PASS" : "FAIL"}: ${label}${isOk ? "" : ` (got ${JSON.stringify(got)})`}`);
   process.stdout.write(`${checks.at(-1)}\n`);
-  if (!ok) throw new Error(`${label}: got ${JSON.stringify(got)}`);
+  if (!isOk) throw new Error(`${label}: got ${JSON.stringify(got)}`);
 }
 
 /**
@@ -197,16 +203,22 @@ function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): voi
  * @param input.pane the worker's process
  * @param input.release cuts the breaking release
  */
-async function breakingUpdate(input: { layout: Layout; page: Page; pane: ChildProcess; release: (version: string, summary: "Breaking: ") => void }): Promise<void> {
+async function breakingUpdate(input: BreakingUpdateInput): Promise<void> {
   const { layout, page, pane, release } = input;
   release("0.281.0", "Breaking: ");
   await drainShownAndHeld(layout, page);
   await workerEndsDuringDrain(layout, pane);
   const applying = updateInChild(layout, QUICK_DOWN_MS);
   await updateAppliedAndBack(layout, page);
-  const drain = readDrain(drainPath({ ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
+  await breakingUpdateApplied(layout, page, applying);
+}
+
+async function breakingUpdateApplied(layout: Layout, page: Page, applying: Promise<number>): Promise<void> {
+  const drain = readDrain(drainPath({ ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.directory, "home"))).kind;
   expectThat("the page reloads, with no banner and no card; the drain record is gone", [await page.locator(".drain-banner").count(), await page.locator(".updating-card").count(), drain], ([banner, card, kind]) => banner === 0 && card === 0 && kind === "none");
-  expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [await applying, (await queueOf(layout)).update.version], ([status, version]) => status === 0 && version === "v0.281.0");
+  const status = await applying;
+  const queued = await queueOf(layout);
+  expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [status, queued.update.version], ([code, version]) => code === 0 && version === "v0.281.0");
 }
 
 async function drainShownAndHeld(layout: Layout, page: Page): Promise<void> {
@@ -214,14 +226,21 @@ async function drainShownAndHeld(layout: Layout, page: Page): Promise<void> {
   await page.locator(".drain-banner").waitFor({ timeout: WAIT_MS });
   expectThat("the Runs page shows the amber banner, from the backend's words", await textOf(page, ".drain-banner"), (text) => /^Updating to v0\.281 \(breaking\): no new runs start; 1 run finishing; forced at \d\d:\d\d$/.test(text));
   expectThat("and the live run's note says finishing before the update", await textOf(page, "#run-T-1 .run-note"), (note) => note.includes("finishing before the update"));
-  expectThat("nothing was swapped: the instance still runs v0.280, and the page shows no card", [(await queueOf(layout)).update.version, await page.locator(".updating-card").count()], ([version, cards]) => version === "v0.280.0" && cards === 0);
+  const queued = await queueOf(layout);
+  expectThat("nothing was swapped: the instance still runs v0.280, and the page shows no card", [queued.update.version, await page.locator(".updating-card").count()], ([version, cards]) => version === "v0.280.0" && cards === 0);
 }
 
 async function workerEndsDuringDrain(layout: Layout, pane: ChildProcess): Promise<void> {
   pane.kill("SIGTERM");
   const until = Date.now() + DRAIN_WAIT_MS;
-  while (Date.now() < until && (await queueOf(layout)).entries.some((entry) => entry.phase === "running")) await sleep(2 * SECOND_MS);
-  expectThat("the worker ends, the board records the run as finished", (await queueOf(layout)).entries.every((entry) => entry.phase !== "running"), Boolean);
+  while (Date.now() < until && (await hasRunningEntry(layout))) await sleep(2 * SECOND_MS);
+  const queued = await queueOf(layout);
+  expectThat("the worker ends, the board records the run as finished", queued.entries.every((entry) => entry.phase !== "running"), Boolean);
+}
+
+async function hasRunningEntry(layout: Layout): Promise<boolean> {
+  const queued = await queueOf(layout);
+  return queued.entries.some((entry) => entry.phase === "running");
 }
 
 async function updateAppliedAndBack(layout: Layout, page: Page): Promise<void> {
@@ -230,7 +249,7 @@ async function updateAppliedAndBack(layout: Layout, page: Page): Promise<void> {
   await page.getByRole("heading", { name: "Updated to v0.281" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("and Back, with the breaking release's Back words", await textOf(page, ".updating-runs"), (runs) => runs.startsWith("This was a breaking release, so no new runs started while it waited."));
   const reported = await reportedBy(layout, 2);
-  expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join(',') === "updating,back" && inOrder(held));
+  expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join(',') === "updating,back" && isInOrder(held));
   await reloaded(page);
 }
 
@@ -249,8 +268,8 @@ async function reloaded(page: Page): Promise<void> {
  * @param downMs how long the services stay down, in ms
  */
 function updateInChild(layout: Layout, downMs: number): Promise<number> {
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--update", layout.dir, String(downMs)], { env: process.env, stdio: "inherit" });
-  return new Promise((done) => { child.once("exit", (code) => done(code ?? 1)); });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--update", layout.directory, String(downMs)], { env: process.env, stdio: "inherit" });
+  return new Promise((done) => { child.once("exit", (code) => done(code === null ? 1 : code)); });
 }
 
 /**
@@ -259,7 +278,7 @@ function updateInChild(layout: Layout, downMs: number): Promise<number> {
  * @param page the Runs page left open
  * @param release publishes a release of the given version
  */
-async function normalUpdate(layout: Layout, page: Page, release: (version: string) => void): Promise<void> {
+async function normalUpdate(layout: Layout, page: Page, release: Release): Promise<void> {
   release("0.280.0");
   const normal = updateInChild(layout, SLOW_DOWN_MS);
   await normalUpdateShown(layout, page);
@@ -271,7 +290,7 @@ async function normalUpdateShown(layout: Layout, page: Page): Promise<void> {
   await page.locator(".updating-card").waitFor({ timeout: BUILD_MS + SLOW_DOWN_MS });
   expectThat("a normal update: the page left open shows Updating Atomaut, from v0.273 to v0.280", [await textOf(page, ".updating-title"), await textOf(page, ".updating-sub")], ([title, sub]) => title === "Updating Atomaut" && sub === "Moving this instance from v0.273 to v0.280. This page reconnects by itself.");
   expectThat("and the pill is amber Updating, the sidebar kept, and the runs sentence is the normal one", [await textOf(page, ".pill"), await page.locator(".sidebar").count(), await textOf(page, ".updating-runs")], ([pill, sidebar, runs]) => pill === "Updating" && sidebar === 1 && runs === "Runs already working keep going. Each stays on the version it started on, and new runs start on v0.280.");
-  expectThat("the worker's process is alive while the board is down", paneAlive(layout), Boolean);
+  expectThat("the worker's process is alive while the board is down", isPaneAlive(layout), Boolean);
 }
 
 async function normalUpdateBackAndReported(layout: Layout, page: Page): Promise<PageReport> {
@@ -280,7 +299,7 @@ async function normalUpdateBackAndReported(layout: Layout, page: Page): Promise<
   await page.getByRole("heading", { name: "Updated to v0.280" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("when the board answers on v0.280 the page shows Updated to v0.280 with Back to Tickets, and the pill is Connected", [await page.getByRole("link", { name: "Back to Tickets" }).getAttribute("href"), await textOf(page, ".pill")], ([href, pill]) => href === "/tickets" && pill === "Connected");
   const report = await reportedBy(layout, 1);
-  expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join(',') === "updating,slow,back" && inOrder(held));
+  expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join(',') === "updating,slow,back" && isInOrder(held));
   await reloaded(page);
   expectThat("five seconds later the page reloads onto the new version, and shows the Runs page again", await page.locator(".updating-card").count(), (cards) => cards === 0);
   return report;
@@ -292,7 +311,7 @@ async function normalUpdateSettled(layout: Layout, normal: Promise<number>, repo
   const after = await queueOf(layout);
   const run = after.entries.find((entry) => entry.ticket.key === "T-1");
   expectThat("the run kept going through the normal update: still running, on v0.273, while the instance runs v0.280", [run?.phase, run?.toolVersion, after.update.version], ([phase, tool, version]) => phase === "running" && tool === "v0.273.0" && version === "v0.280.0");
-  expectThat("and the worker's process is the same live process", paneAlive(layout), Boolean);
+  expectThat("and the worker's process is the same live process", isPaneAlive(layout), Boolean);
 }
 
 /**
@@ -309,13 +328,13 @@ async function reportedBy(layout: Layout, count: number): Promise<PageReport> {
 }
 
 /** Whether the times of `report` that are set run in order. */
-const inOrder = (report: PageReport): boolean => [report.updatingAt, report.slowAt, report.backAt].filter((at): at is number => at !== null).every((at, index, times) => index === 0 || at >= times[index - 1]);
+const isInOrder = (report: PageReport): boolean => [report.updatingAt, report.slowAt, report.backAt].filter((at): at is number => at !== null).every((at, index, times) => index === 0 || at >= times[index - 1]);
 
 /** What `ticket:page-reports --json` of the version folder `version` says, for the throwaway host of `layout`, which holds no board key in its environment. */
-function pageReportsOf(layout: Layout, version: string): { running: string | null; last: { pages: PageReport[] } | null } {
+function pageReportsOf(layout: Layout, version: string): PageReportsAnswer {
   const bin = join(layout.tool, "versions", version, "src", "bin.ts");
-  const ran = spawnSync(process.execPath, [bin, "ticket:page-reports", "--json"], { env: { ...servicesEnv(layout), ATOMAUT_TICKET_HOST: layout.hostPath }, encoding: "utf8" });
-  return JSON.parse(ran.stdout) as ReturnType<typeof pageReportsOf>;
+  const ran = spawnSync(process.execPath, [bin, "ticket:page-reports", "--json"], { env: { ...servicesEnvironment(layout), ATOMAUT_TICKET_HOST: layout.hostPath }, encoding: "utf8" });
+  return JSON.parse(ran.stdout) as PageReportsAnswer;
 }
 
 /**
@@ -328,7 +347,7 @@ async function openRuns(browser: Browser, layout: Layout, uiPort: number): Promi
   const { code } = await pairingCode(readTicketSettings({ [HOST_FILE_ENV]: layout.hostPath }, undefined, dirname(layout.hostPath)));
   const paired = await fetch(`http://127.0.0.1:${uiPort}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const session = /^(ticket_session)=([^;]+)/.exec(paired.headers.getSetCookie()[0] ?? "");
-  if (!paired.ok || session === null) throw new Error(`the throwaway board did not pair (${paired.status})`);
+  if (session === null || !paired.ok) throw new Error(`the throwaway board did not pair (${paired.status})`);
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addCookies([{ name: session[1], value: session[2], url: `http://127.0.0.1:${uiPort}` }]);
   const page = await context.newPage();
@@ -344,7 +363,7 @@ async function openRuns(browser: Browser, layout: Layout, uiPort: number): Promi
  * @param ports.port the board's port
  * @param ports.uiPort the port of the board's page
  */
-function installFirst(layout: Layout, ports: { port: number; uiPort: number }): ChildProcess {
+function installFirst(layout: Layout, ports: ServicePorts): ChildProcess {
   installFirstVersion(layout);
   writeHerdr(layout);
   writeHostFiles(layout, ports);
@@ -359,16 +378,17 @@ function installFirstVersion(layout: Layout): void {
   const git = mirrorGit(layout.tool);
   seedMirror(layout.tool, layout.remote);
   fetchMirror(git, "release");
-  const built = buildVersion({ tool: layout.tool, name: "v0.273.0", ref: "refs/tags/v0.273.0", exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE });
+  const built = buildVersion({ tool: layout.tool, name: "v0.273.0", ref: "refs/tags/v0.273.0", exec: install, pnpm: (arguments_) => ({ command: "pnpm", args: arguments_ }), ui: OFFLINE });
   if (built.state === "failed") throw new Error(built.reason);
   swapCurrent(layout.tool, "v0.273.0");
 }
 
-function writeHostFiles(layout: Layout, { port, uiPort }: { port: number; uiPort: number }): void {
+function writeHostFiles(layout: Layout, { port, uiPort }: ServicePorts): void {
   mkdirSync(join(layout.state, "tickets"), { recursive: true });
-  writeFileSync(join(layout.dir, "linear-key"), "placeholder\n", { mode: 0o600 });
+  writeFileSync(join(layout.directory, "linear-key"), "placeholder\n", { mode: 0o600 });
   writeFileSync(join(layout.state, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
-  writeFileSync(layout.hostPath, JSON.stringify(captureHost({ checkout: join(layout.tool, "current"), stateDir: layout.state, binDir: join(layout.dir, "bin"), port, uiPort, keyPath: join(layout.dir, "linear-key") })), { mode: 0o600 });
+  const host = captureHost({ checkout: join(layout.tool, "current"), stateDir: layout.state, binDir: join(layout.directory, "bin"), port, uiPort, keyPath: join(layout.directory, "linear-key") });
+  writeFileSync(layout.hostPath, JSON.stringify(host), { mode: 0o600 });
 }
 
 /**
@@ -395,15 +415,23 @@ function writeHerdr(layout: Layout): void {
 async function waitForInstance(layout: Layout, expected?: string): Promise<void> {
   const until = Date.now() + 90 * SECOND_MS;
   while (Date.now() < until) {
-    if (await answersOn(layout, expected)) return;
+    if (await isAnsweringOn(layout, expected)) return;
     await sleep(500);
   }
   throw new Error(`the instance did not answer${expected === undefined ? "" : ` on ${expected}`}`);
 }
 
-async function answersOn(layout: Layout, expected: string | undefined): Promise<boolean> {
-  const read = await queueOf(layout).catch(() => null);
+async function isAnsweringOn(layout: Layout, expected: string | undefined): Promise<boolean> {
+  const read = await queueAnswerOrNull(layout);
   return read !== null && (expected === undefined || read.update.version === expected);
+}
+
+async function queueAnswerOrNull(layout: Layout): Promise<QueueAnswer | null> {
+  try {
+    return await queueOf(layout);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -411,7 +439,7 @@ async function answersOn(layout: Layout, expected: string | undefined): Promise<
  * The `atomaut` key is removed from the manifest, because the install stand-in links the UI build in, not from a GitHub Release.
  * @param layout the run's layout
  */
-function makeRemote(layout: Layout): (version: string, summary?: "Breaking: ") => void {
+function makeRemote(layout: Layout): Release {
   const git = gitIn(layout.remote);
   mkdirSync(layout.remote, { recursive: true });
   git(["init", "--quiet", "--initial-branch=main"]);
@@ -433,9 +461,9 @@ function withoutAtomautKey(remote: string): void {
   writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "atomaut"), null, 2)}\n`);
 }
 
-function cutRelease({ remote, git, version, summary }: { remote: string; git: (args: string[]) => string; version: string; summary: string }): void {
+function cutRelease({ remote, git, version, summary }: ReleaseCut): void {
   const changelog = join(remote, "CHANGELOG.md");
-  writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
+  writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# atomaut\n", () => `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
   writeFileSync(join(remote, "RELEASE"), `${version}\n`);
   git(["add", "-A"]);
   git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", `v${version}`]);
@@ -455,18 +483,18 @@ function freePort(): Promise<number> {
 if (process.argv[2] === "--update") {
   applyUpdate(layoutOf(process.argv[3]), Number(process.argv[4]));
 } else {
-  const dir = mkdtempSync(join(tmpdir(), "agent-org-update-check-"));
+  const directory = mkdtempSync(join(tmpdir(), "agent-org-update-check-"));
   try {
-    await main(layoutOf(dir));
-  } catch (err) {
-    process.stderr.write(`${checks.join("\n")}\nFAIL: ${err instanceof Error ? err.message : String(err)}\n`);
+    await main(layoutOf(directory));
+  } catch (error) {
+    process.stderr.write(`${checks.join("\n")}\nFAIL: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 1;
   } finally {
-    sayUpdateLog(dir);
-    rmSync(dir, { recursive: true, force: true });
+    sayUpdateLog(directory);
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function sayUpdateLog(dir: string): void {
-  if (existsSync(join(dir, "update.log"))) process.stdout.write(`the update's own log:\n${readFileSync(join(dir, "update.log"), "utf8")}`);
+function sayUpdateLog(directory: string): void {
+  if (existsSync(join(directory, "update.log"))) process.stdout.write(`the update's own log:\n${readFileSync(join(directory, "update.log"), "utf8")}`);
 }

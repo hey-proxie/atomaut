@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -11,17 +11,17 @@ const isPath = (value: unknown): value is string => typeof value === "string" &&
  * The permissions are judged from the open descriptor before any byte is read, and nothing is fetched or printed, so a row says at most a path, a mode and an owner.
  * An absent chairman file is not a failure: the pairing command writes it, and a check that failed before pairing would be red on the day the feature is first configured.
  * @param settings the messaging settings, which name the token and chairman files
- * @param deps the messaging helpers and the file-mode lookup the checks use
+ * @param dependencies the messaging helpers and the file-mode lookup the checks use
  */
-export function telegramChecks(settings: PluginSettings, deps: Pick<PluginDeps, "messaging" | "mode">): PluginCheck[] {
+export function telegramChecks(settings: PluginSettings, dependencies: Pick<PluginDependencies, "messaging" | "mode">): PluginCheck[] {
   const { tokenFile, chairmanFile } = settings;
-  const { secretFileProblem } = deps.messaging;
+  const { secretFileProblem } = dependencies.messaging;
   if (!isPath(tokenFile) || !isPath(chairmanFile)) {
     return [failed("telegram settings", "the messaging key names no tokenFile or no chairmanFile", "set messaging.tokenFile and messaging.chairmanFile in project.json: `atomaut plugin config telegram tokenFile=<path> chairmanFile=<path>`")];
   }
   return [
     tokenRow(tokenFile, secretFileProblem(tokenFile)),
-    deps.mode(chairmanFile) === null ? unpairedRow(chairmanFile) : pairedRow(chairmanFile, secretFileProblem),
+    dependencies.mode(chairmanFile) === null ? unpairedRow(chairmanFile) : pairedRow(chairmanFile, secretFileProblem),
   ];
 }
 
@@ -34,7 +34,7 @@ function unpairedRow(chairmanFile: string): PluginCheck {
   return ok("telegram chat", `NOT YET PAIRED: ${chairmanFile} is absent, and the pairing command writes it: run \`atomaut messaging:pair\``);
 }
 
-function pairedRow(chairmanFile: string, secretFileProblem: PluginDeps["messaging"]["secretFileProblem"]): PluginCheck {
+function pairedRow(chairmanFile: string, secretFileProblem: PluginDependencies["messaging"]["secretFileProblem"]): PluginCheck {
   const chairman = secretFileProblem(chairmanFile);
   return chairman === null ? ok("telegram chat", `paired: ${chairmanFile} is readable by no one else`)
     : failed("telegram chat", chairman, `chmod 600 ${chairmanFile}, or pair again with \`atomaut messaging:pair\``);
