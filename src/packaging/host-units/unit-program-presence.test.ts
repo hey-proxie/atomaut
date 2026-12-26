@@ -10,6 +10,9 @@ import { join } from "node:path";
 import "../host-units-project.ts";
 import { hostWithOneUnit, NO_SYSTEMD, shippedText } from "./host-units-fixture.ts";
 import { shippedUnits, entriesFromCommand, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { COMMANDS } from "../../commands.ts";
+import { commandModules } from "../../host-units/command-modules.ts";
+import { shippedStarts } from "../started-files.test.support.ts";
 import { driftReport, hostUnitDrift, missingUnitPrograms, workingDirectoryOf } from "../../host-units.ts";
 
 /**
@@ -216,23 +219,38 @@ test("#2174: a unit that is listed but cannot be READ yields no finding and does
 });
 
 /**
- * A host with one installed unit that starts `src/thing.ts`, whose text is `source`.
- * @param source the text of the program
+ * What `host:check` finds in a unit whose one command is `command`, on a host where every file is there.
+ * @param command what follows `ExecStart=`
  */
-const startsThing = (source: string) => ({
-  ...installedStub({ "a11ign-thing.service": "[Service]\nWorkingDirectory=/repo\nExecStart=/usr/bin/node src/thing.ts --timer\n", "thing.ts": source }),
-  readDir: (() => ["a11ign-thing.service"]) as never,
-  exists: () => true,
+const foundFor = (command: string) => missingUnitPrograms({
+  ...installedStub({ "a11ign-thing.service": `[Service]\nWorkingDirectory=/repo\nExecStart=${command}\n` }), exists: () => true, home: "/home/agent",
 });
 
-test("a unit that starts a module, which does nothing and exits 0, is reported with the file it starts", () => {
-  const found = missingUnitPrograms(startsThing("export function main() {\n  run();\n}\n"));
-  assert.deepEqual(found.map(({ problem, idleProgram }) => [problem, idleProgram]), [["PROGRAM DOES NOTHING", "/repo/src/thing.ts"]]);
-  assert.match(driftReport(found), /a11ign-thing\.service is NOT fixed by the remedy below -- no newer copy of it is shipped/);
-});
-
-test("a unit whose program is a script, or starts itself, is not reported", () => {
-  for (const source of ["#!/usr/bin/env node\nmain();\n", "export const main = () => 1;\nif (import.meta.main) main();\n", "export const main = () => 1;\nawait main();\n"]) {
-    assert.deepEqual(missingUnitPrograms(startsThing(source)), [], source);
+test("a unit that starts a command's module, which does nothing and exits 0, is reported with the script to start", () => {
+  const starts = {
+    "/usr/bin/node src/ticket-mode/watchdog.ts --timer": "/repo/src/ticket-mode/watchdog.ts",
+    "/usr/bin/node packages/agent-org/src/wake.ts": "/repo/packages/agent-org/src/wake.ts",
+    "%h/.local/bin/node %h/repos/agent-org/plugins/github/stack-live-check-command.ts": "/home/agent/repos/agent-org/plugins/github/stack-live-check-command.ts",
+    "/bin/sh -c 'cd /x; for n in 1 2; do %h/.local/bin/node --no-warnings %h/tool/src/row-file.ts --board=$$n || rc=1; done'": "/home/agent/tool/src/row-file.ts",
+    "/usr/bin/bash -c \"node src/wake.ts\"": "/repo/src/wake.ts",
+  };
+  for (const [command, idle] of Object.entries(starts)) {
+    assert.deepEqual(foundFor(command).map(({ problem, idleProgram }) => [problem, idleProgram]), [["PROGRAM DOES NOTHING", idle]], command);
   }
+  const [finding] = foundFor("/usr/bin/node src/ticket-mode/watchdog.ts");
+  assert.match(finding.detail, /Start `src\/commands\/ticket-mode\/watchdog-cli\.ts` in its place, or `atomaut ticket:watchdog`/);
+  assert.match(driftReport([finding]), /a11ign-thing\.service is NOT fixed by the remedy below -- no newer copy of it is shipped/);
+});
+
+test("a unit that starts a program, of the tool or of the project, is not reported", () => {
+  for (const command of ["/usr/bin/node src/commands/wake-cli.ts", "/usr/bin/node src/work-tick.ts", "/usr/bin/node src/event-tunnel.ts up", "/bin/sh -c 'node src/bin.ts row-file'", "/usr/bin/node scripts/wake.ts"]) {
+    assert.deepEqual(foundFor(command), [], command);
+  }
+});
+
+test("no program of the tool is taken for a module: neither a command's, nor a file that a shipped start line names", () => {
+  const modules = commandModules();
+  assert.ok(modules.size > 80, `the modules are found: ${modules.size}`);
+  const programs = [...Object.values(COMMANDS).map((file) => join("src", file)), ...shippedStarts()];
+  assert.deepEqual(programs.filter((program) => modules.has(program)), []);
 });

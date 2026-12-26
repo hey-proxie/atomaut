@@ -1,3 +1,4 @@
+import type { ModuleOwner } from "./command-modules.types.ts";
 import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { InstalledCopyState } from "./host-drift-findings-and-notes.ts";
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -16,3 +17,9 @@ export type ProgramSeams = { read: typeof readFileSync; home: string; };
 
 /** One program a unit starts that is not there: the unit, the path the installed text names, the working directory it resolves against, and how its installed copy compares. */
 export type MissingProgramFact = { unit: string; path: string; dir: string; installedCopy: InstalledCopyState; };
+
+/** Where a unit's started modules are looked for: the directory it runs in, how its installed copy compares, the existence check and the home directory. */
+export type IdleProgramSite = { directory: string; installedCopy: InstalledCopyState; exists: typeof existsSync; home: string; };
+
+/** One command's module that a unit starts: the unit, the path it names, how its installed copy compares, and the command the module belongs to. */
+export type IdleProgramFact = { unit: string; path: string; installedCopy: InstalledCopyState; owner: ModuleOwner; };

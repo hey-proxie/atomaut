@@ -11,8 +11,8 @@ import { INSTALLED_DIR, execCommands, packageScripts, programCandidates, shipped
 import { isRunnable, unitNodePaths } from "./unit-node.ts";
 import { unitNodeBinaries } from "../host/node-strips-types.ts";
 import { type Finding, type InstalledCopyState } from "./host-drift-findings-and-notes.ts";
-import { startsItself } from "../lib/starts-itself.ts";
-import type { MissingForUnitSeams, MissingProgramDetail, MissingProgramFact, MissingProgramUnitsSeams, ProgramSeams } from "./missing-program-findings.types.ts";
+import { moduleOwnerOf } from "./command-modules.ts";
+import type { IdleProgramFact, IdleProgramSite, MissingForUnitSeams, MissingProgramDetail, MissingProgramFact, MissingProgramUnitsSeams, ProgramSeams } from "./missing-program-findings.types.ts";
 
 /**
  * Where `ExecStart` resolved, said the same way in all three sentences.
@@ -141,7 +141,7 @@ function missingForUnit(unit: string, text: string | null, { installedCopy, read
   const programs = startedPrograms(text, directory, { read, home });
   return [
     ...programs.filter((path) => !exists(path)).map((path) => missingProgramFinding({ unit, path, dir: directory, installedCopy })),
-    ...programs.filter((path) => exists(path) && isIdle(path, read)).map((path) => idleProgramFinding({ unit, path, dir: directory, installedCopy })),
+    ...idleProgramFindings(unit, text, { directory, installedCopy, exists, home }),
   ];
 }
 
@@ -160,27 +160,45 @@ function startedPrograms(text: string, directory: string, seams: ProgramSeams): 
 }
 
 /**
- * Whether the TypeScript or JavaScript file at `path` does nothing when it is started. One that cannot be read is not judged.
- * @param path the program a unit starts
- * @param read reads the file
+ * The findings of the unit's commands that start a command's module in place of its script, those inside a `sh -c '...'` line included.
+ * @param unit the unit's file name
+ * @param text the installed unit's text
+ * @param site the directory the unit runs in, how its installed copy compares, and the seams
+ * @param site.directory the unit's working directory
+ * @param site.installedCopy how the installed unit compares with the repository's
+ * @param site.exists says whether a path is there
+ * @param site.home the home directory the paths resolve against
  */
-function isIdle(path: string, read: ProgramSeams["read"]): boolean {
-  if (!/\.[cm]?[jt]s$/.test(path)) return false;
-  const source = textOf(path, read);
-  return source !== null && !startsItself(source);
+function idleProgramFindings(unit: string, text: string, { directory, installedCopy, exists, home }: IdleProgramSite): Finding[] {
+  const nodeStarts = execCommands(text).flatMap((command) => [command, ...startsInShellLine(command)]);
+  const paths = new Set(nodeStarts.flatMap((command) => programCandidates(command, { repoRoot: directory, scripts: {}, home })));
+  return [...paths].flatMap((path) => {
+    const owner = moduleOwnerOf(path, exists);
+    return owner === undefined ? [] : [idleProgramFinding({ unit, path, installedCopy, owner })];
+  });
 }
 
 /**
- * The finding for a program that is there and does nothing: the run is recorded as a success, so nothing else on the host shows it.
+ * Each `node <file>` inside a shell's `-c` line, as a command of its own.
+ * @param command one command of a unit
+ */
+function startsInShellLine(command: string): string[] {
+  if (!/^\S*\b(?:ba|da)?sh\s+-\w*c\s/.test(command)) return [];
+  return command.matchAll(/(?<=^|[\s'"])\S*\bnode\s+(?:--?\S+\s+)*[^\s'";|&]+/g).map(([start]) => start.replace(/^['"]/, "")).toArray();
+}
+
+/**
+ * The finding for a started module: the run is recorded as a success, so nothing else on the host shows it.
  * @param fact what was found
  * @param fact.unit the unit that starts it
  * @param fact.path the file it starts
  * @param fact.installedCopy how the installed unit compares with the repository's
+ * @param fact.owner the command the file belongs to
  */
-function idleProgramFinding({ unit, path, installedCopy }: MissingProgramFact): Finding {
+function idleProgramFinding({ unit, path, installedCopy, owner }: IdleProgramFact): Finding {
   return { unit, problem: "PROGRAM DOES NOTHING", idleProgram: path, installedCopy,
-    detail: `it starts ${path}, which only declares and exports: node loads it, does nothing and exits 0, so every run looks like a success. `
-      + "The command's code may have moved to another file. Name the script that starts it, or run it as `atomaut <command>`." };
+    detail: `it starts ${path}, which is a module: node loads it, does nothing and exits 0, so every run looks like a success. `
+      + `Start \`${owner.script}\` in its place, or \`atomaut ${owner.command}\`.` };
 }
 
 /**
