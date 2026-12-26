@@ -24,7 +24,7 @@ export const moveKey = ({ from, commit }: Pick<MovedPath, "from" | "commit">): s
 const shownPath = (path: string): string => path.slice(path.indexOf(":") + 1);
 
 /** `others` more paths than the one a line names, or nothing for none. PURE. */
-const andMore = (others: number): string => (others > 0 ? ` and ${others} more` : "");
+const andMore = (others: number): string => (others > 0 ? ` (and ${others} more)` : "");
 
 /**
  * The card's line on the paths of the run `entry` that a merged pull request moved: the first, how many more, the pull request and what the board did. Null when nothing moved. PURE.
@@ -34,12 +34,12 @@ export function movedLine(entry: Pick<ViewEntry, "plan" | "movedFor" | "movedPat
   const planning = entry.plan === undefined ? [] : (entry.movedFor ?? []);
   if (planning.length > 0) {
     const [gone] = [...planning.filter(({ to }) => to === null), ...planning];
-    return `planning again: #${gone.pull} moved \`${shownPath(gone.from)}\`${andMore(planning.length - 1)}`;
+    return `planning again: #${gone.pull} moved ${shownPath(gone.from)}${andMore(planning.length - 1)}`;
   }
   const [first, ...rest] = entry.movedPaths ?? [];
   if (first === undefined) return null;
-  const named = `\`${shownPath(first.from)}\`${andMore(rest.length)}`;
-  if (first.to !== null) return `${named} is now \`${shownPath(first.to)}\` (#${first.pull}): overlaps are checked on the new name`;
+  const named = `${shownPath(first.from)}${andMore(rest.length)}`;
+  if (first.to !== null) return `${named} is now ${shownPath(first.to)} (#${first.pull}): overlaps are checked on the new name`;
   return `${named} is gone (#${first.pull}): ${goneDid(first)}`;
 }
 

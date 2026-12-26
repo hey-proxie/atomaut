@@ -58,7 +58,7 @@ function assertToldOfTheSplit(made: Made, key: string) {
   assert.ok(brief.includes(`\`${REPO}:middleware/runtime/predictor/predictor.py\``), key);
   assert.ok(brief.includes("Steps already merged keep their numbers."), key);
   const card = cardNoteLines(listEntry(made.entry(key)), { queue: made.store.get(), publisher: undefined }, null);
-  assert.ok(card.includes(`planning again: #343 moved \`${PREDICT}\``), card.join(" | "));
+  assert.ok(card.includes(`planning again: #343 moved ${PREDICT}`), card.join(" | "));
 }
 
 /** The run `key` of a board (`world`, `made`) was planned once, is at work on its new plan, and that plan's stamp says what it was told. */
