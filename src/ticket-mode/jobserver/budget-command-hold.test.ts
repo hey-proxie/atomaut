@@ -93,3 +93,24 @@ function heldClock(): HeldClock {
   closedAfter(() => void (performance.now = real));
   return clock;
 }
+
+test("HEY-446: a restarted board is told what a booked run is allowed, by its holder's hold and by an elastic one's share", async () => {
+  const { deps, desk, world, path } = await command({ served: false });
+  const peaks = { "cmd:hey436": [4, 5, 4].map((gigabytes, at) => ({ memoryBytes: gigabytes * GB, cores: 4, at, jobs: 8 })) };
+  world.peaks = peaks;
+  const first = await serveJobserver(path, desk);
+  const next = madeUpDesk();
+  next.world.peaks = peaks;
+  const run: CommandDependencies["run"] = async () => {
+    await first.close();
+    await serveOn(path, next);
+    await until(() => next.desk.leases().length === 1);
+    assert.deepEqual(next.desk.leases().map((lease) => [lease.memoryBytes, lease.allowedBytes]), [[6 * GB, 16 * GB]]);
+    const client = await connectJobserver(path);
+    await client.share({ pid: 2, name: "other", at: 0, startedJobs: 2, perJobBytes: GB, allowedPerJobBytes: 3 * GB, running: 2 });
+    client.close();
+    assert.equal(next.desk.leases().find((lease) => lease.name === "other")?.allowedBytes, 6 * GB);
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=hey436", "--jobs=8", "--memory=16G", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+});

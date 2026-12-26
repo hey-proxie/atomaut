@@ -18,11 +18,13 @@ import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { runKeysOf } from "../host-pressure/run-keys.ts";
 import { liveSampleSeams, SAMPLE_MS, takeSample } from "../host-pressure/sample.ts";
 import type { Sample, SampleSeams } from "../host-pressure/sample.types.ts";
+import { scopeWatch } from "../host-pressure/scope-use.ts";
 import { serviceWatch } from "../host-pressure/services.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { Desk } from "./desk.ts";
+import { runCores } from "./run-cores.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
@@ -42,6 +44,7 @@ export class Jobserver {
   #pressure: PressureState | null = null;
   #peaks: Peaks;
   readonly #services = serviceWatch();
+  readonly #scopes = scopeWatch();
   #socket: JobserverSocket | null = null;
   #timer: NodeJS.Timeout | null = null;
   #unreadSaid = false;
@@ -86,7 +89,8 @@ export class Jobserver {
     const small = new Map(this.#desk.small().map((each) => [each.id, each]));
     const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }), ...tooSmall(small.get(id)) }));
     const waiting = this.waiting();
-    return { budget: this.#desk.budget(null), runs: this.#runs(), leases, ...(waiting.length === 0 ? {} : { waiting }) };
+    const runs = this.#runs();
+    return { budget: this.#desk.budget(null), runs, runCores: runCores(this.#desk.leases(), this.#sample, runs), leases, ...(waiting.length === 0 ? {} : { waiting }) };
   }
 
   /** The asks that wait for a lease, in the order they asked. */
@@ -106,7 +110,7 @@ export class Jobserver {
 
   async #look(): Promise<void> {
     const sample = await takeSample(this.#seams);
-    this.#judge("unavailable" in sample ? sample : this.#services(sample), await this.#options.own?.());
+    this.#judge("unavailable" in sample ? sample : this.#scopes(this.#services(sample)), await this.#options.own?.());
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     await this.#options.onSample?.(this.#sample, this.#pressure);

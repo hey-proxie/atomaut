@@ -143,7 +143,7 @@ test("HEY-306: one-job asks pass the reservation, two at a time and no more", ()
 
 test("HEY-306: no one-job ask passes when the ask cores are kept for needs every one it could have", () => {
   const { desk } = kept(12);
-  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runs: 2 }, []), 12);
+  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runCores: 2 }, []), 12);
   assert.match(reasonIn(asked(desk, { pid: 11, jobs: 1 })), /cores are kept for replay/);
 });
 
