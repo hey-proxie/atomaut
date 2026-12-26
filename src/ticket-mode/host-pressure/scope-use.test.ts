@@ -1,0 +1,35 @@
+/** HEY-446: what each scope of the runs' slice used over the last 30 seconds */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
+import { scopeWatch } from "./scope-use.ts";
+
+const UNIT = "agent-org-run-HEY_1";
+const SECOND_USEC = 1_000_000;
+
+/** The cores a watch gives the one scope at each of `looks`: seconds on the clock, and CPU seconds counted by then, null when unread. */
+function coresOver(looks: readonly (readonly [number, number | null])[]): (number | undefined)[] {
+  const watch = scopeWatch();
+  return looks.map(([at, used]) => watch(hostSample({ at: at * 1000, scopes: [scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: used === null ? null : used * SECOND_USEC })] })).scopes[0]!.cores);
+}
+
+test("HEY-446: a scope has no figure until it has been seen twice, then the CPU time it used over the wall time", () => {
+  assert.deepEqual(coresOver([[0, 100], [5, 110], [10, 110]]), [undefined, 2, 1]);
+});
+
+test("HEY-446: only the last 30 seconds count", () => {
+  assert.deepEqual(coresOver([[0, 0], [30, 300], [35, 300], [65, 300]]), [undefined, 10, 0, 0]);
+});
+
+test("HEY-446: a counter that goes down starts again, and one that cannot be read gives no figure", () => {
+  assert.deepEqual(coresOver([[0, 100], [5, 3], [10, 8]]), [undefined, undefined, 1]);
+  assert.deepEqual(coresOver([[0, 0], [5, null], [10, 20]]), [undefined, undefined, undefined]);
+});
+
+test("HEY-446: a scope that is gone is forgotten", () => {
+  const watch = scopeWatch();
+  const scopes = [scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: 0 })];
+  watch(hostSample({ at: 0, scopes }));
+  watch(hostSample({ at: 5000, scopes: [] }));
+  assert.equal(watch(hostSample({ at: 10_000, scopes })).scopes[0]!.cores, undefined);
+});

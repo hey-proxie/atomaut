@@ -312,3 +312,17 @@ test("HEY-431: beside an elastic lease, a second one-core worker starts only onc
   assert.ok("wait" in admit(WORKER, besideElastic(13), LIVE_FIRST));
   assert.ok("start" in admit(WORKER, besideElastic(12), LIVE_FIRST));
 });
+
+/** A calm view of five runs, each using `cores`, beside a lease of 11 cores. */
+function fiveRuns(cores: number): HostView {
+  const scopes = [1, 2, 3, 4, 5].map((run) => scopeSample({ unit: `agent-org-run-HEY_${run}`, scope: `${run}.scope`, bytes: GB, cores }));
+  const ledger = [{ id: "l", unit: null, name: "test", jobs: 11, memoryBytes: GB, pid: 1, at: 0, baselineBytes: 0 }];
+  return view({ ledger, sample: hostSample({ scopes }) });
+}
+
+test("HEY-446: a start sees the cores the live runs use, not one for each", () => {
+  const under: UnderWay = { runs: 5, claims: [] };
+  const [quiet, busy] = [admit(WORKER, fiveRuns(0.1), under), admit(WORKER, fiveRuns(1), under)];
+  assert.ok("start" in quiet, waitOf(quiet));
+  assert.match(waitOf(busy), /^waits for CPU/);
+});

@@ -2,6 +2,7 @@
 /**
  * `needs_attention`'s short-run-waiting item (HEY-284): a new-ticket, check, publish or deciding run queued for more than {@link SHORT_RUN_WAIT_MINUTES} minutes; and why a short run waits, which `board_status` says too. PURE.
  */
+import { freeSlotsOf } from "../board/board-reads.ts";
 import { DUE_AFTER_MS, PAUSED_HOLD } from "../../ticket-mode/short-run-turn/turn.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { HealthRead, QueueRead } from "../board/board-reads.types.ts";
@@ -32,12 +33,6 @@ export function shortRunReason(run: ShortRunTurn, { queue, free, hostWait, whenF
   if (run.kind === "decide" && queue.held) return `the host's preflight ${queue.held.name} does not pass (${queue.held.reason})`;
   if (hostWait !== undefined) return hostWait;
   return free > 0 ? whenFree : slotWords(run, queue.shortRuns ?? []);
-}
-
-/** The free slots of `queue`: the figure `health` serves, else the slots no live run holds. PURE. */
-function freeSlotsOf(queue: QueueRead, health: HealthRead | null): number {
-  const live = queue.live?.length ?? queue.entries.filter(({ phase }) => phase === "starting" || phase === "running").length;
-  return health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - live);
 }
 
 /** How `run`, one of the queued short `runs`, stands for the next slot of a full board. PURE. */

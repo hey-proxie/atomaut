@@ -63,7 +63,7 @@ test("HEY-143: the pressure read gives the state, the figures, what waits to fit
   assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0, setAside: ["cpu"] }, ledger: [], share, held, frozen }), {
     board: { share, setAside: ["cpu"] },
     state: "busy", psi: sample.psi, availableBytes: 18 * GB, totalBytes: 32 * GB, swapUsedBytes: 3 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16, services: [heavy],
-    tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, services: 1, leases: [] },
+    tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, runCores: 0, services: 1, leases: [] },
     held: [{ run: "HEY-12", reason: held[0]!.wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],
   });
 });
@@ -85,7 +85,7 @@ test("HEY-156: the pressure read names what holds the tokens: each lease and its
   const ledger = [lease("a", null, { name: "build", jobs: 2, memoryBytes: GB }), lease("b", "agent-org-run-HEY_140", { name: "dev-loop", jobs: 11, memoryBytes: 6 * GB })];
   const read = pressureRead({ sample: hostSample({ services: [heavy] }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger, runs: 2, held: [], frozen: [] });
   assert.deepEqual("tokens" in read ? read.tokens : null, {
-    cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,
+    cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, runCores: 2, services: 1,
     leases: [{ name: "dev-loop", holder: "HEY-140", jobs: 11, memoryBytes: 6 * GB }, { name: "build", holder: "a shell", jobs: 2, memoryBytes: GB }],
   });
 });

@@ -422,10 +422,53 @@ test("HEY-395: the first line of a run that queues says what would let it start"
   world.sample = hostSample({ services: ["a", "b"].map((service) => ({ service, bytes: 2 * GB, recentBytes: 2 * GB })) });
   const waiting = main(["run", "--name=replay", "--jobs=13", "--min-jobs=13", "--", "true"], deps);
   await until(() => err.length > 0);
-  assert.equal(err[0], "budget: 13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic; waiting");
+  assert.equal(err[0], "budget: 13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs use what they use now: ask for 8 or fewer, or use --elastic; waiting");
   world.runs = 1;
   world.sample = hostSample();
   desk.sweep();
   assert.equal(await waiting, 0);
 });
 
+
+/** Three peaks of 4 to 5 GB that 8 jobs made of the command `hey436`. */
+const BOOKED_PEAKS = { "cmd:hey436": [4, 5, 4].map((gigabytes, at) => ({ memoryBytes: gigabytes * GB, cores: 4, at, jobs: 8 })) };
+
+const HEY436 = ["--name=hey436", "--jobs=8", "--memory=16G"];
+
+test("HEY-446: a run booked at its measured peak is capped at what it named, is told that figure, and is told both on stderr", async () => {
+  const { deps, world, desk, ran, err } = await command();
+  world.peaks = BOOKED_PEAKS;
+  let booked: unknown;
+  const run: CommandDependencies["run"] = async (argv, environment) => {
+    booked = desk.leases().map((lease) => [lease.memoryBytes, lease.allowedBytes]);
+    return deps.run(argv, environment);
+  };
+  assert.equal(await main(["run", ...HEY436, "--", "make"], { ...deps, run }), 0);
+  assert.deepEqual(booked, [[6 * GB, 16 * GB]]);
+  assert.ok(ran[0]!.argv.includes(`MemoryMax=${20 * GB}`), ran[0]!.argv.join(" "));
+  assert.equal(ran[0]!.env[MEMORY_ENV], String(16 * GB));
+  assert.equal(err[0], "budget: 8 jobs, 6.0 GB for hey436 (16.0 GB named; booked at its measured peak, stopped past 20.0 GB)");
+});
+
+test("HEY-446: an acquired lease, whose holder says nothing of a cap, is booked at what it named", async () => {
+  const { deps, world, desk } = await command();
+  world.peaks = BOOKED_PEAKS;
+  assert.equal(await main(["acquire", ...HEY436], deps), 0);
+  assert.deepEqual(desk.leases().map((lease) => [lease.memoryBytes, lease.allowedBytes]), [[16 * GB, undefined]]);
+});
+
+test("HEY-446: an elastic run booked at its peak raises its cap by what each job is allowed", async () => {
+  const made = await command();
+  made.world.peaks = { "cmd:replay": [2, 2, 2].map((gigabytes, at) => ({ memoryBytes: gigabytes * GB, cores: 1, at, jobs: 4 })) };
+  made.world.state = { state: "busy", why: "load", quiet: 0 };
+  made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
+  const said: string[] = [];
+  const dependencies = { ...made.deps, systemctl: capped({ cap: 5 * GB, said, onRaise: () => {} }), out: (line: string) => { said.push(line); } };
+  const run: CommandDependencies["run"] = async (_argv, environment) => {
+    await main(["share", "--running=2", "--jobs=40"], { ...dependencies, env: environment });
+    calmDown(made);
+    return main(["share", "--running=2", "--jobs=40"], { ...dependencies, env: environment });
+  };
+  await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...dependencies, run });
+  assert.deepEqual(said, ["3", `set-property --runtime ${UNIT_A}-cmd-771.scope MemoryMax=${16 * GB}`, "12"]);
+});

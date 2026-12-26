@@ -88,15 +88,22 @@ function heavyServiceWords({ services }: ReadPressure): string[] {
 /** What holds the CPU tokens of a host's `pressure`, as its `tokens` say, and what is kept for short work (HEY-156), when its board says. Leases are listed largest first, runs and services only when any holds a token. PURE. */
 function tokenWords({ tokens }: ReadPressure): string[] {
   if (tokens === undefined) return [];
-  const { cores, free, reserve, runs, services, leases } = tokens;
+  const { cores, free, reserve, runs, runCores, services, leases } = tokens;
   const held = leases.map(({ name, holder, jobs, memoryBytes }) => `${name} ${holder === "a shell" ? "from" : "of"} ${holder} (${jobs} job${jobs === 1 ? "" : "s"}, ${gbWords(memoryBytes)})`);
   const holders = [
     ...(held.length === 0 ? [] : [`held by ${held.join(", ")}`]),
-    ...(runs === 0 ? [] : [`${runs} run${runs === 1 ? "" : "s"}`]),
+    ...runWords(runs, runCores),
     ...(services === 0 ? [] : [`${services} service${services === 1 ? "" : "s"}`]),
   ];
   const kept = reserve.tokens === 0 && reserve.memoryBytes === 0 ? "" : `; ${reserve.tokens} core${reserve.tokens === 1 ? "" : "s"} and ${gbWords(reserve.memoryBytes)} kept for short work`;
   return [`tokens: ${[`${free} of ${cores} free`, ...holders].join(", ")}${kept}`];
+}
+
+/** The live `runs` and the cores they hold together (`runCores`, which an older board does not say): nothing when there is neither a run nor a core used. PURE. */
+function runWords(runs: number, runCores: number | undefined): string[] {
+  if (runs === 0 && !runCores) return [];
+  const held = runCores === undefined ? "" : ` (${runCores} core${runCores === 1 ? "" : "s"})`;
+  return [`${runs} run${runs === 1 ? "" : "s"}${held}`];
 }
 
 /** What is `held` to fit the host, when anything is. PURE. */

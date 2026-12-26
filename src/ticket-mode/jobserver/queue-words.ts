@@ -53,9 +53,9 @@ function figuresOf(asker: Asker, ask: QueuedAsk, look: ReadLook): Figures {
   };
 }
 
-/** How many of the cores held by the live `runs` and the services of `sample`, and by the leases of `ledger`, the ask needs beyond `capacity` and `free` to make its `need`: each said when it is in the way. PURE. */
-function holdersWords({ need, free, capacity }: Figures, { sample, ledger, runs }: ReadLook): string {
-  const held = runs + serviceTokens(unleasedServices(ledger, sample.services));
+/** How many of the cores held by the live runs (`runCores`) and the services of `sample`, and by the leases of `ledger`, the ask needs beyond `capacity` and `free` to make its `need`: each said when it is in the way. PURE. */
+function holdersWords({ need, free, capacity }: Figures, { sample, ledger, runCores }: ReadLook): string {
+  const held = runCores + serviceTokens(unleasedServices(ledger, sample.services));
   const leased = ledger.reduce((sum, lease) => sum + lease.jobs, 0);
   const fromHeld = need > capacity ? need - (sample.cores - reserveOf(sample).tokens - held) : 0;
   const fromLeased = Math.min(need, capacity) - free;
@@ -75,11 +75,11 @@ function subjectWords(jobs: number, { need, byMemory }: Figures): string {
   return `${jobs} jobs${need < jobs ? ` (${need} ${why})` : ""} need`;
 }
 
-/** That an ask whose `leastEver` is over the `capacity` cannot start while the runs now live are live, and what would, or null when it can; a `detached` one is not told of `--elastic`. PURE. */
+/** That an ask whose `leastEver` is over the `capacity` cannot start while the runs use what they use now, and what would, or null when it can; a `detached` one is not told of `--elastic`. PURE. */
 function stuckClause({ detached }: QueuedAsk, { leastEver, capacity }: Figures): string | null {
   if (leastEver <= capacity) return null;
   const fits = capacity === 1 ? "1" : `${capacity} or fewer`;
-  return `this cannot start while the runs now live are live: ask for ${fits}${detached === true ? "" : ", or use --elastic"}`;
+  return `this cannot start while the runs use what they use now: ask for ${fits}${detached === true ? "" : ", or use --elastic"}`;
 }
 
 /** When an ask whose `need` is over the `capacity` may start on `leastEver` jobs, or null for one that need not. PURE. */

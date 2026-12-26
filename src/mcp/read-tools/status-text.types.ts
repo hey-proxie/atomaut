@@ -11,3 +11,9 @@ export type SummaryFigures = Readonly<{ reads: StatusReads; live: number; free: 
 
 /** The figures the detail lines are made from: the reads, the queued runs and the clock. */
 export type DetailFigures = Readonly<{ reads: StatusReads; queued: number; now: number }>;
+
+/** What the slot lines are made from beside the queue: the free slots and what `/api/config` answered. */
+export type SlotFigures = Readonly<{ free: number; config: StatusReads["config"] }>;
+
+/** What a test gives `statusText` beside the queue: the health read and the `/api/config` answer. */
+export type Answers = Readonly<{ health?: HealthRead; read?: ConfigRead }>;

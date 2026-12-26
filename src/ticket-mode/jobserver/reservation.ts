@@ -34,12 +34,12 @@ export const isOneJob = ({ jobs, single }: LeastOf): boolean => single === true 
 
 /** The cores a lease of `asker` could take on `look` if every lease had ended but its own run's and those of the holders among `waiting`: at least {@link ownToken}, counted on the leases that would be left. None is worked out for a host that cannot be read. PURE. */
 export function capacityOf(asker: Asker, look: Look, waiting: readonly Asker[]): number {
-  const { sample, ledger, runs } = look;
+  const { sample, ledger, runCores } = look;
   if ("unavailable" in sample) return 0;
   const staying = new Set([asker, ...waiting].map(holderOf));
   const stay = ledger.filter((lease) => staying.has(holderOf(lease)));
   const host = { cores: sample.cores, services: unleasedServices(ledger, sample.services) };
-  return Math.max(tokensLeft(stay, host, runs) - reserveOf(sample).tokens, ownToken(asker, stay, { sample }));
+  return Math.max(tokensLeft(stay, host, runCores) - reserveOf(sample).tokens, ownToken(asker, stay, { sample }));
 }
 
 /** How many leases of one job may be held past a reservation whose ask needs `least` of the `capacity` cores: never one the ask needs. PURE. */

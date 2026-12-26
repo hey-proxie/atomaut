@@ -251,3 +251,35 @@ test("HEY-395: a budget that cannot be read says so and the rest answers", async
   assert.match(text, /^Waiting asks: not read \(no route GET \/api\/budget\)$/m);
   assert.match(text, /Cannot start \(1\):\n- A11-232: /);
 });
+
+const HOUR = 60 * MINUTE;
+const busyRun = (key: string, extra: Record<string, unknown> = {}) => ({ ticket: { key, title: key }, phase: "running", ...extra });
+const nextRun = { ticket: { key: "A11-2", title: "A11-2" }, phase: "queued", queuedAt: NOW, startPlace: { place: 1, why: "next" } };
+
+/** The check-in's lines on a board of one slot holding `run`, quiet for `quiet` ms, with `rest` also on it and `free` slots free. */
+async function slotLines(run: Record<string, unknown>, { quiet = 3 * HOUR, rest = [nextRun] as unknown[], free = 0 } = {}) {
+  const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([run, ...rest] as never, { max: 1 }), "GET /api/health": healthOf({ freeSlots: free }),
+    [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, latest: { "A11-1": { at: NOW - quiet, what: "note" } } } });
+  return text.split("\n").filter((line) => line.startsWith("Holds a slot"));
+}
+
+test("HEY-447: the check-in names a run that has held a slot for over 2 hours doing nothing while another waits for one", async () => {
+  assert.deepEqual(await slotLines(busyRun("A11-1")), ["Holds a slot and does nothing: A11-1, 3 h; A11-2 waits for one"]);
+});
+
+testEach("HEY-447: the check-in names no run when the slot is not the cause", [
+  { name: "a slot is free", run: busyRun("A11-1"), options: { free: 1 } },
+  { name: "nothing waits for one", run: busyRun("A11-1"), options: { rest: [] } },
+  { name: "the run was active within 2 hours", run: busyRun("A11-1"), options: { quiet: 2 * HOUR } },
+  { name: "the run holds no slot", run: busyRun("A11-1", { working: { reason: "waits", at: NOW, slotFreedAt: NOW } }), options: {} },
+  { name: "the run's last activity is unread", run: busyRun("A11-9"), options: {} },
+], async ({ run, options }) => {
+  assert.deepEqual(await slotLines(run, options), []);
+});
+
+test("HEY-447: the check-in names a batch that holds a slot once", async () => {
+  const rest = [busyRun("A11-3", { batch: "b" }), nextRun];
+  const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([busyRun("A11-1", { batch: "b" }), ...rest] as never, { max: 1 }), "GET /api/health": healthOf({ freeSlots: 0 }),
+    [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, latest: { "A11-1": { at: NOW - 3 * HOUR, what: "note" }, "A11-3": { at: NOW - 3 * HOUR, what: "note" } } } });
+  assert.equal(text.split("\n").filter((line) => line.startsWith("Holds a slot")).length, 1, text);
+});
