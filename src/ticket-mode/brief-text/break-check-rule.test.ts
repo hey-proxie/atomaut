@@ -15,7 +15,7 @@ test("HEY-439: the check blocks nothing", () => {
 });
 
 test("HEY-439: a fault the command tried is not made again by hand, and one made by hand runs inside limits", () => {
-  for (const words of ["Do not repeat by hand what it tried", "a fault it caught answers that note", "that has no row was caught", "Linux with systemd", "make no fault there that could loop", "atomaut budget run --name=hand-fault --single --memory=2G -- timeout <three times the unbroken run, in seconds> <test command>", "a limit of 4 GB"]) {
+  for (const words of ["Do not repeat by hand what it tried", "the run answers it for each fault it made and has no `NOT RUN` row for", "a catch by a failing test is only counted", "Linux with systemd", "make no fault there that could loop", "atomaut budget run --name=hand-fault --single --memory=2G -- timeout <three times the unbroken run, in seconds> <test command>", "a limit of 4 GB"]) {
     assert.ok(BREAK_CHECK_RULE.includes(words), `the rule says "${words}"`);
   }
 });
