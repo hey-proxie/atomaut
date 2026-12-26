@@ -35,6 +35,7 @@ export type Tally = { n: number; wallMs: number; };
 export type CensusLine = { cmd: string; line: string; ms: number | null; };
 
 /** One census record: what ran, its wall and CPU, and the repository and subcommand when there are any. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- read back from the census file, where spawn-census.ts's recordTimedSpawn writes `cpuMs: null` for an unread CPU and the untimed record (`ms: null`) has no `cpuMs` key
 export type CensusReading = { cmd: string; line: string; ms: number | null; cpuMs?: number | null; repo?: string; sub?: string; };
 
 /** Tallies keyed by name. */

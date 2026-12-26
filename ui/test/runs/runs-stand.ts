@@ -49,10 +49,10 @@ export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, 
  * @param options.paused whether the queue is paused
  * @param options.max the number of workers the queue has
  * @param options.queueFails the failure the queue read gives, when it fails
- * @param options.terminal the terminal the config names, or none
+ * @param options.terminal the terminal the config names, or null
  * @param options.post what the instance answers a POST with
  */
-export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal, post }: RunsStandOptions = {}): Stand {
+export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal = null, post }: RunsStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
     instances: { personal: { config: queueingConfig({ terminal } as never), queue: queueWith(runs, { paused, max }), ...(queueFails === undefined ? {} : { queueFails }), ...(post === undefined ? {} : { post }) } },

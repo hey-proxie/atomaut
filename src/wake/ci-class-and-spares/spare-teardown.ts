@@ -21,7 +21,6 @@ import type { SpareWorktree } from "../merge-queue-wait/spare-instances.types.ts
 import { absentInstanceCycle, appendSpareCycle, readSpareRegistry } from "../fyi-delivery-and-limits.ts";
 import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { sparePathsFrom } from "../session-endings.ts";
-import type { SpareTracker } from "./spare-teardown.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultRun, defaultGit } from "../../reviewer/reviewer-gate-sync.ts";
 import { workspaceIdsOf } from "../../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
@@ -88,8 +87,8 @@ function teardownWritersOf({ paths, say }: TeardownWritersInput): Pick<TeardownD
 }
 
 function rowStateOfSpare(row: number, role: string): string | null {
-  const tracker = trackerOfSpare(role);
-  return tracker === null ? null : rowStateOf(row, tracker.repository);
+  const repository = trackerOfSpare(role);
+  return repository === null ? null : rowStateOf(row, repository);
 }
 
 function worktreesOfSpare(role: string, rows: number[]): SpareWorktree[] {
@@ -145,15 +144,14 @@ function readRowsOutcome({ run, repo }: Parameters<typeof readClaimedRows>[0]): 
 }
 
 /**
- * The tracker a spare's row lives in: `{}` for the first tracker's (`worker-481`), `{ repository }` for another's (`worker-agent-org-481`), and `null` when the
+ * The tracker a spare's row lives in: `{}` for the first tracker's (`worker-481`), `{ repo }` for another's (`worker-agent-org-481`), and `null` when the
  * name carries a key the project does not declare -- which the teardown reads as "cannot ask", never as the first tracker's.
  * @param role the spare's role name
  */
-function trackerOfSpare(role: string): SpareTracker | null {
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- undefined is the first tracker, which rowStateOf and recordingRun take as left out, and null (from trackerRepositoryOf) is a key the project does not declare
+function trackerOfSpare(role: string): string | null | undefined {
   const key = familyMember(role)?.key ?? "";
-  if (key === "") return {};
-  const repository = trackerRepositoryOf(key);
-  return repository === null ? null : { repository };
+  return key === "" ? undefined : trackerRepositoryOf(key);
 }
 
 /**
@@ -165,16 +163,17 @@ function trackerOfSpare(role: string): SpareTracker | null {
  * @param [options.read] the reader of the role's held rows, `lookupOtherHeldIssues` unless given
  * @param [options.gh] the runner the read is handed, `defaultGh` unless given
  */
-export function heldRowsOfSpare(role: string, causes: Map<string, string>, { read = lookupOtherHeldIssues, gh = defaultGh }: HeldRowsOfSpareOptions = {}): number[] | null {
+export function heldRowsOfSpare(role: string, causes: Map<string, string>,
+  { read = lookupOtherHeldIssues, gh = defaultGh }: HeldRowsOfSpareOptions = {}): number[] | null {
   causes.delete(role);
-  const tracker = trackerOfSpare(role);
-  if (tracker === null) {
+  const repository = trackerOfSpare(role);
+  if (repository === null) {
     causes.set(role, "its tracker key is not one the project declares");
     return null;
   }
-  const run = recordingRun({ gh, role, repo: tracker.repository, causes });
-  const rows = readHeldRowsOf({ role, repo: tracker.repository, causes, read, run });
-  return unansweredCause({ role, repo: tracker.repository, causes, rows });
+  const run = recordingRun({ gh, role, repo: repository, causes });
+  const rows = readHeldRowsOf({ role, repo: repository, causes, read, run });
+  return unansweredCause({ role, repo: repository, causes, rows });
 }
 
 function unansweredCause({ role, repo: repository = "the first tracker", causes, rows }: UnansweredCauseInput): number[] | null {
