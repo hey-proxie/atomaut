@@ -53,7 +53,7 @@ const uiSource = (state: FixtureState): FixtureUi => ({ ui: state.ui });
  * @param options the settings a test sets, all optional
  * @param options.states the state each named service starts in
  * @param options.live the number of live runs
- * @param options.inUse the versions in use, or null for none known
+ * @param options.inUse the versions in use, or left out for none known
  * @param options.platform the platform whose service units are written
  * @param options.world where the releases are built: in memory unless an end-to-end test gives the real one
  */

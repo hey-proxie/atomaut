@@ -26,7 +26,7 @@ const counted = (count: number, one: string): string => `${count} ${one}${count 
  */
 export function queueHeldItems(queue: Pick<QueueRead, "entries" | "paused">, health: HealthRead | null): AttentionItem[] {
   const figures = health?.figures;
-  const heldMs = figures?.runs.idleHeldForMs;
+  const heldMs = figures?.runs.idleHeldForMs ?? null;
   if (!figures || !isLongHeld(heldMs) || queue.paused === true) return [];
   const queued = queue.entries.filter(({ phase }) => phase === "queued");
   const { freeSlots } = figures.runs;
@@ -37,7 +37,7 @@ export function queueHeldItems(queue: Pick<QueueRead, "entries" | "paused">, hea
 }
 
 /** Whether the board's figure, `heldMs`, says it has stood idle long enough to be listed. PURE. */
-const isLongHeld = (heldMs: number | null | undefined): heldMs is number => typeof heldMs === "number" && heldMs >= QUEUE_HELD_MINUTES * MINUTE_MS;
+const isLongHeld = (heldMs: number | null): heldMs is number => typeof heldMs === "number" && heldMs >= QUEUE_HELD_MINUTES * MINUTE_MS;
 
 /** The file most of the `queued` runs wait on, with who has it and what to do; null when no run waits on a file. `entries` is the queue. PURE. */
 function fileCause(queued: readonly ViewEntry[], entries: readonly ViewEntry[]): Cause | null {

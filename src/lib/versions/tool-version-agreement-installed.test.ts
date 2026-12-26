@@ -32,7 +32,7 @@ function install(name: string): InstalledLink {
 }
 
 const facts = (installed: string | null, checkout: string) =>
-  readFacts({ tool: checkout, projects: [] }, { now: NOW, cycle: () => CYCLE, installed });
+  readFacts({ tool: checkout, projects: [] }, { now: NOW, cycle: () => CYCLE, installed: installed ?? false });
 const read = (runners: RunnerFact[], newestCutAt = OLD_ENOUGH) => agreement({ now: NOW, tags: TAGS, newestCutAt, runners, cycleMs: CYCLE });
 
 test("a host that runs current is read at current's folder, not the checkout", () => {
@@ -99,5 +99,5 @@ test("the installed cycle is the tag lag and two update intervals", () => {
 test("readFacts uses the installed cycle on a current host and the work-tick's cycle on a checkout host", () => {
   const { link, checkout } = install("v0.300.0");
   assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: link }).cycleMs, 29 * MINUTE);
-  assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: null }).cycleMs, 13 * MINUTE);
+  assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: false }).cycleMs, 13 * MINUTE);
 });

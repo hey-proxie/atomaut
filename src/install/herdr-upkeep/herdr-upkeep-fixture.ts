@@ -30,16 +30,16 @@ const PINNED_COMMIT = "35bf28fa1234567890abcdef1234567890abcdef";
 const entryOf = (id: string, source: WebUiSource): object => ({
   plugin_id: id, version: "0.4.12", plugin_root: id === NEW_ID ? NEW_ROOT : OLD_ROOT,
   source: {
-    kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(source.ref === null ? {} : { requested_ref: source.ref }), resolved_commit: source.commit ?? PINNED_COMMIT,
+    kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(source.ref === false ? {} : { requested_ref: source.ref }), resolved_commit: source.commit ?? PINNED_COMMIT,
     ...(source.installedAt === undefined ? {} : { installed_unix_ms: source.installedAt }),
   },
 });
 
 /** One entry of herdr's `plugins.json`: the web UI under manifest id `id`, asked for at `ref` (null for none), resolved to `commit` and installed at `installedAt` (`at`). */
-export const webUi = (id: string, ref: string | null, at: Readonly<InstallRecord> = {}): object => entryOf(id, { ref, ...at });
+export const webUi = (id: string, ref: string | false, at: Readonly<InstallRecord> = {}): object => entryOf(id, { ref, ...at });
 
 /** The text of `plugins.json` holding the web UI under its old id, asked for at `ref` and resolved to `commit`. */
-export const pluginsJson = (ref: string | null, commit = PINNED_COMMIT): string => JSON.stringify([webUi(OLD_ID, ref, { commit })]);
+export const pluginsJson = (ref: string | false, commit = PINNED_COMMIT): string => JSON.stringify([webUi(OLD_ID, ref, { commit })]);
 
 /** `herdr integration status` as herdr 0.9.3 prints it, with `claude`, `codex` and `opencode` the states of the three agents; the opencode line's path is the one measured on the box 2026-12-06. A herdr build that PREDATES OpenCode prints no opencode line at all: `unlisted` names the agents whose line herdr omits (PR review, 2026-12-06). */
 export const statusText = (claude: string, codex: string, { opencode = "current (v13)", unlisted = [] }: StatusTextOptions = {}): string =>
@@ -79,7 +79,7 @@ class HerdrWorld {
     this.start = start;
     const ref = start.ref === undefined ? "v0.4.13" : start.ref;
     const plugins = start.plugins ?? (start.installed === false ? [] : [webUi(OLD_ID, ref)]);
-    this.state = { claude: start.claude ?? "current (v10)", codex: start.codex ?? "current (v8)", opencode: start.opencode ?? "current (v13)", ref, plugins, unbuilt: start.unbuilt ?? [], release: start.release ?? false };
+    this.state = { claude: start.claude ?? "current (v10)", codex: start.codex ?? "current (v8)", opencode: start.opencode ?? "current (v13)", ref: ref === false ? null : ref, plugins, unbuilt: start.unbuilt ?? [], release: start.release ?? false };
   }
 
   /** The upkeep's seams over this world. */
@@ -88,7 +88,7 @@ class HerdrWorld {
     return {
       herdr: (arguments_, environment) => this.herdr(arguments_, environment), pluginsJson: () => this.pluginsText(), standing: this.standing, integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
       remoteTags: (repository) => { this.calls.push(`git ls-remote --tags ${repository}`); return start.remote ?? TAGS; },
-      bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
+      bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : (start.bun === false ? null : start.bun)), path: "/usr/bin:/bin",
       exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, arguments_, environment) => this.pluginAction(root, arguments_, environment),
       lastStatus: () => start.last ?? { kind: "absent" }, terminalState: () => start.terminal ?? "running", restartTerminal: () => this.restart(),
       newestHerdr: start.newest ?? { version: "0.9.5" }, writeStatus: (status) => { this.statuses.push(status); },

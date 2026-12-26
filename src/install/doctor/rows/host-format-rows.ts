@@ -16,7 +16,7 @@ const NAME = "host file format";
 export function hostFormatChecks(dependencies: DoctorDependencies): Check[] {
   const format = formatInFile(dependencies);
   if (format === undefined) return [];
-  if (format === null) return [failed(NAME, "formatVersion is not a whole number of 1 or more, so no migration runs on the file", "set formatVersion in host.json to the number its shape has, or remove it")];
+  if (format === false) return [failed(NAME, "formatVersion is not a whole number of 1 or more, so no migration runs on the file", "set formatVersion in host.json to the number its shape has, or remove it")];
   if (format > FORMAT_VERSION) return [warned(NAME, `written by a newer version (format ${format}, this version knows ${FORMAT_VERSION})`, "update again")];
   return [ok(NAME, format === FORMAT_VERSION ? `format ${format}` : `format ${format}: the next update moves it to ${FORMAT_VERSION}`)];
 }
@@ -25,10 +25,10 @@ export function hostFormatChecks(dependencies: DoctorDependencies): Check[] {
  * The format number of the host file: null for a value that is none, and undefined for a file that cannot be read or parsed, which the `host file` row says.
  * @param dependencies the doctor's readings
  */
-export function formatInFile(dependencies: DoctorDependencies): number | null | undefined {
+export function formatInFile(dependencies: DoctorDependencies): number | false | undefined {
   try {
     const text = hostText(dependencies);
-    return text === null ? undefined : formatOf(JSON.parse(text));
+    return text === null ? undefined : (formatOf(JSON.parse(text)) ?? false);
   } catch {
     return undefined;
   }

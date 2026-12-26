@@ -4,4 +4,4 @@ import type { HealthFigures } from "../../ticket-mode/instance-health/health-fig
 export type AnsweringOptions = { path?: string; healthy?: boolean };
 
 /** What the board's health route answers: its figures, when it has them. */
-export type HealthAnswer = { figures?: HealthFigures | null };
+export type HealthAnswer = { figures?: HealthFigures };

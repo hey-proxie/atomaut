@@ -19,4 +19,4 @@ export type PinJudgement = { undeclared: string[]; judged: string; };
 export type UndeclaredGrowthInput = { current: string[]; base: string[] | null; declared: Declaration[]; };
 
 /** The inputs of `scanAtBase`: the repository, the commit and paths to extract, and the scan that lists them. */
-export type ScanAtBaseInput = { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; git?: PinGit; };
+export type ScanAtBaseInput = { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string>; git?: PinGit; };

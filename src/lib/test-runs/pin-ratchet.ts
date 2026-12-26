@@ -51,7 +51,7 @@ export function judgePin({ repo, paths, scan, current, declared, env: environmen
   const repository = environment[TOOL_REPO_ENV] || repo;
   const base = resolveBase(repository, environment, git);
   if ("unreadable" in base) return { undeclared: undeclaredGrowth({ current, base: null, declared }), judged: `strictly, with nothing grandfathered (${base.unreadable})` };
-  const atBase = scanAtBase({ repo: repository, ref: base.ref, paths, scan, changed: changedSince(repository, base.ref, git), git });
+  const atBase = scanAtBase({ repo: repository, ref: base.ref, paths, scan, changed: changedSince(repository, base.ref, git) ?? undefined, git });
   return { undeclared: undeclaredGrowth({ current, base: atBase, declared }), judged: `as a ratchet against ${base.ref.slice(0, 9)}` };
 }
 
@@ -76,14 +76,14 @@ export function undeclaredGrowth({ current, base, declared }: UndeclaredGrowthIn
  * @param given.ref the commit whose files are extracted
  * @param given.paths the repository-relative paths to extract
  * @param given.scan the scan that lists the population
- * @param given.changed the paths the change touches, or null to scan everything
+ * @param given.changed the paths the change touches, or left out to scan everything
  * @param given.git answers what is asked of the repository
  */
-export function scanAtBase({ repo, ref, paths, scan, changed = null, git = pinGitCli }: ScanAtBaseInput): string[] {
+export function scanAtBase({ repo, ref, paths, scan, changed, git = pinGitCli }: ScanAtBaseInput): string[] {
   const root = mkdtempSync(join(tmpdir(), "pin-ratchet-"));
   try {
     git.extract(root, { repo, ref, paths });
-    return scan(root, { changed });
+    return scan(root, { changed: changed ?? null });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

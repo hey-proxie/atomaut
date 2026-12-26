@@ -47,7 +47,7 @@ function isEntry(value: unknown): value is HistoryEntry {
 }
 
 function isReading(value: unknown): value is Reading {
-  const reading = value as ReadingCandidate | null | undefined;
+  const reading = value as ReadingCandidate;
   if (reading?.ok === false) return typeof reading.why === "string";
   return reading?.ok === true && Array.isArray(reading.findings) && reading.findings.every(isFinding);
 }

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { compareReleaseTags, isReleaseTag } from "./release-tag.ts";
 import type { GitCall } from "./tool-version.types.ts";
+import type { MessageCarrier } from "./tool-version-agreement.types.ts";
 
 export const gitIn = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
@@ -30,7 +31,7 @@ function gitVersionLine(run: GitCall): string {
     const tag = liveToolVersion(run);
     return tag === null ? `atomaut (at no release tag: ${run(["rev-parse", "--short", "HEAD"]).trim()})` : `atomaut ${tag}`;
   } catch (error) {
-    return `atomaut (version unreadable: ${String((error as Error | null | undefined)?.message ?? error).split("\n", 1)[0]})`;
+    return `atomaut (version unreadable: ${String((error as MessageCarrier)?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 

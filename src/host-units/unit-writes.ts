@@ -233,9 +233,9 @@ function isLink(path: string): boolean {
  * `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  * @param [dependencies] @returns {string | null}
  * @param dependencies.shippedDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
- * @param dependencies.projectUnitsDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
+ * @param dependencies.projectUnitsDir The project's own units directory a check or an install reads, or an empty string when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  */
 export function projectUnitsDirectoryOf({ shippedDir: shippedDirectory, projectUnitsDir }: ShippedDependencies = {}): string | null {
-  if (projectUnitsDir !== undefined) return projectUnitsDir;
+  if (projectUnitsDir !== undefined) return projectUnitsDir === "" ? null : projectUnitsDir;
   return (shippedDirectory ?? SHIPPED_DIR) === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
 }

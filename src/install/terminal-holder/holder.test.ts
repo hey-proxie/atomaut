@@ -79,7 +79,7 @@ test("HEY-296: a holder whose process cannot be seen is said, by its user", () =
 
 test("HEY-296: a free port is silent, and an unreadable one is said", () => {
   assert.deepEqual(free({ listeners: [] }).said, []);
-  assert.match(free({ listeners: null }).said[0] ?? "", /who holds port 7318 cannot be read/);
+  assert.match(free({ listeners: false }).said[0], /who holds port 7318 cannot be read/);
 });
 
 test("HEY-296: a pid reused since it was judged is not signalled", () => {
