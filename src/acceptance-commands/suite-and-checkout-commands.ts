@@ -2,7 +2,7 @@
  * The Acceptance command recognisers and runners, re-exported from the modules of `./suite-and-checkout-commands/` that hold them.
  */
 export { extractAcceptanceSection, extractSection, stripTrailingCommentary, endsInsideQuote, endsInOperator } from "./suite-and-checkout-commands/pr-body-section-reading.ts";
-export { acceptancePathTokens } from "./suite-and-checkout-commands/acceptance-path-tokens.ts";
+export { acceptancePathTokens, commandPathTokens } from "./suite-and-checkout-commands/acceptance-path-tokens.ts";
 export { acceptancePathsReason, unresolvedAcceptancePaths, declaredNewFiles } from "./suite-and-checkout-commands/acceptance-path-existence.ts";
 export { primaryCheckoutCdReason, cdIntoCheckout, tsxAcceptanceReason, doesLoadTypeScriptThroughTsx, handRunAcceptanceReason } from "./suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
 export { runAcceptanceCommand, rewriteLeadingCd, acceptanceTree } from "./suite-and-checkout-commands/acceptance-command-runner.ts";

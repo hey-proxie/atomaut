@@ -19,6 +19,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
   "merge-base refs/remotes/origin/main": "base\n",
   "diff --name-only --no-renames -z base": `src/a.ts\0${FILE}\0`,
   "diff --name-only --no-renames -z --diff-filter=A": `${FILE}\0`,
+  "ls-tree -r -t -z": `040000 tree aa\tsrc${NUL}040000 tree cc\tsrc/deep${NUL}100644 blob dd\tsrc/deep/there.test.ts${NUL}100644 blob bb\tpackage.json\0`,
   "ls-tree -z": `040000 tree aa\tsrc${NUL}100644 blob bb\tpackage.json\0`,
   "ls-tree --name-only -z base": ".acceptance/other.md\0",
   "show": "Acceptance:\n```bash\nnode --test\n```\n",
@@ -50,10 +51,19 @@ test("the acceptance file the head adds is read from the head's tree, so a compl
 
 test("HEY-393: a Region's files are read by the root folders of the pull request's own tree, those of its base among them", async () => {
   const given = seams();
-  const listed: Readonly<Record<string, string>> = { [`ls-tree -z ${HEAD}`]: "", "ls-tree -z base": "040000 tree aa\tmiddleware\0", [`diff --name-only --no-renames -z base ${HEAD}`]: "middleware/bundle/build.sh\0" };
+  const listed: Readonly<Record<string, string>> = { [`ls-tree -r -t -z ${HEAD}`]: "", "ls-tree -z base": "040000 tree aa\tmiddleware\0", [`diff --name-only --no-renames -z base ${HEAD}`]: "middleware/bundle/build.sh\0" };
   const state = { head: HEAD, view: { number: 7, body: "## Region\n\n- `middleware/bundle/build.sh`\n", headRefName: "admin/hey-1-thing", baseRefName: "main", author: { login: "worker" } } } as unknown as ReviewState;
   const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state, git: async (clone, arguments_) => listed[arguments_.join(" ")] ?? given.git(clone, arguments_) });
   assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region"), []);
+});
+
+test("HEY-433: the head's files are read from one listing of its tree, so a nested test file is found and an absent one is a miss", async () => {
+  const asked: string[] = [];
+  const given = seams(asked);
+  const command = "Acceptance:\n```bash\nnode --test src/deep/there.test.ts src/deep/gone.test.ts\n```\n";
+  const answer = await readPaperwork(URL_ONE, { ...given, git: async (clone, arguments_) => (arguments_[0] === "show" ? command : given.git(clone, arguments_)) });
+  assert.deepEqual(answer.misses.map(({ what }) => what), [`${FILE}: the acceptance command names src/deep/gone.test.ts, which is not in the tree at the head`]);
+  assert.deepEqual(asked.filter((line) => line.startsWith("ls-tree") && line.endsWith(HEAD)), [`ls-tree -r -t -z ${HEAD}`]);
 });
 
 test("a repository with no clone on this host is not read", async () => {
