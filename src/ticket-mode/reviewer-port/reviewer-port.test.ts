@@ -120,7 +120,7 @@ const DEFAULT_TICKETS: Record<string, unknown> = { drafts: false, reviewer: "ato
 function setup(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets: Record<string, unknown> = DEFAULT_TICKETS) {
   const root = temporaryDirectory("ticket-reviewer-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets });
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const fakeHerdr = herdr(status);

@@ -60,7 +60,7 @@ const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.
  * @param uncloned the organisation's repositories with no clone on this machine
  */
 const projectRepositoryLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
-  const repository = repositoryOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
+  const repository = repositoryOfProject(ticket.projectSummary ?? undefined, [...Object.keys(clones), ...uncloned]);
   const project = ticket.project === null ? "No project" : `Its project, ${ticket.project},`;
   return repository === null
     ? `${project} names no repository on this machine, so the plan names the one its work lands in.`
@@ -86,7 +86,7 @@ ${uncloned.map((name) => `- \`${name}\``).join("\n")}`);
  * @param brief.ticketDir the ticket's own folder, where the outcome file goes
  * @param brief.planDir the folder the plan's files go in
  * @param brief.attachments the paths of the ticket's downloaded files
- * @param brief.parent the parent ticket and its files, or null for a ticket with no parent
+ * @param brief.parent the parent ticket and its files, or none for a ticket with no parent
  * @param brief.clones the host file's clones: each repository's key and its checkout path
  * @param brief.uncloned the organisation's repositories with no clone on this machine
  * @param brief.run the host file's planner command, with the ticket and the folder filled in
@@ -122,7 +122,7 @@ ${ticketCommentsText({ comments, ticket, audience: "plan" })}
 `;
 }
 
-function planContextText({ attachments, parent = null, blockers = [], findings = [], closed = [], replan, clones, uncloned = [], claims = [], lessons = [] }: PlanBriefInputs): string {
+function planContextText({ attachments, parent, blockers = [], findings = [], closed = [], replan, clones, uncloned = [], claims = [], lessons = [] }: PlanBriefInputs): string {
   const repos = reposText(clones);
   return `## Files from the ticket
 

@@ -19,8 +19,8 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 const SERVES = "https://host.ts.net:9443 (tailnet only)\n|-- / proxy http://127.0.0.1:7777\n\nhttps://host.ts.net:9444 (tailnet only)\n|-- / proxy http://127.0.0.1:7778";
 const EVIDENCE = ["cards.txt", "log.txt", "runs.json", "serve-status.txt", "summary.txt"];
 
-const answered = (stdout = ""): ExecResult => ({ status: 0, stdout, stderr: "", signal: null });
-const failed = (stderr: string): ExecResult => ({ status: 1, stdout: "", stderr, signal: null });
+const answered = (stdout = ""): ExecResult => ({ status: 0, stdout, stderr: "" });
+const failed = (stderr: string): ExecResult => ({ status: 1, stdout: "", stderr });
 const json = (result: unknown): ExecResult => answered(JSON.stringify({ result }));
 
 /** A command that must not be run: a test that reaches it fails. */
@@ -77,7 +77,7 @@ const programsOf = (state: State): Record<string, ProgramCall> => ({
   herdr: (arguments_) => herdr(state, arguments_),
   "systemd-run": (arguments_) => systemdRun(state, arguments_),
   systemctl: (arguments_) => systemctl(state, arguments_),
-  tailscale: () => (state.faults.noTailscale === true ? { status: null, stdout: "", stderr: "spawn tailscale ENOENT", signal: null } : answered(`${SERVES}\n`)),
+  tailscale: () => (state.faults.noTailscale === true ? { status: null, stdout: "", stderr: "spawn tailscale ENOENT" } : answered(`${SERVES}\n`)),
 });
 
 /** `systemd-run`: it refuses, or notes on `state` where the stand-in program is, from the `arguments_` that set the unit's `TMPDIR`. */

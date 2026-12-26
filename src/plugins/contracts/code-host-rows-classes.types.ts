@@ -8,8 +8,8 @@ export type RedCheckRead = Readonly<{ branch: string; workflow: string; runAttem
 /** Which workflow runs {@link RowsClasses.recentRunsOf} lists: the newest runs on `main`, or the newest runs that failed for a pull request. */
 export type RecentRunsKind = "on-main" | "failing-for-pull-requests";
 
-/** A workflow run as the CI facts read it; a member the code host did not state is absent. */
-export type RecentRunRead = Readonly<{ name?: string; conclusion?: string | null; headBranch?: string; updatedAt?: string }>;
+/** A workflow run as the CI facts read it; a member the code host did not state is absent, and `conclusion` is null while the run has not finished. */
+export type RecentRunRead = Readonly<{ name?: string; conclusion: string | null; headBranch?: string; updatedAt?: string }>;
 
 /** An incident row of a shared CI failure: its number and body, when it was created and closed (as the code host states them), its labels, and the pull requests that closed it (each with the repository it is in, `owner/name`). */
 export type SharedFailureRowRead = Readonly<{

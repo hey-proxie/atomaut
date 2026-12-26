@@ -5,7 +5,7 @@
  * ends at once; an unfinished one is left to the full pause, and the transcript's guess is not asked about it. A model that gives no answer leaves the pause
  * rules to decide.
  */
-import type { Answer, FinishedTurn, OnFinished, ReadingMark, Sofar } from "./turn-ask.types.ts";
+import type { Answer, FinishedTurn, OnFinished, ReadingMark, Sofar, Verdict } from "./turn-ask.types.ts";
 
 /** The pause after which the model is asked. */
 export const TURN_CHECK_MS = 250;
@@ -17,7 +17,7 @@ export class TurnAsk {
   readonly #finished: FinishedTurn;
   #asking = false;
   #asked: object | null = null;
-  #verdict: boolean | null | undefined;
+  #verdict: Verdict = "pending";
 
   constructor(finished: FinishedTurn) {
     this.#finished = finished;
@@ -28,7 +28,7 @@ export class TurnAsk {
     if (this.#asking || isSameReading(this.#asked, sofar.mark) || sofar.silentMs < TURN_CHECK_MS) return;
     this.#asking = true;
     this.#asked = sofar.mark;
-    this.#verdict = undefined;
+    this.#verdict = "pending";
     void this.#settle(sofar, onFinished);
   }
 
@@ -42,18 +42,18 @@ export class TurnAsk {
     }
   }
 
-  /** The model's answer about `sofar`, or null when it fails to give one. */
-  async #verdictOf(sofar: Sofar): Promise<boolean | null> {
+  /** The model's answer about `sofar`, or "failed" when it fails to give one. */
+  async #verdictOf(sofar: Sofar): Promise<Verdict> {
     try {
-      return await this.#finished(lastHeard(sofar));
+      return (await this.#finished(lastHeard(sofar))) ?? "failed";
     } catch {
-      return null;
+      return "failed";
     }
   }
 
   /** Whether the model is deciding the reading `mark`: it was asked about it and has not answered "no answer". */
   decides(mark: object): boolean {
-    return isSameReading(this.#asked, mark) && this.#verdict !== null;
+    return isSameReading(this.#asked, mark) && this.#verdict !== "failed";
   }
 
   #answered(mark: object, { verdict, onFinished }: Answer): void {

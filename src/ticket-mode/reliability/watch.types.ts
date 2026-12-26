@@ -37,6 +37,7 @@ export type Watch = Readonly<{
   commented?: boolean;
   queued?: boolean;
   /** The release this host ran when the board first saw a fix merged after the reopen (null when it could not read one). The new fix is installed only once a release other than this one is (A11-366 review): the files of the first fix's pull request are still in the tool folder, so they say nothing of the second. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- releaseAtFix is null when the release could not be read at the fix (sweep.ts:248 reads it as released) and left out before a fix is seen (sweep.ts:247 and :286 test for it)
   releaseAtFix?: string | null;
   /** Set when {@link releaseAtFix} was noted because the ticket stayed completed with no fix merged on its run log (a fix made by hand): a merge recorded after all notes the release again, as the first sweep that saw it. */
   closeTakenForFix?: boolean;

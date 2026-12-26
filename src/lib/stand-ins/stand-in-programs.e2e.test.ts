@@ -38,7 +38,6 @@ async function outcome(call: Attempt): Promise<unknown> {
 }
 
 /** The fields of a result or a thrown error that the product reads, taken from `got`. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `got` may be null as well as missing, and a default parameter takes only a missing value
 function read(got: any) {
   const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
   return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };

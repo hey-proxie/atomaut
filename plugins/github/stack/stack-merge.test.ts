@@ -20,13 +20,13 @@ function fakeGh(world: StackMergeWorld = {}) {
     calls.push(arguments_);
     const text = arguments_.join(" ");
     if (world.failing?.test(text)) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
-    if (arguments_[0] === "api" && arguments_[1] === "graphql") return JSON.stringify(world.node === undefined ? { merged: false, autoMergeRequest: null, mergeQueueEntry: null } : world.node);
+    if (arguments_[0] === "api" && arguments_[1] === "graphql") return JSON.stringify(world.node === "none" ? null : (world.node ?? { merged: false, autoMergeRequest: null, mergeQueueEntry: null }));
     if (arguments_[0] === "api" && arguments_.includes("--paginate")) {
       const marked = (world.comments ?? []).filter((body) => body.startsWith("<!-- agent-org:stack-merge "));
       return marked.map((body) => JSON.stringify(body)).join("\n") + (marked.length > 0 ? "\n" : "");
     }
     if (arguments_[0] === "api") {
-      if (world.pull === null) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
+      if (world.pull === "not found") throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
       return JSON.stringify({ stack: { number: 1874 }, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: HEAD }, ...world.pull });
     }
     if (arguments_[0] === "workflow") return "";
@@ -87,11 +87,11 @@ test("A11-238: a base that is not the default branch is read as it is, so the bo
 });
 
 test("A11-238: a pull request that cannot be read is null, never 'not in a stack'", () => {
-  assert.equal(stackMergeFactsOf(URL, fakeGh({ pull: null }).gh), null, "a 404");
+  assert.equal(stackMergeFactsOf(URL, fakeGh({ pull: "not found" }).gh), null, "a 404");
   assert.equal(stackMergeFactsOf("https://example.com/not/a/pull", fakeGh().gh), null, "an address that is no GitHub pull request");
   assert.equal(stackMergeFactsOf(URL, fakeGh({ failing: /graphql/ }).gh), null, "a queue seat that could not be asked");
   assert.equal(stackMergeFactsOf(URL, fakeGh({ failing: /--paginate/ }).gh), null, "comments that could not be read");
-  assert.equal(stackMergeFactsOf(URL, fakeGh({ node: null }).gh), null, "a pull request GitHub has no node for");
+  assert.equal(stackMergeFactsOf(URL, fakeGh({ node: "none" }).gh), null, "a pull request GitHub has no node for");
   assert.equal(stackMergeFactsOf(URL, fakeGh({ pull: { head: {} } }).gh), null, "an answer that names no head");
   assert.equal(stackMergeFactsOf(URL, fakeGh({ pull: { base: { ref: "main" } } }).gh), null, "an answer that names no default branch");
   assert.equal(stackMergeFactsOf(URL, () => "not json"), null, "an answer that is not JSON");

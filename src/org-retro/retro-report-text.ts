@@ -36,7 +36,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
   const from = new Date(report.window.since).toISOString();
   const to = new Date(report.window.until).toISOString();
   return [`ORG RETROSPECTIVE ${report.date} -- the 24 hours ${from} to ${to}`, "", pauseLine(report.pause), "",
-    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...blockingLines(report.blocking), ...circularWaitLines(report.circularWaits), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified), ...specLintRefusedLines(report.specLintRefused), ...emergencyPriorityLines(report.emergencyPriority), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
+    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...blockingLines(report.blocking), ...circularWaitLines(report.circularWaits), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified ?? null), ...specLintRefusedLines(report.specLintRefused), ...emergencyPriorityLines(report.emergencyPriority), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
 }
 
 /**
@@ -46,7 +46,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
  * @param report.dora the dora
  * @param report.pause the pause
  */
-function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildReport>): string[] {
+function trendLines({ numbers, previous, dora = null, pause }: ReturnType<typeof buildReport>): string[] {
   const against = previous.status === "read" ? `the previous reading, ${previous.date}` : (previous.status === "none" ? "the previous reading (none yet)" : `the previous reading (${UNKNOWN}: ${READINGS_FILE} could not be read)`);
   const lines = compareReadings(numbers, previous, { declarations: doraDeclarations(dora), pause }).map((comparison) => {
     if (comparison.verdict === "undefined") return `- ${comparison.label}: undefined (nothing to measure today; not 0)`;
@@ -57,6 +57,9 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
   return ["", `Against ${against}:`, ...lines];
 }
 
+/** The options of a comparison that is told nothing: no declared figure, and the Claude pause unknown. */
+const NO_PAUSE_OPTIONS: CompareOptions = { pause: null };
+
 /**
  * `NUMBERS` is the one table that says what each number is and which way is better, so a number with no declared direction is printed as a defect, not a reading.
  * Each number the report holds against the previous reading. The population is the REPORT's own `numbers`, so a number with no declared direction
@@ -65,11 +68,11 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * @param numbers the report's own numbers
  * @param previous the previous reading each number is held against
  * `pause` (from `pauseOf`) turns a `worse` into `paused` when the pause covers more than half of either window; `null` (unknown) leaves every verdict as it was.
- * @param options the declarations and the pause, both optional
+ * @param options the declarations and the pause; the object may be left out, and `pause` is `null` when it is unknown
  * @param options.declarations
  * @param options.pause
  */
-export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause = null }: CompareOptions = {}) {
+export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause }: CompareOptions = NO_PAUSE_OPTIONS) {
   return Object.entries(numbers).map(([id, current]) => {
     const declared = NUMBERS.find((n) => n.id === id) ?? declarations.find((n) => n.id === id);
     const before = previous.status === "read" ? (previous.numbers[id] ?? null) : null;

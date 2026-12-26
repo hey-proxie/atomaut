@@ -285,7 +285,7 @@ test("(d) positive control: a pull request with a check still running, or a kept
 
 test("(e) flag off reads as today: one pr list, no REST ask, and nothing kept", () => withStore((directory) => {
   const world = github(worldOf(5));
-  const prs = readPrs({ run: world.run, conditional: null });
+  const prs = readPrs({ run: world.run });
 
   assert.equal(world.asked.length, 0);
   assert.deepEqual(world.calls.map((call) => call.slice(0, 2).join(" ")), ["pr list"]);

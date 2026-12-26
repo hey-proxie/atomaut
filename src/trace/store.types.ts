@@ -11,7 +11,7 @@ export type Subject = { row: number | null; pr: number | null; repo: string | nu
 export type SubjectNumbers = { rows?: number[]; prs?: number[] };
 
 /** The inputs of one transcript read: its text, its file, the ledger, the row repository, the carried state and the time. */
-export type TranscriptInput = { text: string; file: string; ledger: LedgerEntry[]; rowRepo: string; carry?: Carry | null; now?: number };
+export type TranscriptInput = { text: string; file: string; ledger: LedgerEntry[]; rowRepo: string; carry?: Carry; now?: number };
 
 /** What one transcript read gives: its session, events, and what the next read carries on from. */
 export type TranscriptRead = { session: string; events: TraceEvent[]; unreadable: number; carry: Carry; consumed: number; held: number; settleAt: number | null; namedLate: boolean };
@@ -35,6 +35,7 @@ export type IndexedRecord = { index: number; at: number; record: any };
 export type CompactionsInput = { records: IndexedRecord[]; session: string; owner: Owner; transcript: string };
 
 /** What of an `otel-receiver.ts` `api_request` the join reads (the store holds it under `kind: "api_request"`). */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- api_request lines on disk hold querySource as null (the request names no source) and as an absent key (a line written before the field), and both are kept
 export type SummaryRequest = { kind?: string; id: string; at: number; sessionId: string | null; querySource?: string | null; model: string | null;
   usage: { input: number | null; output: number | null; cacheRead: number | null; cacheCreation: number | null }; };
 

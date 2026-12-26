@@ -112,7 +112,7 @@ async function tierOf(decide?: NonNullable<Parameters<typeof serveOrdersByRun>[1
   const port = { readItem: () => itemOf(), postDecision: () => "c1", changeState: () => true } as unknown as TicketPort;
   const asked: string[] = [];
   const reply = JSON.stringify({ structured_output: { answer: "one-unit", text: "One unit." }, session_id: "run-1", total_cost_usd: 0.01, usage: { cache_read_input_tokens: 1, cache_creation_input_tokens: 1 } });
-  const served = await serveOrdersByRun([ORDER], {
+  const served = await serveOrdersByRun([ORDER], {accountPause: null, 
     ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => ROW_SCOPE, roleBrief: () => "# product-manager",
     classesDir: CLASSES_DIR, port: () => port, now: () => Date.parse("2026-10-12T10:00:00.000Z"), decisionDeps: { host: {} },
     exec: async () => ({ exitCode: 0, stdout: reply, timedOut: false }),

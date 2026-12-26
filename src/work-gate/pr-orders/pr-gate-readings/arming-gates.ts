@@ -35,7 +35,7 @@ export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: Acceptance
 
 function armingDecisionOf(number: number, prOf: AcceptanceGateSeams["prOf"], gateOf: AcceptanceGateSeams["gateOf"]): ArmingDecision {
   const pr = prOf(number);
-  if (pr === null || pr === undefined) return { armable: false, why: "the pull request was not in the list the gate read, so whether the org runs its acceptance is unknown" };
+  if (pr === undefined) return { armable: false, why: "the pull request was not in the list the gate read, so whether the org runs its acceptance is unknown" };
   return verdictDecisionOf(pr, gateOf(pr));
 }
 

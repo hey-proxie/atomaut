@@ -2,6 +2,7 @@
 export type AgentRow = { label: string; status: string };
 
 /** The options of a holder's idle reading in the fixtures: its waits, its pull requests, the listing and when it went idle. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the fixture fills a left-out idleSince with 50 minutes ago, and idle-claimant.test.ts passes null for no memory yet
 export type ReadingOptions = { waitKinds?: string[]; prs?: object[]; agents?: unknown; idleSince?: number | null };
 
 /** The idle clock of a holder, in milliseconds. */

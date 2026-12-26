@@ -39,7 +39,7 @@ type World = ReturnType<typeof world>;
 
 
 /**
- * NBF-1's run, finished on a ready pull request at `url` (step 1's) that says `partial` (a pull request that completes the ticket for `partial: null`), whose state is `state`, over a ticket completed by `by`
+ * NBF-1's run, finished on a ready pull request at `url` (step 1's) that says `partial` (a pull request that completes the ticket for `complete: true`), whose state is `state`, over a ticket completed by `by`
  * (not at all when none): the pool as it is when the sweep reads the merge. The board reads what a merged body declares before it acts on the merge.
  * @param made the world the run is in
  * @param made.store the store the run is kept in
@@ -47,16 +47,17 @@ type World = ReturnType<typeof world>;
  * @param made.codeHost the code host the pull request is on
  * @param given the pull request and the completion of the ticket, each left at its default when not given
  * @param given.url the pull request the run finished on
- * @param given.partial the partial declaration of that pull request, or null for one that completes the ticket
+ * @param given.partial the partial declaration of that pull request
+ * @param given.complete true for a pull request that completes the ticket, which says `Closes` and no partial
  * @param given.state the state the pull request is in
  * @param given.by who completed the ticket, when one did
  * @param given.fields the run's fields that replace the defaults
  */
-function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, partial = PARTIAL, state = "merged", by, fields = {} }: Finished = {}): void {
+function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, partial = PARTIAL, complete = false, state = "merged", by, fields = {} }: Finished = {}): void {
   const [entry] = store.get().entries;
-  seedBody(codeHost, url, partial === null ? `Closes NBF-1` : `Refs NBF-1\n\nPartial: ${partial}`);
-  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }], ...(partial === null ? {} : { partial }) };
-  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial === null ? {} : { partial }), ...fields }] });
+  seedBody(codeHost, url, complete ? `Closes NBF-1` : `Refs NBF-1\n\nPartial: ${partial}`);
+  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }], ...(complete ? {} : { partial }) };
+  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(complete ? {} : { partial }), ...fields }] });
   tracker.linkPull("NBF-1", url, state);
   if (by !== undefined) tracker.completeAs("NBF-1", by);
 }
@@ -105,7 +106,7 @@ test("A11-178: a partial pull request merges and the integration moves the ticke
 
 test("A11-178: a pull request that completes the ticket (no Partial line) merges and the integration moves it to Done: the run completes as it always did, and the board asks for nothing to be put back", async () => {
   const made = world();
-  finishedOn(made, { partial: null, by: "integration" });
+  finishedOn(made, { complete: true, by: "integration" });
   await made.pool.refreshTracker();
   assert.deepEqual(made.undone, [], "the tracker is not asked to put anything back");
   assert.deepEqual([run(made).phase, run(made).trackerState, runStatus(run(made)), made.tracker.ticketOf("NBF-1")?.status, made.tracker.comments], ["finished", "completed", "completed", "Done", []]);

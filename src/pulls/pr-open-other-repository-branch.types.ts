@@ -3,5 +3,5 @@ export interface Drive { code: number; sent: string[][]; acceptance: number; ask
 
 /** The inputs of one run of the create check: the region, the branch head, the arguments, whether the code host is wired, and the git reader. */
 export type DriveOptions = {
-  region: string[]; head?: string | null | Error; rest?: string[]; wired?: boolean; git?: (arguments_: string[]) => string;
+  region: string[]; head: string | null | Error; rest?: string[]; wired?: boolean; git?: (arguments_: string[]) => string;
 };

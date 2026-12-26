@@ -50,7 +50,7 @@ function assertNoExtraRead(what: string, arguments_: Parameters<typeof tick>[0])
  * @param given.lastMerge minutes since the last merge, or null when the merge cannot be read
  * @param given.moves what the exact-start read answers: a move time, null, or "throws"
  */
-function tick({ rows, lastMerge = 600, moves = { at: null } }: TickInputs) {
+function tick({ rows, lastMerge, moves = { at: null } }: TickInputs) {
   const said: string[] = [];
   const asked: unknown[] = [];
   const orders = orgHealthNow(

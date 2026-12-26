@@ -20,7 +20,7 @@ export function isApproved(decision: unknown, head: unknown, latest: readonly Gr
  * @param commit the newest commit of the pull request, with its `statusCheckRollup`
  * @param forcePushedAt when the newest force push was, if the host said
  */
-export function uncheckedSinceOf(head: unknown, commit: GraphqlNode | null | undefined, forcePushedAt?: unknown): string | null {
+export function uncheckedSinceOf(head: unknown, commit: GraphqlNode | undefined, forcePushedAt?: unknown): string | null {
   if (commit?.oid !== head || commit?.statusCheckRollup !== null || typeof commit?.committedDate !== "string") return null;
   return typeof forcePushedAt === "string" && forcePushedAt > commit.committedDate ? forcePushedAt : commit.committedDate;
 }

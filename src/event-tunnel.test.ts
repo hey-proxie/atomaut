@@ -53,8 +53,8 @@ const refusalField = (events: unknown) => {
 };
 /** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
 const exposureProvider = () => "tailscale";
-const listed = (events?: unknown) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
-const unitText = (name: string) => shippedUnitText(name, { host: hostWith(FUNNEL), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
+const listed = (events?: unknown) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
+const unitText = (name: string) => shippedUnitText(name, { host: hostWith(FUNNEL), units: UNITS, projectUnitsDir: "", exposureProvider }) ?? "";
 
 test("#5197: `events.tunnel` and `events.publicUrl` read back whole, and a host that names neither reads exactly as it did", () => {
   assert.deepEqual(hostWith(FUNNEL).events, { source: "poll", receiver: RECEIVER, tunnel: "tailscale-funnel", publicUrl: PUBLIC_URL }, "POSITIVE CONTROL: the funnel declaration reads back as written");
@@ -109,7 +109,7 @@ test("#5197: the template is classified, long-running, and keyed on the HOST dec
   assert.ok(LONG_RUNNING_TEMPLATES.includes(TEMPLATE), "no clock starts it: `enable --now` on the SERVICE is what serves the path");
   assert.ok(Object.hasOwn(HOST_OPTIONAL_UNITS, TEMPLATE));
   assert.ok(existsSync(join(SHIPPED_DIR, TEMPLATE)));
-  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null, units: UNITS, host: hostWith(FUNNEL) }), []);
+  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: "", units: UNITS, host: hostWith(FUNNEL) }), []);
 });
 
 test("#5197: the unit runs `up` and `down` of the tool's own file", () => {
@@ -227,10 +227,10 @@ function withHome(body: HomeBody) {
   const calls: string[][] = [];
   const out: string[] = [];
   const systemctl = (commandArguments: string[]) => { calls.push(commandArguments); return ""; };
-  const install = (events?: unknown) => hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
+  const install = (events?: unknown) => hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: "", declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
     git: (() => "") as never, out: (line: string) => { out.push(line); } } as never) as unknown as string[];
   const upkeep = (events: unknown, provider: ProviderOf) => {
-    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
+    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: "", declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
       git: (() => "") as never, out: (line: string) => { out.push(line); } } as never);
   };
   body({ install, upkeep, installedDir: installedDirectory, calls, out });
@@ -397,7 +397,7 @@ test("#5197: the REAL host declaration opens the funnel and its unit renders", {
   assert.equal(real.events?.tunnel, "tailscale-funnel", "the host declares `events.tunnel: tailscale-funnel`");
   assert.ok(real.events?.publicUrl?.startsWith("https://") && real.events.publicUrl.endsWith(".ts.net" + new URL(real.events.publicUrl).pathname));
   const prefix = "a11ign-";
-  const text = shippedUnitText(`${prefix}event-tunnel.service`, { host: real, units: { prefix, boardReportWorkflow: "board-report.yml", own: [] }, projectUnitsDir: null }) ?? "";
+  const text = shippedUnitText(`${prefix}event-tunnel.service`, { host: real, units: { prefix, boardReportWorkflow: "board-report.yml", own: [] }, projectUnitsDir: "" }) ?? "";
   assert.match(text, /^ExecStart=%h\/\.local\/bin\/node (?:packages\/agent-org\/)?src\/event-tunnel\.ts up$/m, "the unit renders from the live declaration (in the tool's form on a host that names a `tool`)");
   const { publicUrl, receiver } = real.events as RealEvents;
   const exposure = createFakeExposure({ name: "agents.example.ts.net" });

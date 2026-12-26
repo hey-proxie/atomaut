@@ -15,8 +15,8 @@ export type GhRead = (arguments_: string[]) => any;
 /** A list read of the code host's rows, which may throw. */
 export type ListAsk = () => any[];
 
-/** An open row of one tracker. `claimedAt` is present only on a row carrying the claim label (#4957): the newest claim record's own time, `null` when it could not be dated. */
-export type TrackerRow = OpenRow & { claimedAt?: number | null; };
+/** An open row of one tracker. `claim` is null for a row with no claim record (#4957); otherwise its `claimedAt` is the newest claim record's own time, `null` when it could not be dated. */
+export type TrackerRow = OpenRow & { claim: { claimedAt: number | null } | null; };
 
 /** The inputs of `readMergedRowOpen`: the time, the declaration, the seam that reads a `gh` call, and this tick's memory. */
 export type ReadMergedRowOpenInput = { now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (arguments_: string[]) => any[] | null; memory?: RetroReads; };

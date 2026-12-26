@@ -32,7 +32,7 @@ export type World = ReturnType<typeof world>;
 export function parkedNeedsHuman(made: World, parked: Parked = {}): void {
   const { reason = QUESTION, held = true, state = "merged", linked = true, body = "Refs NBF-1\n\nPartial: step 1 of 2: the board releases it; step 2 remains" } = parked;
   const [entry] = made.store.get().entries;
-  if (body !== null) seedMerged(made.codeHost, PR, body);
+  if (body !== "none") seedMerged(made.codeHost, PR, body);
   made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", workspace: "w1", pane: "w1:p1", finishedAt: 100, outcome: { kind: "needs-human", reason },
     ...(held ? { review: [{ repo: "agent-org", url: PR }] } : {}) }] });
   if (linked) made.tracker.linkPull("NBF-1", PR, state);

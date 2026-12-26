@@ -38,7 +38,7 @@ export const MAX_ACCEPTANCE_RUNS_PER_TICK = 2;
  * The a11ign `acceptance` job's verdict on a head (see `namedJobOf`). `null` is read by the shadow as not-compared, never as agreement.
  * @param rollup the head's status checks
  */
-export const acceptanceJobOf = (rollup: CheckRollupEntry[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "acceptance");
+export const acceptanceJobOf = (rollup: CheckRollupEntry[]): "pass" | "fail" | null => namedJobOf(rollup, "acceptance");
 
 /**
  * agent-org#1502 (ADR 0045 cut c): THE ORG-SIDE VERDICTS GATE ARMING. Of the unarmed candidates, the same-repository `agent/*` ones by a declared
@@ -176,7 +176,7 @@ function shadowOwnedOf(pr: any, context: GateContext): void {
 }
 
 function shadowAcceptanceOf(pr: any, context: GateContext): void {
-  const shadow = shadowAcceptanceVerdict(pr, { switches: context.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])), verdictOf: context.acceptance, byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope,
+  const shadow = shadowAcceptanceVerdict(pr, { switches: context.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])) ?? undefined, verdictOf: context.acceptance, byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope,
     checkout: context.checkout(), prepare: installPullRequestCheckout(), release: releasePullRequestCheckout({ repoRoot: context.repoRoot }) });
   if (shadow.on) context.log(`outside-acceptance: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
 }

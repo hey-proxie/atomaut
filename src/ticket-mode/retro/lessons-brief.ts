@@ -12,11 +12,11 @@ import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.typ
  * The files are read at each start, so a person's edit or delete is in the next brief. A run is never stopped for want of its lessons.
  * @param options the state directory, the repositories and the log
  * @param options.stateDir the directory that holds the lessons files
- * @param options.repos the repositories the run works in; a missing or empty name is skipped
+ * @param options.repos the repositories the run works in; an empty name is skipped
  * @param options.log writes the line that says a file was left out
  */
 export function briefLessons({ stateDir, repos, log }: BriefLessonsOptions): RepositoryLessons[] {
-  const named = [...new Set(repos.filter((repository): repository is string => typeof repository === "string" && repository !== ""))];
+  const named = [...new Set(repos.filter((repository) => repository !== ""))];
   return named.flatMap((repository) => {
     try {
       const lessons = readLessons(stateDir, repository);

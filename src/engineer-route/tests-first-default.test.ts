@@ -54,7 +54,7 @@ test("#5110 the flag OFF is today's route, and a row that is not Tests-first or 
   assert.deepEqual([off.routed.route, off.routed.via, off.routed.picked?.because], ["sonnet/medium", "fallback", "low-confidence"], "the control: the same reply with the flag off");
   const noTestFile = await chooseDefaulting(NO_TEST_FILE(), pick);
   assert.equal(noTestFile.routed.route, "sonnet/medium", "no test file in the Region is not Tests-first");
-  for (const over of [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml", "a.test.ts"] }) }, { body: bodyOf({ region: ["a.test.ts"], acceptance: null }) }]) {
+  for (const over of [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml", "a.test.ts"] }) }, { body: bodyOf({ region: ["a.test.ts"], acceptance: "" }) }]) {
     const refused = await chooseDefaulting(rowOf(over), pick);
     assert.deepEqual([refused.routed.route, refused.routed.via], ["sonnet/high", "refused"], JSON.stringify(over));
   }

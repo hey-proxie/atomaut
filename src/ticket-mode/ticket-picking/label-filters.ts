@@ -2,7 +2,7 @@
 /**
  * The browser loads this file as it is, with its types stripped, so it imports nothing and uses no Node API. PURE throughout.
  */
-import type { LabelChip, LabelRow, Labelled, ListOptions, RowSource, ViewLabel } from "./label-filters.types.ts";
+import type { ChoiceGroup, LabelChip, LabelRow, Labelled, ListOptions, RowSource, ViewLabel } from "./label-filters.types.ts";
 
 /** The name of the row of labels that belong to no group. */
 export const UNGROUPED = "Labels";
@@ -152,13 +152,13 @@ function keepChosenChips(chips: Map<string | null, LabelChip[]>, row: LabelRow):
  * @param group the row whose choices are dropped, or null for the row of labels in no group
  */
 export const clearedRow = (chosen: ReadonlySet<string>, group: string | null): Set<string> =>
-  new Set([...chosen].filter((choice) => choiceGroup(choice) !== group));
+  new Set([...chosen].filter((choice) => choiceGroup(choice)?.group !== group));
 
 /**
  * The group a remembered choice belongs to, or `undefined` for a string that is not a choice.
  * @param choice a remembered choice, as {@link labelChoice} gives it
  */
-function choiceGroup(choice: string): string | null | undefined {
+function choiceGroup(choice: string): ChoiceGroup | undefined {
   try {
     return groupOfPair(JSON.parse(choice));
   } catch {
@@ -166,9 +166,9 @@ function choiceGroup(choice: string): string | null | undefined {
   }
 }
 
-function groupOfPair(parsed: unknown): string | null | undefined {
+function groupOfPair(parsed: unknown): ChoiceGroup | undefined {
   const isLabelPair = Array.isArray(parsed) && parsed.length === 2 && (parsed[0] === null || typeof parsed[0] === "string");
-  return isLabelPair ? parsed[0] : undefined;
+  return isLabelPair ? { group: parsed[0] } : undefined;
 }
 
 /**

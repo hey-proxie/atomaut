@@ -235,7 +235,7 @@ function unreadVerdict(change: Change, lists?: ChangeLists): UnreadVerdict | nul
  * @param lists.org the readonly list of string
  * @param lists.automation the readonly list of string
  */
-export function classifyLogin(login: string | null | undefined, { org = ORG_LOGINS, automation = AUTOMATION_LOGINS }: ChangeLists = {}): "org" | "automation" | "human" | "unknown" {
+export function classifyLogin(login: string | null, { org = ORG_LOGINS, automation = AUTOMATION_LOGINS }: ChangeLists = {}): "org" | "automation" | "human" | "unknown" {
   if (!login || UNATTRIBUTABLE_LOGINS.includes(login)) return "unknown";
   if (org.includes(login)) return "org";
   if (automation.includes(login) || DEPENDENCY_BOT_LOGIN.test(login)) return "automation";

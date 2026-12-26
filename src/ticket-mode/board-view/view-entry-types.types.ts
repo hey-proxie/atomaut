@@ -196,8 +196,10 @@ export type ViewEntry = Readonly<{
   /** How many numbered steps the ticket's plan has, read once from the plan file when a partial pull request merged without saying (A11-173). 0 when the plan has none. */
   planSteps?: number;
   /** The repository its batch's planner said its work lands in, or null when it named none. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- plannedRepo is null when the batch's planner named no repository, and left out when no plan has read it (queue-next-step.ts:196 copies it only once read)
   plannedRepo?: string | null;
   /** The repository its project names, or null when it names none: what a run without a planned repository stacks in (see `repoOf`). */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- projectRepo is null when the project names no repository (pool-start/blocker-and-plan-reads.ts:177), and left out when it has not been read (queue-next-step.ts:196)
   projectRepo?: string | null;
   /** The repository-prefixed paths its plan says its work touches, as last read: unset until read, empty when the plan declares none. */
   paths?: readonly string[];

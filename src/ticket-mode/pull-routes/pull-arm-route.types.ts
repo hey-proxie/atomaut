@@ -56,8 +56,8 @@ export type ReviewVerdict = Readonly<{ state: string; commit: string | null }>;
 /** The options a decision's text is written from: how the head is approved, and whether a hand hold ends with the arm. */
 export type DecisionOptions = Readonly<{ approval: Approval; endsHandHold: boolean }>;
 
-/** What an arm test's board is built from: the pull request's record (null for one that cannot be read), and the fields laid over its seed. */
-export type ArmBoardOptions = Readonly<{ record?: Partial<PullRecord> | null; pull?: Partial<FakePull> }>;
+/** What an arm test's board is built from: the pull request's record ("unreadable" for one that cannot be read), and the fields laid over its seed. */
+export type ArmBoardOptions = Readonly<{ record?: Partial<PullRecord> | "unreadable"; pull?: Partial<FakePull> }>;
 
 /** What an arm test's board with a hand hold is built from: the hold on the pull request, its record, and the runs of the queue. */
 export type DisarmedBoardOptions = Readonly<{ hold?: Hold; record?: Partial<PullRecord>; entries?: Entry[] }>;

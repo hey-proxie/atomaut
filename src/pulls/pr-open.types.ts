@@ -27,7 +27,7 @@ export type MainSeams = {
           owner?: () => string | null; rowBody?: (number: number, repository?: string) => string; rootFiles?: Set<string>;
           rowLabels?: (number: number, repository: string) => string[]; labelExists?: (name: string, repository?: string) => boolean;
           claimedRows?: (prRepository: string) => ClaimedRow[] | ClaimedRows | null;
-          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null;
+          code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; };
           verifyStamp?: (body: string) => import("../specs/verify-stamp.types.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repository: string, branch: string) => string | null;
           openPulls?: (repository: string) => OpenPull[] | null;
@@ -51,7 +51,7 @@ export type InvocationDependencies = {
 export type HeadRefusalDependencies = {
   mode: string; rest: string[]; body: string; git?: (arguments_: string[]) => string; crossRepo: string | null;
   branchHead?: (repository: string, branch: string) => string | null; prHead?: (repository: string, number: string) => { ref: string; oid: string; } | null;
-  login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
+  login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; }; ticket?: TicketContext; owner?: () => string | null;
 };
 
 /** The body check's seams: the invocation's mode, args and body, the acceptance runner, and the readers the reports ask. */

@@ -1,5 +1,5 @@
 /** A ticket's links, as read for the state of its pull requests. Linear's GitHub integration keeps each one's state in its metadata. */
-export type Attached = { attachments: { nodes: { url: string; sourceType: string; title?: string | null; metadata: { status?: string } | null }[] } };
+export type Attached = { attachments: { nodes: { url: string; sourceType: string; title?: string; metadata: { status?: string } | null }[] } };
 
 /** The relations that block a ticket, as Linear stores them on the blocking ticket: each with that ticket's key, state and links. */
 export type BlockerRelations = { inverseRelations: { nodes: { type: string; issue: { identifier: string; branchName: string; state: { type: string; name: string } } & Attached }[] } };

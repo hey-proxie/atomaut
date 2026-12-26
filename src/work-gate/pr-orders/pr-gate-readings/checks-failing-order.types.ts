@@ -5,7 +5,7 @@ export type BaseTipRead = { sha: string; date: string; };
 export type RefailedCheck = { name: string; earlier: number };
 
 /** The options of `failingChecksOrder`: the required check names, the base tip and whether a re-fail is its own order. */
-export type FailingChecksOptions = { required?: string[] | null; baseTip?: BaseTipRead | null; sameHeadRefail?: boolean };
+export type FailingChecksOptions = { required: string[] | null; baseTip: BaseTipRead | null; sameHeadRefail?: boolean };
 
 /** What the `pr-checks-failing` order is built from: the owner, the pull request, its short head, the blocking checks, the base tip, whether it conflicts, the re-failed checks and the re-fail count. */
 export type FailingChecksOrderBound = Readonly<{ session: string; pr: any; shortHead: string; blocking: any[]; baseTip: BaseTipRead | null; conflicting: boolean; refailed: RefailedCheck[]; refails: number; }>;

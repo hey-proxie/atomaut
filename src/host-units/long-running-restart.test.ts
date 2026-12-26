@@ -35,11 +35,11 @@ const installTool = (agentOrgHome: string): void => {
 
 
 /**
- * A host whose `tool` is `OLD_CHECKOUT` (or none), an agent-org home that holds an installed tool when `linked`, and the units `installed` in a directory of their own.
+ * A host whose `tool` is `OLD_CHECKOUT` (or none, when `withoutTool`), an agent-org home that holds an installed tool when `linked`, and the units `installed` in a directory of their own.
  * `mainPid` is what `systemctl show -p MainPID` answers per unit (0 when a unit is not named), `cwdOf` what `/proc/<pid>/cwd` answers per pid, and a unit named in `unreadable` throws when read.
  * What each seam was asked is kept in `reads`, `changes` and `cwdReads`, and what the pass said in `said` and `warned`.
  */
-function rig({ tool = OLD_CHECKOUT, linked = true, installed = [RECEIVER, OTEL, TICK, TIMER], unreadable = [] }: Rig = {}) {
+function rig({ withoutTool = false, linked = true, installed = [RECEIVER, OTEL, TICK, TIMER], unreadable = [] }: Rig = {}) {
   const root = realpathSync(temporaryDirectory("long-running-restart-"));
   const agentOrgHome = join(root, "agent-org-home");
   if (linked) installTool(agentOrgHome);
@@ -49,7 +49,7 @@ function rig({ tool = OLD_CHECKOUT, linked = true, installed = [RECEIVER, OTEL, 
   const host = parseHostConfig(JSON.stringify({
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "widgets") }],
     gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-    ...(tool === null ? {} : { tool }),
+    ...(withoutTool ? {} : { tool: OLD_CHECKOUT }),
   }), "acme host.json");
   const [reads, changes, said, warned, cwdReads]: [string[][], string[][], string[], string[], number[]] = [[], [], [], [], []];
   const pass = ({ mainPid = {}, cwdOf = () => "" }: RestartPassOptions = {}, units = [RECEIVER, OTEL, TICK, TIMER]) =>
@@ -97,7 +97,7 @@ test("HEY-110: with no installed tool nothing is read at all", () => {
 });
 
 test("HEY-110: a host that names no tool is never restarted: its services run the project's checkout, which is never current", () => {
-  const staged = rig({ tool: null });
+  const staged = rig({ withoutTool: true });
   const restarted = staged.pass({ mainPid: { [RECEIVER]: 4242 }, cwdOf: () => "/srv/acme/repos/widgets" });
   assert.deepEqual([restarted, staged.reads, staged.changes, staged.said], [[], [], [], []]);
 });

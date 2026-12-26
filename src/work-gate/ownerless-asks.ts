@@ -28,7 +28,7 @@ const OWNERLESS_ASK_SOURCES: readonly string[] = Object.freeze(["chairman-author
  * @param options.nowMs the clock, in milliseconds
  * @param options.declared the identities the org declares
  */
-export function ownerlessRedPrs(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions = {}): any[] {
+export function ownerlessRedPrs(prs: any[], { required, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions): any[] {
   return prs.filter((pr) => ownerlessAskOf({ pr, required, nowMs, declared }) !== null);
 }
 
@@ -119,7 +119,7 @@ function stalledSinceMs(options: StalledSinceOptions): number | null {
  * @param options.nowMs the clock, in milliseconds
  * @param options.declared the identities the org declares
  */
-export function ownerlessAsks(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions = {}): Map<string, OwnerlessAsk> {
+export function ownerlessAsks(prs: any[], { required, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions): Map<string, OwnerlessAsk> {
   return new Map(prs.flatMap((pr) => {
     const ask = ownerlessAskOf({ pr, required, nowMs, declared });
     return ask ? [[`pr-${subjectRef(pr.repoKey, pr.number)}`, ask] as const] : [];

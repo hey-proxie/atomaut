@@ -65,7 +65,7 @@ export function isSettledGreenOf(pr: any, required: readonly string[] | null = n
  * plugins/github/merge-flow/merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
  * @param rollup the checks, ALREADY narrowed to the newest run per name
  */
-export function checksSettledGreen(rollup: any[] | null | undefined): boolean | null {
+export function checksSettledGreen(rollup: any[]): boolean | null {
   if (!Array.isArray(rollup) || rollup.length === 0 || rollup.some(stillRunning)) return null;
   const bad = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
   return rollup.every((c) => !bad.has(conclusionOf(c)));

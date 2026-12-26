@@ -42,7 +42,7 @@ function stuckRun(seen: Seen = {}) {
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false }, now: () => clock.at });
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPO, NUMBER, { head: HEAD, base: seen.base ?? "main", queue: { queued: false, removals: [] }, feedback: { ...APPROVED, ...seen.feedback } });
-  if (seen.flow !== null) host.seedMergeFlow(REPO, seen.flow ?? FLOW);
+  if (seen.flow !== "never read") host.seedMergeFlow(REPO, seen.flow ?? FLOW);
   if (seen.stack !== undefined) host.stackMerges.facts.set(URL, seen.stack);
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START - MINUTE, outcome: READY, ...seen.run }] });
@@ -100,7 +100,7 @@ test("HEY-56: no ask is made where something other than auto-merge keeps the pul
     ["the repository has no arm workflow", { flow: { ...FLOW, armWorkflow: false } }],
     ["the repository does not allow auto-merge", { flow: { ...FLOW, autoMerge: false } }],
     ["a private repository's flow is the merge bot", { flow: { ...FLOW, autoMerge: false, private: true, mergeBot: true } }],
-    ["its repository's merge flow was never read, so neither the flow nor the default branch is known", { flow: null, base: "admin/blocker" }],
+    ["its repository's merge flow was never read, so neither the flow nor the default branch is known", { flow: "never read", base: "admin/blocker" }],
     ["GitHub refused its stack merge", { stack: { stacked: true, refusal: { head: HEAD, reason: "the stack is not mergeable" } } }],
   ];
   for (const [what, seen] of cases) assert.deepEqual(await askedAfter16Minutes(seen), [], what);

@@ -30,7 +30,6 @@ export const foundByWords = (runKey: string | null): string => (runKey === null 
 export function moreLikeIt(members: readonly GroupMemberRun[]): string {
   const rest = members.slice(1);
   if (rest.length === 0) return "";
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null run key is the board's own filing, which a destructuring default (undefined only) would not replace
   const runs = [...new Set(rest.map(({ runKey }) => runKey ?? "the board"))];
   return `and ${rest.length} more like it: ${runs.join(", ")}`;
 }

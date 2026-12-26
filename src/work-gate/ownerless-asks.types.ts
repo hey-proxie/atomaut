@@ -7,7 +7,7 @@ import type { DeclaredIdentities } from "../review/review-trust.ts";
 export type OwnerlessAsk = { reason: string; source: string; minutes: number | null; mention: string; number: number; repo: string; };
 
 /** The options of the ownerless scan: the required checks, the clock and the identities the org declares. */
-export type OwnerlessScanOptions = { required?: string[] | null; nowMs?: number; declared?: DeclaredIdentities };
+export type OwnerlessScanOptions = { required: string[] | null; nowMs?: number; declared?: DeclaredIdentities };
 
 /** The options of `ownerlessAskOf`: the pull request, the required checks, the clock and the identities the org declares. */
 export type OwnerlessAskOptions = { pr: any; required: string[] | null; nowMs: number; declared?: DeclaredIdentities };

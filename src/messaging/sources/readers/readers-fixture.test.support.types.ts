@@ -5,7 +5,7 @@ export type HealthyAnswers = Partial<{ merged: string | null; trunk: unknown; wa
 
 /** The options of `readersFor`: what the readers are built from. */
 export type ReadersForOptions = {
-  github: Github; stateDir?: string; unitText?: string | Error; fleetStatePath?: string; fleetDriftPath?: string; completedAt?: number | null;
+  github: Github; stateDir?: string; unitText?: string | Error; fleetStatePath?: string; fleetDriftPath?: string; completedAt?: number;
 };
 
 /** The fleet state file and the fleet drift mirror file. */

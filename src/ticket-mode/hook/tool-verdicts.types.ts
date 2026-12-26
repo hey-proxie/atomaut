@@ -15,6 +15,7 @@ export type ToolVerdictOptions = {
   /** What the tracker plugins declare a new-ticket run files with: every tracker plugin of the registry's catalog when absent. */
   trackers?: readonly TrackerWriting[];
   /** The keys the run has created so far, from its record; null when the record cannot be read. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `createdRecord` (hook.ts) gives null for a record it cannot read, and the published `toolVerdict` may be called with no record at all.
   created?: readonly string[] | null;
   /** The UUIDs of the tickets in `created` whose creation answered with one. */
   createdIds?: readonly string[];
@@ -23,7 +24,7 @@ export type ToolVerdictOptions = {
   /** The pull requests a review run may mark ready, by URL. */
   approved?: readonly string[];
   /** The connector tool names a publish run may call, or null for a run that is no publish run. */
-  publish?: readonly RegExp[] | null;
+  publish?: readonly RegExp[];
   /** The skills only a publish run may run: every publisher plugin of the registry's catalog declares them when absent. */
   publisherSkills?: readonly string[];
   /** A run on a machine with `tickets.drafts: false` may open its pull request ready, and mark its own pull requests ready (A11-358). */

@@ -11,7 +11,7 @@ const DEPS = {
     gh: { workers: "/srv/ci/workers", leads: "/srv/ci/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "x1", role: "lead" }] },
   })),
   units: parseUnitsDeclaration(JSON.stringify({ units: { prefix: "acme-", boardReportWorkflow: "daily.yml", own: [] } })),
-  projectUnitsDir: null,
+  projectUnitsDir: "",
 };
 
 test("the janitor's service reaches no gh", () => {

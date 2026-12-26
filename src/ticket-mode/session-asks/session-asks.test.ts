@@ -38,7 +38,7 @@ function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   const queuePath = join(directory, "tickets", "queue.json");
   if (queue !== undefined) saveQueue(queuePath, queue);
   const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath, choicePath: join(directory, "choice.json"),
-    pool, now: () => clock.at, version: null, next: () => null });
+    pool, now: () => clock.at, next: () => null });
   const path = afterMergeChecksPath(directory);
   saveChecks(path, file);
   const everyAsk = async (since?: number) => {
@@ -81,7 +81,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 
 /** A queue whose runs wait as `notes` say, by ticket key, with the pull requests `prs` gives. */
 function queueOf(notes: Record<string, WorkingNote>, prs: Record<string, string[]> = {}): Queue {
-  const queued = enqueue(emptyQueue(5), Object.keys(notes).map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+  const queued = enqueue(emptyQueue(5), Object.keys(notes).map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: notes[entry.ticket.key], ...(prs[entry.ticket.key] === undefined ? {} : { review: prs[entry.ticket.key].map((url) => ({ repo: "a11ign/agent-org", url })) }) })) };
 }
 

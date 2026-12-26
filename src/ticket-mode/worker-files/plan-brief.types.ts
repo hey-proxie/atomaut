@@ -9,7 +9,7 @@ import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 
 /** The inputs of the planning brief of one ticket. */
 export type PlanBriefInputs = {
-  ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
+  ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket;
   clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; claims?: readonly HeldClaim[]; replan?: Replan;
   lessons?: readonly RepositoryLessons[];
   replaced?: string;

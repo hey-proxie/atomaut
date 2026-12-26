@@ -7,9 +7,9 @@ import type { Scope } from "./work-gate/vocabulary.ts";
 /** A predicate over a row, as `rowsWithOpenPr` answers one. */
 export type RowPredicate = (row: any) => boolean;
 /** The release runs the org-health tick read, filled in when the read is made. */
-export type ReleaseSeen = { runs?: ReleaseRuns | null };
+export type ReleaseSeen = { runs: ReleaseRuns | null };
 /** The open-offer count the board read gave, filled in when the read is made. */
-export type BoardSeen = { offers?: number | null };
+export type BoardSeen = { offers: number | null };
 /** The inputs of the wait reads made ahead of the decision. */
 export type WaitReadsInput = { prs: any[] | null; otherScopes: Parameters<typeof pullRequestsOfOthers>[0]; openRowsRead: any[] | null; state: CanaryState; };
 /** The home lanes of one tick, as `readGateTick` read them. */

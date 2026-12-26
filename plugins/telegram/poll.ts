@@ -180,7 +180,7 @@ function conflictMessage(status: number, description: string): string {
  * @param cursor the offset the poll asked from
  */
 export function nextCursor(updates: unknown[], cursor: number | undefined): number | undefined {
-  const ids = updates.map((update) => (update as UpdateIdCarrier | null | undefined)?.update_id).filter(Number.isSafeInteger) as number[];
+  const ids = updates.map((update) => (update as UpdateIdCarrier | undefined)?.update_id).filter(Number.isSafeInteger) as number[];
   return ids.length === 0 ? cursor : Math.max(cursor ?? 0, ...ids.map((id) => id + 1));
 }
 

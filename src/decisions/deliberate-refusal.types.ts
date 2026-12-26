@@ -29,7 +29,7 @@ export type VerdictCall = {
   number: number | string;
   repo: string;
   run: RunCommand;
-  author?: string | null;
+  author?: string;
   reads?: DeliberateRefusalReads;
 };
 
@@ -57,9 +57,9 @@ export type GhPull = {
   state?: unknown;
   body?: unknown;
   labels?: unknown;
-  user?: { login?: unknown } | null;
-  head?: { sha?: unknown; ref?: unknown; repo?: { full_name?: unknown } | null } | null;
-  base?: { repo?: { full_name?: unknown } | null } | null;
+  user: { login?: unknown } | null;
+  head: { sha?: unknown; ref?: unknown; repo: { full_name?: unknown } | null } | null;
+  base: { repo: { full_name?: unknown } | null } | null;
 };
 
 /** A label as GitHub wrote it, read only for its name. */

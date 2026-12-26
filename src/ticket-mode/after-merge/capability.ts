@@ -51,7 +51,7 @@ export const runnerWith = (capability: string, runners: readonly CheckRunner[] =
  * @param file the checks file to read
  * @param capability the capability whose ticket is looked for
  */
-const requestFor = (file: ChecksFile, capability: string): string | null | undefined => Object.values(file.checks).find((check) => check.needs?.capability === capability && check.needs.request !== undefined)?.needs?.request;
+const requestFor = (file: ChecksFile, capability: string): string | undefined => Object.values(file.checks).find((check) => check.needs?.capability === capability && check.needs.request !== undefined)?.needs?.request;
 
 /**
  * The file with open check `id` parked on `capability`: it stays open and is given to no verifier run, it carries what the run said it lacked, and it takes the request an earlier check parked on the same capability filed. A check that is
@@ -99,12 +99,12 @@ function isTicketNeeded(check: CheckRecord, runners: readonly CheckRunner[]): bo
 }
 
 /**
- * The file with `request` (the writer run that was queued, or null for none) recorded on every open check parked on `capability`.
+ * The file with `request` (the writer run that was queued) recorded on every open check parked on `capability`.
  * @param file the checks file to change
  * @param capability the capability whose parked checks take the request
- * @param request the writer run queued for it, or null for none
+ * @param request the writer run queued for it
  */
-export function recordCapabilityRequest(file: ChecksFile, capability: string, request: string | null): ChecksFile {
+export function recordCapabilityRequest(file: ChecksFile, capability: string, request: string): ChecksFile {
   const parked = Object.values(file.checks).filter((check) => check.state === "open" && check.needs?.capability === capability && check.needs.request === undefined);
   if (parked.length === 0) return file;
   return { checks: { ...file.checks, ...Object.fromEntries(parked.map((check) => [check.id, { ...check, needs: { ...check.needs!, request } }])) } };

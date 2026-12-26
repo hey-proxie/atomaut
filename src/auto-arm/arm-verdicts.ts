@@ -14,9 +14,9 @@ import type { Armability, ArmabilityInput, DisarmVerdict, MergedReadBack, PrRead
  * one state must not either.
  * @param given what the check reads
  * @param given.labels the pull request's labels
- * @param given.holdReason the reason the hold recorded, `null` when none
+ * @param given.holdReason the reason the hold recorded, left out when none
  */
-export function armabilityOf({ labels, holdReason = null }: ArmabilityInput): Armability {
+export function armabilityOf({ labels, holdReason }: ArmabilityInput): Armability {
   const holders = holdersOf(labels);
   if (holders.length === 0) return { arm: true, reason: "not held" };
   return {
@@ -75,7 +75,7 @@ function holdOffUnarmedReason(): string {
  * alone does not distinguish a merged PR from one somebody shut.
  * @param pr the pull request as read from the API
  */
-function isMerged(pr: MergedReadBack | null | undefined): boolean {
+function isMerged(pr: MergedReadBack | null): boolean {
   if (pr?.merged === true) return true;
   return String(pr?.state ?? "").toUpperCase() === "MERGED";
 }

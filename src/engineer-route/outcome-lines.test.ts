@@ -42,7 +42,7 @@ test("the outcome line reads `route <route> via <via> (<why>)`, and what <why> s
   assert.deepEqual([fell.route, fell.via], ["sonnet/medium", "fallback"]);
   assert.equal(outcomeOf(failed), "route sonnet/medium window 200k via fallback (the API answered HTTP 422)");
   const refused = rig({ triage: JEV, switches: ON });
-  await routeEngineer(rowOf({ body: bodyOf({ acceptance: null }) }), refused.deps);
+  await routeEngineer(rowOf({ body: bodyOf({ acceptance: "" }) }), refused.deps);
   assert.equal(outcomeOf(refused), "route sonnet/high window 200k via refused (it has no Acceptance command)");
   const label = rig({ triage: JEV, switches: ON });
   await routeEngineer(rowOf({ labels: ["tier:haiku"] }), label.deps);

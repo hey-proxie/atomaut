@@ -22,11 +22,12 @@ export type Parking = Readonly<{ tickets?: Ticket[]; queue?: (queue: Queue) => Q
 /** The options of a test ticket: its labels, and the fields it overrides. */
 export type TicketOptions = Readonly<{ labels?: string[]; over?: Partial<Ticket> }>;
 
-/** The options of a test board: its claims, its queue add, and its ticket label. */
+/** The options of a test board: its claims, its queue add, and its ticket label, or none. */
 export type BoardOver = {
   claims?: Map<string, string>;
   add?: (keys: readonly string[]) => Promise<{ queued: number } | { refused: string }>;
-  label?: string | null;
+  label?: string;
+  noLabel?: boolean;
 };
 
 /** A call the board made to queue tickets: their keys and the choice it was given. */

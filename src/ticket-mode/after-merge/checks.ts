@@ -20,10 +20,7 @@ export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[ru
  * The owner a row may print: `owner` unless it is absent or the word "Runner", which older records hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE.
  * @param owner the owner the line names, or null when it names none
  */
-export const namedOwner = (owner: string | null | undefined): string | null => {
-  if ([null, undefined, RUNNER_PREFIX].includes(owner)) return null;
-  return owner ?? null;
-};
+export const namedOwner = (owner: string | null): string | null => (owner === null || owner === RUNNER_PREFIX ? null : owner);
 
 export const emptyChecks = (): ChecksFile => ({ checks: {} });
 

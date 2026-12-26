@@ -135,9 +135,9 @@ async function orderLiaisonWith(converse: Converse, order: LiaisonOrder): Promis
  * @param converse the converse's state
  * @param accepted the message, as `createInbound` minted it
  */
-async function forwardWith(converse: Converse, accepted: Readonly<Record<string, any>>): Promise<{ outcome: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified" | "not-conversation" | "not-accepted"; handoff?: string | null; }> {
-  if (!isAccepted(accepted, converse.chairman)) return { outcome: "not-accepted" };
-  if (accepted.kind !== "message") return { outcome: "not-conversation" };
+async function forwardWith(converse: Converse, accepted: Readonly<Record<string, any>>): Promise<{ outcome: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified" | "not-conversation" | "not-accepted"; handoff: string | null; }> {
+  if (!isAccepted(accepted, converse.chairman)) return { outcome: "not-accepted", handoff: null };
+  if (accepted.kind !== "message") return { outcome: "not-conversation", handoff: null };
   const ack = await tell(converse, ACKNOWLEDGEMENT, inboundRef(accepted));
   const ackAt = new Date(converse.now()).toISOString();
   const { port } = converse;
@@ -334,8 +334,13 @@ export function provenanceText(accepted: Readonly<Record<string, any>>, received
 /**
  * `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): the spoken addendum follows the origin lines and comes before `Received:`, so the
  * chairman's words stay last. With `acknowledges`, the provider already acknowledged it aloud, and the addendum says so instead of asking for a holding line.
+ * @param accepted the message, as `createInbound` minted it
+ * @param receivedAt the time (ms) the message was received at
+ * @param options the note the chairman's text carries (null for none), and whether the provider acknowledged it aloud; none is the same as a null note
  */
-export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, { note = null, acknowledges = false }: ProvenanceOptions = {}): string {
+export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, options?: ProvenanceOptions): string {
+  const note = options?.note ?? null;
+  const acknowledges = options?.acknowledges ?? false;
   return orderText(accepted, spokenPersona({ acknowledges }), { receivedAt, note });
 }
 

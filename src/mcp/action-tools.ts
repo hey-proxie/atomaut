@@ -359,7 +359,7 @@ async function queueTickets(dependencies: ActionDependencies, toolArguments: Arg
 
 /** What the board's `answer` to a queue says it recorded for each key, or null when it says none (an older board): the tool's answer is read from it, never filled in from the request. PURE. */
 function queuedChoices(answer: unknown): readonly QueuedChoice[] | null {
-  const choices = (answer as QueueAnswerChoices | null | undefined)?.choices;
+  const choices = (answer as QueueAnswerChoices | undefined)?.choices;
   return Array.isArray(choices) && choices.length > 0 ? (choices as readonly QueuedChoice[]) : null;
 }
 

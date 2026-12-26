@@ -76,8 +76,7 @@ function escapedCharacter(char: string): string {
  * space), and a `#` or `;` line is a comment, so a commented-out declaration is not one.
  * @param unitText @returns {string[]}
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null unit text is a real input (a unit that cannot be read), and a default parameter covers only undefined
-export function logicalLines(unitText: string | null | undefined): string[] {
+export function logicalLines(unitText: string | null): string[] {
   let pending = "";
   const joined = String(unitText ?? "").split("\n").map((raw) => {
     const line = (pending + raw).trim();

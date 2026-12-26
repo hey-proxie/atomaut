@@ -12,4 +12,7 @@ export type CountedReview = Readonly<{ text: string; tokens: number | null }>;
 export type ReviewRun = { text: string; stdout: string };
 
 /** One line of `codex exec --json`'s output as read: its event type, and its usage when it has one. */
-export type CodexLine = { type?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } | null };
+export type CodexLine = { type?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } };
+
+/** One completed turn's tokens: null when the turn does not say them. */
+export type TurnTokens = { tokens: number | null };

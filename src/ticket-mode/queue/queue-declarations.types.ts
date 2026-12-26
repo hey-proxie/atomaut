@@ -4,7 +4,7 @@ import type { Keywords } from "../ticket-source/source.ts";
 import type { PullDeclared } from "../board-view/pull-declared.types.ts";
 
 /** One merged pull request's body, read: its address, what the body declares of the ticket (null for nothing), and the step its `Part-of:` line names (HEY-353). */
-export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null; partOf?: PlanStep | null }>;
+export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null; partOf?: PlanStep }>;
 
 /** A merged pull request that is only a part of a step: what remains, and that step. */
 export type Part = Readonly<{ remains: string; partOf: PlanStep }>;

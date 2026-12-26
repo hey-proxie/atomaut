@@ -25,7 +25,7 @@ const printed = (pattern: RegExp) => ({ text }: Answer) => pattern.exec(text)?.[
 
 /** The id an answer's recorded `fields` name under `key`. */
 const recorded = (key: string) => ({ fields }: Answer): string | undefined => {
-  const id = (fields as Record<string, unknown> | null | undefined)?.[key];
+  const id = (fields as Record<string, unknown> | undefined)?.[key];
   return typeof id === "string" ? id : undefined;
 };
 

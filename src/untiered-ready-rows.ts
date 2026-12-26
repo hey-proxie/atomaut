@@ -150,8 +150,8 @@ export const untieredSweepKey = (rows: UntieredRow[]): string => [...rows].toSor
  * @param ready this tick's reading
  * @param previous the last tick's, `null` when there is none
  */
-export function untieredOffer(ready: UntieredReady | null | undefined, previous: UntieredMemory | null): UntieredOffer {
-  if (ready === null || ready === undefined || ready.status !== "read") return { rows: null, memory: { count: null } };
+export function untieredOffer(ready: UntieredReady | null, previous: UntieredMemory | null): UntieredOffer {
+  if (ready === null || ready.status !== "read") return { rows: null, memory: { count: null } };
   const isOwed = ready.count > 0 && (previous?.count ?? 0) > 0;
   return { rows: isOwed ? [...ready.rows].toSorted(byTrackerThenNumber) : null, memory: { count: ready.count } };
 }
@@ -160,12 +160,12 @@ const names = (rows: UntieredRow[]): string => rows.slice(0, LISTED_ROWS).map((r
 
 /**
  * The printed lines: the number and the first ten rows, or the reads that made it unknown.
- * @param ready `null`/`undefined` is a read nobody made, which is `unknown` too
+ * @param ready `null` is a read nobody made, which is `unknown` too
  * @returns
  */
-export function untieredLines(ready: UntieredReady | null | undefined): string[] {
+export function untieredLines(ready: UntieredReady | null): string[] {
   const label = `Ready rows with no tier decision (no \`${HAIKU_TIER_LABEL}\` label, no \`Tier: sonnet -- <reason>\` line)`;
-  if (ready === null || ready === undefined) return [`- ${label}: unknown (the trackers were not read)`];
+  if (ready === null) return [`- ${label}: unknown (the trackers were not read)`];
   if (ready.status === "unknown") return [`- ${label}: unknown (could not read ${ready.reads.join("; ")})`];
   const apart = ready.apart.length === 0 ? "" : `; listed apart, not counted (lane:ceo, lane:orchestrator, needs:chairman or hold:*): ${names(ready.apart)}`;
   if (ready.count === 0) return [`- ${label}: 0${apart}`];

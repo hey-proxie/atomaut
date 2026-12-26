@@ -108,9 +108,9 @@ async function startChosenRuns({ context, load, cores, at, short }: ChosenRunsAr
   const { preflight } = short;
   const { starts, unfit } = await chooseRuns({ context, load, cores, at, short });
   recordFitWaits(context, unfit);
-  const isNone = starts.length === 0 && !preflight;
+  const isNone = starts.length === 0 && !preflight?.hold;
   noteFillHolding(context, isNone ? fitHold(unfit) ?? deliberateHold(context.store.get(), { load, cores, now: at }) : (context.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null));
-  const held = preflight === undefined ? await preflightOfStarts(context, starts) : preflight;
+  const held = preflight === undefined ? await preflightOfStarts(context, starts) : preflight.hold;
   if (!isNone) noteFillHolding(context, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(context, isNone ? fitHold(unfit) ?? whyNothingStarts(context.store.get(), { load, cores, now: at }) : (held === null ? null : `${held}, so no ticket run starts`));
   await openStarts(context, starts, held);

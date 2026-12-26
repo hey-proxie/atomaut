@@ -6,10 +6,10 @@ import type { PrOwner } from "./pr-owner-ladder.types.ts";
 export type VerdictFound = { verdict: string | null; by: string | null; byIsAuthor: boolean | null; };
 
 /** The inputs of `verdictOrder`: the pull request, what the verdict door found, the review heads, the required checks and the trust. */
-export type VerdictOrderInput = { pr: any; found: VerdictFound; heads: ReviewHeads; required?: string[] | null; trust?: ReviewTrust; };
+export type VerdictOrderInput = { pr: any; found: VerdictFound; heads: ReviewHeads; required: string[] | null; trust?: ReviewTrust; };
 
 /** The arguments of `settledVerdictOrder`, in order: the pull request, the verdict found, the review heads, the required checks and the trust. */
-export type SettledVerdictArguments = [pr: any, found: VerdictFound, heads: ReviewHeads, required?: string[] | null, trust?: ReviewTrust];
+export type SettledVerdictArguments = [pr: any, found: VerdictFound, heads: ReviewHeads, required: string[] | null, trust?: ReviewTrust];
 
 /** The inputs of `unreviewedConvincedOrder`: the pull request, what the verdict door found, the review heads and the trust. */
 export type UnreviewedInput = { pr: any; found: VerdictFound; heads: ReviewHeads; trust?: ReviewTrust; };

@@ -26,9 +26,9 @@ export function useFilters(goal: string): FilterState {
 }
 
 function chooseItem(menu: Menu, itemId: string, { labels, plan, priorities }: FilterMemories): void {
-  const group = groupOfMenu(menu.id);
-  if (group !== undefined) {
-    if (itemId === ALL_ITEM) labels.replace(clearedRow(labels.values, group));
+  const label = groupOfMenu(menu.id);
+  if (label !== undefined) {
+    if (itemId === ALL_ITEM) labels.replace(clearedRow(labels.values, label.group));
     else labels.toggle(itemId);
   }
   else if (menu.id === "plan") plan.replace(new Set(itemId === ALL_ITEM ? [] : [itemId]));

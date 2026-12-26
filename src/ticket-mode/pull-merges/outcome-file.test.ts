@@ -105,7 +105,7 @@ test("HEY-171: the rewritten file reads exact through checkOutcome, and its kind
 
 test("HEY-171: settledPulls says nothing for a run with no pull request, an open one or an unread commit, and lists the merged and the closed otherwise", () => {
   const entry = { pullStates: { [pullUrl(1)]: "merged", [pullUrl(2)]: "closed" }, outcome: { kind: "ready-pr", prs: [{ repo: "r", url: pullUrl(1) }, { repo: "r", url: pullUrl(2) }] } } as unknown as Entry;
-  const merged = (commit?: string | null): RunEvent => ({ kind: "merged", url: pullUrl(1), at: 1, ...(commit === undefined ? {} : { commit, mergedAt: MERGED_AT }) });
+  const merged = (commit: string | "unread" | null = "unread"): RunEvent => ({ kind: "merged", url: pullUrl(1), at: 1, ...(commit === "unread" ? {} : { commit, mergedAt: MERGED_AT }) });
   assert.equal(settledPulls({ ...entry, outcome: { kind: "checked", reason: "x" } } as unknown as Entry, [merged(COMMIT)], new Map()), null, "no pull request");
   const closeUnread = new Map([[pullUrl(2), null]]);
   assert.equal(settledPulls(entry, [merged()], closeUnread), null, "the commit is unread");

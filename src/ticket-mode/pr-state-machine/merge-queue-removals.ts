@@ -76,7 +76,6 @@ export const removedNote = (count: number, jobs: readonly string[], trouble?: st
  * @param read.verdictAtHead the newest verdict at the head
  * @param read.reviewDecision the code host's review decision for the pull request
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null review decision reads as approved too, which a destructuring default (for undefined only) would not do
 export const isApprovedAtHead = ({ approvedAtHead: approved, verdictAtHead, reviewDecision }: QueuePull["read"]): boolean =>
   (approved || verdictAtHead === "approved") && verdictAtHead !== "changes-requested" && (reviewDecision ?? "approved") === "approved";
 

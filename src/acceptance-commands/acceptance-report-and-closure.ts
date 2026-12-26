@@ -85,13 +85,13 @@ function doesDuplicateTheTsJob(command: string) {
 /**
  * Refutation is optional, so its absence means there is nothing more to run, never a failure. A duplicate of either fails like a missing one, since an ambiguous body is not one to guess at.
  * `handRun` and `handRunEvidence` are read from the body and never taken from `dependencies`: a caller that could pass them could report a run as evidenced by text no body carries.
- * @param body the pull request's body text, or null or undefined when it was not read
+ * @param body the pull request's body text, or null when it was not read
  * @param run runs one acceptance command and returns its exit code; it is never asked to interpret one
  * @param dependencies forwarded to `classifyCommand`
  * @param dependencies.commandExists whether a token is an executable, defaulting to the real `$PATH` check
  * @param dependencies.capabilities the job's capabilities, defaulting to `jobCapabilities(body)`
  */
-export function acceptanceReport(body: string | null | undefined, run: CommandRunner, dependencies: ReportDependencies = {}): SectionReport {
+export function acceptanceReport(body: string | null, run: CommandRunner, dependencies: ReportDependencies = {}): SectionReport {
   const resolvedDependencies = resolvedDependenciesOf(body, dependencies);
   const section = extractAcceptanceSection(body);
   if (section.kind === "missing" || section.kind === "duplicate") return acceptanceSectionProblem(section);
@@ -104,8 +104,8 @@ export function acceptanceReport(body: string | null | undefined, run: CommandRu
   return { ok: acceptance.ok && refuted.ok, lines };
 }
 
-function resolvedDependenciesOf(body: string | null | undefined, dependencies: ReportDependencies) {
-  return { capabilities: jobCapabilities(body), ...dependencies, handRun: handRunDeclaration(body), handRunEvidence: handRunEvidence(body) };
+function resolvedDependenciesOf(body: string | null, dependencies: ReportDependencies) {
+  return { capabilities: jobCapabilities(body), ...dependencies, handRun: handRunDeclaration(body) ?? undefined, handRunEvidence: handRunEvidence(body) ?? undefined };
 }
 
 function acceptanceSectionProblem(section: MissingOrDuplicateSection): SectionReport {
@@ -113,7 +113,7 @@ function acceptanceSectionProblem(section: MissingOrDuplicateSection): SectionRe
   return { ok: false, lines: [duplicateSectionLine("ACCEPTANCE", section)] };
 }
 
-function historyWarningOf(body: string | null | undefined, section: Section, refutation: Section): string[] {
+function historyWarningOf(body: string | null, section: Section, refutation: Section): string[] {
   if (!hasFullHistoryDeclaration(body)) return [];
   const allCommands = [
     ...(section.kind === "commands" ? section.commands : []),
@@ -277,9 +277,9 @@ function duplicateSectionLine(prefix: "ACCEPTANCE" | "REFUTATION", section: Sect
 
 /**
  * A guard can only be shown to bite by a command whose success is a non-zero exit, so a refusal demonstration is read that way. It is optional, unlike `Acceptance:`, since most PRs never refuse anything.
- * @param body the pull request's body text, or null or undefined when it was not read
+ * @param body the pull request's body text, or null when it was not read
  */
-export function extractRefutationSection(body: string | null | undefined): Section {
+export function extractRefutationSection(body: string | null): Section {
   return extractSection("Refutation", body);
 }
 

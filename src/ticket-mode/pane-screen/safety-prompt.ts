@@ -60,7 +60,6 @@ const BOX_LINES = 12;
  * The sentence the card shows for a trust prompt (A11-468). PURE.
  * @param directory the directory the dialog names, or null when it names none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null directory must read as "a directory", which a default parameter does not give
 export const trustSentence = (directory: string | null): string => `Claude Code is asking to trust ${directory ?? "a directory"}: answer it in the terminal`;
 
 /**

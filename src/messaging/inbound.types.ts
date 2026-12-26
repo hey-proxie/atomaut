@@ -22,6 +22,7 @@ export type Facts = {
   updateId: number | null; userId: number | null; chatId: number | null; chatType: string | null; kind: string | null;
   length: number | null; sha256: string | null;
   /** The provider's declared identity, on an `InboundEvent`'s line only. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the provider's declared sender is null when the update names none (inbound.ts:220), and the ledger lines that are not an InboundEvent's leave the key out (inbound.ts:208), a fact of its own
   from?: string | null;
 };
 

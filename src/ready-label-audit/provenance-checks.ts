@@ -155,7 +155,7 @@ function unrecoverableSection(unrecoverable: ProvenanceVerdict[]): string {
  * This is a second reading of `attributionFor`'s first clause, kept on purpose: its verdict spells both `undeclared` sub-cases with one word, and the repair differs between them. A test runs the two over the same fixtures so they cannot drift.
  * @param pr the closing pull request, when one was read
  */
-function labellablePr(pr?: ClosingPr | null) {
+function labellablePr(pr: ClosingPr | null) {
   return pr && pr.merged ? pr : null;
 }
 

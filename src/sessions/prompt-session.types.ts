@@ -39,7 +39,7 @@ export type PromptOrder = {
 /** What typingRefusal reads. */
 export type TypingRefusalInput = { label: string; agents: PromptOrder["agents"]; typedLive: boolean; allowance: AllowanceRead; };
 /** What queueOrLose takes. */
-export type QueueOrderInput = { label: string; text: string; why: string; agents: RosterListing; path: string; stance?: Stance; sender?: string | null; };
+export type QueueOrderInput = { label: string; text: string; why: string; agents: RosterListing; path: string; stance?: Stance; sender: string | null; };
 /** What appendOrder takes. */
 export type AppendOrderInput = { label: string; text: string; why: string; agents: RosterListing; path: string; stance: Stance; sender: string | null; fyi?: boolean; };
 /** The result of queueing an order: the entry it made, or the exit code of a refusal already printed. */

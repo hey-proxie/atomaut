@@ -1,10 +1,11 @@
+import type { NewestRun } from "../ci/newest-check-run.types.ts";
 import type { GitRunner } from "./index.types.ts";
 
 /** One check run on a PR's head: its name, its conclusion, and when it ran. */
-export type CheckRun = { name?: string, conclusion?: string | null, completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null };
+export type CheckRun = { name?: string, conclusion?: string, completedAt?: string, startedAt?: string, detailsUrl?: string };
 
 /** An open PR as this check reads it: its head commit, its auto-merge request, its check runs, and whether it is a draft. */
-export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: { enabledAt: string } | null, statusCheckRollup?: CheckRun[], isDraft?: boolean };
+export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest: { enabledAt: string } | null, statusCheckRollup: CheckRun[] | null, isDraft?: boolean };
 
 /** A PR named by a check, with the reason it was named. */
 export type PrFinding = { number: number; reason: string; };
@@ -42,7 +43,7 @@ export type PrCheckInput = { pr: QueuedPr; now: number; runGit: GitRunner; };
 export type ArmedPrCheckInput = ArmedPr & { now: number; runGit: GitRunner; };
 
 /** The inputs of the superseding-gate verdict: whether armed, and the check runs on the head. */
-export type GateRunsInput = { armed: boolean; runs: CheckRun[] | null | undefined; };
+export type GateRunsInput = { armed: boolean; runs: CheckRun[] | null; };
 
 /** The verdict of a superseding-gate check: its code, and the reason in words. */
 export type SupersedingGateVerdict = { code: "NOT_ARMED" | "NO_GATE" | "RUNNING" | "GREEN" | "RED" | "UNORDERED" | "SUPERSEDED"; reason: string; };
@@ -54,10 +55,10 @@ export type FailedGateVerdict = { code: "RED" | "UNORDERED" | "SUPERSEDED"; reas
 export type SupersessionVerdict = { code: "UNORDERED" | "SUPERSEDED"; reason: string; };
 
 /** The inputs of judging a failed gate: its check runs, the newest of them, and its conclusion. */
-export type FailedGateInput = { runs: CheckRun[] | null | undefined; newest: CheckRun; conclusion: string; };
+export type FailedGateInput = { runs: CheckRun[] | null; newest: NewestRun; conclusion: string; };
 
 /** The inputs of ordering two gates: the newest run, the one that succeeded, and the newest conclusion. */
-export type SupersessionInput = { newest: CheckRun; succeeded: CheckRun; conclusion: string; };
+export type SupersessionInput = { newest: NewestRun; succeeded: CheckRun; conclusion: string; };
 
 /** The inputs of the stalled verdict: the PR's armed state and gate conclusion, whether it conflicts, and how long it has been armed. */
 export type StalledInput = {

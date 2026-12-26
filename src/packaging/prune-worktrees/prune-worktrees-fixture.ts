@@ -130,7 +130,7 @@ export function plantRecord(checkout: string, file: string) {
 export function buildStandingFixture() {
   const fixture = buildHeldFixture();
   const repository = repositoryAt(fixture.root);
-  const standing = repository.addTree("wt-standing", { branch: null });
+  const standing = repository.addTree("wt-standing", { detached: true });
   const standingTip = committedIn(repository, standing, { file: "policy.txt", content: "work done in a standing tree\n" });
   repository.mergeIntoMain(standingTip);
   stampWorktree(standing, "ceo");

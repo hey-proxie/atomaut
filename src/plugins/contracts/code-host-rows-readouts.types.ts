@@ -76,7 +76,7 @@ export interface RowsReadouts {
    * @param request.perPage how many runs to list
    * @param request.run the `run` that makes the read
    */
-  scheduledRunsOf(request: { repo: string; workflow: string; perPage: number; run: RowsRun }): { id: number; event: string; created_at: string; conclusion?: string | null; status?: string | null }[] | undefined;
+  scheduledRunsOf(request: { repo: string; workflow: string; perPage: number; run: RowsRun }): { id: number; event: string; created_at: string; conclusion: string | null; status: string | null }[] | undefined;
   /**
    * The bodies of the comments of row `issue` of `repo`, every page, from `since` (ISO) on when it names one. THROWS when the read is refused or an answer is not a list of pages.
    *

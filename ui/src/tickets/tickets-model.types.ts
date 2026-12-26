@@ -67,3 +67,6 @@ export type KeyedTicket = Readonly<{ key: string }>;
 
 /** The plan-first tick a test gives a batch: whether Plan first is ticked. */
 export type PlanFirstChoice = Readonly<{ planFirst: boolean }>;
+
+/** The label group a label menu was made from: `group` is null for the labels in no group. */
+export type MenuGroup = { group: string | null };

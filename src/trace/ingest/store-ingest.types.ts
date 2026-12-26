@@ -46,7 +46,7 @@ export type DeferralLogRead = { file: string; entry: FileState | undefined; now:
 export type DeferralStateReading = { entry: FileState | undefined; stat: { mtimeMs: number; }; bytes: Buffer; start: number; consumed: number; now: number; };
 
 /** The inputs of an ingest run: the roots, the wake ledger and the store. */
-export type IngestRun = { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; index: TraceIndex; state: IngestState; coldStart?: string | null; now?: number; };
+export type IngestRun = { root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; index: TraceIndex; state: IngestState; coldStart: string | null; now?: number; };
 
 /** The roots of the transcripts an ingest looks at, and the earliest modification time read. */
 export type TranscriptRoots = { root: string; codexRoot: string | null; since: number; };
@@ -70,7 +70,7 @@ export type TranscriptReading = TranscriptSink & { sources: (FoundTranscript & {
 export type TranscriptRead = { file: string; kind: "claude" | "codex"; stat: { size: number; mtimeMs: number; }; entry: FileState | undefined; ledger: LedgerEntry[]; rowRepo: string; now: number; };
 
 /** The inputs of one read of a transcript from a byte, with its carry. */
-export type TranscriptReadFrom = { file: string; kind: "claude" | "codex"; size: number; start: number; carry: Carry | null; ledger: LedgerEntry[]; rowRepo: string; now: number; meter: ByteMeter; };
+export type TranscriptReadFrom = { file: string; kind: "claude" | "codex"; size: number; start: number; carry?: Carry; ledger: LedgerEntry[]; rowRepo: string; now: number; meter: ByteMeter; };
 
 /** The parser of a transcript's text: the reader of one session kind. */
 export type TranscriptReader = (input: Parameters<typeof eventsOfTranscript>[0]) => ReturnType<typeof eventsOfTranscript>;
@@ -79,7 +79,7 @@ export type TranscriptReader = (input: Parameters<typeof eventsOfTranscript>[0])
 export type TranscriptPass = { bytes: Buffer; start: number; result: ReturnType<typeof eventsOfTranscript>; };
 
 /** The plan of a read, the state it was made from, and the reader of a pass from a byte. */
-export type TranscriptPassPlan = { plan: ReturnType<typeof planRead>; entry: FileState | undefined; readFrom: (start: number, carry: Carry | null) => TranscriptPass; };
+export type TranscriptPassPlan = { plan: ReturnType<typeof planRead>; entry: FileState | undefined; readFrom: (start: number, carry?: Carry) => TranscriptPass; };
 
 /** The state a transcript is left in once a pass has read it. */
 export type TranscriptStateReading = { entry: FileState | undefined; stat: { size: number; mtimeMs: number; }; now: number; result: TranscriptPass["result"]; bytes: Buffer; start: number; };

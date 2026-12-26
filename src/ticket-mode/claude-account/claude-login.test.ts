@@ -24,7 +24,7 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/claude-login/${name}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const queued = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }), paused: false });
+const queued = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }), paused: false });
 
 test("HEY-120: a pane showing the login-expired text is classified login-expired, and an idle prompt is not", () => {
   assert.equal(paneLoginState(fixture("login-expired.pane.txt")), "login-expired");

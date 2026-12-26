@@ -7,7 +7,7 @@ export const HOST_OK = { compressedMb: 2000, inactiveMb: 3000, freeMb: 180, page
   load: 2, gitProcesses: 3, worktrees: 12, topConsumers: null };
 export const pr = (over = {}) => ({
   number: 1, headRefName: "pm/x", headRefOid: "a".repeat(40), mergeStateStatus: "BLOCKED",
-  armed: true, updatedAt: "2026-09-09T07:55:00Z", redChecks: [], ...over,
+  armed: true, queue: null, draft: null, updatedAt: "2026-09-09T07:55:00Z", redChecks: [], ...over,
 });
 
 /**

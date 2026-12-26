@@ -25,8 +25,8 @@ export const RECOVERY_WINDOW_MS = 86_400_000;
  * @param error the error the run crashed on
  */
 export function causeCodeOf(error: unknown): string | undefined {
-  const cause = (error as CauseOf | null | undefined)?.cause;
-  const code = (cause as CodeOf | null | undefined)?.code;
+  const cause = (error as CauseOf | undefined)?.cause;
+  const code = (cause as CodeOf | undefined)?.code;
   return typeof code === "string" ? code : undefined;
 }
 

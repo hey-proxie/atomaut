@@ -4,6 +4,10 @@ import type { AsyncGh } from "../index.types.ts";
 /** What the jobs of a run are asked of: the `repository`, the `settled` runs (id to the attempt held) whose jobs are not asked for, and the `gh` that asks. */
 export type JobSource = { repository: string; settled: ReadonlyMap<number, number>; gh: AsyncGh };
 
+/** One page's outcome: the whole list, a list that cannot be completed, or more pages to read. */
+export type PageStep = { kind: "whole"; found: any[] } | { kind: "stuck" } | { kind: "more" };
+
+
 /** What {@link readBranchCi} is asked besides the repository and the branch: the runs whose jobs are not asked for, and the runner the calls go through. */
 export type BranchCiReads = { settled: ReadonlyMap<number, number>; run: AsyncGh };
 

@@ -11,4 +11,4 @@ export type FeedbackRead = PullFeedback & { feedbackAt: number };
 export type Said = Readonly<{ author: string; at: number }>;
 
 /** What a test reads back from the feedback of a seeded pull request: the time of the newest feedback and its authors. */
-export type FilteredRead = { feedbackAt: number | null | undefined; authors: readonly string[] | undefined };
+export type FilteredRead = { feedbackAt: number | null; authors: readonly string[] | undefined };

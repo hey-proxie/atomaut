@@ -14,7 +14,7 @@ export type BoardLookup = () => Board | null;
 /** The memory and the seams an escalation is made with; each is optional and has its own default. */
 export type EscalationMemory = {
   log?: LineWriter; escalated?: Set<string>; record?: EscalationRecorder; unavailable?: UnavailableReader;
-  repoOf?: RepositoryLookup; ask?: Asker | null; boardOf?: BoardLookup;
+  repoOf?: RepositoryLookup; ask?: Asker; boardOf?: BoardLookup;
 };
 
 /** The options of `escalateStuck`: the seam `gh` is run through, and the memory the escalations are made with. */

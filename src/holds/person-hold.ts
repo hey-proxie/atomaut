@@ -30,7 +30,6 @@ export function personHoldOf({ events, head, own }: PersonHoldInput): PersonHold
 const HOW_WORDS: Readonly<Record<PersonHold["how"], string>> = { draft: "made a draft", dequeue: "taken out of the merge queue" };
 
 /** PURE. The line a run's card shows while a person holds its pull request: who (`by`), what they did (`how`) and when (`at`, the time of day in UTC), and what ends it. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- by may be null, which a destructuring default does not cover
 export function personHoldLine({ by, how, at }: PersonHold): string {
   return `Held by ${by ?? "a person GitHub does not name"} (${HOW_WORDS[how]} at ${at.slice(11, 16)} UTC): the board leaves it until a person marks it ready or a new commit is reviewed`;
 }

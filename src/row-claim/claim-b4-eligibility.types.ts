@@ -37,7 +37,7 @@ export type B4Ask = {
 };
 
 /** The closes of a listed pull request: the rows it says it closes, as a list, or a bare number in the hand-run fixtures. */
-export type PrClosesReading = { closes?: number[] | number | null; };
+export type PrClosesReading = { closes?: number[] | number; };
 
 /** The arguments of the B4 open pull request overlap: the reads it is asked with, and the holders it is limited to. */
 export type OpenPrOverlapOptions = { ask: B4Ask; only?: ReadonlySet<number>; };

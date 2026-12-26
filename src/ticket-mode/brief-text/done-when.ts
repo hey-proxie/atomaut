@@ -74,7 +74,7 @@ const isContinuingBullet = (text: string): boolean => /^\s/.test(text) && text.t
  * says `None.`, an empty one, a missing one and a ticket with no Done-when give none. The Before-merge lines are not read: they are merge conditions, which a merged pull request met. PURE.
  * @param description the ticket's description, as the tracker stores it
  */
-export function afterMergeLines(description: string | null | undefined): AfterMergeLine[] {
+export function afterMergeLines(description: string | undefined): AfterMergeLine[] {
   const section = doneWhenOf(description);
   if (section === null) return [];
   const lines = section.split("\n");
@@ -116,7 +116,7 @@ function placeAtHead(line: string): string | undefined {
  * The ticket's `## Done-when` section, its heading included, or null when the description has none (or is empty).
  * @param description the ticket's description, as the tracker stores it
  */
-export function doneWhenOf(description: string | null | undefined): string | null {
+export function doneWhenOf(description: string | undefined): string | null {
   return sectionOf(description, DONE_WHEN);
 }
 
@@ -124,7 +124,7 @@ export function doneWhenOf(description: string | null | undefined): string | nul
  * What the ticket's `description` asks of a pull request, as the reviewer is sent it: its `## Done-when` section, then its `## Acceptance` (or `## Acceptance criteria`) section, each whole with its heading, or null when it has neither.
  * A ticket with only `## Acceptance` would give its reviewer no contract, so there would be no line to compare a declared gap with. PURE.
  */
-export function contractOf(description: string | null | undefined): string | null {
+export function contractOf(description: string | undefined): string | null {
   const sections = [DONE_WHEN, ACCEPTANCE].map((heading) => sectionOf(description, heading)).filter((section) => section !== null);
   return sections.length === 0 ? null : sections.join("\n\n");
 }
@@ -133,7 +133,7 @@ export function contractOf(description: string | null | undefined): string | nul
  * The first section of `description` under a line `heading` matches, that line included, up to the next level-2 heading, or null when there is none. PURE.
  * The reviewer cannot read linear, so a section is quoted whole, its `###` parts included. The pool holds each run's ticket as the tracker stores it, so the section is taken from that description.
  */
-function sectionOf(description: string | null | undefined, heading: RegExp): string | null {
+function sectionOf(description: string | undefined, heading: RegExp): string | null {
   if (!description) return null;
   const lines = description.split("\n");
   const from = lines.findIndex((line) => heading.test(line.trimEnd()));

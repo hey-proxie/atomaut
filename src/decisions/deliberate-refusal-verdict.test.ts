@@ -20,7 +20,7 @@ const whyOf = (verdict: ReturnType<typeof deliberateRefusalVerdict>): string => 
 
 function host(fact: HostFacts = {}) {
   const pullFacts = { author: AGENT, state: "open", headSha: HEAD, headRef: "agent/a-row-1501", headRepo: REPO, baseRepo: REPO, labels: [] as string[],
-    body: "Closes #1", tip: HEAD as string | null, resolved: [1] as number[] | null, pull: "ok", ...fact };
+    body: "Closes #1", tip: HEAD as string | "unreadable", resolved: [1] as number[] | "unreadable", pull: "ok", ...fact };
   const asked: string[][] = [];
   const run = (arguments_: string[]): string => {
     asked.push(arguments_);
@@ -31,11 +31,11 @@ function host(fact: HostFacts = {}) {
         head: { sha: pullFacts.headSha, ref: pullFacts.headRef, repo: { full_name: pullFacts.headRepo } }, base: { repo: { full_name: pullFacts.baseRepo } } });
     }
     if (path === `repos/${REPO}/git/ref/heads/${pullFacts.headRef}`) {
-      if (pullFacts.tip === null) throw new Error("HTTP 404");
+      if (pullFacts.tip === "unreadable") throw new Error("HTTP 404");
       return JSON.stringify({ object: { sha: pullFacts.tip } });
     }
     if (arguments_.some((argument) => argument.includes("closingIssuesReferences"))) {
-      if (pullFacts.resolved === null) throw new Error("HTTP 502");
+      if (pullFacts.resolved === "unreadable") throw new Error("HTTP 502");
       return JSON.stringify({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: pullFacts.resolved.map((number) => (
         { number, title: "a row", repository: { nameWithOwner: REPO }, labels: { nodes: [] } })) } } } } });
     }
@@ -72,7 +72,7 @@ test("#1501: a `Closes` GitHub will not honour -- declared #1, resolved none -- 
 });
 
 test("#1501: a read that failed is CANNOT-ASK, never clear -- the pull, the branch tip, and GitHub's closing references", () => {
-  for (const fact of [{ pull: "unreadable" }, { tip: null }, { resolved: null }] as HostFacts[]) {
+  for (const fact of [{ pull: "unreadable" }, { tip: "unreadable" }, { resolved: "unreadable" }] as HostFacts[]) {
     const out = host(fact).verdict();
     assert.equal(out.kind, "cannot-ask", `${JSON.stringify(fact)} -> ${JSON.stringify(out)}`);
   }

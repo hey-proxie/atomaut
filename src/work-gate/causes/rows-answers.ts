@@ -22,7 +22,6 @@ export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../
  */
 const reasonOf = (error: unknown): string => {
   const failure = error as GhFailureFields | null;
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a captured stderr that is null must read as empty text, and a default parameter only covers undefined.
   const lines = [failure?.stderr, failure?.message ?? error].flatMap((text) => String(text ?? "").split("\n")).map((line) => line.trim()).filter(Boolean);
   return (lines.find((line) => !line.startsWith("Command failed:")) ?? lines[0] ?? "no message").slice(0, REFUSAL_REASON_CHARS);
 };

@@ -5,7 +5,7 @@ export type Agent = { label: string, status: string };
 /**
  * A `gh pr list --json` object, as `readPrs` returns it, plus `checksPending`, which THE GATE derives: the rollup is read only where `stillRunning` and `newestPerName` live, so this leaf neither re-decides what a running check is nor reads a rollup unnarrowed.
  */
-export type IdlePr = { number?: number, repoKey?: string, reviewDecision?: string | null, labels?: ({ name?: string } | string)[], checksPending?: boolean, failingChecks?: string[] };
+export type IdlePr = { number?: number, repoKey?: string, reviewDecision: string | null, labels?: ({ name?: string } | string)[], checksPending?: boolean, failingChecks?: string[] };
 /** A pull request of the holder's own that is red, with the names of its failing checks. */
 export type RedPr = { number?: number, repoKey?: string, checks: string[] };
 /** What an idle holder's reading says: unknown, not idle, waiting on a named field, watching the clock, or stalled. */
@@ -15,7 +15,7 @@ export type WaitField = { on: "row" | "pr"; spelling: string; };
 /** The facts an idle holder's reading is taken from: its session, its row's waits, its pull requests, whether it built, and its declaration. */
 export type IdleClaimantFacts = { session: string | null; waitKinds?: string[]; prs?: IdlePr[]; built?: boolean; declared?: DeclarationReading; };
 /** The clock and listing an idle holder's reading is taken against: the time, the whole-org listing, and the start of the idle run. */
-export type IdleClaimantClock = { now: number; agents?: Agent[] | null; idleSince?: number | null; };
+export type IdleClaimantClock = { now: number; agents: Agent[] | null; idleSince: number | null; };
 /** The inputs of the waiting reading: the holder's facts, the listing, and whether inferred pull request kinds are ignored. */
 export type WaitingInput = { facts: { waitKinds?: string[]; prs?: IdlePr[] }; agents: Agent[]; ignoreInferred: boolean; };
 /** The facts the idle period that applies to a holder is read from. */
@@ -35,7 +35,7 @@ export type RedCheckNudgeGiven = { row: number; branch: string | null; idleMinut
 /** A row's claim stamp: when the claim was made, and whose account made it. */
 export type ClaimStamp = { at: number; author: string | null; };
 /** A row comment as the verified-close reading reads it: its link, its id, its body, when it was written, and who wrote it. */
-export type CommentOfRow = { url?: string; id?: string; body: string; createdAt: string; author?: { login?: string } | null; };
+export type CommentOfRow = { url?: string; id?: string; body: string; createdAt: string; author: { login?: string } | null; };
 /** The clock a reading is taken at, in epoch ms. */
 export type ClockAt = { now: number; };
 /** The inputs of the idle clock: the holder's facts, the clock and listing, and whether the declaration regime is on. */

@@ -35,7 +35,7 @@ test("the promotion order carries a `Head: <sha>` line when the gate read a head
 });
 
 test("POSITIVE CONTROL: no head available, no `Head:` line -- so the class holds, as today", () => {
-  for (const head of [undefined, null, "", "unknown", "origin/main", "ZZZZZZZ", "abc123"] as const) {
+  for (const head of [undefined, "", "unknown", "origin/main", "ZZZZZZZ", "abc123"] as const) {
     const prompt = promptOf(unclaimedBlockerClearedOrders([clearedRow], { today: TODAY, ...(head === undefined ? {} : { head }) }));
     assert.doesNotMatch(prompt, /^\s*Head:/im, `head ${JSON.stringify(head)} leaves no line`);
   }

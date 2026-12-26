@@ -73,11 +73,15 @@ const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last comple
  * A newest tag whose age could not be read (`newestCutAt: null`) makes a difference unknown: never a signal on a guess, never agreement.
  * @param runners the facts read from each runner
  * @param over the tags and the newest tag's cut time, replacing the defaults
- * @param over.tags the release tags the checkout lists, or null when unreadable
- * @param over.newestCutAt when the newest tag was cut, in milliseconds, or null when unknown
+ * @param over.tags the release tags the checkout lists
+ * @param over.tagsUnread true when the checkout's tags could not be read
+ * @param over.newestCutAt when the newest tag was cut, in milliseconds
+ * @param over.ageUnknown true when the newest tag's age could not be read
  */
-const read = (runners: Fact[], over: AgreementOverrides = {}) =>
-  agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...over });
+const read = (runners: Fact[], over: AgreementOverrides = {}) => {
+  const { ageUnknown = false, tagsUnread = false, ...rest } = over;
+  return agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...rest, ...(tagsUnread ? { tags: null } : {}), ...(ageUnknown ? { newestCutAt: null } : {}) });
+};
 
 function withCodeHost(host: CodeHost, check: TestBody): void {
   const restore = installCodeHost(host);
@@ -93,9 +97,9 @@ function installCodeHost(host: CodeHost): Restore {
   return forgetActivation;
 }
 
-function assertUnreadableTags(tags: string[] | null): void {
-  const unreadable = read([tool("v0.22.0"), ci("v0.22.0")], { tags });
-  assert.notEqual(unreadable.unreadable, null, `tags ${JSON.stringify(tags)}`);
+function assertUnreadableTags(given: AgreementOverrides): void {
+  const unreadable = read([tool("v0.22.0"), ci("v0.22.0")], given);
+  assert.notEqual(unreadable.unreadable, null, `tags ${JSON.stringify(given)}`);
   assert.deepEqual(unreadable.readings.map((r) => r.verdict), ["unread", "unread"], "no newest tag to compare to is not agreement");
   assert.match(agreementReport(unreadable, NOW), /UNREADABLE/);
 }
@@ -163,13 +167,13 @@ test("(5) a CI run that names no version is UNKNOWN, a tag list with no stable t
   assert.match(unnamed.readings[0].detail, /UNKNOWN/);
   assert.deepEqual(unnamed.signals, []);
 
-  for (const tags of [["v0.22.0-rc.1", "latest", "0.22.0"], [], null]) assertUnreadableTags(tags);
+  for (const given of [{ tags: ["v0.22.0-rc.1", "latest", "0.22.0"] }, { tags: [] }, { tagsUnread: true }]) assertUnreadableTags(given);
 
   const unread = read([{ kind: "worktree", runner: "/w/denied", unreadable: "EACCES: permission denied" }, tool("v0.22.0")]);
   assert.equal(unread.readings[0].verdict, "unread");
   assert.match(agreementReport(unread, NOW), /\/w\/denied.*UNREAD.*EACCES/);
 
-  const ageless = read([tool("v0.21.3")], { newestCutAt: null });
+  const ageless = read([tool("v0.21.3")], { ageUnknown: true });
   assert.equal(ageless.readings[0].verdict, "unknown");
   assert.deepEqual(ageless.signals, []);
   const detached = read([tool(null, { commit: "abc1234" })]);

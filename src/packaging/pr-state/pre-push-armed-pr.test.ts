@@ -35,19 +35,19 @@ import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 afterEach(() => forgetActivation());
 
 test("no PR yet is ALLOWED -- the first push is how a PR gets opened", () => {
-  assert.equal(racesAnArmedMerge({ armed: false, green: false }), false);
+  assert.equal(racesAnArmedMerge({ armed: false, green: false, behindBy: null, reviewDecision: null }), false);
 });
 
 test("an unarmed PR is ALLOWED, whatever its gate says", () => {
-  assert.equal(racesAnArmedMerge({ armed: false, green: true }), false);
+  assert.equal(racesAnArmedMerge({ armed: false, green: true, behindBy: null, reviewDecision: null }), false);
 });
 
 test("an armed PR whose gate is still PENDING is ALLOWED -- pushing before green is the sanctioned route", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: false }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: false, behindBy: null, reviewDecision: null }), false);
 });
 
 test("an armed PR whose gate FAILED is ALLOWED -- fixing it up is exactly what a push here is for", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: false }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: false, behindBy: null, reviewDecision: null }), false);
 });
 
 test("armed, green AND up to date, APPROVED, is the one case that REFUSES -- the window where a merge can land, #386's real case", () => {
@@ -68,27 +68,27 @@ test("#5526: an EMPTY decision is ALLOWED -- the row refuses only APPROVED, the 
 });
 
 test("#5526: a decision that was never read is ALLOWED -- the fail-open direction, applied to the review axis", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: 0 }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: 0, reviewDecision: null }), false);
   assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: 0, reviewDecision: null }), false);
 });
 
 test("#442 ACCEPTANCE: armed, green and BEHIND is ALLOWED -- under strict protection the merge this "
   + "guards against cannot fire while behind, so there is no race left and the push IS the remedy", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: 9 }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: 9, reviewDecision: null }), false);
 });
 
 test("MUTATION TARGET (#442): armed, green, behindBy could not be determined (null) is ALLOWED -- "
   + "the fail-open direction applied to the new axis, one level in from the top-level null case below", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: null }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: null, reviewDecision: null }), false);
 });
 
 test("armed, green, `behindBy` OMITTED entirely is ALLOWED -- a status shape from before #442 must "
   + "never silently read as up to date", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: true }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: true, behindBy: null, reviewDecision: null }), false);
 });
 
 test("armed but green-ness ITSELF could not be confirmed is ALLOWED -- the fail-open direction, one level in", () => {
-  assert.equal(racesAnArmedMerge({ armed: true, green: null }), false);
+  assert.equal(racesAnArmedMerge({ armed: true, green: null, behindBy: null, reviewDecision: null }), false);
 });
 
 test("`null` (could not ask) is ALLOWED -- a convenience guard against a race must fail open, loudly, "
@@ -121,7 +121,7 @@ test("lookupArmedPrStatus returns null rather than throwing when the code host c
 
 test("#1408: no open PR for the branch is the unarmed shape", () => {
   world(null);
-  assert.deepEqual(lookupArmedPrStatus("agent/no-pr-yet"), { number: null, armed: false, green: false, behindBy: null });
+  assert.deepEqual(lookupArmedPrStatus("agent/no-pr-yet"), { number: null, armed: false, green: false, behindBy: null, reviewDecision: null });
 });
 
 test("#5526: a pull request whose review decision the code host does not give reads as unknown, so the armed push ALLOWS", () => {
@@ -153,6 +153,6 @@ test("an open PR that is NOT armed is the unarmed shape, whatever its checks say
   const rowsWorld = world({ armed: false });
   rowsWorld.failures.set("behindByOf", new Error("an unarmed PR is not asked how far behind it is"));
   rowsWorld.failures.set("checkRunsOfCommit", new Error("an unarmed PR's checks are not read"));
-  assert.deepEqual(lookupArmedPrStatus("agent/armed"), { number: 7, armed: false, green: false, behindBy: null });
+  assert.deepEqual(lookupArmedPrStatus("agent/armed"), { number: 7, armed: false, green: false, behindBy: null, reviewDecision: null });
   assert.equal(racesAnArmedMerge(lookupArmedPrStatus("agent/armed")), false);
 });

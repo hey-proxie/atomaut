@@ -168,7 +168,7 @@ test("#3030 POSITIVE CONTROL: #3020's real shape -- an APPROVED review with the 
   const found = verdictAmong(pr, [HEAD_WITH_REVIEW_VERDICT]);
   assert.equal(found.verdict, "convinced");
   assert.equal(found.by, "reviewer-3020");
-  assert.equal(verdictAtHead({ comments: pr.comments, head: HEAD_WITH_REVIEW_VERDICT }).verdict, null,
+  assert.equal(verdictAtHead({ comments: pr.comments, head: HEAD_WITH_REVIEW_VERDICT, prAuthor: null }).verdict, null,
     "the comments-only reader must see nothing here, or the review branch is not what answered");
 });
 
@@ -303,5 +303,5 @@ test("HEY-82: `needs a decision` is a verdict in the opener's verdict place, and
   assert.equal(reviewVerdict("Review of #7 at `a1b2c3d4`, by r: not convinced: this needs a decision").verdict, "not-convinced");
   assert.equal(reviewVerdict("This needs a decision: needs a decision").verdict, "none", "a comment that opens as no verdict");
   assert.equal(reviewVerdict("Review of #7 at `a1b2c3d4`: the plan needs a decision").verdict, "unrecognised");
-  assert.equal(verdictAtHead({ comments: [{ body: opener, review: true }], head: "a1b2c3d4" }).verdict, "needs-decision");
+  assert.equal(verdictAtHead({ comments: [{ body: opener, review: true, author: null }], head: "a1b2c3d4", prAuthor: null }).verdict, "needs-decision");
 });

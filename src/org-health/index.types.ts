@@ -8,8 +8,9 @@ export type RunCommand = (commandArguments: string[]) => string;
 export type LogLine = (line: string) => void;
 
 /**
- * `detail` is one line: for `unknown` it is WHY, for `tripped` the numbers. `firstTrippedAt` is epoch ms, or `null` when the signal's own source carries no time.
+ * `detail` is one line: for `unknown` it is WHY, for `tripped` the numbers. `firstTrippedAt` is epoch ms; a tripped reading whose own source carries no time gives `null`, and a reading with no trip (`clear`, `unknown`) leaves it out.
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a tripped reading whose source carries no time gives firstTrippedAt null (board-truth-and-access-readings.ts), and the clear() and unknown() helpers in thresholds.ts leave it out
 export type Reading = { signal: string, status: "tripped" | "clear" | "unknown", detail: string, firstTrippedAt?: number | null, discriminator?: string, prompt?: string,
   /** agent-org#887: TRIPPED and raised as an incident only -- `orgHealthOrders` makes no order of it, so `ceo` is not woken by it (a first failed release, until a second follows) */
   incidentOnly?: true };

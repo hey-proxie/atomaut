@@ -126,11 +126,11 @@ function verdictUnlessLifted({ kept, older, lifted }: { kept: ReturnType<typeof 
  * of the check runs that concluded `failure` there, attached by `withFailingChecks` for the equal-patch refusals only). A commit nobody read
  * is absent from it, and absent is not green (`refusalLifted`). A head is found BY PREFIX, as heads compare everywhere here: a verdict's `at <head8>`
  * and a review's full oid are one commit, and the read was made at one of them.
- * @param pr @param {string | null | undefined} oid @returns {boolean}
+ * @param pr @param {string | null} oid @returns {boolean}
  */
-export function isRefusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
+export function isRefusalLiftedAt(pr: any, oid: string | null): boolean {
   const checks = pr?.failingChecks ?? {};
-  const at = (sha: string | null | undefined) => {
+  const at = (sha: string | null) => {
     const key = sha ? Object.keys(checks).find((k) => headMatches(k, sha)) : undefined;
     return key === undefined ? null : checks[key];
   };
@@ -163,7 +163,7 @@ export function headMatches(stated: string | null, actual: string) {
  * word "blocker" is not a field. The #3033 shape (a merge of `main`, every check green at both commits) stays refused, so does a head that
  * still fails, and so does an APPROVAL however red the older commit was: a second approval is exactly what #3050 exists to stop.
  *
- * AN UNREAD CHECK IS NOT A GREEN ONE. `null`/`undefined` (the read was refused, or never made) is never an empty list, so a lift needs both
+ * AN UNREAD CHECK IS NOT A GREEN ONE. `null` (the read was refused, or never made) is never an empty list, so a lift needs both
  * lists READ: absence of a reading is not a reading of change.
  *
  * @param q
@@ -210,7 +210,7 @@ export function refusalLifted({ refused, failingThen, failingNow }: RefusalReadi
  *
  * @returns
  */
-export function verdictAtHead({ comments, head, prAuthor = null }: VerdictAtHeadInputs): HeadVerdict {
+export function verdictAtHead({ comments, head, prAuthor }: VerdictAtHeadInputs): HeadVerdict {
   const examined = comments?.length ?? 0;
   const newest = !head || examined === 0 ? null : newestVerdictAt({ comments, head, prAuthor });
   if (newest === null) return {
@@ -261,7 +261,7 @@ function verdictHereAt(comment: any, head: string, prAuthor: string | null) {
 }
 
 /** Whether logins `a` and `b` are one account, compared the way GitHub compares them: case-insensitively. An absent login on either side is not a match. */
-function isSameAccount(a: string | null | undefined, b: string | null | undefined) {
+function isSameAccount(a: string | null, b: string | null) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 

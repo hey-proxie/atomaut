@@ -384,7 +384,7 @@ function tickingOver(states: Record<string, string>) {
   const ledger = freshLedger();
   const provider = createFakeProvider();
   const watches = createWatchList({ ledger, readers: fixture.readers, now: clock });
-  const tick = () => runWatch({ github: {}, provider, ledger, now: clock, repo: "a11ign/a11ign", summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
+  const tick = () => runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now: clock, repo: "a11ign/a11ign", summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
   return { fixture, provider, watches, tick };
 }
 

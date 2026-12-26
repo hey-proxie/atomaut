@@ -12,7 +12,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const home = temporaryDirectory("wake-tick-reviewer-");
 Object.assign(process.env, { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() });
-const { tickHere } = await import("../work-tick-cost/tick-in-process.test.support.ts");
+const { tickWithConfiguredHost } = await import("../work-tick-cost/tick-in-process.test.support.ts");
 const { PROCESS_HANDS } = await import("../work-tick-program.ts");
 const { reviewerPathsFrom } = await import("../wake/reviewer-tokens-and-checkouts.ts");
 const { sparePathsFrom } = await import("../wake/session-endings.ts");
@@ -53,7 +53,7 @@ test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and 
   mkdirSync(tree, { recursive: true });
   writeFileSync(reviewerPathsFrom(ledger).registry, JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
   const calls: string[] = [];
-  const ran = answeringProgramsSync(programs(calls), () => tickHere(home, { host: null, hands: { agents: PROCESS_HANDS.agents, tidy: PROCESS_HANDS.tidy } }));
+  const ran = answeringProgramsSync(programs(calls), () => tickWithConfiguredHost(home, { hands: { agents: PROCESS_HANDS.agents, tidy: PROCESS_HANDS.tidy } }));
 
   const said = calls.join("\n");
   assert.equal(calls.filter((call) => call.startsWith("gh ") && call.includes("pulls/9001")).length, 1, `the pull request's state is asked once: ${said}`);

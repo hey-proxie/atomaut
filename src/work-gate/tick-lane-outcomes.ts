@@ -26,7 +26,7 @@ import type { CannotAskExitInput, TickLanesInput, TickLanesOutcome } from "./tic
 export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now, dir, io, write = (text: string) => process.stderr.write(text) }: CannotAskExitInput): number | null {
   if (prs !== null || readyRows !== null) return null;
   write(cannotAskReport({ run, identity: identity() }));
-  tickLanes({ prs, readyRows, others: [], pacedSkips: [], unarmed: null, releaseRuns: null, run, now, dir, io });
+  tickLanes({ prs, readyRows, others: [], pacedSkips: [], unarmed: null, releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run, now, dir, io });
   return EXIT.CANNOT_ASK;
 }
 

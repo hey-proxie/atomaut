@@ -86,6 +86,7 @@ export interface RowsRowWrites {
   compareDiffOf(request: { repo: string; base: string; head: string; run: RowsRun }): string;
   failingCheckNamesAt(request: { repo: string; commit: string; run: RowsRun }): string[];
   checkRunSummariesAt(request: { repo: string; commit: string; run: RowsRun }): { id: number; name: string; summary: unknown }[];
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's run list: conclusion is null while a run has not finished (plugins/github/rows/pulls/gate-pull-reads.ts:247 passes it through), and left out when withConclusion is false (gate-pull-reads.ts:246)
   mergeGroupRunsOf(request: { repo: string; withConclusion: boolean; run: RowsRun }): { id: number; head_branch: string; conclusion?: string | null; created_at: string }[];
   jobsOfMergeGroupRun(request: { repo: string; runId: number; run: RowsRun }): ActionsJob[];
   actionsJobOf(request: { repo: string; jobId: string; run: RowsRun }): ActionsJob;

@@ -10,7 +10,7 @@ export type Repeat = { kind: string; at: number; phase: string; summary: string;
 export type BarKind = "turn" | "order" | "ci" | "queue" | "review" | "compaction";
 
 /** A bar of the picture: one event drawn on its lane, from its start to its end. */
-export type Bar = { id: string; lane: string; kind: BarKind; from: number; to: number; text: string; costUsd?: number | null; model?: string; cause?: string; note?: string; repeat?: Repeat };
+export type Bar = { id: string; lane: string; kind: BarKind; from: number; to: number; text: string; costUsd?: number; model?: string; cause?: string; note?: string; repeat?: Repeat };
 
 /** A wait of the picture: a stretch of time a session or a row waited on something. */
 export type WaitSegment = { lane: string; from: number; to: number; text: string; source: string; inferred: boolean; evidence: string[] };

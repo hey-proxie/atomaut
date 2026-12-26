@@ -1,6 +1,6 @@
 /** One row as a fake writes it: the `gh issue list --json` shape. `labels` may be bare names. */
 export type FakeRow = {
-  number: number; body?: string | null; labels?: (FakeLabel | string)[]; blockedBy?: { nodes: { number: number; }[]; };
+  number: number; body?: string; labels?: (FakeLabel | string)[]; blockedBy?: { nodes: { number: number; }[]; };
   [more: string]: unknown;
 };
 

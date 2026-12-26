@@ -39,6 +39,7 @@ export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspace
  * @param listing herdr's listing of the live sessions, read here when omitted, `null` when it failed
  * @param ended the sessions the ledgers say ended, with the time each ended
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the follow-ups hand over a null listing when herdr fails (row-follow-up-reads.ts), and the same file calls it with none, which reads herdr here.
 export const endedAnswerSessionTest = (listing?: LabelledSession[] | null, ended: EndedSessionsReader = endedSessionLabels) =>
   endedSessionTest({ agents: listing === undefined ? liveWorkspaceLabels : () => (listing === null ? null : listing.map((a) => a.label)), ended }, () => {});
 

@@ -64,7 +64,6 @@ const TRACE = fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.met
 export const defaultOut = () => stateEntryPath("trace-pages");
 
 /** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null `rows` in an old stamp must read as none, which a default parameter would not do
 const stampedRows = (rows: any): Record<string, DrawnRow> => Object.fromEntries(Object.entries<any>(rows ?? {}).filter(([, row]) => typeof row?.input === "string" && Number.isFinite(row.at)));
 
 /**

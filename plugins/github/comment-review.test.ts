@@ -29,8 +29,8 @@ const pullWith = ({ comments = [], commitOid = HEAD, forcePushes = [] }: PullWit
   commits: { nodes: [{ commit: { oid: commitOid, committedDate: at(10), statusCheckRollup: { contexts: { nodes: [] } } } }] },
 });
 
-const comment = (minute: number, { body = "Review finished in 2m", login = "ci-bot", lastEdited = null }: CommentOptions = {}): FeedbackComment =>
-  ({ createdAt: at(minute), lastEditedAt: lastEdited === null ? null : at(lastEdited), body, url: `${URL}#issuecomment-${minute}`, author: { login } });
+const comment = (minute: number, { body = "Review finished in 2m", login = "ci-bot", lastEdited }: CommentOptions = {}): FeedbackComment =>
+  ({ createdAt: at(minute), lastEditedAt: lastEdited === undefined ? null : at(lastEdited), body, url: `${URL}#issuecomment-${minute}`, author: { login } });
 
 const read = async (pull: ReturnType<typeof pullWith>, matchers: readonly ReviewCommentMatcher[] = MATCHERS) =>
   readPullFeedback(URL, "worker-bot", { snapshots: snapshotsHolding(pull, {}, REPOSITORY), policy: corePolicy(), alsoIgnore: [], reviewComments: matchers });

@@ -65,7 +65,6 @@ async function undoAndRecord(context: PoolContext, entry: Entry, undo: UndoAutom
   }
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the note may be null, and a destructuring default would not replace null, so ?? stays
 function recordUndone(context: PoolContext, entry: Entry, { reopened, by, note }: AutomaticCompletionUndo): void {
   const key = entry.ticket.key;
   if (reopened !== null) log(`${key}: the tracker's integration completed it while its work was partial; moved it back to ${reopened.from}`);

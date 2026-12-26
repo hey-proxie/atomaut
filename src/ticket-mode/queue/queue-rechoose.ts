@@ -12,7 +12,7 @@ import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueueOnChoiceR
  */
 export function queueOnChoice(queue: Queue, request: QueueRequest): QueueOnChoiceResult {
   const { tickets, choice, now, planFirst, keepExisting = false } = request;
-  const added = enqueue(queue, tickets, { choice, now, planFirst });
+  const added = enqueue(queue, tickets, { choice, now, planFirst: planFirst ?? undefined });
   const again = tickets.filter(({ key }) => find(queue, key) !== undefined);
   let rechosen: RechosenSoFar = { queue: added, results: new Map() };
   for (const { key } of again) {

@@ -37,7 +37,7 @@ export type RowsProjectHelpers = Readonly<{
   labels: Readonly<{ claim: string; ready: string; backlog: string; outOfRelease: string; answerPrefix: string; lanePrefix: string }>;
   board: Readonly<{ number: number; owner: string }>;
   homeTracker(): RowsTracker;
-  waits: Readonly<{ parse(body: string | null | undefined): readonly Readonly<{ text: string }>[]; notBeforeDate(body: string | null | undefined): string | null }>;
+  waits: Readonly<{ parse(body: string): readonly Readonly<{ text: string }>[]; notBeforeDate(body: string): string | null }>;
 }>;
 
 export type GithubAdapterOptions = {
@@ -69,8 +69,8 @@ export type ApprovalReview = { reviewer: string; state: string; commitId: string
 /** A comment of a tracker row as the key-bearing reads return it. */
 export type KeyedComment = { id: number; body: string };
 
-/** A review as GitHub's REST list returns it: `submitted_at`, not `submittedAt`. */
-export type RestReview = { state?: string; submitted_at?: string | null };
+/** A review as GitHub's REST list returns it: `submitted_at`, not `submittedAt`, and left out of a review that is not submitted yet. */
+export type RestReview = { state?: string; submitted_at?: string };
 
 /** The pull request's node id, whether it has merged, whether auto-merge is requested, and whether it sits in the merge queue. */
 export type DisarmSeat = { id: string; merged: boolean; armed: boolean; queued: boolean };
@@ -166,6 +166,7 @@ export type OpenPullNode = { number: number | string; isDraft?: boolean } & NonN
 export type QueueEjection = { ejected: boolean; removedAt: string | null; holdEvents?: HoldEvents };
 
 /** One event of a pull request's timeline that a person's hold is read from (HEY-305), as the code host names it. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's timeline event answer: actor is null for a deleted account, and actor and commit are left out on the event types whose GraphQL fragment does not select them (plugins/github/pulls/pull-snapshot.ts:48-52, read by pull-record.ts:182)
 export type HoldEvent = Readonly<{ __typename: string; createdAt?: string; reason?: string; actor?: { login?: string } | null; state?: string; commit?: { oid?: string } | null }>;
 
 /** The head of a pull request and the events its person's hold is read from, oldest first. Absent from a code host that reads none. */
@@ -207,7 +208,7 @@ export type BranchPull = { number: number; armed: boolean; headRefOid: string; r
 /** An open pull request as the merge queue's dispatcher reads readiness off it. */
 export type QueuePull = {
   number: number; title?: string; headRefName: string; mergeable: string; mergeStateStatus: string; isDraft: boolean;
-  statusCheckRollup?: { conclusion?: string; name?: string }[] | null;
+  statusCheckRollup: { conclusion?: string; name?: string }[] | null;
 };
 
 /** The seams of the arm: the sleep between reads of a pull request that may have settled, how many reads, how far apart, and where a read that failed is said. */

@@ -2,7 +2,7 @@ import type { TraceEvent } from "../store.ts";
 import type { HeldWindow, Move } from "./index.types.ts";
 
 /** The fields of a fixture turn: the ones `turn` reads, and the rest of the store's turn fields. */
-export type TurnFields = Omit<Partial<TraceEvent>, "row" | "tokens" | "model" | "costUsd"> & { when: string; session: string; cost: number | null; row?: number | null; tokens?: number[]; model?: string; };
+export type TurnFields = Omit<Partial<TraceEvent>, "row" | "tokens" | "model" | "costUsd"> & { when: string; session: string; cost: number | null; row: number | null; tokens?: number[]; model?: string; };
 
 /** The fields of a fixture wake event. */
 export type WakeFields = { id: string; when: string; session: string; causeKey: string; extra?: Partial<TraceEvent>; };

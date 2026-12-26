@@ -10,5 +10,5 @@ export type Looked = Held & Readonly<{ state: ReviewState; now: number }>;
 /** One check event of a pull request's state, as the host lists it: its kind and its time. */
 export type CheckEventRead = Readonly<{ event?: unknown; at?: unknown }>;
 
-/** The options of a test board: the fields laid on its pull request, its view, and its completion time (null for none). */
-export type BoardOver = Readonly<{ pull?: Partial<FakePull>; view?: Record<string, unknown>; completed?: number | null }>;
+/** The options of a test board: the fields laid on its pull request, its view, and its completion time, or none. */
+export type BoardOver = Readonly<{ pull?: Partial<FakePull>; view?: Record<string, unknown>; completed?: number; withoutCompletion?: boolean }>;

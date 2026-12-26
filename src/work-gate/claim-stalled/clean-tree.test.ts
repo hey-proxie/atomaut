@@ -64,7 +64,7 @@ test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predeces
   const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
     worktree: WT, mySession: "worker-2842", exists: () => true,
     owner: () => (over.owner === undefined ? "worker-2842" : over.owner),
-    predecessorGone: () => (over.gone === undefined ? null : over.gone),
+    predecessorGone: () => (over.gone ?? null),
     clean: () => over.clean ?? true,
   });
   assert.equal(rule(), "worker-2842", "the row's Open-check: own stamped tree, clean, NO record (gone is null) -- adopted");

@@ -394,7 +394,7 @@ test("pageStillHolds: the same input, a young page and a file on disk, and nothi
   assert.equal(holds({ wanted: { row: 7, input: "u2" } }), false, "a moved input");
   assert.equal(holds({ wanted: { row: 7, input: null } }), false, "an unknown input");
   assert.equal(holds({ now: T0 + ROW_PAGE_MAX_AGE_MS }), false, "a day old");
-  assert.equal(holds({ stamp: null }), false, "no stamp");
+  assert.equal(pageStillHolds({ wanted: { row: 7, input: "u1" }, stamp: null, out, now: T0 + HOUR }), false, "no stamp");
   assert.equal(holds({ wanted: { row: 8, input: "u1" } }), false, "a row never drawn");
   writeFileSync(join(out, "row-7.html"), "");
   assert.equal(holds({}), false, "an empty file is not a page");

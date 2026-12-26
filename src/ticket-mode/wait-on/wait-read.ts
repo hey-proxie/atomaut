@@ -56,7 +56,6 @@ export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = RE
   });
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null text must read as "" (a default parameter would leave null, which String() turns into "null")
 const firstLine = (text: unknown): string => String(text ?? "").split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
 const unreadable = (wait: Wait, why: string): Reading => ({ wait, status: "unreadable", why });

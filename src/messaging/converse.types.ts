@@ -83,7 +83,7 @@ export type CapturedStderr<T> = { value: T; stderr: string; };
 export type WriteCallback = () => void;
 
 /** The options of `spokenProvenanceText`: the note the chairman's text carries, and whether it is acknowledged. */
-export type ProvenanceOptions = { note?: string | null; acknowledges?: boolean };
+export type ProvenanceOptions = { note: string | null; acknowledges?: boolean };
 
 /** The seat's herdr session name, read per order. */
 export type SeatSession = () => string;

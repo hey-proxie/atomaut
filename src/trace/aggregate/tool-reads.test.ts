@@ -52,7 +52,7 @@ const READS = [
   message({ timestamp: stampAtMinute(9), id: "m5", tools: ["Bash"], usage: [1, 5, 3200, 700] }),
 ].join("\n");
 const readsOf = (events: TraceEvent[]) => Object.fromEntries(events.filter((event) => event.kind === "turn").map((event) => [event.id.replace("turn:", ""), event.toolRead]));
-const readTranscript = (text: string, carry: Carry | null = null) => eventsOfTranscript({ text, file: "t.jsonl", ledger: [], rowRepo: ROW_REPO, carry });
+const readTranscript = (text: string, carry?: Carry) => eventsOfTranscript({ text, file: "t.jsonl", ledger: [], rowRepo: ROW_REPO, carry });
 
 test("TOOL READ derivation: the window's growth less the previous output, the tool or mixed, nothing after a tool that is not read, null tokens after an order", () => {
   const reads = readsOf(readTranscript(READS).events);
@@ -76,7 +76,7 @@ test("TOOL READ derivation: a read that resumes from the carry derives the same 
 test("TOOL-READ TOKENS: a Codex reviewer's turn is unmeasured and in no denominator, so it neither makes the figure a floor nor dilutes its share", () => {
   const events = [
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: { tool: "Read", tokens: 100 } }),
-    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99990, 0], harness: "codex" }),
+    turn({ row: null, when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99990, 0], harness: "codex" }),
   ];
   const [firstWeek] = aggregate({ events, pulls: [pull({ number: 1101, row: 101, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;
   const [cut] = firstWeek.byRepo;

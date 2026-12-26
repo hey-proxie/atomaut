@@ -165,9 +165,9 @@ test("A11-199: the body names the placement when the form does: auto sends no ch
 
 test("the goals and projects the form offers are those the listed tickets carry, once each and sorted", () => {
   const tickets = [
-    { ...ticketOf("A-1"), project: "Visual", labels: [{ name: "Keep honest", group: "Goal" }, { name: "Bucket: Board", group: "Bucket" }] },
-    { ...ticketOf("A-2"), project: "Board", labels: [{ name: "Keep honest", group: "Goal" }, { name: "Speed", group: "Goal" }] },
-    { ...ticketOf("A-3"), project: null },
+    { ...ticketOf("A-1"), parent: null, project: "Visual", labels: [{ name: "Keep honest", group: "Goal" }, { name: "Bucket: Board", group: "Bucket" }] },
+    { ...ticketOf("A-2"), parent: null, project: "Board", labels: [{ name: "Keep honest", group: "Goal" }, { name: "Speed", group: "Goal" }] },
+    { ...ticketOf("A-3"), parent: null, project: null },
   ];
   assert.deepEqual(boardView.goalNames(tickets), ["Keep honest", "Speed"]);
   assert.deepEqual(boardView.projectNames(tickets), ["Board", "Visual"]);

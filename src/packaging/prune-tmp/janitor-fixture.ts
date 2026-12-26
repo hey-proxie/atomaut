@@ -126,12 +126,12 @@ export function fixture(root: string, name: string, { hoursOld = 5, files = 0 }:
 
 export const names = (directory: string): string[] => readdirSync(directory).toSorted(compareCodeUnits);
 /**
- * The names a directory holds, or none for a file (`files` null).
+ * The names a directory holds, or none for a file (`files` left out).
  *
  * @param path the directory, or the file
- * @param files the children a directory is made with, or null for a file
+ * @param files the children a directory is made with, or left out for a file
  */
-const childrenOf = (path: string, files: number | null): string[] => (files === null ? [] : readdirSync(path));
+const childrenOf = (path: string, files?: number): string[] => (files === undefined ? [] : readdirSync(path));
 
 /**
  * A file or directory directly under `root`, last written `hoursOld` hours before NOW (a directory with `files` children, all of that age).
@@ -139,11 +139,11 @@ const childrenOf = (path: string, files: number | null): string[] => (files === 
  * @param name the entry's name under root
  * @param given the options, all optional
  * @param given.hoursOld how many hours old the entry reads, 30 by default
- * @param given.files how many children a directory is made with, or null for a file
+ * @param given.files how many children a directory is made with, or left out for a file
  */
-export function leftover(root: string, name: string, { hoursOld = 30, files = null }: LeftoverOptions = {}): string {
+export function leftover(root: string, name: string, { hoursOld = 30, files }: LeftoverOptions = {}): string {
   const path = join(root, name);
-  if (files === null) writeFileSync(path, "x");
+  if (files === undefined) writeFileSync(path, "x");
   else {
     mkdirSync(path);
     for (let i = 0; i < files; i += 1) writeFileSync(join(path, `f${i}`), "x");

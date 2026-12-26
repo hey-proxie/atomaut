@@ -13,7 +13,7 @@ export type DiskHeadroomOrder = { session: string; cause: string; subject: strin
 
 /** The options of `deadMansSwitch`, by name. */
 export type DeadMansSwitchOptions = {
-  orders: unknown[]; drain: boolean; performed?: number; openRows: any[] | null; agents?: AgentListing[] | null; log?: LineSink;
+  orders: unknown[]; drain: boolean; performed?: number; openRows: any[] | null; agents?: AgentListing[]; log?: LineSink;
 };
 
 /** The inputs of `cannotAskReport`, by name: the `gh` runner and the account the gate is routed to. */

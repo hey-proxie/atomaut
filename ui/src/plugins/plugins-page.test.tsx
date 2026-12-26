@@ -16,7 +16,7 @@ describe("the age of the checks the page draws (A11-270)", () => {
   });
 
   it("before the instance's first checks have finished, says Checking the plugins… and draws every card's status as unknown, not as passing", async () => {
-    await pageOn({ plugins: pluginsOf({ answer: () => answerOf({ checkedAt: null, checking: true }) }) });
+    await pageOn({ plugins: pluginsOf({ answer: () => answerOf({ unfinished: true, checking: true }) }) });
     expect(screen.getByText("Checking the plugins…")).toBeTruthy();
     expect(within(head("Tracker")).getByText("Unknown")).toBeTruthy();
     expect(within(head("Code host")).getByText("Unknown")).toBeTruthy();
@@ -24,7 +24,7 @@ describe("the age of the checks the page draws (A11-270)", () => {
   });
 
   it("reads again every 2 seconds while the instance runs the checks, draws them when they finish, and then stops", async () => {
-    let answer = answerOf({ checkedAt: null, checking: true });
+    let answer = answerOf({ unfinished: true, checking: true });
     const { fetchWith } = await pageOn({ plugins: pluginsOf({ answer: () => answer }) });
     expect(plugged(fetchWith)).toHaveLength(1);
     answer = answerOf({ checks: FAILING, checking: false });
@@ -39,6 +39,6 @@ describe("the age of the checks the page draws (A11-270)", () => {
 describe("the attention badge before the first checks (A11-270)", () => {
   it("counts only an answer whose checks have finished", () => {
     expect(attentionShown({ state: "ready", data: answerOf({ checks: FAILING }) })).toBe(1);
-    expect(attentionShown({ state: "ready", data: answerOf({ checks: FAILING, checkedAt: null }) })).toBeNull();
+    expect(attentionShown({ state: "ready", data: answerOf({ checks: FAILING, unfinished: true }) })).toBeNull();
   });
 });

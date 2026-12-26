@@ -30,5 +30,5 @@ test("1: the code is not `0` and not the `2` of a malformed call", () => {
 
 test("3199 the decider lifts nothing on a read it did not get", () => {
   assert.equal(refusalLifted({ refused: true, failingThen: null, failingNow: [] }), false, "an unread refused commit is not a green one");
-  assert.equal(refusalLifted({ refused: true, failingThen: ["x"], failingNow: undefined }), false, "an unread head is not a green one");
+  assert.equal(refusalLifted({ refused: true, failingThen: ["x"], failingNow: null }), false, "an unread head is not a green one");
 });

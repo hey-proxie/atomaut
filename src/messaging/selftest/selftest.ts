@@ -56,13 +56,22 @@ export async function main(argv: string[], { home = homedir(), now = Date.now, o
 async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDependencies, "home" | "now" | "out">> & CommandDependencies): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { tick: { type: "boolean" } } });
   if (values.tick) {
-    out(JSON.stringify(await tickSelftest(ports)));
+    out(await tickAnswer(ports));
     return EXIT.ok;
   }
   const reading = await sendSelftest(ports);
   const verdict = await judgeWaiting(reading, { now: ports.now, sleep });
   for (const text of formatReading(verdict, reading)) out(text);
   return { pass: EXIT.ok, degraded: EXIT.degraded, red: EXIT.red, pending: EXIT.red }[verdict.result];
+}
+
+/**
+ * The tick's outcome as the line its caller reads back.
+ * @param ports the seams of the tick
+ */
+async function tickAnswer(ports: Omit<Parameters<typeof tickSelftest>[0], "current">): Promise<string> {
+  const outcome = await tickSelftest({ ...ports, current: liveToolVersion() });
+  return JSON.stringify(outcome);
 }
 
 /**
@@ -237,7 +246,7 @@ function markOf(ok: boolean | null): string {
 
 /**
  * THE WORK TICK'S CALL: never waits. A queued entry is remembered in the state file and settled by a later tick; everything else is judged now.
- * @param options the clock, the version and the ports, all optional
+ * @param options the release, the clock and the ports; the release is always given, the rest are optional
  * @param options.home the home directory the state and ledger are under
  * @param options.now returns the current time in ms
  * @param options.current the checkout's release version, or null when it is at no tag
@@ -247,7 +256,7 @@ function markOf(ok: boolean | null): string {
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider, a fresh one when left out
  */
-export async function tickSelftest({ home = homedir(), now = Date.now, current = liveToolVersion(), changedFiles, queue, queuePath, agents, recorder }: TickOptions = {}): Promise<TickOutcome> {
+export async function tickSelftest({ home = homedir(), now = Date.now, current, changedFiles, queue, queuePath, agents, recorder }: TickOptions): Promise<TickOutcome> {
   const paths = selftestPaths(home);
   const state = readState(paths.state);
   const at = now();

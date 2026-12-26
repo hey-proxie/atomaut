@@ -2,7 +2,7 @@
 export type ClosureBasis = "github" | "body" | "closes-none";
 
 /** An issue as GitHub resolved it for a merged pull request: its number, state, labels and the last time it was reopened */
-export type PlannedIssue = { number: number; state: string; labels?: string[]; reopenedAt?: string | null; };
+export type PlannedIssue = { number: number; state: string; labels?: string[]; reopenedAt: string | null; };
 
 /** A row as it is read for a plan: its number, state, labels and the last time it was reopened */
 export type ReadRow = { number: number; state: string; labels: string[]; reopenedAt: string | null; };
@@ -20,10 +20,10 @@ export type LabelledRow = { number: number; labels: string[]; };
 export type OwedAnswer = { number: number; session: string; };
 
 /** The options of a closure plan: the time the pull request merged */
-export type ClosurePlanOptions = { prMergedAt?: string | null; };
+export type ClosurePlanOptions = { prMergedAt: string | null; };
 
 /** An issue that may have been reopened, and when */
-export type ReopenedAt = { reopenedAt?: string | null; };
+export type ReopenedAt = { reopenedAt: string | null; };
 
 /** An issue with optional labels, as it is read before it is labelled */
 export type LabelledIssue = { number: number; labels?: string[]; };
@@ -64,11 +64,11 @@ export type OwnRow = { number: number; reason: string; };
 
 /** The inputs of a `Closes: none` declaration: the merged pull request and its two repositories */
 export type ClosesNoneInput = {
-  prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string;
+  prMergedAt: string | null; prBody: string; headRefName: string | null; prRepo: string; rowsRepo: string;
 };
 
 /** The inputs of finding the row a `Closes: none` names as its own */
-export type OwnRowInput = { body: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string; };
+export type OwnRowInput = { body: string; headRefName: string | null; prRepo: string; rowsRepo: string; };
 
 /** The inputs of checking whether a reason names the branch's own row */
 export type NamesOwnRowInput = { reason: string; own: number; prRepo: string; rowsRepo: string; };

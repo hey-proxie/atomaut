@@ -46,7 +46,7 @@ const heldPr = (over: HeldPrOver = {}): HeldPrFixture => ({
 });
 
 const tick = (over: TickOver) =>
-  holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.agents === undefined ? listing("idle") : over.agents, declarations: over.declarations ?? new Map(),
+  holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.refused ? null : over.agents ?? listing("idle"), declarations: over.declarations ?? new Map(),
     memory: over.memory ?? {}, now: HELD_AT + over.at * MINUTE });
 
 /**
@@ -175,7 +175,7 @@ test("a listing that is not the whole org, or no listing, is silence and the mem
 });
 
 function assertUnreadableListingIsSilent(agents: HolderAgent[] | null, memory: MemoryByHold): void {
-  const result = tick({ agents, memory, at: 600 });
+  const result = tick({ ...(agents === null ? { refused: true } : { agents }), memory, at: 600 });
   assert.deepEqual(result.orders, []);
   assert.deepEqual(result.memory, memory, "an unreadable org proves nothing about the holder");
 }

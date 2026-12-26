@@ -50,7 +50,7 @@ function setup(states: Record<string, string>) {
   const watches = createWatchList({ ledger, readers: fixture.readers, now });
   const tick = async () => {
     advance();
-    return runWatch({ github: {}, provider, ledger, now, repo: TRACKER, summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
+    return runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now, repo: TRACKER, summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
   };
   return { fixture, ledger, provider, watches, tick };
 }
@@ -228,7 +228,7 @@ describe("the watcher constructs the source only when it is handed readers", () 
     await watches.add({ kind: "pr", id: "3333", ref: MESSAGE });
     fixture.states["pr:3333"] = "merged";
     fixture.asked.length = 0;
-    await runWatch({ github: {}, provider, ledger, now, repo: TRACKER, summary: null, sources: [WATCHED] });
+    await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now, repo: TRACKER, summary: null, sources: [WATCHED] });
     assert.deepEqual([fixture.asked, provider.sent], [[], []]);
   });
 });

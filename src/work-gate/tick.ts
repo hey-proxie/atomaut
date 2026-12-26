@@ -54,7 +54,7 @@ holdBudgetForThisTick();
  * @param options.openRows the open rows
  * @param options.prs the open pull requests
  * @param options.closings the closings `decide` was given
- * @param options.claimFacts the open claims' facts, `undefined` when the tick never reported them
+ * @param options.claimFacts the open claims' facts, `null` when the stall tick reported none
  */
 export function reportClearingDrops({ openRows = [], prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
   process.stderr.write(blockerClearedReading(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }).log.join(""));
@@ -74,7 +74,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
 
 /**
  * `claimStallsNow`'s orders beside the facts it built them from, as the two arguments `decide` takes: the facts reach `blockerClearedOrders` and the orders reach
- * `claim-stalled`. `claimFacts` stays `undefined` when the tick never reported one, which `blockerClearedReading` reads as "not asked".
+ * `claim-stalled`. `claimFacts` is `null` when no claim was evaluated, which `blockerClearedReading` reads as a tick that read no claim.
  *
  * @param rows the rows the stall pass reads
  * @param claimedComments the comments of the claimed rows
@@ -85,8 +85,8 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  * @param options.waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
-  { prs, otherScopes, seams = {}, waitFacts = null }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
-  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined;
+  { prs, otherScopes, seams = {}, waitFacts }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
+  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null = null;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
     elsewhere: () => readElsewherePrs({ known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });

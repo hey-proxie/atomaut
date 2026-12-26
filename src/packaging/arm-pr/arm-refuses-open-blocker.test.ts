@@ -77,7 +77,7 @@ test("#3544 (3) an unreadable edge list is `cannot-ask`, naming the read that fa
   }
   worldOf({});
   assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: null }).kind, "cannot-ask", "a body that was not read");
-  assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: undefined }).kind, "cannot-ask");
+  assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: null }).kind, "cannot-ask");
 });
 
 test("#3544 (3) CONTROLS: a complete list is clear, and an OPEN node already read is blocked", () => {

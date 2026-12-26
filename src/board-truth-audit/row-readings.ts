@@ -65,8 +65,7 @@ export function rulingUrlsOf(body: string | undefined = ""): string[] {
  * two equal on the same fixtures. It stays unqualified-only for that reason: `closedRefsOf` reads the qualified form too.
  * @param body the pull request's body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a pull request's body is null when it has none, and a default parameter takes only undefined
-export function closesOf(body: string | null | undefined): number[] {
+export function closesOf(body: string | null): number[] {
   const numbers = (body ?? "").split(/\r?\n/).flatMap((line) => {
     const match = /^\s*closes:?\s*(#\d+(?:\s*(?:,|and)\s*#\d+)*)(.*)$/i.exec(line);
     if (!match || /^\s*(?:,|and)\s*[A-Za-z0-9_./-]*#/i.test(match[2])) return [];
@@ -80,8 +79,7 @@ export function closesOf(body: string | null | undefined): number[] {
  * `Closes owner/name#n` names that repository. A line may mix the two in one list, as `closesOf`'s grammar does for the unqualified form. The name is lower-cased, since GitHub reads it so.
  * @param body the pull request's body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a pull request's body is null when it has none, and a default parameter takes only undefined
-export function closedRefsOf(body: string | null | undefined): ClosedRef[] {
+export function closedRefsOf(body: string | null): ClosedRef[] {
   return (body ?? "").split(/\r?\n/).flatMap((line) => {
     const match = /^\s*closes:?\s*((?:[\w.-]+\/[\w.-]+)?#\d+(?:\s*(?:,|and)\s*(?:[\w.-]+\/[\w.-]+)?#\d+)*)(.*)$/i.exec(line);
     if (!match || /^\s*(?:,|and)\s*[A-Za-z0-9_./-]*#/i.test(match[2])) return [];

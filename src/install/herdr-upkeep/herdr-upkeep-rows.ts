@@ -41,7 +41,7 @@ const LAST_CHECKED = "2026-10-24T09:50:00.000Z";
 
 /** The Mac as it was recorded: the web UI installed with no `--ref`, and the newest release its last update saw. An install adds the renamed entry, as herdr has since v0.4.16. */
 const macStart = (): Start => ({
-  plugins: [webUi(OLD_ID, null, { commit: MAC_COMMIT })],
+  plugins: [webUi(OLD_ID, false, { commit: MAC_COMMIT })],
   rename: true,
   remote: RELEASES.map((tag) => `${"a".repeat(40)}\trefs/tags/${tag}`).join("\n"),
   last: { kind: "status", status: { checkedAt: LAST_CHECKED, herdr: { newest: "0.9.5" }, plugins: [{ repo: REPO, newest: NEWEST }] } },

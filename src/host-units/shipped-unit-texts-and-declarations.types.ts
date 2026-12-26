@@ -3,7 +3,7 @@ import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-
 import type { readdirSync } from "node:fs";
 
 /** The options of listing the shipped units: the directory they are in, the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
-export type ShippedUnitsOptions = { directory?: string; read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
+export type ShippedUnitsOptions = { directory?: string; read?: typeof readdirSync; projectUnitsDir?: string; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
 
 /** The seams the refusals of the templates are read with: the declared keys, the host, the environment and the exposure provider. */
 export type RefusalSeams = { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] };
@@ -28,7 +28,7 @@ export type Memoized<T> = () => T;
 
 /** The seams the host's scripts are listed with: the directory they are in, the directory reader and the plugin's host directory, or none. */
 /** The seams the shipped host scripts are read with: the reader, and the plugin's host directory. */
-export type ShippedHostScriptsSeams = { directory?: string; read?: typeof readdirSync; pluginDir?: string | null; };
+export type ShippedHostScriptsSeams = { directory?: string; read?: typeof readdirSync; pluginDir?: string; };
 
 /** The options of listing the shipped host scripts: the directory of the scripts, and the seams they are read with. */
 export type ShippedHostScriptsOptions = ShippedHostScriptsSeams & { directory?: string; };

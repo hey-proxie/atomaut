@@ -111,7 +111,7 @@ test("tick: the open rows are the tick's own (no second open-list read), and a c
   assert.ok(judged(null).unread.includes(QUESTIONS.NO_CLAIMANT), "and it says it did not read");
   assert.equal(boardRowsOf([claimed], [{ number: 11, comments: [claimRecord(11, 5)] }]).commentsComplete, true);
   assert.equal(boardRowsOf([claimed], []).commentsComplete, false);
-  assert.equal(boardRowsOf([tickRow(10, ["ready"])], null).commentsComplete, true, "no claimed row needs no page");
+  assert.equal(boardRowsOf([tickRow(10, ["ready"])]).commentsComplete, true, "no claimed row needs no page");
 });
 
 test("the poster: a table is posted once per edition day -- count first, `0 disagree` stated -- and a second tick, a restart or a second host posts nothing", () => {

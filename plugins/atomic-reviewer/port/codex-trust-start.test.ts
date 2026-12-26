@@ -9,10 +9,10 @@ import type { TrustingPortOptions } from "./codex-trust-start.types.ts";
 /**
  * A port whose Codex trust is `answer` for the root `rootOf` finds, with the order in which the trust, the claim and the spawn happened.
  * @param options the repository root and the trust answer
- * @param options.root the repository root Codex is asked to trust, or null for none
+ * @param options.bare whether the checkout has no clone root (a bare repository), so there is nothing to trust, where the repository root is `/repos/alpha`
  * @param options.answer what Codex answers when asked to trust a root
  */
-function trustingPort({ root = "/repos/alpha" as string | null, answer }: TrustingPortOptions) {
+function trustingPort({ bare = false, answer }: TrustingPortOptions) {
   const herd = herdr(new Map());
   const fake = ghFor({ head: "h1" });
   const events: string[] = [];
@@ -21,7 +21,7 @@ function trustingPort({ root = "/repos/alpha" as string | null, answer }: Trusti
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(fake),
     spawn: async (order) => { events.push(`spawn (${fake.pr.statuses?.length ?? 0} claim statuses)`); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }),
-    codexTrust: { rootOf: async (tree) => { asked.push(tree); return root; }, ensure: (found) => { events.push(`trust ${found} (${fake.pr.statuses?.length ?? 0} claim statuses)`); return answer(found); }, log: (line) => { logged.push(line); } } });
+    codexTrust: { rootOf: async (tree) => { asked.push(tree); return bare ? null : "/repos/alpha"; }, ensure: (found) => { events.push(`trust ${found} (${fake.pr.statuses?.length ?? 0} claim statuses)`); return answer(found); }, log: (line) => { logged.push(line); } } });
   return { port, events, logged, asked, herd, statuses: () => fake.pr.statuses ?? [] };
 }
 
@@ -40,7 +40,7 @@ test("A11-221: a repository Codex already has an entry for starts silently, as d
   assert.deepEqual(await present.port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
   const outside = trustingPort({ answer: (root) => ({ kind: "not-host", root, reason: "not named" }) });
   assert.deepEqual(await outside.port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
-  const rootless = trustingPort({ root: null, answer: () => { throw new Error("nothing to trust"); } });
+  const rootless = trustingPort({ bare: true, answer: () => { throw new Error("nothing to trust"); } });
   assert.deepEqual(await rootless.port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
   assert.deepEqual([present.logged, outside.logged, rootless.logged], [[], [], []]);
 });

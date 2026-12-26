@@ -28,15 +28,15 @@ export function readCached<T>(connection: ViewConnection | null, path: string): 
 
 function keptOrNull<T>(connection: ViewConnection | null, path: string): Kept<T> | null {
   try {
-    return keptFrom<T>(tabStorage()?.getItem(cacheKey(connection, path)));
+    return keptFrom<T>(tabStorage()?.getItem(cacheKey(connection, path)) ?? null);
   } catch {
     return null;
   }
 }
 
 /** THROWS when `stored` is not JSON. */
-function keptFrom<T>(stored: string | null | undefined): Kept<T> | null {
-  if (stored === null || stored === undefined) return null;
+function keptFrom<T>(stored: string | null): Kept<T> | null {
+  if (stored === null) return null;
   const kept: unknown = JSON.parse(stored);
   return isKept(kept) ? (kept as Kept<T>) : null;
 }

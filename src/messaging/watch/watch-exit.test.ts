@@ -39,7 +39,7 @@ function watch(github: ReturnType<typeof githubWithoutTrunk>, { fleetAgeMs }: Wa
   const ledger = createLedger({ path: join(stateDirectory, "ledger.jsonl"), now: () => NOW });
   const tick = async () => {
     const said: string[] = [];
-    const result = await runWatch({ github, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: null, releaseRepos: [REPO], sources: [RELEASES, ...HOST_SOURCES], log: (line) => { said.push(line); } });
+    const result = await runWatch({ milestonesPath: null, failureLogPath: null, github, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: null, releaseRepos: [REPO], sources: [RELEASES, ...HOST_SOURCES], log: (line) => { said.push(line); } });
     return { code: exitCodeOf(result), said, failures: result.failures };
   };
   return { tick };

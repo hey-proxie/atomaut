@@ -24,6 +24,7 @@ const RELEASE_PUBLISH_JOB = "release / publish";
  */
 const isVerdict = (r: ReleaseRun): boolean => r.conclusion === "failure" || (r.conclusion === "success" && (r.event === "push" || (r.event === "workflow_dispatch" && r.published === true)));
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the failed run's jobs from GitHub: `null` is a refused read and the key is left out while the verdict is not a failure (see ReleaseRuns.jobs)
 export function failedJobsText(jobs: FailedJob[] | null | undefined): string {
   if (!jobs) return "the failing job could not be read (read the run)";
   if (jobs.length === 0) return "no job of it reports failure (read the run)";
@@ -31,6 +32,7 @@ export function failedJobsText(jobs: FailedJob[] | null | undefined): string {
   return `${named.join("; ")}${jobs.length > MAX_NAMED ? `; and ${jobs.length - MAX_NAMED} more` : ""}`;
 }
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the changesets pending on main from GitHub: `null` is a refused read and the key is left out while the verdict is not a failure (see ReleaseRuns.pending)
 export function pendingText(pending: string[] | null | undefined): string {
   if (!pending) return "the pending changesets could not be read";
   if (pending.length === 0) return "no changeset is pending in .changeset/";
@@ -47,8 +49,7 @@ export function pendingText(pending: string[] | null | undefined): string {
  */
 export function readReleaseFailures(run: RunCommand, repos: readonly string[], { known = {} }: KnownReleaseRuns = {}): ReleaseFailureRead[] {
   return repos.map((repository) => {
-    const prior = known[repository];
-    const runs = prior === undefined ? readReleaseRuns(run, repository) : prior;
+    const runs = Object.hasOwn(known, repository) ? known[repository] : readReleaseRuns(run, repository);
     if (runs === null || newestReleaseVerdict(runs.runs)?.conclusion !== "failure") return { repo: repository, runs };
     return { repo: repository, runs, firstError: runs.jobs ? readFirstError(run, repository, runs.jobs[0]) : { unread: "the failed job could not be read" } };
   });

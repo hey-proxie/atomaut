@@ -17,7 +17,7 @@ function arrange(scene: Scene) {
   scene.write(dirty, "node_modules/pkg.js", "ignored\n");
   const ita = scene.addTree("ita");
   scene.intentToAdd(ita, "later.txt");
-  const detached = scene.addTree("detached", { branch: null });
+  const detached = scene.addTree("detached", { detached: true });
   return { clean, dirty, ita, detached, missing: join(scene.root, "no-such-tree") };
 }
 

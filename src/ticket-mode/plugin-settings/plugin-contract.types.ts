@@ -62,4 +62,4 @@ export type ContractOnly = Readonly<{ contract: Contract }>;
 export type MalformedReason = Readonly<{ why: string }>;
 
 /** The host, version and command checks a test may pass in place of the defaults. */
-export type RowsOptions = { host?: HostFacts; version?: string | null; commands?: (command: string) => boolean };
+export type RowsOptions = { host?: HostFacts; version?: string; noRelease?: boolean; commands?: (command: string) => boolean };

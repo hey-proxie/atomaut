@@ -94,12 +94,12 @@ function overranCaseOf(raw: string, { now, windowMs }: Required<OverranWindow>):
  * @param at the instant the window ends, and this tick's own line
  * @param at.now the instant the window ends, in epoch milliseconds
  * @param at.thresholdSeconds the limit a slow tick is over
- * @param at.current this tick's own cost line, or null
+ * @param at.current this tick's own cost line, or left out when the tick has none
  * @returns the record
  */
-export function tickRecordOf(lines: CostLine[], { now, thresholdSeconds = TICK_SLOW_SECONDS, current = null }: TickRecordInput): TickRecord {
+export function tickRecordOf(lines: CostLine[], { now, thresholdSeconds = TICK_SLOW_SECONDS, current }: TickRecordInput): TickRecord {
   const seen = new Set<number>();
-  const inWindow = [...lines, ...(current === null ? [] : [current])]
+  const inWindow = [...lines, ...(current === undefined ? [] : [current])]
     .filter((line) => now - line.at <= TICK_RECORD_WINDOW_MS && !seen.has(line.at) && seen.add(line.at))
     .toSorted((a, b) => b.at - a.at);
   const walls = inWindow.map(wallOf).toSorted((a, b) => a - b);

@@ -43,7 +43,7 @@ async function services(loop?: LoopReader) {
   const instance = await listen((port) => {
     instancePort = port;
     const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: stateDirectory, tickets: { port } });
-    return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key, queuePath: join(stateDirectory, "queue.json"), choicePath: join(stateDirectory, "choice.json"), pool, version: null, next: () => null, health: () => BOARD }).handle;
+    return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key, queuePath: join(stateDirectory, "queue.json"), choicePath: join(stateDirectory, "choice.json"), pool, next: () => null, health: () => BOARD }).handle;
   });
   const sessions = browserSessions(browserSessionsPath(stateDirectory));
   const read: ConnectionsRead = { connections: [{ name: "local", kind: "local" }], refusal: null, migrated: null };

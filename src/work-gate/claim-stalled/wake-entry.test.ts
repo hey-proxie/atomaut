@@ -167,7 +167,7 @@ test("#2470 the release comment says the truth about the pool: a row that was NO
 });
 
 test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat is not `/clear`ed before it", () => {
-  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, { labels: ["in-progress", "session:worker-capture"] })] });
+  const { orders } = tickWith({}, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, { labels: ["in-progress", "session:worker-capture"] })] });
   assert.equal(orders[0].resume, true);
   const sent: string[][] = [];
   deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (arguments_: string[]) => { sent.push(arguments_); return ""; } });
@@ -223,7 +223,7 @@ test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL fla
   const adopt = spawnHost({ kept: KEPT });
   adopt.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   argvs.push({ from: "spawnClaimer.claim --adopt=", args: adopt.claimArgs() });
-  const fresh = spawnHost({ kept: null });
+  const fresh = spawnHost({});
   fresh.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   argvs.push({ from: "spawnClaimer.claim fresh", args: fresh.claimArgs() });
   const undone = spawnHost({ kept: KEPT, vanish: true });

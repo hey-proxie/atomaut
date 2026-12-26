@@ -53,7 +53,7 @@ function board(now = 9_000) {
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
   const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(directory, "tickets", "queue.json"), choicePath: join(directory, "choice.json"),
-    pool, now: () => now, version: null, next: () => null });
+    pool, now: () => now, next: () => null });
   const path = afterMergeChecksPath(directory);
   const seeded = seedChecks(emptyChecks(), [{ ticket: { key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235" }, finishedAt: 1_000, afterMerge: [{ line: LINE, owner: null }] },
     { ticket: { key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233" }, finishedAt: 2_000, afterMerge: [{ line: PERSON_LINE, owner: "The chairman" }] }], { now: 1_000 });

@@ -168,7 +168,7 @@ export const released = (minutesAgo: number): Comment => ({ body: claimRecordCom
  */
 export function firstTickOf(claimComment: CommentWriter) {
   const comments = [claimComment(N_MIN * 3)];
-  const first = tickWith({ commit: null }, comments);
+  const first = tickWith({}, comments);
   return { memory: first.memory, comments, first };
 }
 
@@ -240,7 +240,7 @@ export function host(world: World = {}, ref = NOW) {
 }
 
 function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
-  if (world.broken !== undefined && world.broken !== null) return { status: world.broken, out: "" };
+  if (world.broken !== undefined) return { status: world.broken, out: "" };
   if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
   if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
   if (arguments_[0] === "status") return statusAnswer(world, arguments_);
@@ -256,7 +256,7 @@ function revParseAnswer(world: World, arguments_: string[]) {
 
 function logAnswer(world: World, arguments_: string[], ref: number) {
   const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
-  return { status: 0, out: minutes === null || minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
+  return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
 }
 
 function statusAnswer(world: World, arguments_: string[]) {
@@ -267,7 +267,7 @@ function statusAnswer(world: World, arguments_: string[]) {
 export const CEO_ORCH = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
 /** A COMPLETE listing (both standing panes) that does NOT carry `worker-7`: the #2747 fixture -- a closed workspace. */
 export const GONE_LISTING = [...CEO_ORCH];
-export const OPEN_PR = { number: 9, headRefName: BRANCH };
+export const OPEN_PR = { number: 9, headRefName: BRANCH, reviewDecision: null };
 /** `claimReading`'s facts for a row with ONE open pull request of its own and nothing else going on. */
 export const withOpenPr = (): Facts => ({ row: 2407, session: "worker-7", claimedAt: ago(1000), branch: BRANCH, worktree: WT, comment: null, commit: () => null,
   push: () => null, file: () => null, work: () => ({ state: "none", dirty: 0, unpushed: 0 }), openPrs: 1, ownPrs: [OPEN_PR], mergedPr: null, waiting: null,
@@ -399,7 +399,7 @@ export const SPAWN_ORDER = { session: "engineers", cause: "ready-row-unclaimed",
 /**
  * A spawn over a fake host: `row-claim claim` succeeds and creates the row directory only when it is asked to CREATE (no --adopt).
  * @param options what the claim finds and does, each part by its field
- * @param options.kept the kept record the claim finds, or `null`
+ * @param options.kept the kept record the claim finds; left out when there is none
  * @param options.claimStatus the exit status of `row-claim claim`, 0 by default
  * @param options.treeGone whether the kept tree is already gone
  * @param options.vanish whether the tree disappears as the claim lands

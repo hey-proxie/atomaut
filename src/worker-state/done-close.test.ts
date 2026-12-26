@@ -75,7 +75,7 @@ test("POSITIVE CONTROL (b): one Done-when item left unmet is LAPSED, naming the 
 });
 
 test("NEGATIVE CONTROL (c): `done` on a claim WITH a pull request reads exactly as before, and a reading does not stand in for the merge (twin: the merged one is excused)", () => {
-  const open = readingContext({ nothing: false, ownPrs: [{ number: 9001 }] });
+  const open = readingContext({ nothing: false, ownPrs: [{ number: 9001, reviewDecision: null }] });
   const withPr = declarationReading(doneRead(BOTH_READ), open);
   assert.equal(withPr.kind, "lapsed");
   assert.equal(whyOf(withPr), "the row is still open and no pull request of it has merged", "the same sentence as today");

@@ -7,6 +7,7 @@ import type { ViewConnection } from "../api/types.ts";
 import type { LoopHealth } from "./loop-line.types.ts";
 
 /** What the instance's `/api/health` and the page service's root one answer, as far as the line reads them. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before these fields sends no figures, watchdog or load key (ui/src/shell/loop-line.ts:28 tells the two apart), while this release's health route writes null when it has none (src/ticket-mode/health-route.ts:128)
 export type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading }>; figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
 
 /** Receives the loop readings the line draws. */

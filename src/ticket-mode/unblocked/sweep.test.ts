@@ -176,7 +176,7 @@ test("HEY-171: the tracker is asked at most every five minutes, and at once when
 });
 
 test("HEY-171: with no ticket label set, nothing is read or queued and no signal is written", async () => {
-  const made = board({ label: null });
+  const made = board({ noLabel: true });
   await sync(made);
   made.finish("A-1");
   later(made);
@@ -231,7 +231,8 @@ test("HEY-263: a failure of the dead-blocker half leaves the unblocked half queu
  * @param over what the board is given beside the defaults
  * @param over.claims who holds a ticket, by key
  * @param over.add the queue add
- * @param over.label the instance's ticket label, or null for none
+ * @param over.label the instance's ticket label
+ * @param over.noLabel the instance has no ticket label
  * @param stateDirectory the board's state directory, a new one unless a test restarts the board in one
  */
 function board(over: BoardOver = {}, stateDirectory = temporaryDirectory("unblocked-")) {
@@ -243,7 +244,7 @@ function board(over: BoardOver = {}, stateDirectory = temporaryDirectory("unbloc
   });
   const calls: QueueCall[] = [];
   const context = {
-    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.label === undefined ? LABEL : over.label } } } } } },
+    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.noLabel === true ? null : over.label ?? LABEL } } } } } },
     source: { read: async (key: string) => ticketOf(key), labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, world.blockers.get(key)!] as const] : []))), claims: async () => over.claims ?? new Map() },
     store: { get: () => queue, set: (next: Queue) => { queue = next; } },
     now: () => world.now,

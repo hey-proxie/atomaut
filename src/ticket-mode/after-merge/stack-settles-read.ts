@@ -32,9 +32,9 @@ export async function stackSettlesSaid(reads: StackReads, repository: string, si
  * @param since the time to read from, in epoch milliseconds
  */
 async function asked(codeHost: Pick<CodeHost, "readStackSettles">, repository: string, since: number): Promise<readonly StackSettle[] | null> {
+  const read = codeHost.readStackSettles;
   try {
-    const settles = await codeHost.readStackSettles?.(repository, since);
-    return answered(repository, settles);
+    return read === undefined ? sayAbsent(repository) : sayUnanswered(repository, await read.call(codeHost, repository, since));
   } catch (error) {
     log(`the stacked pull requests of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`);
     return null;
@@ -42,13 +42,20 @@ async function asked(codeHost: Pick<CodeHost, "readStackSettles">, repository: s
 }
 
 /**
- * What the code host answered, as the sweep keeps it: undefined (the host has no such read) and null (it could not answer) are said and kept as null.
- *
+ * Said when the host has no such read: the After-merge checks that watch the repository's stacked pull requests stay open.
+ * @param repository the repository, `owner/name`
+ */
+function sayAbsent(repository: string): null {
+  log(`the code host cannot read the stacked pull requests of ${repository}, so the After-merge checks that watch them stay open`);
+  return null;
+}
+
+/**
+ * What the host answered: null (it could not answer) is said, and kept as null.
  * @param repository the repository, `owner/name`
  * @param settles what the host answered
  */
-function answered(repository: string, settles: readonly StackSettle[] | null | undefined): readonly StackSettle[] | null {
-  if (settles === undefined) log(`the code host cannot read the stacked pull requests of ${repository}, so the After-merge checks that watch them stay open`);
-  else if (settles === null) log(`the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
-  return settles ?? null;
+function sayUnanswered(repository: string, settles: readonly StackSettle[] | null): readonly StackSettle[] | null {
+  if (settles === null) log(`the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
+  return settles;
 }

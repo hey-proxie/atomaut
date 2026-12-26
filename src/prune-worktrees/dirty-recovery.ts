@@ -78,7 +78,7 @@ function commitOrEmpty(read: CommitReader): string {
  * @param deps.git what git says
  * @param deps.ignoreAuthority the string or literal
  */
-export function trackedStatus(worktreePath: string, { git = cliWorktreeGit(worktreePath), ignoreAuthority = null }: TrackedStatusOptions = {}): TrackedStatusReading {
+export function trackedStatus(worktreePath: string, { git = cliWorktreeGit(worktreePath), ignoreAuthority }: TrackedStatusOptions): TrackedStatusReading {
   const entries = git.statusOf(worktreePath);
   if (entries === "unknown") return "unknown";
   const untracked = pathsOf(entries.filter((entry) => entry.untracked));

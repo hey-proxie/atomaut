@@ -107,7 +107,7 @@ test("POSITIVE CONTROL: the executor is called once with the brief on stdin and 
   const seen: SeenCall[] = [];
   const { port } = stubPort();
   const asked: string[] = [];
-  const served = await serveOrdersByRun([ORDER], {
+  const served = await serveOrdersByRun([ORDER], {accountPause: null, 
     ledgerPath: join(stateDirectory, "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo",
     classesDir: classesDirectory(withTier), port: () => port, now: () => NOW, decisionDeps: { host: {} },
     exec: async (argv, options) => { seen.push({ argv, stdin: options.stdin }); return { exitCode: 0, stdout: RUN_REPLY, timedOut: false }; },
@@ -129,7 +129,7 @@ const run = async (answer: TierAnswer) => {
   writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
   const { port } = stubPort();
   const withTier = CLASS_SOURCE.replace("actionsFor:", "tierQuestion: () => ({ text: \"t\", default: \"haiku\", allowed: [\"haiku\", \"sonnet\"] }),\n  actionsFor:");
-  const served = await serveOrdersByRun([ORDER], {
+  const served = await serveOrdersByRun([ORDER], {accountPause: null, 
     ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDirectory(withTier),
     port: () => port, now: () => NOW, decisionDeps: { host: {} }, exec: execReplying(RUN_REPLY).exec,
     decide: async () => ({ use: "model-routing", via: "jev", fellBack: answer.fellBack, answers: { tier: answer } }),
@@ -257,7 +257,7 @@ async function tick(scenario: Scenario = {}) {
   const replying = execReplying(RUN_REPLY);
   const said: string[] = [];
   const ledgerPath = join(stateDirectory, "wake-ledger");
-  const served = await serveOrdersByRun(orders, {
+  const served = await serveOrdersByRun(orders, {accountPause: null, 
     ledgerPath, projectDir: projectDirectory, gh: () => { throw new Error("no gh in this test"); }, scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo\nYou decide.",
     classesDir: scenario.classes ?? classesDirectory(), port: () => port, exec: scenario.exec ?? replying.exec, apply: scenario.apply, now: () => NOW,
     decisionDeps: { host: {} }, diagnostic: (line) => { said.push(line); },
@@ -356,7 +356,7 @@ test("NEGATIVE CONTROL: a tick starts at most `maxRuns` runs and the rest fall b
   const orders: ServeOrder[] = [904, 905, 906].map((n) => ({ ...ORDER, causeKey: `ceo/answer-owed/agent-org#${n}` }));
   const said: string[] = [];
   const { port } = stubPort();
-  const served = await serveOrdersByRun(orders, {
+  const served = await serveOrdersByRun(orders, {accountPause: null, 
     ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDirectory(), port: () => port,
     exec: execReplying(RUN_REPLY).exec, now: () => NOW, decisionDeps: { host: {} }, maxRuns: 2, diagnostic: (line) => { said.push(line); },
   });
