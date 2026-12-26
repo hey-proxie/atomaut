@@ -4,7 +4,7 @@
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
-import { eventSourceLines, liveRuns, slotFreeRuns, slotsTaken } from "../board/board-reads.ts";
+import { eventSourceLines, freeSlotsOf, liveRuns, slotFreeRuns, slotsTaken } from "../board/board-reads.ts";
 import type { HealthRead } from "../board/board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import { hostLines } from "../logs/host-lines.ts";
@@ -26,7 +26,7 @@ export function statusText(reads: StatusReads, now: number): string {
   const live = liveRuns(queue).length;
   const queued = queue.entries.filter(({ phase }) => phase === "queued");
   const runs = health?.figures?.runs;
-  const free = runs?.freeSlots ?? Math.max(0, queue.max - slotsTaken(queue));
+  const free = freeSlotsOf(queue, health);
   const head = [...summaryLines({ reads, live, free, queued: queued.length, runs, now }), ...detailLines({ reads, queued: queued.length, now })].join("\n");
   return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, { queue, health, free }), 140)}`), { limit: CONCISE_BYTES });
 }

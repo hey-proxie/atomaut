@@ -6,7 +6,7 @@ import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";
-import { liveRuns, slotsTaken } from "../board/board-reads.ts";
+import { freeSlotsOf, liveRuns, runKeyOf } from "../board/board-reads.ts";
 import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
@@ -37,9 +37,6 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
   };
 }
 
-/** The slots free now: the figure `health` serves, else what the live runs of `queue` that hold one leave. PURE. */
-const freeSlots = (queue: QueueRead, health: CheckInReads["health"]["value"]): number => health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - slotsTaken(queue));
-
 /**
  * The running runs that hold a slot and have done nothing for over {@link NAME_IDLE_AFTER_MS}, while a queued run has a place in the start order and no slot is free. A batch is named once, and a run whose last activity is unread not at all. PURE.
  * @param queue the queue read
@@ -48,10 +45,10 @@ const freeSlots = (queue: QueueRead, health: CheckInReads["health"]["value"]): n
  */
 function slotIdleRows(queue: QueueRead, reads: CheckInReads, now: number): SlotIdleRow[] {
   const next = firstInLine(queue);
-  if (next === undefined || freeSlots(queue, reads.health.value) > 0) return [];
+  if (next === undefined || freeSlotsOf(queue, reads.health.value) > 0) return [];
   const rows = liveRuns(queue).filter((entry) => entry.phase === "running" && !isSlotFree(entry)).flatMap((entry) => {
     const { quietMs } = runningRow(entry, reads, now);
-    return quietMs === null || quietMs <= NAME_IDLE_AFTER_MS ? [] : { run: entry.batch ?? entry.ticket.key, row: { key: entry.ticket.key, quietMs, waiting: next.ticket.key } };
+    return quietMs === null || quietMs <= NAME_IDLE_AFTER_MS ? [] : { run: runKeyOf(entry), row: { key: entry.ticket.key, quietMs, waiting: next.ticket.key } };
   });
   return new Map(rows.map(({ run, row }) => [run, row])).values().toArray();
 }
@@ -137,7 +134,7 @@ function queuedOf(reads: CheckInReads): Pick<CheckIn, "queued" | "holding"> {
  */
 function queuedRows(queue: QueueRead, reads: CheckInReads): QueuedRow[] {
   const health = reads.health.value;
-  const free = freeSlots(queue, health);
+  const free = freeSlotsOf(queue, health);
   const holding = health?.figures?.runs.holding;
   const hasNoPlace = ({ startPlace }: ViewEntry): boolean => startPlace === undefined || Boolean(holding);
   const queued = queue.entries.filter((entry) => entry.phase === "queued" && hasNoPlace(entry));

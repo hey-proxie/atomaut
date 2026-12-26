@@ -81,6 +81,16 @@ export const entryOf = (queue: QueueRead, key: string): ViewEntry | undefined =>
  */
 export const liveRuns = (queue: QueueRead): readonly ViewEntry[] => queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
 
+/** What one slot holds: the batch of the run `entry`, else its ticket. PURE. */
+export const runKeyOf = (entry: ViewEntry): string => entry.batch ?? entry.ticket.key;
+
+/**
+ * The free slots of `queue`: the figure `health` serves, else what the live runs that hold one leave. PURE.
+ * @param queue the queue read
+ * @param health what `/api/health` answered, or null when it was not read
+ */
+export const freeSlotsOf = (queue: QueueRead, health: HealthRead | null): number => health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - slotsTaken(queue));
+
 /**
  * The slots taken (HEY-447): the live runs that do not only wait, a batch once. The publish and writer runs are counted by the board's `live` list, which an older board does not send. PURE.
  * @param queue the queue read
@@ -89,7 +99,7 @@ export function slotsTaken(queue: QueueRead): number {
   const entries = liveRuns(queue);
   const waiting = new Set(entries.filter(isSlotFree).map((entry) => entry.ticket.key));
   if (queue.live !== undefined) return queue.live.filter(({ run }) => run.split("+").some((key) => !waiting.has(key))).length;
-  return new Set(entries.filter((entry) => !isSlotFree(entry)).map((entry) => entry.batch ?? entry.ticket.key)).size;
+  return new Set(entries.filter((entry) => !isSlotFree(entry)).map(runKeyOf)).size;
 }
 
 /**
@@ -97,7 +107,7 @@ export function slotsTaken(queue: QueueRead): number {
  * @param queue the queue read
  */
 export function slotFreeRuns(queue: QueueRead): readonly string[] {
-  const runs = Map.groupBy(liveRuns(queue).filter(isSlotFree), (entry) => entry.batch ?? entry.ticket.key);
+  const runs = Map.groupBy(liveRuns(queue).filter(isSlotFree), runKeyOf);
   return runs.values().map((entries) => entries.map((entry) => entry.ticket.key).join("+")).toArray();
 }
 

@@ -185,7 +185,7 @@ export const maxSourceAt = (queuePath: string, hostPath: string): ReturnType<typ
  * @param queuePath the queue file's path
  * @param host the host file's parsed object
  */
-export function maxSource(queuePath: string, host: Json): "queue.json" | "host.json" | "built-in default" {
+function maxSource(queuePath: string, host: Json): "queue.json" | "host.json" | "built-in default" {
   const queue = objectOf(readOrNull(queuePath));
   if (queue !== null && typeof queue.max === "number") return "queue.json";
   return isObject(host.tickets) && host.tickets.max !== undefined ? "host.json" : "built-in default";
