@@ -4,8 +4,10 @@
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { boardOf } from "./port-context.ts";
+import { jsonVerdictIn, markdownOfJsonVerdict } from "./verdict-json.ts";
 import type { Context } from "./port-context.types.ts";
 import type { VerdictFile, WantedVerdict } from "./verdict-files.types.ts";
+import type { JsonVerdict } from "./verdict-json.types.ts";
 
 /**
  * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
@@ -27,12 +29,36 @@ type DoorWord = (typeof DOOR_WORDS)[number];
 /** `verdict` as the door's word, or null when the door posts no such verdict. */
 const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
 
-/** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
-function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): VerdictFile | null {
-  const line = firstLineOfFile(path);
-  if (line === null || !opensVerdictFor(line, number)) return null;
+/** The verdict file at `path` for what is `wanted` (a pull request at a head), or null when it is not one, or has been removed since it was listed (not a file to post). A verdict written as JSON answers with the Markdown file of its body (HEY-443). */
+function verdictFileOf(path: string, wanted: WantedVerdict): VerdictFile | null {
+  const json = jsonVerdictIn(path);
+  if (json === null) {
+    const line = firstLineOfFile(path);
+    return line !== null && isVerdictLine(line, wanted) ? datedFile(path) : null;
+  }
+  if (!isWantedJson(json, wanted)) return null;
+  const markdown = markdownOfJsonVerdict(path, json.body);
+  return markdown === null ? null : datedFile(markdown);
+}
+
+/** Whether `line` opens a verdict the door posts, for pull request `number` at `head`, as `verdict` reads it. */
+function isVerdictLine(line: string, { number, head, verdict }: WantedVerdict): boolean {
+  if (!opensVerdictFor(line, number)) return false;
   const read = verdict.reviewVerdict(line);
-  if (doorWordOf(read.verdict) === null || !verdict.headMatches(read.head, head)) return null;
+  return doorWordOf(read.verdict) !== null && verdict.headMatches(read.head, head);
+}
+
+/** Whether a JSON verdict (its `head`, the word it `said` and its `body`) is for what is `wanted`, and that word is what its body's first line says: a review cannot be taken back, so one that contradicts itself is no verdict. */
+function isWantedJson({ head, verdict: said, body }: JsonVerdict, wanted: WantedVerdict): boolean {
+  const line = firstLineOf(body);
+  if (!wanted.verdict.headMatches(head, wanted.head) || !isVerdictLine(line, wanted)) return false;
+  return said.trim().toLowerCase().replaceAll(/[\s-]+/g, "-").replace("needs-a-decision", "needs-decision") === wanted.verdict.reviewVerdict(line).verdict;
+}
+
+const firstLineOf = (text: string): string => text.split("\n", 1)[0];
+
+/** The verdict file at `path` with its modified time, or null when it cannot be read. */
+function datedFile(path: string): VerdictFile | null {
   const at = modifiedAt(path);
   return at === null ? null : { path, at };
 }
@@ -48,7 +74,8 @@ function opensVerdictFor(line: string, number: number): boolean {
  * @param number the pull request's number
  */
 export function isVerdictFileFor(path: string, number: number): boolean {
-  const line = firstLineOfFile(path);
+  const json = jsonVerdictIn(path);
+  const line = json === null ? firstLineOfFile(path) : firstLineOf(json.body);
   return line !== null && opensVerdictFor(line, number);
 }
 

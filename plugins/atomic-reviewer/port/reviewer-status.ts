@@ -3,7 +3,7 @@
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.types.ts";
-import { paneProgress } from "../progress.ts";
+import { paneProgress, showsWorkingRow } from "../progress.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { holdSpentEngine, seatEngineOf } from "./engines.ts";
 import { seatOf } from "./seats.ts";
@@ -89,13 +89,13 @@ export async function progressOfReviewer(context: Context, { pr, head }: Reviewe
 const isJudged = (holders: readonly ListedAgent[]): boolean => holders.some((agent) => agent.paneless !== true) && holders.every((agent) => agent.status !== BLOCKED_STATUS);
 
 /**
- * The progress the pane of the seat `label` at `head` shows through `context`, marked idle when all its `holders` are between turns. A usage limit holds its engine, and is marked `limited` only where the port
+ * The progress the pane of the seat `label` at `head` shows through `context`, marked idle when all its `holders` are between turns and the pane shows no working row (HEY-443). A usage limit holds its engine, and is marked `limited` only where the port
  * has a second engine to start the review again on (HEY-397): without one the reviewer is continued and replaced as any stalled one is.
  */
 async function readProgress(context: Context, { label, head }: SeatLabelHead, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
   const pane = await readPane(boardOf(context), label);
   if (typeof pane !== "string") return pane;
-  const isIdle = holders.every((agent) => BETWEEN_TURNS_STATUSES.has(agent.status));
+  const isIdle = holders.every((agent) => BETWEEN_TURNS_STATUSES.has(agent.status)) && !showsWorkingRow(pane);
   const engine = seatEngineOf(context, label, head)?.engine ?? "codex";
   const { limited, ...seen } = paneProgress(pane, engine);
   const restartable = limited === true && await holdSpentEngine(context, engine, { label, head });
