@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { drainedReboot, kernelFindings, readBack, isReadBackOwed, rebootReport, stillOlderFinding } from "../host-kernel.ts";
+import { drainedReboot, kernelFindings, readBack, isReadBackOwed, rebootReport, stillOlderFinding } from "../host-kernel-program.ts";
 import { BOOT, HOUR, NOW, ORG, TICKETS, cleanHost, host, sudoCalls } from "./fake-host.test.support.ts";
 
 /** A reboot record that is `hoursAgo` old, from the previous kernel to the newer one unless `to` says otherwise. */

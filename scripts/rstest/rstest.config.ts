@@ -8,7 +8,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
-import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold.ts";
+import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold-program.ts";
 
 process.env.ATOMAUT_UNDER_TEST ??= "1";
 

@@ -1,5 +1,5 @@
 /** The gate's conditional (`ETag`) reads: the reader it makes for a repository, the REST pages it walks, and the count of the answers that were not modified. */
-import { parseReply, readValidators, saveValidators } from "../../../trace/publish.ts";
+import { parseReply, readValidators, saveValidators } from "../../../trace/publish-program.ts";
 import { conditionalGate, GATE_VALIDATORS_DIR, isRestConditionalOn } from "../../../gh/gh-conditional.ts";
 import { stateEntryPath } from "../../../host/host-config.ts";
 import { GH_READ_TIMEOUT_MS, ghWithin, repositoryNow } from "./gh-spawn.ts";

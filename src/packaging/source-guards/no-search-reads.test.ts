@@ -26,7 +26,7 @@ import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { readClosedRows } from "../../trace/reports/haiku-tier-report.ts";
+import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
 import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";

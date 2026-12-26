@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MECHANICAL_DATA, DEBUGGING_DATA, routeEngineer, SCORE_LEVEL_DATA, SUBSYSTEMS_DATA, type RouteRow } from "../routes/engineer-route.ts";
+import { MECHANICAL_DATA, DEBUGGING_DATA, routeEngineer, SCORE_LEVEL_DATA, SUBSYSTEMS_DATA, type RouteRow } from "../routes/engineer-route-program.ts";
 import { JEV, ON, SECRET_BODY_TEXT, bodyOf, rig, rowOf, violation } from "./engineer-route-fixture.ts";
 import type { PostedQuestions, ScoreExampleData, ScoreLevelData, SentOption, SentQuestion, SentQuestionsBody, SentRequest } from "./posted-questions.types.ts";
 

@@ -16,10 +16,10 @@ import {
   haikuStarts, isHaiku, decideEscalation, transcriptCounts,
 } from "./engineer-escalation.ts";
 import type { ArmOptions, RigOptions } from "./engineer-escalation.types.ts";
-import type { Routed } from "./engineer-route.ts";
+import type { Routed } from "./engineer-route-program.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
-import { MAX_COMPACTIONS } from "../trace/reports/haiku-tier-report.ts";
+import { MAX_COMPACTIONS } from "../trace/reports/haiku-tier-report-program.ts";
 import { claimOrdersIn, claimOrdersPath, instanceCounts } from "../wake/merge-queue-wait.ts";
 import { deliver, spawnedPrompt } from "../wake/fyi-queue.ts";
 import { escalatedRoutes, escalationsNow, performEscalations } from "../wake.ts";

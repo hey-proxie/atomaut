@@ -10,7 +10,7 @@ import { probePaths, refreshTickSnapshot, slugOf } from "../../ticks/tick-snapsh
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../../host/host-config.ts";
-import type { QueueLine } from "../../event-receiver.ts";
+import type { QueueLine } from "../../event-receiver-program.ts";
 import { readTickScopes } from "../../ticks/tick-scopes.ts";
 import { writeDueIndex } from "../../readings/due-index.ts";
 import type { DueEntry } from "../../readings/due-index.types.ts";

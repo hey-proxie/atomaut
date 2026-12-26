@@ -1,5 +1,5 @@
 import type { eventsForRow } from "../trace/store.ts";
-import type { measuresOf } from "../trace/reports/haiku-tier-report.ts";
+import type { measuresOf } from "../trace/reports/haiku-tier-report-program.ts";
 
 /** One row's reading from the decision log: its route and window, its outcome, and whether it was verdicted too small. */
 export type WindowReading = { row: number; route: string; windowK: number; outcome: string | null; tooSmall: boolean };

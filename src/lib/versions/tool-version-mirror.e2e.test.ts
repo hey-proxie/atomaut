@@ -9,7 +9,7 @@ import { fixtureGit } from "../git/git-fixture.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { projectUnitsLine } from "../../host-units.ts";
 import { gitIn, toolVersionLine } from "./tool-version.ts";
-import { readFacts } from "./tool-version-agreement.ts";
+import { readFacts } from "./tool-version-agreement-program.ts";
 
 test("with `tool` at the installed link, which is no git checkout, the tags are read from the install's mirror (HEY-400)", () => {
   const { home, link } = installedHome();

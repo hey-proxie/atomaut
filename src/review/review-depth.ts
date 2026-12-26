@@ -13,7 +13,7 @@
  */
 import type { DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
 import { decide, recordOutcome } from "../decisions/decision-provider.ts";
-import { regionEntries } from "../routes/engineer-route.ts";
+import { regionEntries } from "../routes/engineer-route-program.ts";
 import { splitRegionEntry } from "../specs/region-paths.ts";
 import type { Gh } from "../ci/ci-failure-class.types.ts";
 import { rows } from "../plugins/rows.ts";

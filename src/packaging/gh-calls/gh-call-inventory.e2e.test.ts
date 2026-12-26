@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { buildInventory, judgedRoot, render, INVENTORY_PATH } from "./gh-call-inventory.ts";
+import { buildInventory, judgedRoot, render, INVENTORY_PATH } from "./gh-call-inventory-program.ts";
 import type { GitFailure, MergeArrangement, MergeOutcome } from "./gh-call-inventory.types.ts";
 
 const COMMAND = "gh";

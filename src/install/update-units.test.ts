@@ -7,7 +7,7 @@ import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { unitFor } from "./service.ts";
 import type { RunResult, ServiceDependencies } from "./service.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
-import { main, migrateThroughCurrent } from "./update-units.ts";
+import { main, migrateThroughCurrent } from "./update-units-program.ts";
 import type { RanProgram, ThroughCase } from "./update-units.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

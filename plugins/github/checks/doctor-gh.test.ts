@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
-import { rateLimitedUntilIn } from "../app-token.ts";
+import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { doctorGhDependencies, rateLimitsAsWarnings } from "./doctor-gh.ts";
 import type { GhAnswer } from "./doctor-gh.types.ts";
 

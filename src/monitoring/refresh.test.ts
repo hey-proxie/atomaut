@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { defaultPlace } from "./install.ts";
+import { defaultPlace } from "./install-program.ts";
 import type { Place } from "./install.types.ts";
 import type { CommandRecord, InstalledOptions, RefusalRule } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";

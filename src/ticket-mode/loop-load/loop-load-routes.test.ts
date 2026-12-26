@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { portApartFrom, readRounds, ROUTES } from "../../../scripts/loop-load.ts";
+import { portApartFrom, readRounds, ROUTES } from "../../../scripts/loop-load-program.ts";
 
 const TICKET_MODE = dirname(dirname(fileURLToPath(import.meta.url)));
 

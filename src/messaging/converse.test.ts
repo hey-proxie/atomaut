@@ -37,7 +37,7 @@ describe("the queue file, when the listener names none", () => {
 
 const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches an order to a session: the queue's writers and the two modules that own them. `herdr ... agent prompt` is the direct path. */
-const QUEUE_CALLERS = /\b(queueOrLose|queueHandoff|promptOrQueue|clearThenPrompt)\b|prompt-session\.ts|\/wake\.ts|["']agent["']\s*,\s*["']prompt["']/;
+const QUEUE_CALLERS = /\b(queueOrLose|queueHandoff|promptOrQueue|clearThenPrompt)\b|prompt-session(?:-program)?\.ts|\/wake\.ts|["']agent["']\s*,\s*["']prompt["']/;
 
 /**
  * @param directory the directory to search

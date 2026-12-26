@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings, main } from "../host-kernel.ts";
+import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings, main } from "../host-kernel-program.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { cleanHost } from "./fake-host.test.support.ts";
 

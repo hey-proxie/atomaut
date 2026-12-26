@@ -51,7 +51,7 @@
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger/ledger.ts";
-import { FORME_STEP } from "./session-queue.ts";
+import { FORME_STEP } from "./session-queue-program.ts";
 import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, readWalk } from "./sources/requests.ts";
 import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts";
 import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";

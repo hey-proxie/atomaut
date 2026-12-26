@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
-import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report.ts";
+import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report-program.ts";
 import type { TraceEvent } from "../store.ts";
 import type { FixtureCloser, GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
 

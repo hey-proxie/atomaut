@@ -5,7 +5,7 @@ import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts"
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
-import { createTailscale, freshState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 import type { TailscaleState } from "./stub.types.ts";
 import assert from "node:assert/strict";
 

@@ -1,4 +1,4 @@
-import type { MergedPr, OpenPr } from "../../../pulls/approved-unqueued.ts";
+import type { MergedPr, OpenPr } from "../../../pulls/approved-unqueued-program.ts";
 
 export type DaysWorld = { repo: string; now: number; readingRow: number };
 

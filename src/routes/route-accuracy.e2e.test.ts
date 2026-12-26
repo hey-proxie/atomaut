@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "./route-accuracy.ts";
+import { main } from "./route-accuracy-program.ts";
 
 /**
  * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.

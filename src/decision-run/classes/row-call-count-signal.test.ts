@@ -154,6 +154,6 @@ test("NEGATIVE CONTROL: the class imports no module that reaches wake.ts (the ti
   const valueImports = source.matchAll(/^import (?!type\b)[^\n]*from "([^"]+)"/gm).map((m) => m[1]).toArray();
   assert.ok(valueImports.length > 0);
   for (const spec of valueImports) {
-    assert.doesNotMatch(spec, /work-gate\.ts$|row-call-count-orders\.ts$|wake\.ts$/, `${spec} reaches wake.ts, so the tick's own import of this class would wait on the tick`);
+    assert.doesNotMatch(spec, /work-gate(?:-program)?\.ts$|row-call-count-orders\.ts$|wake\.ts$/, `${spec} reaches wake.ts, so the tick's own import of this class would wait on the tick`);
   }
 });

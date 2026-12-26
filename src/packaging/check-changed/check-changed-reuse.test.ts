@@ -20,10 +20,10 @@ import { MemoryRepository } from "../../lib/git/memory-repository.test.support.t
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
-import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed.ts";
+import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
 import type { ExecuteResult, Outcome, OtherRecord, PlanSwitches, Repository, Tree } from "./check-changed-reuse.types.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
-import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan.ts";
+import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
 import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
 import { planReuse } from "../../../scripts/plan-reuse.ts";
 

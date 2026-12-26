@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fallbackWindow, isWindowTooSmall, LARGE_ROW_FILES, LARGEST_ROW_FILES, recordWindowTooSmall, regionSize, routeEngineer, SMALL_ROW_FILES, windowOf, windowReadings, windowReportLines } from "../routes/engineer-route.ts";
+import { fallbackWindow, isWindowTooSmall, LARGE_ROW_FILES, LARGEST_ROW_FILES, recordWindowTooSmall, regionSize, routeEngineer, SMALL_ROW_FILES, windowOf, windowReadings, windowReportLines } from "../routes/engineer-route-program.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS } from "../worker-profile.ts";
 import { JEV, ON, bodyOf, outcomeOf, reply, rig, rowOf } from "./engineer-route-fixture.ts";
 import type { Given } from "./engineer-route-fixture.types.ts";

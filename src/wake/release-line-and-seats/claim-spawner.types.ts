@@ -1,7 +1,7 @@
 import type { ClaimedRow } from "../pull-request-spawn-orders.ts";
 import type { ClaimOrder } from "../pull-request-spawn-orders/spawn-seams.types.ts";
 import type { RowRef } from "../exit-and-limits.ts";
-import type { Routed } from "../../routes/engineer-route.ts";
+import type { Routed } from "../../routes/engineer-route-program.ts";
 import type { RefusalOutcome } from "../index.types.ts";
 import type { PathTest } from "../pull-request-spawn-orders/spawn-preconditions.types.ts";
 import type { LaunchedDirectory } from "./claim-launch-and-release.types.ts";

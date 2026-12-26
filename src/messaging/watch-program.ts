@@ -15,7 +15,7 @@ import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sour
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
+import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { stateEntryPath } from "../host/host-config.ts";

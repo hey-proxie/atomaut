@@ -1,6 +1,6 @@
 import type { fakeGithub } from "./correct.test.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
-import type { carryOut, checkMessage, runCommand, stepsDone } from "../ledger/record.ts";
+import type { carryOut, checkMessage, runCommand, stepsDone } from "../ledger/record-program.ts";
 import type { Ledger } from "../ledger/record.types.ts";
 
 /** What a plan is built from: the chairman's message, its reference and words, and the reason he gave. */

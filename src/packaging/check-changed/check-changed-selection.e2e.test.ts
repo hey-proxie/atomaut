@@ -9,7 +9,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { changedSince, mergeBaseOf } from "../../../scripts/check-plan.ts";
+import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 
 /** A git repository on a `feature` branch of `main`, which holds one line in each of `names` under its root. */
 function repository(names: readonly string[]) {

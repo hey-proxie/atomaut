@@ -2,7 +2,7 @@
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
 import { homeHostConfig } from "./host/host-config.ts";
-import { carriedKeys, isDigestDue, digestPathFrom, flushOrders, isRedMainOrder, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
+import { carriedKeys, isDigestDue, digestPathFrom, flushOrders, isRedMainOrder, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route-program.ts";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
@@ -30,7 +30,7 @@ import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewe
 import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
 import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, ReadStdin, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
-import { isHaikuDefaultOn } from "./routes/engineer-route.ts";
+import { isHaikuDefaultOn } from "./routes/engineer-route-program.ts";
 import type { ReviewerEntry } from "./ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScreen, readPromptPanes } from "./wake/org-health-tick-readings.ts";

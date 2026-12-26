@@ -5,7 +5,7 @@
 import { ERRORS_SHOWN, FAILED_UNITS_SHOWN } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { ErrorsAsk, ErrorsRead, FailedUnit, RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
-import { compiledPatterns, messageOf } from "../scan.ts";
+import { compiledPatterns, messageOf } from "../scan-program.ts";
 import { kindOf, shapeOf, terminalEventOf } from "./rules.ts";
 import type { TerminalEvent } from "./rules.types.ts";
 import type { Clock, Counted, DuePredicate, TallyLine } from "./tally.types.ts";

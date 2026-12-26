@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { GITHUB_ROLES } from "./app-token.ts";
+import { GITHUB_ROLES } from "./app-token-program.ts";
 import type { DivergentRolesInput, FoundWrapper, InstallationPermissions, MintFailureInput, PermissionFailure, PermissionsReading, ProbeRole, RoleApp } from "./wrapper.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 

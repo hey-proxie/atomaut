@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { confidenceReading } from "./provider-confidence.ts";
+import { confidenceReading } from "./provider-confidence-program.ts";
 import type { ConfidenceReading } from "./provider-confidence.types.ts";
 import {
   CLASS_ID, MIN_DECISIONS, MIN_UNDER_FLOOR_SHARE, fileLowConfidence, improvementArgv, improvementBody, improvementTitle, lowConfidenceQuestions, questionVerdict, regionFiles,
   windowText,
-} from "./provider-low-confidence.ts";
+} from "./provider-low-confidence-program.ts";
 import type { DecisionCounts, FilerOptions, FilingIo, IoOptions, Line, LineInput, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "./provider-low-confidence.types.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";

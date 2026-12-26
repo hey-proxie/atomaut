@@ -1,5 +1,5 @@
 import type { RowRef } from "../answers.types.ts";
-import type { runCommand } from "../ledger/record.ts";
+import type { runCommand } from "../ledger/record-program.ts";
 import type { Ledger } from "../ledger/record.types.ts";
 
 /** One run of `pnpm run prompt:session`: its arguments, its input, its directory and its environment. */

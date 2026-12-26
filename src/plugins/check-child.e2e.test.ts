@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { foundInChild, foundOf, runInGroup } from "./check-child.ts";
+import { foundInChild, foundOf, runInGroup } from "./check-child-program.ts";
 import type { CheckRequest } from "./check-child.types.ts";
 
 /**
@@ -71,7 +71,7 @@ test("A11-270: a board that exits leaves no check behind it: its running childre
   const directory = temporaryDirectory("check-child-exit-");
   const pidFile = join(directory, "pid");
   const board = join(directory, "board.mjs");
-  writeFileSync(board, `import { existsSync } from "node:fs"; import { runInGroup } from ${JSON.stringify(new URL("./check-child.ts", import.meta.url).href)};
+  writeFileSync(board, `import { existsSync } from "node:fs"; import { runInGroup } from ${JSON.stringify(new URL("./check-child-program.ts", import.meta.url).href)};
 void runInGroup([${JSON.stringify(hangingCheck(directory, pidFile))}], 60_000);
 const wait = setInterval(() => { if (existsSync(${JSON.stringify(pidFile)})) { clearInterval(wait); process.exit(0); } }, 20);`);
   const exited = spawnSync(process.execPath, [board], { timeout: 30_000, encoding: "utf8" });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { rebootAndReport } from "../host-kernel.ts";
+import { rebootAndReport } from "../host-kernel-program.ts";
 import { lastLineOf } from "../ticket-mode/units-down/items.ts";
 import { followStreak, rebootExitCode } from "./deferral-streak.ts";
 import { HOUR, NOW, host, scratchDirectory } from "./fake-host.test.support.ts";

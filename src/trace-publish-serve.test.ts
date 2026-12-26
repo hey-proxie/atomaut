@@ -6,7 +6,7 @@ import { request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { LOOPBACK, serveTracePages, TRACE_PAGES_PORT } from "./trace-publish-serve.ts";
+import { LOOPBACK, serveTracePages, TRACE_PAGES_PORT } from "./trace-publish-serve-program.ts";
 import type { AddressOf, Listening, PortOf, Reply } from "./trace-publish-serve.types.ts";
 
 const base = mkdtempSync(join(tmpdir(), "trace-publish-serve-"));

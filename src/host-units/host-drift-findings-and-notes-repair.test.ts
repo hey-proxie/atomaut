@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, type HostReads } from "../host-kernel.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, type HostReads } from "../host-kernel-program.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
 import { credentialHelperDrift, humanLoginOnHost } from "./host-drift-findings-and-notes.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";

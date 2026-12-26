@@ -1,4 +1,4 @@
-import type { SCORE_LEVEL_DATA } from "../routes/engineer-route.ts";
+import type { SCORE_LEVEL_DATA } from "../routes/engineer-route-program.ts";
 /** One question as the request sends it: its type, its instructions, and its criteria, which the API checks as structure. */
 export type SentQuestion = { type: string; instructions: string; criteria: any };
 

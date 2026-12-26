@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
-import { writeStoreFiles } from "./install.ts";
+import { writeStoreFiles } from "./install-program.ts";
 import type { Line } from "./replay-fixture.types.ts";
 import type { AlertRuleFile, DashboardFile, LogStore, Query, StoreState } from "./log-store-memory.host.types.ts";
 import { freePort, load, skip, until, WAIT_MS } from "./store-fixture.ts";

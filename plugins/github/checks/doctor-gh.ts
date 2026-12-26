@@ -10,7 +10,7 @@
  */
 import type { ExecOptions, ExecResult, PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
-import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_WAIT_MS } from "../app-token.ts";
+import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_WAIT_MS } from "../app-token-program.ts";
 import type { Environment, RateLimitPools } from "./doctor-gh.types.ts";
 
 /** What says, in a failed call's stderr, that no token was there to send it with. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onboard, type OnboardDependencies } from "../onboard.ts";
-import { createTailscale, freshState } from "../../../plugins/tailscale/stub.ts";
+import { createTailscale, freshState } from "../../../plugins/tailscale/stub-program.ts";
 import { STACK_LISTED, trimmed, options, hostOf, stackDependencies, onboardWorld, seedExposure } from "./onboard-world-fixture.ts";
 
 test("A11-160: onboard runs the code host plugin's step, which installs the stacking extension for the workers' account when it is missing, and says so", async () => {

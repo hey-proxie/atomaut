@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import { buildInventory, judgedRoot, render, shellFiles, sourceFiles, REPO_ROOT } from "./gh-call-inventory.ts";
+import { buildInventory, judgedRoot, render, shellFiles, sourceFiles, REPO_ROOT } from "./gh-call-inventory-program.ts";
 import type { CauseLookup, ExtraSpawnerTrees, ListedTestFiles, OverlayTrees, SourceDirectoryTrees, TemporaryTree, Inventory } from "./gh-call-inventory.types.ts";
 
 const COMMAND = "gh";

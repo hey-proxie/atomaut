@@ -13,7 +13,7 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readSides } from "../test-titles/test-titles-cli.ts";
+import { readSides } from "../test-titles/test-titles-cli-program.ts";
 import { readPaperwork } from "./paperwork/read.ts";
 import type { ReadSeams } from "./paperwork/read.types.ts";
 import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port.ts";

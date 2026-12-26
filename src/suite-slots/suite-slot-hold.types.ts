@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import type { TextWriter } from "./index.types.ts";
-import type { requiredTools } from "./suite-slots.ts";
+import type { requiredTools } from "./suite-slots-program.ts";
 
 /** What a config passes; everything but `label` is for a test. */
 export interface HoldRequest {

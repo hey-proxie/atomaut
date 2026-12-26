@@ -3,7 +3,7 @@
 /** HEY-367: a background command that has stood still for 10 minutes is told to its worker once, and a wait that is meant is not */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WATCH_SCRIPT } from "../../suite-slots/suite-slots.ts";
+import { WATCH_SCRIPT } from "../../suite-slots/suite-slots-program.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { StalledCommands } from "./watch.ts";

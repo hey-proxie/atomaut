@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { describeRefs, measureRefs } from "../../../scripts/selection-bench.ts";
+import { describeRefs, measureRefs } from "../../../scripts/selection-bench-program.ts";
 import { BENCH_FILES } from "./selection-bench.test.support.ts";
 
 /**

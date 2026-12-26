@@ -10,8 +10,8 @@ import { closureOf } from "../../lib/source-reading/import-closure-fixture.ts";
 import rstestConfig from "../../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
-import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed.ts";
-import { changedSince, mergeBaseOf } from "../../../scripts/check-plan.ts";
+import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
+import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 import type { PlanGit } from "../../../scripts/plan-git.ts";
 import type { RunnerSetupConfig, SuiteIncludeConfig } from "./check-changed-selection.types.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
@@ -465,7 +465,7 @@ const loadingTypeScript = (entry: string): string[] => [...closureOf(entry)].fil
 
 test("the process that waits for the tests loads no TypeScript and not the planner, which does (HEY-389)", () => {
   assert.deepEqual(loadingTypeScript("scripts/check-changed.ts"), []);
-  assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-plan.ts"), false);
+  assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-plan-program.ts"), false);
   assert.notDeepEqual(loadingTypeScript("scripts/check-plan.ts"), [], "the same walk from the planner finds TypeScript");
 });
 
