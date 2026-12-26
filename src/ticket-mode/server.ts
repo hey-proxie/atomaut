@@ -194,7 +194,7 @@ function scheduleSweep(run: ScheduledRun, ms: number): void {
 }
 
 /** The setting that overrides the interval `ms` of a sweep. */
-function overrideOf(ms: number): string {
+export function overrideOf(ms: number): string {
   const named = new Map([[REVIEW_START_MS, "REVIEW_START_MS"], [STALL_LOOK_MS, "STALL_LOOK_MS"], [CLONE_INSTALL_MS, "CLONE_INSTALL_MS"]]);
   return named.get(ms) ?? "FEEDBACK_MS";
 }

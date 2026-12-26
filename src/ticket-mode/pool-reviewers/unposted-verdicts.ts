@@ -83,14 +83,20 @@ export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
   const { ctx: context, url, state } = on;
   const key = `${url}@${state.head}`;
   const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : startedCycle(on);
-  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(context.reviewerReposts.get(key), cycle, state.reviews)) return;
-  await attemptedVerdict(context, cycle, { attempts: 0 });
+  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(context.reviewerReposts.get(key), cycle)) return;
+  await attemptedVerdict(context, cycle, context.reviewerReposts.get(key) ?? { attempts: 0 });
 }
 
-/** Whether the first attempt of `cycle` is still to make: `repost` is no hold and not already this cycle's, and the verdict is neither another's to post nor among the `reviews`. */
-function isStillOwedFirst(repost: Repost | undefined, cycle: VerdictCycle, reviews: ReviewState["reviews"]): boolean {
-  const isAlreadyTried = repost !== undefined && (isHeld(repost) || !isAnotherCycles(repost, cycle));
-  return !isAlreadyTried && !cycle.handedOver() && !cycle.posted(reviews);
+/** Whether the first attempt of `cycle` is still to make: the verdict is not another's to post, and `repost` leaves this reviewer one. A posted verdict has no cycle. */
+function isStillOwedFirst(repost: Repost | undefined, cycle: VerdictCycle): boolean {
+  return !isAlreadyTried(repost, cycle) && !cycle.handedOver();
+}
+
+/** Whether `repost` is a hold, a block or a scheduled retry, or records an attempt of this `cycle` on this reviewer: one of a replacement (`fresh`, or counted from none) has had none. PURE. */
+function isAlreadyTried(repost: Repost | undefined, cycle: VerdictCycle): boolean {
+  if (repost === undefined) return false;
+  if (isHeld(repost) || repost.blocked !== undefined || repost.retryAt !== undefined) return true;
+  return !isAnotherCycles(repost, cycle) && repost.attempts > 0 && repost.fresh !== true;
 }
 
 /** The first review's cycle of a head `on` that was started and is not refused over an earlier block (HEY-250), else null. */

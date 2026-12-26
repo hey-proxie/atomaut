@@ -12,6 +12,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
 import { STALL_LOOK_MS } from "../server/feedback-sweeps.ts";
 
@@ -36,8 +37,8 @@ async function endedTurnIsSeenTo({ kind, file, offset }: EndedTurn): Promise<voi
   assert.deepEqual([run.reviewer.reposted.length, run.reviewer.reprompted.length], file ? [1, 0] : [0, 1]);
 }
 
-/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each prompt and repost it is sent timed. */
-async function board({ kind = "first review" }: BoardSetup = {}) {
+/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each prompt and repost it is sent timed. A re-review may start with `repost` on the head's record. */
+async function board({ kind = "first review", repost }: BoardSetup = {}) {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
@@ -50,7 +51,7 @@ async function board({ kind = "first review" }: BoardSetup = {}) {
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome }] });
   const ref = { pr: url, head: HEAD };
   const pull = host.pullAt(url)!;
-  if (kind === "re-review") underRereview({ pull, url, stateDirectory: fixture.settings.stateDir });
+  if (kind === "re-review") underRereview({ pull, url, stateDirectory: fixture.settings.stateDir, repost });
   const pool = fixture.restart({ codeHost: host, reviewer });
   if (kind === "re-review") await reviewer.start(ref);
   else await pool.review(url, { restart: false });
@@ -79,8 +80,8 @@ async function board({ kind = "first review" }: BoardSetup = {}) {
   return { reviewer, ref, url, host, clock, sent, reads, look, lookAtGonePane, work, lastLookAt };
 }
 
-/** Makes the head of `url` one with a block to answer on its `pull` and a re-review under way, as the pool keeps it under `stateDirectory`. */
-function underRereview({ pull, url, stateDirectory }: Rereviewed): void {
+/** Makes the head of `url` one with a block to answer on its `pull` and a re-review under way, as the pool keeps it under `stateDirectory`, with `repost` as its record when given. */
+function underRereview({ pull, url, stateDirectory, repost }: Rereviewed): void {
   Object.assign(pull, { reviews: [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START - 60_000, body: "Review of #11: not-convinced" }] });
   const path = reviewerMemoryPath(stateDirectory);
   const memory = readReviewerMemory(path).memory;
@@ -88,6 +89,7 @@ function underRereview({ pull, url, stateDirectory }: Rereviewed): void {
   memory.started.add(key);
   memory.rereviewed.add(key);
   memory.looks.set(key, { at: START, body: "", rereview: { replies: [] } });
+  if (repost !== undefined) memory.reposts.set(key, { ...repost, since: START });
   writeReviewerMemory(path, memory);
 }
 
@@ -106,6 +108,22 @@ for (const { kind, file } of CASES) {
     for (const offset of OFFSETS_MS) await assert.doesNotReject(endedTurnIsSeenTo({ kind, file, offset }));
   });
 }
+
+/** What one ended turn of a re-review sends when the head's record is `repost`, with a verdict `file` or without. */
+async function sentWithRecord(repost: Repost, { file }: Pick<EndedTurn, "file">): Promise<number[]> {
+  const run = await board({ kind: "re-review", repost });
+  await run.work();
+  if (file) run.reviewer.wrote(run.ref, verdictWritten(run.lastLookAt()));
+  for (let each = 0; each < 5; each += 1) await run.look("done", IDLE);
+  return [run.reviewer.reposted.length, run.reviewer.reprompted.length];
+}
+
+test("a replacement reviewer is owed its own first attempt: a retry's is prompted, a fresh one's file is posted, and a scheduled retry is left alone", async () => {
+  assert.deepEqual(await sentWithRecord({ attempts: 0 }, { file: false }), [0, 1]);
+  assert.deepEqual(await sentWithRecord({ attempts: 1, fresh: true }, { file: true }), [1, 0]);
+  assert.deepEqual(await sentWithRecord({ attempts: 1, fresh: true }, { file: false }), [0, 0]);
+  assert.deepEqual(await sentWithRecord({ attempts: 0, retryAt: START }, { file: true }), [0, 0]);
+});
 
 test("nothing is sent while the output changes, while the pane is not idle, or before 45 s of quiet", async () => {
   const run = await board();

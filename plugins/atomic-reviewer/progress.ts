@@ -92,7 +92,7 @@ function standingError(lines: readonly string[], engine: Engine): string | null 
 const isSelfChanging = (line: string, engine: Engine): boolean => READS[engine].selfChanging.some((pattern) => pattern.test(line));
 
 /** The row an engine draws while its turn runs: Codex's status row, above the composer, or Claude Code's footer, below it. A sentence that only names the keys is not one. */
-const WORKING_ROW = /\(.*\besc to interrupt\b.*\)\s*$|·\s*esc to interrupt\s*$/i;
+const WORKING_ROW = /(?:\([^()]*\besc to interrupt\b[^()]*\)|·\s*esc to interrupt)\s*(?:·.*)?$/i;
 
 /**
  * Whether `pane` shows a turn still running (HEY-443): herdr says `idle` between the steps of one too.

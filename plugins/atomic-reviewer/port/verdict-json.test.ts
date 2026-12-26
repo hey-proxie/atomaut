@@ -54,6 +54,7 @@ const NOT_A_VERDICT: readonly [string, string, number, string][] = [
   ["for another head", FIXTURE, 2907, "b".repeat(40)],
   ["for another pull request", FIXTURE, 2906, HEAD],
   ["whose head field is another", written({ head: "b".repeat(40) }), 2907, HEAD],
+  ["whose head field is too short to name a commit", written({ head: HEAD.slice(0, 3) }), 2907, HEAD],
   ["whose head field is empty", written({ head: "" }), 2907, HEAD],
   ["whose verdict contradicts its body", written({ verdict: "not-convinced" }), 2907, HEAD],
   ["with no body", written({ body: undefined }), 2907, HEAD],

@@ -46,7 +46,7 @@ test("progress reads the pane's error, and marks an idle reviewer as one", async
 
 test("HEY-443: a pane that shows its working row is not idle, although herdr says so: it shows that between the steps of a turn", async () => {
   await loadReviewerGate();
-  for (const pane of [CAPACITY, "• Ran npm test\n\n• Working (3m • esc to interrupt)\n\n› \n", "✻ Thinking…\n❯ \n  ⏵⏵ bypass permissions on · esc to interrupt\n"]) {
+  for (const pane of [CAPACITY, "• Ran npm test\n\n• Working (3m • esc to interrupt)\n\n› \n", "✻ Thinking…\n❯ \n  ⏵⏵ bypass permissions on · esc to interrupt\n", "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage\n", "• Working (3m • esc to interrupt) · 1 background terminal running\n› \n"]) {
     const read = await portFor({ status: "idle" }, { pane }).port.progress!(REF);
     assert.equal(read !== null && "idle" in read, false, pane);
   }
