@@ -1,6 +1,7 @@
 /**
  * What one run reports and the text the janitor prints for it: the dry run's list of what it would remove, and the applied run's list of what it removed, each with every refusal and its reason.
  */
+import { levelLine } from "../lib/level-line.ts";
 import { MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS } from "./run-options.ts";
 import type { Verdict, PruneReport, FailedRemoval } from "./index.types.ts";
 import type { RefusalSplit, RefusalPrint, RefusalOutcome } from "./report-text.types.ts";
@@ -36,7 +37,7 @@ function appliedBody(report: PruneReport): string {
  */
 function reportLines(report: PruneReport, header: string): string[] {
   const lines = [header];
-  for (const entry of report.removable) lines.push(`  ${entry.path}  [${entry.family}] -- ${entry.reason}`);
+  for (const entry of report.removable) lines.push(levelLine(`  ${entry.path}  [${entry.family}] -- ${entry.reason}`, "info"));
   lines.push(...partialLines(report.partial), ...failedLines(report.failed), `refused ${report.refused.length} path(s), each with its reason -- nothing here was removed:`, ...refusalLines(report.refused), ...deferredLines(report));
   return lines;
 }
@@ -45,7 +46,7 @@ function partialLines(partial: string[]): string[] {
   const lines: string[] = [];
   if (partial.length > 0) {
     lines.push(`${partial.length} tree(s) stopped at the run's budget and are partly removed; the next run finishes them:`);
-    for (const path of partial) lines.push(`  ${path}`);
+    for (const path of partial) lines.push(levelLine(`  ${path}`, "info"));
   }
   return lines;
 }
@@ -53,8 +54,8 @@ function partialLines(partial: string[]): string[] {
 function failedLines(failed: FailedRemoval[]): string[] {
   const lines: string[] = [];
   if (failed.length > 0) {
-    lines.push(`${failed.length} path(s) could NOT be removed and are still there:`);
-    for (const entry of failed) lines.push(`  ${entry.path} -- ${entry.reason}`);
+    lines.push(levelLine(`${failed.length} path(s) could NOT be removed and are still there:`, "error"));
+    for (const entry of failed) lines.push(levelLine(`  ${entry.path} -- ${entry.reason}`, "error"));
   }
   return lines;
 }
@@ -74,7 +75,7 @@ function refusalLines(refused: Verdict[]): string[] {
   const { lines, tally } = splitRefusals(refused);
   for (const [key, count] of tally) {
     const [family, reason] = key.split("\0", 2);
-    lines.push(`  ...and ${count} more [${family}] -- ${reason}`);
+    lines.push(levelLine(`  ...and ${count} more [${family}] -- ${reason}`, "info"));
   }
   return lines;
 }
@@ -86,7 +87,7 @@ function splitRefusals(refused: Verdict[]): RefusalSplit {
   for (const entry of refused) {
     const outcome = refusalOutcome({ entry, printed });
     if ("counted" in outcome) tally.set(outcome.key, (tally.get(outcome.key) ?? 0) + 1);
-    else lines.push(outcome.line);
+    else lines.push(levelLine(outcome.line, "info"));
   }
   return { lines, tally };
 }

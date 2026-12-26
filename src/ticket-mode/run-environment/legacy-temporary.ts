@@ -4,9 +4,11 @@ import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlink
 import type { Dirent, Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { Budget } from "./bounded-removal.ts";
+import type { Guard } from "./bounded-removal.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { isRemovedWithin } from "./bounded-removal.ts";
+import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/set-aside.ts";
 import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions } from "./legacy-temporary.types.ts";
 
 /** The shared temporary directory of the host, which every session used before it had a private one. */
@@ -22,7 +24,7 @@ export const LEGACY_EXAMINED_PER_PASS = 1_000;
 export const LEGACY_CURSOR_LIMIT = 20_000;
 
 /** The name a directory is renamed to before its removal starts, so a pass that stops half way can be finished by the next. */
-export const DOOMED_PREFIX = ".org-sweep-";
+export const DOOMED_PREFIX = BOARD_SET_ASIDE_PREFIX;
 
 /** The names a session keeps alive without writing to them, or the system owns. A dot entry is kept unless it is a half-removed tree of this sweep's own. */
 const KEPT = /^(?:\.(?!org-sweep-)|claude-\d+$|tmux-\d+$|ssh-|systemd-private-|snap-private-tmp$)/;
@@ -270,7 +272,7 @@ function childVerdict(child: Dirent | null, path: string, now: number): "end" | 
  * @param state the sweep's state, which keeps the half-removed trees
  */
 function take(pass: Pass, name: string, state: LegacySweepState): void {
-  const { config: { root }, budget, guard } = pass;
+  const { config: { root }, uid, budget, guard } = pass;
   const path = join(root, name);
   if (!lstatSync(path).isDirectory()) {
     unlinkEntry(pass, path);
@@ -278,8 +280,15 @@ function take(pass: Pass, name: string, state: LegacySweepState): void {
   }
   const doomed = name.startsWith(DOOMED_PREFIX) ? name : `${DOOMED_PREFIX}${name}`;
   if (doomed !== name) renameSync(guard(path), guard(join(root, doomed)));
-  if (!isRemovedWithin(join(root, doomed), guard, budget)) state.doomed.push(doomed);
+  if (!isRemovedWithin(join(root, doomed), openingGuard(guard, uid), budget)) state.doomed.push(doomed);
 }
+
+/** `guard` for the removal of a set-aside entry: a directory it passes is also given its owner's permissions, so that it can be listed and emptied, when `uid` owns it. */
+const openingGuard = (guard: Guard, uid: number) => (path: string): string => {
+  const allowed = guard(path);
+  openOwnDirectory(allowed, uid);
+  return allowed;
+};
 
 function unlinkEntry(pass: Pass, path: string): void {
   unlinkSync(pass.guard(path));

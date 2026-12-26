@@ -1,14 +1,16 @@
 /**
  * The one place the janitor deletes: a path is removed one entry at a time, under the run's budget, and each removal is written to the removal log before and after it.
  */
-import { lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { BOARD_SET_ASIDE_PREFIX } from "../lib/set-aside.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX, relativeUnder } from "./family-names.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";
 import type { Family, TreeRemover, Pause } from "./index.types.ts";
-import type { RemoveRecordedOptions, ClaimCheck, RemovingLine, PathTaker, RemoveTreeRequest, RemovalChild, RemovalCall, RemovalOutcome } from "./tree-removal.types.ts";
+import type { BeforeListing } from "../lib/set-aside.types.ts";
+import type { RemoveRecordedOptions, ClaimCheck, RemovingLine, PathTaker, RemoveTreeRequest, RemovalChild, RemovalCall, RemovalWalk, RemovalOutcome } from "./tree-removal.types.ts";
 
 /** What the removal log names as the asker. */
 const CALLER = "prune-tmp.ts";
@@ -19,9 +21,10 @@ const CALLER = "prune-tmp.ts";
  * #2782: the first refusal among the worktrees a path holds, by the ROW's claim. A path holding none has no claim to read.
  * @param path the path whose worktrees are read
  * @param claim the claim check, `claimRefusal` in the run
+ * @param beforeListing run on each directory searched: for a set-aside tree, what opens one that cannot be listed, so that no worktree in it goes unread
  */
-export function claimOnTrees(path: string, claim: typeof claimRefusal): ClaimCheck {
-  for (const tree of nestedWorktrees(path)) {
+export function claimOnTrees(path: string, claim: typeof claimRefusal, beforeListing?: BeforeListing): ClaimCheck {
+  for (const tree of nestedWorktrees(path, undefined, beforeListing)) {
     const refusal = claim({ path: tree, branch: worktreeBranch(tree) });
     if (refusal.refused) return refusal;
   }
@@ -155,8 +158,14 @@ function deleteTarget(path: string, remove: TreeRemover | undefined, takeTarget:
     target = takeTarget();
     return deletedOutcome(target, remove);
   } catch (error) {
+    if (isAlreadyFinished(path, target, error)) return { failure: null, finished: true, path: target };
     return { failure: (error as Error).message, finished: false, path: target };
   }
+}
+
+/** Whether the removal of `path`, taken from `target`, threw `error` only because the board's sweep, which was still removing the entry it set aside, finished it first. */
+function isAlreadyFinished(path: string, target: string, error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "ENOENT" && basename(path).startsWith(BOARD_SET_ASIDE_PREFIX) && !existsSync(target);
 }
 
 function deletedOutcome(target: string, remove: TreeRemover | undefined): RemovalOutcome {
@@ -187,26 +196,36 @@ function markDoomed(path: string): string {
  * @returns whether the tree is gone
  */
 export function isRemovedFromLeaves(path: string, budget: RemovalBudget, pause: Pause): boolean {
-  if (!lstatSync(path).isDirectory()) return removeEntry(() => unlinkSync(path), budget, pause);
-  const entries = readdirSync(path, { withFileTypes: true });
-  for (const entry of entries) {
-    const isDone = isChildRemoved({ child: join(path, entry.name), isDirectory: entry.isDirectory(), budget, pause });
-    if (!isDone) return false;
-  }
-  return removeEntry(() => rmdirSync(path), budget, pause);
+  return isRemovedByWalk(path, { budget, pause });
 }
 
-function isChildRemoved({ child, isDirectory, budget, pause }: RemovalChild): boolean {
-  return isDirectory ? isRemovedFromLeaves(child, budget, pause) : removeEntry(() => unlinkSync(child), budget, pause);
+/**
+ * {@link isRemovedFromLeaves}, under a walk that may also open each directory before it lists it.
+ * @param path the tree or entry to remove
+ * @param walk the budget, the pause and what runs before a directory is listed
+ */
+export function isRemovedByWalk(path: string, walk: RemovalWalk): boolean {
+  if (!lstatSync(path).isDirectory()) return removeEntry(() => unlinkSync(path), walk);
+  walk.beforeListing?.(path);
+  const entries = readdirSync(path, { withFileTypes: true });
+  for (const entry of entries) {
+    const isDone = isChildRemoved({ child: join(path, entry.name), isDirectory: entry.isDirectory(), walk });
+    if (!isDone) return false;
+  }
+  return removeEntry(() => rmdirSync(path), walk);
+}
+
+function isChildRemoved({ child, isDirectory, walk }: RemovalChild): boolean {
+  return isDirectory ? isRemovedByWalk(child, walk) : removeEntry(() => unlinkSync(child), walk);
 }
 
 /**
  * One removal call, or `false` when the budget has none left.
  * @param call the removal to make
- * @param budget the removals left in the run
- * @param pause the pause after the removal
+ * @param walk the budget it is taken from and the pause after it
  */
-function removeEntry(call: RemovalCall, budget: RemovalBudget, pause: Pause) {
+function removeEntry(call: RemovalCall, walk: RemovalWalk) {
+  const { budget, pause } = walk;
   if (budget.isSpent()) return false;
   budget.spend();
   call();

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { homeProjectDeclaration } from "../project/project-config.ts";
+import type { BeforeListing } from "../lib/set-aside.types.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
@@ -175,19 +176,21 @@ function rowCloseReason({ row, repo, run }: RowCloseRequest): string | null {
  * and so can take worktrees with it: `prune-tmp.ts` removes scratchpads recursively.
  * @param directory the directory to search
  * @param depth how many levels below `dir` to search, `NESTED_DEPTH` by default
+ * @param beforeListing run on each directory before it is listed; one it throws for is read as holding nothing
  * @returns the worktree directories found, `dir` included
  */
-export function nestedWorktrees(directory: string, depth: number = NESTED_DEPTH): string[] {
+export function nestedWorktrees(directory: string, depth: number = NESTED_DEPTH, beforeListing?: BeforeListing): string[] {
   if (depth < 0) return [];
-  const entries = entriesOf(directory);
+  const entries = entriesOf(directory, beforeListing);
   const here = entries.some((entry) => entry.name === ".git" && entry.isFile()) ? [directory] : [];
   const below = entries.filter((entry) => entry.isDirectory() && entry.name !== "node_modules" && entry.name !== ".git")
-    .flatMap((entry) => nestedWorktrees(join(directory, entry.name), depth - 1));
+    .flatMap((entry) => nestedWorktrees(join(directory, entry.name), depth - 1, beforeListing));
   return [...here, ...below];
 }
 
-function entriesOf(directory: string): import("node:fs").Dirent[] {
+function entriesOf(directory: string, beforeListing?: BeforeListing): import("node:fs").Dirent[] {
   try {
+    beforeListing?.(directory);
     return readdirSync(directory, { withFileTypes: true });
   } catch {
     return [];

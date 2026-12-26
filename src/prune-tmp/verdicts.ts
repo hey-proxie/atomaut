@@ -1,6 +1,7 @@
 /**
  * The classifier: one path in, one verdict and one reason out, from the authorities each one read. Every branch that cannot answer refuses.
  */
+import { isSetAsideByBoard } from "../lib/set-aside.ts";
 import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
 import { newestMtimeMs, statusOf } from "./entry-age-and-owner.ts";
 import { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MS_PER_HOUR } from "./run-options.ts";
@@ -64,7 +65,7 @@ function unrecognisedVerdict(path: string): Verdict {
 
 /**
  * The last authority, and the only one that can see a live session holding nothing open.
- * A tree this tool already began removing is finished at any age: the rename that marked it came after the age check.
+ * A tree this tool already began removing is finished at any age: the rename that marked it came after the age check. So is one the board's sweep set aside, which it judged before the rename.
  * A fixed sentence for a fixture or an aged entry tallies as ONE reason in the report rather than thousands of lines.
  * @param path the path being classified
  * @param family the family the path is named as
@@ -75,14 +76,19 @@ function unrecognisedVerdict(path: string): Verdict {
  * @param authorities.mtime reads the newest write time of a path
  * @returns Verdict */
 function activityVerdict(path: string, family: Family, { now, windowMs = ACTIVITY_WINDOW_MS, fixtureWindowMs = FIXTURE_WINDOW_MS, mtime = newestMtimeMs }: Authorities): Verdict {
-  if (family.family === "doomed") {
-    return { path, family: family.family, verdict: "remove", reason: "a removal this tool began and did not finish" };
-  }
+  const begun = begunRemoval(path, family);
+  if (begun !== null) return { path, family: family.family, verdict: "remove", reason: begun };
   const newest = mtime(path);
   if (newest === "unknown") {
     return refuse(path, family.family, "its newest write time could not be read, so it is not known to be cold");
   }
   return coldnessVerdict(path, family, { ageMs: now - newest, window: family.family === "fixture" ? fixtureWindowMs : windowMs });
+}
+
+/** Why the removal of `path`, in `family`, has already begun, or `null` when it has not. */
+function begunRemoval(path: string, family: Family): string | null {
+  if (family.family === "doomed") return "a removal this tool began and did not finish";
+  return family.family === "aged" && isSetAsideByBoard(path) ? "a removal the board's sweep began and did not finish" : null;
 }
 
 /**
