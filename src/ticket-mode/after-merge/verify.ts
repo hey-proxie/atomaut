@@ -14,7 +14,7 @@ export const VERIFIER_MODEL = "sonnet";
 export const VERIFIER_EFFORT = "medium";
 
 /** The time each kind of run has from its start: its own budget, not a ticket run's. A run over it is ended, and the check is tried again or failed. */
-export const VERIFIER_LIMIT_MS = 30 * 60_000;
+export const VERIFIER_LIMIT_MS = 60 * 60_000;
 export const MIGRATION_LIMIT_MS = 60 * 60_000;
 
 /** How many times a check is given to a verifier run, and how many times the migration pass is run for it, before the board settles it without the run. */
@@ -88,6 +88,8 @@ function verifierIntroOf(check: CheckRecord): string {
   return `# Verify an After-merge check: ${check.id}
 
 You are a verifier run, started by the board. A ticket's change is in a release installed on this machine, and one of its After-merge checks is yours. The org verifies its own work: nobody will answer a question, and nobody else will run this check. Decide it yourself.
+
+You have ${VERIFIER_LIMIT_MS / 60_000} minutes from your start: the board ends a run that is over that, and whatever it saw is lost. A check that cannot finish in that time, with time left to write your outcome, ends \`cannot-run-here\` with \`needs: "longer-verifier-run"\`: end so without starting the wait.
 `;
 }
 

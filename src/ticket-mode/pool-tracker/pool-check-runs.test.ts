@@ -148,6 +148,9 @@ test("A11-302: a verifier run that ends with no usable result is tried again, an
   assert.deepEqual([closed.state, closed.closedBy], ["failed", "board"]);
   assert.match(closed.result ?? "", /^the verifier run ended without a result after 2 tries: a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"$/);
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, MAX_RUN_TRIES, "no third run");
+  await board.sweep();
+  const followUp = board.writers().find((one) => one.mode === "quick")!;
+  assert.equal(followUp.request.split("\n", 1)[0], "Follow-up to A11-310: its after-merge check got no result.");
 });
 
 async function failVerifierTry(board: ReturnType<typeof world>, attempt: number): Promise<void> {
@@ -172,9 +175,13 @@ test("A11-302: a verifier run over its limit is ended, and a superseded result c
   const [first, second] = await startedRuns(board);
   await board.answers(first.id, { kind: "superseded", evidence: "that machine is no longer in use" });
   assert.deepEqual([board.checks()["A11-310#1"].state, board.checks()["A11-310#1"].result], ["superseded", "that machine is no longer in use"]);
+  board.status.set(herdrName(`writer-${second.id}`), "working");
   board.clock.at += 31 * 60_000;
   await board.tick();
-  assert.match(board.run(second.id).failure ?? "", /^it did not finish within 30 minutes$/);
+  assert.deepEqual([board.run(second.id).phase, board.run(second.id).failure], ["running", undefined], "31 minutes is inside its time: a 30-minute measurement can finish");
+  board.clock.at += 30 * 60_000;
+  await board.tick();
+  assert.match(board.run(second.id).failure ?? "", /^it did not finish within 60 minutes$/);
 });
 
 test("A11-302: at most two check runs are unfinished at once, and a check run is not a new-ticket request", async () => {
