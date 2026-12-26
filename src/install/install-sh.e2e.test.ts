@@ -6,6 +6,8 @@
  * The tags are v0.2.0, v0.9.0, v0.10.0 and v0.11.0-rc1, so the newest release is v0.10.0 only when the order is numeric (a text sort says v0.9.0)
  * and a pre-release is not a release. Each tag's `src/bin.ts` prints its own tag, so the launcher's output says which release it runs.
  *
+ * END TO END: every case runs the script itself. The limit is 50 programs for the file (src/test-host/test-spawn-limit.ts), so the fixture builds its repository once and each case gets a copy.
+ *
  * THE PATH IS BUILT, NOT INHERITED (A11-185). Whether npm or corepack is found is the point of several cases, so the PATH holds node, the programs
  * install.sh itself runs, and whatever stubs a case adds: never `/usr/bin`, which can hold an npm of its own.
  */
@@ -104,7 +106,7 @@ test("install.sh leaves an earlier install's checkout alone, and says atomaut up
 test("install.sh installs a release's dependencies with the pinned pnpm through the corepack beside node, not the pnpm on PATH, and leaves current where it was when that install fails", () => {
   const { root, home, repo, path } = fixture();
   assert.equal(install({ home, path, repo }).status, 0);
-  dependencyRelease(root, repo);
+  dependencyRelease(repo);
   const failing = join(stub({ root, folder: "failing-pnpm", name: "corepack", fails: true }), "corepack");
   const failed = install({ home, path, repo, args: [], extra: { ATOMAUT_COREPACK: failing } });
   assert.equal(failed.status, 1);
@@ -124,7 +126,7 @@ test("install.sh installs a release's dependencies with the pinned pnpm through 
 
 test("with no corepack beside node or on PATH, the dependencies install through `npm exec` at the pinned version, and the line says so", () => {
   const { root, home, repo, bare } = fixture();
-  dependencyRelease(root, repo);
+  dependencyRelease(repo);
   const npm = stub({ root, folder: "npm-bin", name: "npm" });
   const result = install({ home, path: `${npm}:${bare}`, repo });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -135,7 +137,7 @@ test("with no corepack beside node or on PATH, the dependencies install through 
 
 test("a corepack on PATH, with none beside node, runs the pinned pnpm before npm exec does, and the line says so", () => {
   const { root, home, repo, bare } = fixture();
-  dependencyRelease(root, repo);
+  dependencyRelease(repo);
   const npm = stub({ root, folder: "npm-bin", name: "npm" });
   const corepack = stub({ root, folder: "corepack-bin", name: "corepack" });
   const result = install({ home, path: `${corepack}:${npm}:${bare}`, repo });
@@ -199,7 +201,7 @@ test("the Node fix is the command for how node was installed: Homebrew, nvm, fnm
 
 test("a success ends with the OK line, and its whole report is the plain form: no colour, no marks, no repeated prefix", () => {
   const { root, home, repo, path } = fixture();
-  dependencyRelease(root, repo);
+  dependencyRelease(repo);
   const corepack = join(stub({ root, folder: "pnpm-bin", name: "corepack" }), "corepack");
   const result = install({ home, path: `${join(home, ".local", "bin")}:${path}`, repo, args: [], extra: { ATOMAUT_COREPACK: corepack } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -222,7 +224,7 @@ test("a success ends with the OK line, and its whole report is the plain form: n
 
 test("on a terminal the report is the ticket's example, in colour, and NO_COLOR keeps the marks and drops the colour", { skip: !IS_SCRIPT_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo, path } = fixture();
-  dependencyRelease(root, repo);
+  dependencyRelease(repo);
   const corepack = join(stub({ root, folder: "pnpm-bin", name: "corepack" }), "corepack");
   const withBin = `${join(home, ".local", "bin")}:${path}`;
   const expected = [

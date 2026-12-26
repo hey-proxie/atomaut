@@ -1,13 +1,9 @@
-
 {
   "about": "The test files that started programs when their limit came in, each at the larger number counted in full runs on GitHub. A unit test file starts no program and a `*.e2e.test.ts` at most 50 (`src/test-host/test-spawn-limit.ts`). `files` holds those over 50, with `SPAWN_MARGIN_PERCENT` of room; `light` the unit test files under it, with the same or `LIGHT_SPAWN_ROOM` programs, whichever is more. `waits` names the files of `files` that wait by asking a lock or a server again, which start more on a busier machine: they have `SPAWN_WAIT_MARGIN_PERCENT`. `files` and `light` ONLY SHRINK: a number may go down and an entry may leave or move from `files` to `light`, and nothing may be added or raised (src/packaging/ratchets/spawn-limits-ratchet.test.ts).",
   "waits": [
     "src/ticket-mode/request-threads/request-thread-load.test.ts"
   ],
   "files": {
-    "src/install/install-sh-command.test.ts": 141,
-    "src/install/install-sh-ui-build.test.ts": 496,
-    "src/install/install-sh.test.ts": 770,
     "src/packaging/ci-workflow/ci-changeset-on-push.test.ts": 84,
     "src/packaging/door/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-reads/gh-secondary-burst.test.ts": 86,

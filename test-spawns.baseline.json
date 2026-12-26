@@ -1,6 +1,3 @@
-
-
-
 {
   "about": "The test files that still start a program or make a git repository themselves, not through a shared helper (`copiedRepository`, `fixtureGit`, `runNode`). `eslint.config.ts` refuses that in any other test file. `files` ONLY SHRINKS: src/packaging/ratchets/test-spawns-ratchet.test.ts fails when it lists a file its base did not, or a file that no longer does it, so a converted file leaves it in the pull request that converts it.",
   "files": [
@@ -17,7 +14,6 @@
     "src/install/herdr/herdr-move-transcript.test.ts",
     "src/install/herdr/herdr-scratch.test.ts",
     "src/install/host/ticket-only-host-commands.test.ts",
-    "src/install/install-sh-command.test.ts",
     "src/install/migration/folder-move.test.ts",
     "src/install/service/unit-text.test.ts",
     "src/install/update/ui-build-fallback.test.ts",
