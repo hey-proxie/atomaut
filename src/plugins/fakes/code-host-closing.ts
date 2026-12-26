@@ -143,7 +143,7 @@ function rowStateIn(world: FakeRowsWorld, repository: string, number: number) {
 
 function commentsIn(world: FakeRowsWorld, repository: string, number: number) {
   return rowIn(world, repository, number).comments.map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt,
-    author: comment.author === undefined ? null : { login: comment.author } }));
+    author: comment.author === undefined ? undefined : { login: comment.author } }));
 }
 
 function rowWithCommentsIn(world: FakeRowsWorld, repository: string, number: number) {
