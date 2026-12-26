@@ -3,8 +3,10 @@
  */
 import type { MergedPull, MergedPullRemoval, MergedPullsRepository, MergedPullsWindow } from "../../../../src/plugins/contracts/code-host-merged-pulls.types.ts";
 import { removalOf } from "../unqueued/removal.ts";
+import { completed, selectionOf } from "./connections.ts";
 import type { AsyncGh } from "../../index.types.ts";
 import type { GraphqlNode } from "../unqueued/index.types.ts";
+import type { Connection } from "./merged-pulls.types.ts";
 
 /** A search page, and the most results GitHub's search gives of one query: a stretch with more is not read whole. */
 const PAGE = 100;
@@ -12,12 +14,17 @@ const SEARCH_MAX = 1000;
 
 const REPOSITORY_NAME = /^[\w.-]+\/[\w.-]+$/;
 
+/** The lists of a pull request that are read whole. A first review or an approval found in what the search gave is the one; every removal is needed. */
+const CONNECTIONS: readonly Connection[] = [
+  { name: "reviews", field: "reviews", size: 20, filter: "", selection: "state submittedAt author { login }", isBackward: false, isEnough: (pull) => firstReviewOf(pull) !== null },
+  { name: "approvals", field: "reviews", size: 30, filter: ", states: APPROVED", selection: "submittedAt", isBackward: true, isEnough: (pull) => approvalOf(pull) !== null },
+  { name: "timelineItems", field: "timelineItems", size: 30, filter: ", itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]", selection: "... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }", isBackward: true, isEnough: () => false },
+];
+
 /** The search answers nothing, with no error, for a repository the account cannot see, so the repository is asked for by name too, which GitHub refuses. */
 const QUERY = `query($q: String!, $owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { id } search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
-  number url createdAt mergedAt author { login }
-  reviews(first: 20) { nodes { state submittedAt author { login } } }
-  approvals: reviews(states: APPROVED, last: 30) { nodes { submittedAt } }
-  timelineItems(last: 30, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } } } }
+  id number url createdAt mergedAt author { login }
+  ${CONNECTIONS.map(selectionOf).join("\n  ")}
 } } } }`;
 
 /** `time` without its milliseconds, as GitHub's search takes it. PURE. */
@@ -44,7 +51,7 @@ async function pullsOf(repository: string, window: MergedPullsWindow, gh: AsyncG
 async function readPulls(repository: string, window: MergedPullsWindow, gh: AsyncGh): Promise<MergedPull[] | null> {
   try {
     const nodes = await pagesOf(variablesOf(repository, window), gh, null);
-    return nodes === null ? null : nodes.map((node) => mergedPullOf(repository, node));
+    return nodes === null ? null : await wholePulls(repository, nodes, gh);
   } catch {
     return null;
   }
@@ -65,6 +72,19 @@ async function pagesOf(variables: readonly string[], gh: AsyncGh, after: string 
   if (search.pageInfo?.hasNextPage !== true) return search.nodes;
   const rest = await pagesOf(variables, gh, search.pageInfo.endCursor);
   return rest === null ? null : [...search.nodes, ...rest];
+}
+
+/** The pull requests of `repository` from the `nodes` of its search, each list of each read whole through `gh`, one pull request at a time. */
+async function wholePulls(repository: string, nodes: readonly GraphqlNode[], gh: AsyncGh): Promise<MergedPull[]> {
+  const pulls: MergedPull[] = [];
+  for (const node of nodes) pulls.push(mergedPullOf(repository, await wholeNode(node, gh)));
+  return pulls;
+}
+
+async function wholeNode(node: GraphqlNode, gh: AsyncGh): Promise<GraphqlNode> {
+  let whole = node;
+  for (const connection of CONNECTIONS) whole = await completed(whole, connection, gh);
+  return whole;
 }
 
 function mergedPullOf(repository: string, node: GraphqlNode): MergedPull {

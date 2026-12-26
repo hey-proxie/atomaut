@@ -40,11 +40,53 @@ test("HEY-440: every page is read", async () => {
   assert.ok(asked[1].includes("after=c1") && asked[0].every((each) => !each.startsWith("after=")));
 });
 
+/** A list cut at `nodes`: with more after them when `end` is `after`, else with `end` the cursor of what is before them. */
+const cut = (nodes: unknown[], end: "after" | "before") => ({ nodes, pageInfo: end === "after" ? { hasNextPage: true, endCursor: "r1" } : { hasPreviousPage: true, startCursor: end } });
+
+const review = (submittedAt: string, login: string) => ({ state: "APPROVED", submittedAt, author: { login } });
+const removal = (createdAt: string) => ({ createdAt, reason: "manual", actor: null, beforeCommit: null });
+
+/** A `gh` whose search gives `node`, and whose pages of one list of it are `beyond`, by cursor, and which keeps each call in `asked`. */
+const pagedGh = (node: unknown, beyond: Record<string, object>, asked: string[][] = []) => async (arguments_: string[]) => {
+  asked.push(arguments_);
+  const cursor = arguments_.find((each) => each.startsWith("cursor="));
+  return cursor === undefined ? page([node]) : JSON.stringify({ data: { node: { page: beyond[cursor.slice("cursor=".length)] } } });
+};
+
+test("HEY-440: every removal is read, however many pages they take, oldest first", async () => {
+  const node = { ...NODE, id: "PR_7", timelineItems: cut([removal("2026-12-25T03:00:00Z")], "before") };
+  const beyond = { before: cut([removal("2026-12-25T02:00:00Z")], "older" as "before"), older: { nodes: [removal("2026-12-25T01:30:00Z")], pageInfo: { hasPreviousPage: false } } };
+  const asked: string[][] = [];
+  const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, pagedGh(node, beyond, asked));
+  assert.deepEqual(pulls?.[0].removals.map(({ at }) => at), ["2026-12-25T01:30:00Z", "2026-12-25T02:00:00Z", "2026-12-25T03:00:00Z"]);
+  assert.ok(asked[1].includes("id=PR_7"));
+});
+
+test("HEY-440: an approval older than the last page, where that page has none before the merge, is read", async () => {
+  const node = { ...NODE, approvals: cut([{ submittedAt: "2026-12-25T06:00:00Z" }], "before") };
+  const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, pagedGh(node, { before: { nodes: [{ submittedAt: "2026-12-25T04:30:00Z" }], pageInfo: {} } }));
+  assert.equal(pulls?.[0].approvedAt, "2026-12-25T04:30:00Z");
+});
+
+test("HEY-440: a first review by another beyond the author's own is read", async () => {
+  const node = { ...NODE, reviews: cut([review("2026-12-25T01:10:00Z", "worker")], "after") };
+  const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, pagedGh(node, { r1: { nodes: [review("2026-12-25T01:20:00Z", "r")], pageInfo: {} } }));
+  assert.equal(pulls?.[0].firstReviewAt, "2026-12-25T01:20:00Z");
+});
+
+test("HEY-440: a list whose first page already answers is not read further", async () => {
+  const node = { ...NODE, reviews: { ...NODE.reviews, pageInfo: { hasNextPage: true, endCursor: "r1" } }, approvals: { ...NODE.approvals, pageInfo: { hasPreviousPage: true, startCursor: "before" } } };
+  const asked: string[][] = [];
+  await readMergedPulls(["a/b"], WINDOW, pagedGh(node, {}, asked));
+  assert.equal(asked.length, 1);
+});
+
 testEach<UnreadCase>("HEY-440: a repository that cannot be read whole is null, never empty", [
   { name: "a refused call", repository: "a/b", answer: async () => { throw new Error("no"); } },
   { name: "no search in the answer", repository: "a/b", answer: async () => "{}" },
   { name: "a repository the account cannot see, which a search answers as empty", repository: "a/b", answer: async () => JSON.stringify({ data: { repository: null, search: { issueCount: 0, pageInfo: {}, nodes: [] } } }) },
   { name: "more results than a search gives", repository: "a/b", answer: async () => page([NODE], { issueCount: 1001 }) },
+  { name: "a further page of a list that cannot be read", repository: "a/b", answer: async () => page([{ ...NODE, timelineItems: cut([], "before") }]) },
   { name: "a name that is no repository", repository: "not a repository", answer: async () => page([]) },
 ], async ({ repository, answer }) => {
   assert.deepEqual(await readMergedPulls([repository], WINDOW, answer), [{ repository, pulls: null }]);
