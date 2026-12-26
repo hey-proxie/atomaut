@@ -326,3 +326,9 @@ test("HEY-446: a start sees the cores the live runs use, not one for each", () =
   assert.ok("start" in quiet, waitOf(quiet));
   assert.match(waitOf(busy), /^waits for CPU/);
 });
+
+test("HEY-450: a round with one heavy peak is taken to need the default, and says why", () => {
+  const heavy: Peaks = { "run:round:a/": [{ memoryBytes: 12 * GB, cores: 1, at: 0 }] };
+  const answer = admit({ role: "round", keys: ["run:round:a/"] }, view({ peaks: heavy, sample: hostSample({ availableBytes: GB + FLOOR }) }), BUSY);
+  assert.match(waitOf(answer), /^waits for memory: needs about 4\.0 GB \(assumed: fewer than 3 round runs of its kind have been measured\)/);
+});

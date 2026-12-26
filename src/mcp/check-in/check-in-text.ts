@@ -31,7 +31,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), waitingRoundsPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -148,6 +148,13 @@ function runningLine({ key, title, status, quietMs, waitsFor }: RunningRow): str
 
 /** Each run of the `record` that holds a slot and does nothing while another waits for one (HEY-447). PURE. */
 const slotIdlePart = ({ record }: Said): string[] => record.slotIdle.map(({ key, quietMs, waiting }) => `Holds a slot and does nothing: ${key}, ${Math.floor(quietMs / HOUR_MS)} h; ${waiting} waits for one`);
+
+/** Each round on an open pull request the `record` names as waiting long (HEY-450): which, for how long and for what. PURE. */
+function waitingRoundsPart({ record }: Said): string[] {
+  const rounds = record.waitingRounds;
+  const lines = rounds.map(({ key, pulls, waitedMs, why }) => `- ${key} (${pulls.join(", ")}), ${Math.floor(waitedMs / MINUTE_MS)} min: ${oneLine(why, ASK_WHY_CHARS)}`);
+  return listed(`Rounds on an open pull request that have waited over 5 min (${rounds.length}):`, lines);
+}
 
 /** The queued runs and waiting asks that cannot start, by the `record`, and that the asks could not be read, by the `reads`. PURE. */
 function queuedPart({ record, reads }: Said): string[] {

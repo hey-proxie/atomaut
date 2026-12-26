@@ -174,3 +174,30 @@ test("HEY-290: the peaks learnt from memory.peak are not read, and are removed o
   savePeaks(directory, {});
   assert.equal(existsSync(join(directory, "resource-peaks.json")), false);
 });
+
+const ROUNDS = "run:round:a/x";
+
+test("HEY-450: one or two heavy rounds of five leave a round's figure at the median, for memory and for cores", () => {
+  assert.equal(expectedPeak(keyed(ROUNDS, [1, 2, 12, 3, 2]), [ROUNDS])?.memoryBytes, 2000 * 1.2);
+  assert.equal(expectedPeak(keyed(ROUNDS, [1, 12, 2, 12, 3]), [ROUNDS])?.memoryBytes, 3000 * 1.2);
+  let cores: Peaks = {};
+  for (const each of [1, 8, 2, 8, 1]) cores = withPeak(cores, ROUNDS, peak(1, each));
+  assert.equal(expectedPeak(cores, [ROUNDS])?.cores, 2 * 1.2);
+});
+
+test("HEY-450: a round kind with one or two peaks has no history, and with three it has", () => {
+  assert.equal(expectedPeak(keyed(ROUNDS, [12]), [ROUNDS]), null);
+  assert.equal(expectedPeak(keyed(ROUNDS, [1, 12]), [ROUNDS]), null);
+  assert.equal(expectedPeak(keyed(ROUNDS, [1, 12, 2]), [ROUNDS])?.memoryBytes, 2000 * 1.2);
+});
+
+test("HEY-450: with two labels a round key with too few peaks is passed over, and the other counts", () => {
+  const other = "run:round:a/y";
+  const peaks = { ...keyed(ROUNDS, [12, 12]), ...keyed(other, [1, 2, 3]) };
+  assert.deepEqual(expectedPeak(peaks, [ROUNDS, other]), { memoryBytes: 2000 * 1.2, cores: 1.2, samples: 3 });
+});
+
+test("HEY-450: the five peaks that held HEY-439's round at 10.3 GB ask for 5.9 GB", () => {
+  const figure = expectedPeak(keyed(ROUNDS, [4.9, 9.4, 4.7, 0.2, 8.6]), [ROUNDS])!.memoryBytes;
+  assert.equal(figure, Math.ceil(4900 * 1.2));
+});

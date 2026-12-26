@@ -1,10 +1,11 @@
 // @ts-check
 /**
- * module: the order queued runs are offered a free slot in (HEY-276) -- the ticket's priority first, then the kind of run, then the longest wait. PURE
+ * module: the order queued runs are offered a free slot in (HEY-276) -- urgent tickets, then runs on an open pull request (HEY-450), then the rest; within each the ticket's priority, the kind of run, then the longest wait. PURE
  *
  * THE QUEUE NEVER READ THE PRIORITY: it was walked in the order runs were added, so an urgent ticket waited behind every lower-priority run queued before it. A run that waits moves up one level for each full day, so a low
  * priority is not starved by a steady flow of higher ones.
  */
+import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { IsPassed, KeyOf, OrderReading, StartKind } from "./order.types.ts";
@@ -90,8 +91,14 @@ const byStanding = (now: number | undefined) => (first: Entry, second: Entry): n
  */
 export const waitingSince = (entry: Entry): number => (entry.cycleRound?.before ?? entry).queuedAt ?? NOT_RECORDED;
 
-/** The level of the queued run `entry` at `now`, with the runs whose ticket is urgent in a group of their own, 0, ahead of those that moved up to urgent. PURE. */
-const levelGroup = (entry: Entry, now: number | undefined): number => (isTicketUrgent(entry) ? 0 : levelOf(entry, now));
+/**
+ * The group of the queued run `entry` at `now`, the first thing runs are compared by: 0 for an urgent ticket, then the level (1 to 5) of a run on an open pull request (HEY-450), then that of every other run, {@link NONE} further back. So a
+ * round starts before new work of any priority but urgent. PURE.
+ */
+function levelGroup(entry: Entry, now: number | undefined): number {
+  if (isTicketUrgent(entry)) return 0;
+  return levelOf(entry, now) + (isOnOpenPull(entry) ? 0 : NONE);
+}
 
 /** Whether the ticket of the queued run `entry` is urgent, and the run has not only moved up to urgent by waiting. PURE. */
 export const isTicketUrgent = (entry: Entry): boolean => priorityRank(entry.ticket.priority) === URGENT;

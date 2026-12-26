@@ -100,13 +100,13 @@ test("HEY-135: two Decisions rounds start in the order their changes came, both 
   assert.deepEqual(started(), ["NBF-1"]);
 });
 
-test("HEY-135: a queued run with a pull request stacked on it still starts before a Decisions round of its model (A11-370)", async () => {
+test("HEY-450: a Decisions round on an open pull request starts before a new ticket with a pull request stacked on it", async () => {
   const { finishHoldingPull, addDecisions, tick, started } = board();
   finishHoldingPull("NBF-1");
   finishHoldingPull("NBF-2", { stackBase: { key: "NBF-3", repo: "nbl-ui-netbox", branch: "nbf-3" } as Entry["stackBase"] });
   await addDecisions("NBF-1");
   await tick();
-  assert.deepEqual(started(), ["NBF-3"]);
+  assert.deepEqual(started(), ["NBF-1"]);
 });
 
 test("HEY-135: a Decisions round that crashed and is queued again keeps its place ahead of the fresh runs", async () => {
