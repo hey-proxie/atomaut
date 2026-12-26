@@ -23,7 +23,7 @@ import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/re
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { ContextOverrides } from "./sweep.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

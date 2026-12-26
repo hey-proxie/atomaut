@@ -17,7 +17,7 @@ import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
-import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "./pool/fixtures/program-stand-ins.test.support.ts";
 import type { AttachedPlan, GivenClaim, PlanningOptions } from "./plan-claims-settle.types.ts";
 
 const fake = createFakeTracker();

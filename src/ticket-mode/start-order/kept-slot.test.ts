@@ -18,7 +18,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 import type { Gate } from "./kept-slot.types.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);
 const [URGENT, HIGH] = [1, 2];

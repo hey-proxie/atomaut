@@ -27,7 +27,7 @@ import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from ".
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import { programStandIns } from "../../src/ticket-mode/pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
 import assert from "node:assert/strict";
 

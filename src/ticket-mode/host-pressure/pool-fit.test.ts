@@ -23,7 +23,7 @@ import { saidWhyIdle } from "../pool-start/start-holds.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */

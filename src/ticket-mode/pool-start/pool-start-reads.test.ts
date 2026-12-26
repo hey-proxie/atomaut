@@ -17,7 +17,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";
 import type { BlockerRead, WorldOptions } from "./pool-start-reads.types.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 
 const START = Date.UTC(2026, 9, 27, 22, 5);
 

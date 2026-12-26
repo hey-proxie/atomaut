@@ -23,10 +23,10 @@ import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts
 import { finish, respond } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { setup, startedRun, source, ticket, turnLine, writeTranscript, approvedPr, PLANNER } from "./run-setup-fixture.test.support.ts";
-import { spendSendBack } from "./plan-and-ci-fixture.test.support.ts";
-import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
-import { planTracker } from "./tracker-and-writer-fixture.test.support.ts";
+import { setup, startedRun, source, ticket, turnLine, writeTranscript, approvedPr, PLANNER } from "./fixtures/run-setup-fixture.test.support.ts";
+import { spendSendBack } from "./fixtures/plan-and-ci-fixture.test.support.ts";
+import { approvedRun } from "./fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { planTracker } from "./fixtures/tracker-and-writer-fixture.test.support.ts";
 
 test("a tick starts as many as `max` allows, each in ticket mode's own herdr session, prompt first and the tool list last", async () => {
   const { pool, fakeHerdr, entry, settings } = setup({ max: 2 });

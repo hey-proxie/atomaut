@@ -17,7 +17,7 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 
 const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";

@@ -15,7 +15,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
-import { programStandIns } from "./program-stand-ins.test.support.ts";
+import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 import type { FixtureOptions, MemoryDrain, DrainMemory, QueuedWithOptions } from "./pool-fixture.types.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 export { fakeHerdr } from "../herdr-events/fake-herdr.ts";

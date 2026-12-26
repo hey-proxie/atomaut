@@ -23,7 +23,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PlanningOptions, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";
 import assert from "node:assert/strict";

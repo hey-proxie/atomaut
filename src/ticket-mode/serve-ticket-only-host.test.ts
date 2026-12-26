@@ -24,7 +24,7 @@ import type { LoadRecorder, ModuleOutcome, ModuleRun, ReadyCheck, ServeOutcome, 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "./pool/fixtures/program-stand-ins.test.support.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SERVER = realpathSync(join(HERE, "../commands/ticket-mode/server-cli.ts"));

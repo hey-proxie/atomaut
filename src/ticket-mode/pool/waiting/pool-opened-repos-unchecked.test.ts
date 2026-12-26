@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import type { PoolContext } from "../pool-context.types.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
-import { programStandIns } from "../program-stand-ins.test.support.ts";
+import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
 import type { LoggedBody } from "./index.types.ts";

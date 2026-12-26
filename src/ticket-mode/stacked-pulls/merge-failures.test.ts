@@ -1,7 +1,7 @@
 /** module: what a merge of a blocker's branch into a run's branch says when git fails it. The pool's git is the stand-in, so no program is started. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import { mergeBaseIn } from "./stack-rebase.ts";
 
 const OURS = "a".repeat(40);

@@ -16,7 +16,7 @@ import type { HerdrPlace, PlaceReads } from "./herdr-place.types.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
-import { programStandIns } from "../../ticket-mode/pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import type { MoverOptions, ServerProcess } from "./herdr-service.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 

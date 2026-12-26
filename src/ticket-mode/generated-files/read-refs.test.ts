@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import { GENERATED_DECLARATION } from "./declared.ts";
 import { generatedOf, readGenerated } from "./read.ts";
 
