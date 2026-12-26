@@ -32,6 +32,7 @@ function mergeBesideOtherWork(checkout: string) {
 function assertReadsOnlyThePullRequest(checkout: string) {
   const { paths, note } = readMergePaths({ checkout, rowRepo: ROW_REPO, since: 0 });
   assert.equal(note, null);
+  assert.equal(paths.size, 1, "one merge is read: a wrong checkout has thousands, and the difference of those fills the memory");
   assert.deepEqual([...paths], [[`${ROW_REPO}#7`, ["packages/agent-org/keep.mjs"]]]);
   assert.equal(readMergePaths({ checkout: join(checkout, "absent"), rowRepo: ROW_REPO, since: 0 }).paths.size, 0);
 }
