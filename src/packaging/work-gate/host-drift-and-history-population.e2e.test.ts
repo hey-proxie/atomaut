@@ -15,7 +15,7 @@ import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { declaredNameOf, historyChargedTests, carriedFromLiveTree } from "./host-drift-and-history-population.test.support.ts";
+import { declaredNameOf, historyChargedTests, carriedFromLiveTree, releaseScanCaches } from "./host-drift-and-history-population.test.support.ts";
 
 /**
  * The test files charged with a `history` requirement, as a ratchet against the base the change merges into (#3232).
@@ -55,6 +55,7 @@ test("#2174: no test file joins the history-requirement population without a dec
   const liveDirectory = fileURLToPath(new URL("../", import.meta.url));
   const memo = createClosureMemo();
   const current = historyChargedTests(liveDirectory, { memo });
+  releaseScanCaches(memo);
   assert.ok(current.includes("host-units.test.ts"), "a test that imports host-units is in the population, and the scan dropped it");
   const { undeclared, judged } = judgePin({
     repo: TOOL_ROOT, paths: ["src"], current: asSplitFrom(current), declared: DECLARED_HISTORY_POPULATION,

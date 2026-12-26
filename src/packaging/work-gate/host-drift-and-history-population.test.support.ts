@@ -60,3 +60,11 @@ export function carriedFromLiveTree({ liveDirectory, current, memo, touched }: L
     return visited === undefined || [...visited].some((read) => touchedHere.has(read)) ? undefined : current.includes(file);
   };
 }
+
+/**
+ * Drops everything a finished scan holds but what each file's closure visited, which is all `carriedFromLiveTree` reads. The sources, syntax trees and scopes of the live tree are over 1 GB, and the base's scan builds its own.
+ * @param memo the finished scan's memo
+ */
+export function releaseScanCaches(memo: ReturnType<typeof createClosureMemo>): void {
+  for (const cache of [memo.sources, memo.parsed, memo.scopes, memo.edges, memo.texts]) cache.clear();
+}
