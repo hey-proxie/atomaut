@@ -100,8 +100,10 @@ test("HEY-191: a merged run whose words name the step that remains continues fro
   assert.equal(respondRefusal("A11-761", entry, []), words);
 });
 
+/** A pass of the repeating step 2 that ended with no pull request, saying `left` remains. */
+const checkedPass = (left: string): Entry => merged({ partial: "pass 1 of step 2 (repeats)", pullStates: {}, outcome: { kind: "checked", reason: "x", finished: false, left } });
+
 test("HEY-191: a pass's `left` that says its own step continues does not end the loop, and one that says the next step is next does", () => {
-  const checked = (left: string) => merged({ partial: "pass 1 of step 2 (repeats)", pullStates: {}, outcome: { kind: "checked", reason: "x", finished: false, left } });
-  assert.equal(loopDoneStep(checked("step 2 of 4 continues")), null);
-  assert.equal(loopDoneStep(checked("step 3 of 4 is next"))?.step, 3);
+  assert.equal(loopDoneStep(checkedPass("step 2 of 4 continues")), null);
+  assert.equal(loopDoneStep(checkedPass("step 3 of 4 is next"))?.step, 3);
 });
