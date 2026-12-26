@@ -11,7 +11,7 @@ import { isStartedAs } from "../src/suite-slots/suite-slots.ts";
 export const isEntryScript = isStartedAs;
 
 /** What `npm run lint` lints: the scope `eslint.config.ts` covers, `plugins/` and `ui/` included (`ci-lint-job.test.ts` and `ci-ui-job.test.ts` hold it). */
-export const LINT_TARGETS = ["src", "scripts", "plugins", "ui", "package.json"] as const;
+export const LINT_TARGETS = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"] as const;
 
 const CACHE_ROOT = join("node_modules", ".cache", "eslint");
 const KEY_LENGTH = 16;

@@ -91,7 +91,7 @@ function gateProblems(ci: Workflow): string[] {
  * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
-const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json"];
+const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"];
 
 /**
  * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.

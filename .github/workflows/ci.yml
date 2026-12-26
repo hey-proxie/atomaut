@@ -278,13 +278,15 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       # TWO PULL REQUESTS THAT EACH REMOVE A REPORT FROM ONE FILE AGREE IN GIT AND LEAVE ITS COUNT IN `eslint-suppressions.json` ONE TOO HIGH, which neither could see. ESLint fails a run on such a
       # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
-      - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/ and package.json, with the Clean Code plugin's rules
+      - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/, package.json and eslint.config.ts, with the Clean Code plugin's rules
         run: npm run lint -- --pass-on-unpruned-suppressions
       # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
       - name: the ignore list holds no count that is too high for a file this pull request changes
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
+          # An empty list holds no count, so there is nothing to lint a second time. This step linted 9,000 changed files of #2850 again and ran into the job's time limit.
+          if [ "$(tr -d '[:space:]' < eslint-suppressions.json)" = "{}" ]; then echo "eslint-suppressions.json is empty: no count can be too high"; exit 0; fi
           git diff --name-only --diff-filter=d -z HEAD^1 HEAD -- '*.ts' '*.tsx' '*.mjs' '*.astro' '*package.json' > "$RUNNER_TEMP/changed"
           xargs -0 -r npx eslint --no-warn-ignored < "$RUNNER_TEMP/changed"
 

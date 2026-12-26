@@ -1,6 +1,6 @@
 # The lint rules
 
-`npm run lint` checks `src/`, `scripts/`, `plugins/`, `ui/` and `package.json` against `@hey-proxie/clean-code-lint`. No report is recorded as accepted: `eslint-suppressions.json` is empty and stays empty. `npm run lint:report` prints the current counts.
+`npm run lint` checks `src/`, `scripts/`, `plugins/`, `ui/`, `package.json` and `eslint.config.ts` against `@hey-proxie/clean-code-lint`. No report is recorded as accepted: `eslint-suppressions.json` is empty and stays empty. `npm run lint:report` prints the current counts.
 
 ## The rules still to adopt
 
