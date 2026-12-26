@@ -4,7 +4,7 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks } from "../pane-screen/pane-redact.ts";
-import { distinctTests, endingErrorLines, isExitLine, isPassedLine, plainLines, testNamedBy } from "./job-failure.ts";
+import { distinctTests, endingErrorLines, isExitLine, isPassedLine, isPassedResult, plainLines, testNamedBy } from "./job-failure.ts";
 import type { ExcerptLimits, Failure, LineCheck } from "./log-excerpt.types.ts";
 import { TOKEN_PATTERNS } from "./token-patterns.ts";
 
@@ -12,8 +12,6 @@ const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
 const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
 const BLOCK_HEADING = /^(?:###|\s*FAIL\s)/;
 const ERROR_LINE = /^##\[error\]|::error\b/;
-/** A passed test's own line: what ends the message of a failure named by a cross or `not ok`, when it is indented no deeper than that. */
-const PASSED_RESULT = /^\s*(?:[✓✔√]|ok \d+\b)/;
 /** What `private-temporary.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
 const LEFTOVER_LINE = /^private-tmp: \d+ test file|^\s+\S.* left \d+ in its TMPDIR: /;
 
@@ -46,8 +44,8 @@ function sections(lines: readonly string[]): string[] {
   const found = failures.length === 0 ? [] : [`failing tests (${failures.length}):`, ...failures.map(({ name }) => `- ${name}`), ...failures.flatMap(messageLines)];
   const leftovers = leftoverLines(lines);
   if (failures.length > 0) return [...found, ...leftovers, ...errorLines(lines), ...verdicts];
-  const quoted = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
-  const ending = quoted.every(isExitLine) ? [] : quoted;
+  const errorAtEnd = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
+  const ending = errorAtEnd.every(isExitLine) ? [] : errorAtEnd;
   const isUnsaid = (line: string): boolean => !leftovers.includes(line) && !ending.includes(line);
   const ended = ending.length === 0 ? [] : ["the job ended on:", ...ending];
   return [...leftovers, ...ended, ...errorLines(lines).filter(isUnsaid), ...verdicts.filter(isUnsaid), ...tailLines(lines, isUnsaid)];
@@ -95,7 +93,7 @@ function bodyAfter(lines: readonly string[], at: number): readonly string[] {
 }
 
 /** Whether `line` is the result of a test after the one `failed` names: another failure, or a pass indented no deeper, which a diff inside the message is not. */
-const isNextResult = (line: string, failed: string): boolean => testNamedBy(line) !== null || (PASSED_RESULT.test(line) && indentOf(line) <= indentOf(failed));
+const isNextResult = (line: string, failed: string): boolean => testNamedBy(line) !== null || (isPassedResult(line) && indentOf(line) <= indentOf(failed));
 
 const indentOf = (line: string): number => line.length - line.trimStart().length;
 

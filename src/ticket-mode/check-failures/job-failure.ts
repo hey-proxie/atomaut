@@ -43,7 +43,13 @@ export const plainLines = (log: string): string[] => log.split("\n").map((line) 
  * Whether `line` says that something passed: a ticked test, or a row of a table of timings. PURE.
  * @param line a plain line of a log
  */
-export const isPassedLine = (line: string): boolean => PASSED_LINE.test(line) || TABLE_ROW.test(line);
+export const isPassedLine = (line: string): boolean => isPassedResult(line) || TABLE_ROW.test(line);
+
+/**
+ * Whether `line` is a passed test's own line: ticked, or a TAP `ok N`. PURE.
+ * @param line a plain line of a log
+ */
+export const isPassedResult = (line: string): boolean => PASSED_LINE.test(line);
 
 /**
  * Whether `line` is the runner's line for a step's exit code. PURE.
