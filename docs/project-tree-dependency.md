@@ -88,7 +88,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/work-gate-reads/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
 | `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
-| `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
+| `src/packaging/host-check/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
 | `src/packaging/tests-isolation/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/project-vocabulary.test.ts` | 2 / 17 | not identified | unresolved (read the test body) |
 | `src/packaging/prompt-session/prompt-session.test.ts` | 2 / 31 | `.claude/rules` | project content |
@@ -116,7 +116,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/wake-orders/wake-order-shape.test.ts` | 1 / 11 | not identified | unresolved (read the test body) |
 | `src/packaging/wake/wake.test.ts` | 1 / 151 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/worktree/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
-| `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
+| `src/packaging/pr-state/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/reviewer/reviewer-setup.e2e.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
 | `src/temporary-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
@@ -412,7 +412,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/work-gate-reads/work-gate-github-incident.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/packaging/work-gate-pull-requests/work-gate-runner-start-red.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/packaging/work-gate-reviews/work-gate-unordered-review-pr.test.ts` | none found | pure (keyword pass) | None needed |
-| `src/pr-approved-not-counted-cause.test.ts` | none found | pure (keyword pass) | None needed |
+| `src/packaging/pr-state/pr-approved-not-counted-cause.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/packaging/work-gate-pull-requests/work-gate-checkless-pr.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/work/gate/shared-file-orders-recheck-switch.test.ts` | none found | pure (keyword pass) | None needed |
 
