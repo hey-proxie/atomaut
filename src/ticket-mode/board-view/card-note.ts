@@ -8,6 +8,7 @@ import { reviewLinesOf } from "../queue-view/board-view.ts";
 import type { QueueListEntry } from "../queue-view/queue-view.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
 import { criticalPathNote } from "./critical-path.ts";
+import { movedLine } from "./moved-paths.ts";
 import { cutListNote } from "./overlap-hold.ts";
 import { conflictNote } from "./pull-conflict.ts";
 import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote } from "./pull-status-and-notes.ts";
@@ -67,7 +68,7 @@ function runLines(entry: QueueListEntry, context: CardNoteContext): (string | nu
   const { queue, publisher, now } = context;
   const update = queue.update ? { note: queue.update.note, instanceVersion: queue.update.version } : undefined;
   return [
-    publishingOffLine(entry, queue, publisher), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries),
+    publishingOffLine(entry, queue, publisher), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries), movedLine(entry),
     reasonOf(entry, now).line, settledDecisionsLine(entry), learnsLine(entry), ...updateLines(entry, update), ...reviewLinesOf(entry, queue.pulls ?? {}),
   ];
 }

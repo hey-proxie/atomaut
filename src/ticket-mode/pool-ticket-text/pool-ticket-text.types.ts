@@ -1,3 +1,4 @@
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import type { PassReader } from "../pool-tracker/merged-description.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -21,3 +22,9 @@ export type FoundFinding = { context: PoolContext; key: string; pull: MergedBloc
 
 /** The request to tell a live run that its ticket changed: the pool's context, the run, the text it was briefed with and the text now. */
 export type PromptChange = { context: PoolContext; entry: Entry; before: TicketRead; read: TicketRead };
+
+/** Why a queued run's plan is written again. */
+export type StaleReason = "description" | "findings" | "moved";
+
+/** What a plan's staleness is judged by besides the ticket: the board's own Decisions entries, and the moves of the paths the plan claims. */
+export type Staleness = Readonly<{ records: readonly string[]; moved: readonly ReplanMove[] }>;

@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } f
 import { basename, join } from "node:path";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
+import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isAnsweredByPerson, doesBoardOwnRun, closeReplaced, isReplaceable } from "../pool-resume/pool-fresh-agent.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
@@ -76,7 +77,7 @@ export const isFreshPlannerLeft = (member: Entry): boolean => isFallbackLeft(mem
 export function requeueFreshPlanner(queue: Queue, key: string, { copies, refusal, at }: FreshPlanner): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isFallbackLeft(entry, "fresh-planner")) return queue;
-  const record: Partial<Entry> = { ...withFallback({ fallbacks: entry.fallbacks }, "fresh-planner"), previousPlan: copies, planRefused: refusal };
+  const record: Partial<Entry> = { ...withFallback({ fallbacks: entry.fallbacks }, "fresh-planner"), previousPlan: copies, planRefused: refusal, ...movedRecordsOf(entry) };
   if (entry.phase !== "finished") return requeueStopped(queue, key, { now: at, why: "fallback", record, drops: ["session", "batch"] });
   const retried = retry(unpark(queue, key), key, { now: at, why: "fallback" });
   return find(retried, key)?.phase === "queued" ? replace(retried, key, (each) => ({ ...each, ...record })) : queue;

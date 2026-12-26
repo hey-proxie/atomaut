@@ -29,3 +29,6 @@ export type MoveWrite = Readonly<{ key: string; moves: readonly Move[]; date: st
 
 /** A ticket's read after its Before-merge lines were written: the fresh ticket and the text written into it, or why nothing was written. */
 export type TicketWrite = Readonly<{ fresh: Ticket; rewritten: string }> | Readonly<{ why: string }>;
+
+/** What a plan is stamped with: the text the ticket held for it, and what the plan moves. */
+export type Stamping = Readonly<{ read: TicketRead | undefined; moving: Moving }>;

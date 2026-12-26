@@ -16,6 +16,7 @@ import { escalationItem } from "../decisions/escalation.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { copyRefusedPlan } from "./pool-replan-once.ts";
+import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
@@ -153,7 +154,7 @@ function replanRefused(context: PoolContext, entry: Entry, { refusal, release }:
   const copies = copyRefusedPlan(context, key);
   if (entry.workspace !== undefined) closeWorkspaceLater(context, entry.workspace);
   forgetRun(context, runPlace(context, entry).name);
-  update(context, (queue) => replace(retry(unpark(queue, key), key, { now: context.now(), why: "replan" }), key, (each) => ({ ...each, previousPlan: copies, planRefused: refusal, resettledOn: release })));
+  update(context, (queue) => replace(retry(unpark(queue, key), key, { now: context.now(), why: "replan" }), key, (each) => ({ ...each, ...movedRecordsOf(entry), previousPlan: copies, planRefused: refusal, resettledOn: release })));
   log(`${key}'s parked plan is refused for a reason its planner can fix (${refusal}), so a fresh planning run is queued with the refusal in its brief`);
   context.wake.run();
 }
