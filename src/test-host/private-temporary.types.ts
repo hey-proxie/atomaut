@@ -47,3 +47,6 @@ export type LiveSkipInput = { config: unknown; env: NodeJS.ProcessEnv };
 
 /** What a leak search is made from: the base the runs live in, the time it reads entries at and how an entry is described. */
 export type FindLeaksOptions = { base?: string; now?: number; describe?: typeof describeEntry };
+
+/** A fixture run that two cases read, filled by the first that asks. */
+export type SharedRun = { run?: SpawnedRun };

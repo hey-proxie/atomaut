@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
-import type { Ending, RefusalCheck, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
+import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
@@ -73,6 +73,25 @@ function stubIonice(body: string): string {
   return directory;
 }
 
+const cache: { loads?: ReturnType<typeof twoLoads> } = {};
+const twoLoadsOnce = (): ReturnType<typeof twoLoads> => (cache.loads ??= twoLoads());
+
+/** One process loads twice: the first load is refused and the second is not, which is the two loads a passing failure gets. */
+function twoLoads() {
+  const directory = fresh("slots");
+  const calls = join(fresh("ionice"), "calls");
+  const bin = stubIonice([ONLY_THREADS, `echo call >> '${calls}'`, `[ "$(wc -l < '${calls}')" -gt 1 ] && exit 0`, REFUSE_ALL].join("\n"));
+  const seen = inChild(directory, bin, `
+const first = await attempt();
+const refused = { variable: process.env.${SLOT_ENV} ?? null, locked: held() };
+const logged = () => existsSync(${JSON.stringify(join(directory, RUNS_LOG))}) ? readFileSync(${JSON.stringify(join(directory, RUNS_LOG))}, "utf8").split(String.fromCharCode(10)).filter(Boolean).length : 0;
+refused.runs = logged();
+const second = await attempt();
+console.log(JSON.stringify({ first, refused, second, variable: process.env.${SLOT_ENV} ?? null, nice: getPriority() }));
+`) as TwoLoads;
+  return { seen, directory, calls };
+}
+
 /** Run `body` in a `node` process that has `holdSuiteSlot`, on the slot directory `directory` with `bin` first on `PATH`, and answer what it prints as JSON. */
 function inChild(directory: string, bin: string, body: string): unknown {
   const script = join(fresh("child"), "child.mjs");
@@ -80,6 +99,7 @@ function inChild(directory: string, bin: string, body: string): unknown {
 import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(SELF).href)};
 import { getPriority } from "node:os";
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 const attempt = () => holdSuiteSlot({ label: "stub", pollMs: 20 }).then(() => null, (error) => error.message);
 const held = () => ${JSON.stringify(lockFiles(directory))}.filter((file) => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0).length;
 ${body}
@@ -113,24 +133,13 @@ describe("a suite slot refused because ionice failed", () => {
   });
 
   test("leaves no slot held, no slot variable and no record of a run", () => {
-    const directory = fresh("slots");
-    const seen = inChild(directory, stubIonice(REFUSE), `
-const refusal = await attempt();
-console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null, locked: held() }));
-`) as RefusalCheck;
-    assert.match(seen.refusal, REFUSAL);
-    assert.deepEqual([seen.variable, seen.locked, runsLogged(directory)], [null, 0, 0]);
+    const { seen } = twoLoadsOnce();
+    assert.match(seen.first, REFUSAL);
+    assert.deepEqual([seen.refused.variable, seen.refused.locked, seen.refused.runs], [null, 0, 0]);
   });
 
   test("gives a proper run to a second load when the failure was passing", () => {
-    const directory = fresh("slots");
-    const calls = join(fresh("ionice"), "calls");
-    const bin = stubIonice(`${ONLY_THREADS}\necho call >> '${calls}'\n[ "$(wc -l < '${calls}')" -gt 1 ] && exit 0\n${REFUSE_ALL}`);
-    const seen = inChild(directory, bin, `
-const first = await attempt();
-const second = await attempt();
-console.log(JSON.stringify({ first, second, variable: process.env.${SLOT_ENV} ?? null, nice: getPriority() }));
-`) as TwoLoads;
+    const { seen, directory, calls } = twoLoadsOnce();
     assert.match(seen.first, REFUSAL);
     assert.deepEqual([seen.second, seen.variable, runsLogged(directory)], [null, "0", 1]);
     assert.equal(readFileSync(calls, "utf8"), "call\ncall\n", "the second load lowered the priority itself");

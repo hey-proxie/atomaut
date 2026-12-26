@@ -36,10 +36,16 @@ export type Target = Readonly<{ name: string; run: () => PluginCheck[] | readonl
 /** What loading read: the plugins and the project's messaging key. Cheap: no plugin's checks have run. */
 export type Loaded = Readonly<{ load: LoadResult; messaging: MessagingState }>;
 
-/** What the checks found: each plugin's rows, by name, and why the messaging plugin's checks could not run, or null. */
-export type Checked = Readonly<{ checks: Readonly<Record<string, readonly PluginCheck[]>>; messagingFailure: Failure | null }>;
+/** A check that did not finish in its time: the `name` its misses are counted under (a plugin's, or `messaging`), and the key of the `checks` that holds its late row, or null when its lateness is the `messagingFailure`. */
+export type Late = Readonly<{ name: string; row: string | null }>;
 
-export type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[] }> | Readonly<{ failure: Failure }> | null;
+/** What the checks found: each plugin's rows, by name, why the messaging plugin's checks could not run, or null, the checks that did not finish, and, for the account of them, why each plugin not read yet is not. */
+export type Checked = Readonly<{ checks: Readonly<Record<string, readonly PluginCheck[]>>; messagingFailure: Failure | null; late: readonly Late[]; unread?: Readonly<Record<string, string>> }>;
+
+export type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[]; late?: true }> | Readonly<{ failure: Failure; late?: true }> | null;
+
+/** One plugin's rows, and whether they are the row of checks that did not finish. */
+export type PluginFound = Readonly<{ name: string; rows: readonly PluginCheck[]; isLate: boolean }>;
 
 /** A plugin's checks, run in its own process or here: the checks it lists, or a promise of them. */
 export type CheckRun = () => PluginCheck[] | readonly PluginCheck[] | Promise<readonly PluginCheck[]>;

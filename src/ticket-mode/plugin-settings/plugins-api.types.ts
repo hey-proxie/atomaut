@@ -3,6 +3,7 @@ import type { CheckScope } from "../../plugins/check-child.types.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import type { PluginHealth } from "../../plugins/health.types.ts";
 import type { Checked } from "../../plugins/health-read.types.ts";
+import type { Misses } from "../../lib/text/misses-in-a-row.types.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
@@ -31,6 +32,8 @@ export type PluginsSeam = Readonly<{
   /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
   limitMs?: number;
   now?: () => number;
+  /** How long after a check's first miss the checks run again by themselves (`FRESH_MS`). A test's. */
+  rerunMs?: number;
   /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
   log?: (line: string) => void;
   /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
@@ -47,10 +50,13 @@ export type PluginsAnswer = PluginHealth & Readonly<{
 }>;
 
 /** What storing a secret answers: what was stored where, and the plugin's own check rows run on it (null when the plugin is not enabled, so none ran), with when they finished. */
-export type SecretDone = Stored & Readonly<{ checks: readonly PluginCheck[] | null; checkedAt: string | null }>;
+export type SecretDone = Stored & Readonly<{ checks: readonly PluginCheck[] | null; checkedAt: string | null; unread: string | null }>;
 
-/** The last checks: what they found, when they finished, the host file's text they were run on, and how many times fresh checks had been asked for before they started. */
-export type Held = Readonly<{ checked: Checked; at: number; text: string | null; asks: number }>;
+/** What one page keeps of the checks that did not finish: how many times in a row each has, and the timer that runs them again. */
+export type LateState = Readonly<{ misses: Misses; replaceRerun: (next: ReturnType<typeof setTimeout> | null) => void }>;
+
+/** The last checks: what they found, the names (a plugin's, or `messaging`) not read yet, when they finished, the host file's text they were run on, and how many times fresh checks had been asked for before they started. */
+export type Held = Readonly<{ checked: Checked; unread: readonly string[]; at: number; text: string | null; asks: number }>;
 
 /** Rewrites a sentence, such as to take a secret's value out of it. */
 export type ScrubText = (text: string) => string;
@@ -81,6 +87,9 @@ export type ApiStart = Readonly<{ warm?: boolean; dependencyEpic?: string }>;
 
 /** The parts a test passes a page: the seam over the stand-ins, and what it starts with. */
 export type ApiParts = Readonly<{ seam?: PluginsSeam; options?: ApiStart }>;
+
+/** What a stand-in plugin's next check does, and how many checks have run. */
+export type Script = { next: "pass" | "miss" | "fault" | "throw"; runs: number; enabled: boolean };
 
 /** A test clock: the time the seam reports, in milliseconds, which the test moves. */
 export type Clock = { at: number };

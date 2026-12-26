@@ -30,6 +30,7 @@ const checksOfPlugin = (health: Awaited<ReturnType<typeof readPluginHealth>>, na
 const row = (name: string): PluginCheck => ({ name, ok: true, detail: `${name} is fine`, fix: null });
 
 const state = async () => ({ provider: "slack", enabled: true, settings: {} }) as const;
+const switchedOff = async () => ({ provider: "slack", enabled: false, settings: {} }) as const;
 const checkOf = async () => [];
 
 test("A11-270: with a time limit (the board's page), the plugins' checks run together, so three that take 300 ms each are read in about 300 ms, not 900", async () => {
@@ -61,6 +62,18 @@ test("A11-270: the messaging plugin's checks run within the time limit too, and 
   assert.equal(hung.messagingFailure, null);
   const thrown = await readPluginHealth(sourcesOf({}, { messaging: { state, checks: async () => { throw new Error("project.json is malformed"); } } }));
   assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`atomaut messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
+});
+
+test("HEY-442: checks that do not finish are marked late, here and out of this process, and checks that finish or throw are not", async () => {
+  const messaging = { state, checks: () => NEVER };
+  const here = sourcesOf({ linear: () => NEVER, github: () => [row("app")], tailscale: () => { throw new Error("no tailscale"); } }, { limitMs: 100, messaging });
+  const hereLoaded = await loadPlugins(here);
+  const found = await checkPlugins(here, hereLoaded);
+  assert.deepEqual(found.late, [{ name: "linear", row: "linear" }, { name: "messaging", row: "slack" }]);
+  const child = await checkEnabled(sourcesOf({}, { limitMs: 100, messaging }), { checkOf: (plugin) => (plugin === "linear" ? NEVER : Promise.resolve([])), messagingOf: () => new Promise(() => undefined) });
+  assert.deepEqual(child.late, [{ name: "linear", row: "linear" }, { name: "messaging", row: null }]);
+  const none = await checkEnabled(sourcesOf({}, { limitMs: 100, messaging: { state: switchedOff, checks: () => NEVER } }), { checkOf, messagingOf: () => new Promise(() => undefined) });
+  assert.deepEqual(none.late, [], "no messaging plugin is enabled, so there is none to read again");
 });
 
 test("A11-163: without a time limit (doctor), the checks run one after another and to the end, however long they take", async () => {

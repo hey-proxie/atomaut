@@ -12,13 +12,18 @@
  * rows once the tag exists, and the truth tables); `umbrellaEdge` ALWAYS NULL 4 (the four of (c)(ii), the row-file and audit cases, its own table); ALWAYS A HIT 10 (the one-done-when
  * control among them, and every control that expects silence).
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../../work-gate/org-health.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { ProductManagerOrder, Readers, SubjectOf } from "./work-gate-held-on-satisfied.types.ts";
+
+/** `ps`, which the tick's health read asks, lists no process: the host's own processes are no part of these rows. */
+const noProcesses = standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined));
+after(noProcesses);
 
 const NOW = Date.parse("2026-10-07T17:20:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();

@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
-import type { ApiParts, Clock, ClaudeFacts, Gate, GatedSeam } from "./plugins-api.types.ts";
+import type { ApiParts, Script, Clock, ClaudeFacts, Gate, GatedSeam } from "./plugins-api.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 
 const RECORD = "/record.json";
@@ -244,6 +244,7 @@ test("A11-270: checks that never finish are one failing row after the time limit
   const unread = await api.read();
   assert.equal(unread.checkedAt, null);
   await api.check();
+  await api.check();
   const answer = await api.read();
   assert.deepEqual(linearChecks(answer), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.1 seconds", fix: "run atomaut doctor to see them" }]);
   assert.notEqual(answer.checkedAt, null);
@@ -357,4 +358,118 @@ test("HEY-399: a host file with a setting this version does not know is read as 
   const answer = await api.read();
   assert.equal(answer.note, null);
   assert.deepEqual(answer.claude.plugins.map(({ entry }) => entry), ["a11ign@m"]);
+});
+
+const LATE_WORDS = "its checks did not finish within 0.05 seconds";
+const FIRST_MISS = `plugin linear: ${LATE_WORDS}, so they are not read yet and run again in 60 seconds level=info`;
+const SECOND_MISS = `plugin linear fails: ${LATE_WORDS} (fix: run atomaut doctor to see them) (2 times in a row)`;
+const pluginOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>, name: string) => answer.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name)!;
+
+/**
+ * A page over a stand-in linear plugin whose next check does what `script.next` says, with a short time limit and its log kept.
+ * @param rerunMs how long after a first miss the checks run again, when not the page's own
+ */
+function lateApi(rerunMs?: number) {
+  const script: Script = { next: "miss", runs: 0, enabled: true };
+  const doctorChecks = () => {
+    script.runs += 1;
+    if (script.next === "miss") return new Promise(() => undefined);
+    if (script.next === "throw") throw new Error("no keychain");
+    return [{ name: "token", ok: script.next === "pass", detail: script.next === "pass" ? "fine" : "no token", fix: null }];
+  };
+  const module = { doctorChecks } as unknown as PluginModule;
+  const said: string[] = [];
+  const { api } = apiOver({}, {}, { seam: { load: async () => ({ loaded: [], unbuilt: script.enabled ? [{ plugin: LINEAR, module }] : [], refusals: [] }), log: (line) => { said.push(line); }, limitMs: 50, ...(rerunMs === undefined ? {} : { rerunMs }) } });
+  const run = async (next: Script["next"]) => {
+    script.next = next;
+    await api.check();
+    return api.read();
+  };
+  return { api, script, said, run };
+}
+
+test("HEY-442: one miss is information, the plugin is not read yet rather than failing, and the checks run again by themselves", async () => {
+  const { api, script, said, run } = lateApi(200);
+  const answer = await run("miss");
+  assert.deepEqual(said, [FIRST_MISS.replace("in 60 seconds", "in 0.2 seconds")]);
+  const linear = pluginOf(answer, "linear");
+  assert.deepEqual([linear.checks, linear.state, linear.unread, answer.attention], [[], "enabled", "Not read yet: its checks did not finish within 0.05 seconds. They run again within a minute.", 0]);
+  script.next = "pass";
+  await new Promise((done) => { setTimeout(done, 400); });
+  assert.equal(script.runs, 2, "run again with no read and no ask");
+  assert.equal(pluginOf(await api.read(), "linear").unread, null);
+  assert.equal(said.length, 1);
+});
+
+test("HEY-442: two misses in a row are an error that says it is the second, with the failing row; no run waits after it, and a third says nothing", async () => {
+  const { said, run, script } = lateApi(150);
+  await run("miss");
+  const second = await run("miss");
+  assert.deepEqual(said, [FIRST_MISS.replace("in 60 seconds", "in 0.15 seconds"), SECOND_MISS]);
+  assert.deepEqual([pluginOf(second, "linear").checks.map(({ detail }) => detail), pluginOf(second, "linear").unread, second.attention], [[LATE_WORDS], null, 1]);
+  await new Promise((done) => { setTimeout(done, 300); });
+  assert.equal(script.runs, 2, "the first miss's run was taken away, and the second arms none");
+  const third = await run("miss");
+  assert.equal(said.length, 2);
+  assert.equal(third.attention, 1);
+});
+
+test("HEY-442: a miss between two passes starts the count again, so no miss is an error", async () => {
+  const { said, run } = lateApi();
+  for (const next of ["pass", "miss", "pass", "miss"] as const) await run(next);
+  assert.deepEqual(said, [FIRST_MISS, FIRST_MISS]);
+});
+
+test("HEY-442: a fault is an error at the first run, and one said before a miss is not said again after it", async () => {
+  const { said, run } = lateApi();
+  const faulty = await run("fault");
+  assert.deepEqual([said, faulty.attention], [["plugin linear: token fails: no token"], 1]);
+  await run("miss");
+  await run("fault");
+  assert.deepEqual(said.slice(1), [FIRST_MISS]);
+  await run("throw");
+  assert.equal(said[2], "plugin linear: plugin linear fails: its checks could not run: no keychain (fix: update atomaut, or the plugin)");
+});
+
+test("HEY-442: after two misses, a fault that ended during them is said to pass", async () => {
+  const { said, run } = lateApi();
+  for (const next of ["fault", "miss", "miss", "pass"] as const) await run(next);
+  assert.deepEqual(said.slice(1), [FIRST_MISS, SECOND_MISS, "plugin linear: token passes now"]);
+});
+
+test("HEY-442: a plugin that is not asked leaves no count and no run waiting", async () => {
+  const { api, said, run, script } = lateApi(100);
+  await run("miss");
+  script.enabled = false;
+  await api.check();
+  await new Promise((done) => { setTimeout(done, 250); });
+  assert.equal(script.runs, 1);
+  script.enabled = true;
+  await run("miss");
+  assert.equal(said.filter((line) => line.endsWith("level=info")).length, 2);
+});
+
+test("HEY-442: the messaging plugin late once is not read yet, and late twice is the failure the page showed", async () => {
+  const said: string[] = [];
+  const messaging = { state: async () => ({ provider: "telegram", enabled: true, settings: {} }) as const, checks: () => new Promise<never>(() => undefined) };
+  const { api } = apiOver({}, {}, { seam: { messaging, limitMs: 50, log: (line) => { said.push(line); } } });
+  await api.check();
+  const first = await api.read();
+  assert.deepEqual([pluginOf(first, "telegram").checks, pluginOf(first, "telegram").state, pluginOf(first, "telegram").unread?.startsWith("Not read yet"), first.attention], [[], "enabled", true, 0]);
+  assert.deepEqual(said, [`the messaging plugin: ${LATE_WORDS}, so they are not read yet and run again in 60 seconds level=info`]);
+  await api.check();
+  const second = await api.read();
+  assert.deepEqual([pluginOf(second, "telegram").checks.map(({ detail }) => detail), pluginOf(second, "telegram").unread, second.attention], [[LATE_WORDS], null, 1]);
+  assert.deepEqual(said.slice(1), [`the messaging plugin fails: ${LATE_WORDS} (fix: run atomaut doctor to see them) (2 times in a row)`]);
+});
+
+test("HEY-442: a saved secret whose check is late for the first time answers that the check is not read yet", async () => {
+  const home = temporaryDirectory("plugins-api-home-");
+  const module = { doctorChecks: () => new Promise(() => undefined) } as unknown as PluginModule;
+  const { api } = apiOver({ providers: { ...BLOCKS, tracker: { provider: "linear", enabled: true, key: { path: join(home, "linear.key") } } } }, {}, { seam: {
+    load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), log: () => undefined, limitMs: 50,
+    secrets: { home, agentOrgHome: home, platform: "linux", security: async () => ({ status: 0, stdout: "", stderr: "" }) },
+  } });
+  const done = await api.secret({ name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" });
+  assert.deepEqual([done.checks, done.unread], [null, "linear's check is not read yet: it did not finish within 0.05 seconds, and runs again within a minute."]);
 });

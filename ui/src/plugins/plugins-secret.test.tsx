@@ -21,7 +21,7 @@ describe("a secret typed on the page", () => {
 
   it("is sent once with the file's base, cleared as it is sent, and the banner says where it went and what the plugin's check found, never the secret", async () => {
     const plugins = pluginsOf({ secret: () => ({ said: "stored key.path of linear in the file /home/me/.config/agent-org/linear.key", inForce: [], backup: null, checkedAt: null,
-      checks: [{ name: "tracker key", ok: true, detail: "Linear accepted the key: it is Ada's", fix: null }] }) });
+      checks: [{ name: "tracker key", ok: true, detail: "Linear accepted the key: it is Ada's", fix: null }], unread: null }) });
     const { fetchWith } = await pageOn({ plugins });
     fireEvent.change(field(), { target: { value: TOKEN } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
@@ -43,7 +43,7 @@ describe("a secret typed on the page", () => {
   });
 
   it("says when no check ran because the plugin is not enabled", async () => {
-    await pageOn({ plugins: pluginsOf({ secret: () => ({ said: "stored key.path of linear in the file /x/linear.key", inForce: [], backup: null, checks: null, checkedAt: null }) }) });
+    await pageOn({ plugins: pluginsOf({ secret: () => ({ said: "stored key.path of linear in the file /x/linear.key", inForce: [], backup: null, checks: null, checkedAt: null, unread: null }) }) });
     fireEvent.change(field(), { target: { value: TOKEN } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
     const stored = await screen.findByText(/Stored key\.path of linear/);
@@ -65,5 +65,17 @@ describe("a secret typed on the page", () => {
     const choice = within(card("Tracker")).getByRole("radio", { name: /^github-issues/ }) as HTMLInputElement;
     expect(choice.disabled).toBe(true);
     expect(within(card("Tracker")).getByText("Install with atomaut plugin install github-issues --replace.")).toBeTruthy();
+  });
+
+  it("says a check that is not read yet is not, rather than that none ran (HEY-442)", async () => {
+    const unread = "linear's check is not read yet: it did not finish within 10 seconds, and runs again within a minute.";
+    const plugins = pluginsOf({ secret: () => ({ said: "stored key.path of linear", inForce: [], backup: null, checkedAt: null, checks: null, unread }) });
+    await pageOn({ plugins });
+    fireEvent.change(field(), { target: { value: TOKEN } });
+    fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
+    const heading = await screen.findByText("Stored key.path of linear.");
+    const banner = heading.closest("[role=status]")!;
+    expect(banner.textContent).toContain(unread);
+    expect(banner.textContent).not.toContain("No check of linear ran");
   });
 });

@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- doctor, onboard and the install move run on injected fakes and a temporary home; no `gh` is spawned and no token is read
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +22,11 @@ import type { QueryBody, ShimOutcome, ToolPointer } from "./ticket-only-shape-re
 import { unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+const NO_RELEASE_TAGS: StandIn = ({ file, args }) => (file === "git" && args[0] === "tag" ? { stdout: "" } : undefined);
+after(standInForFile(NO_RELEASE_TAGS));
 
 const TICKETS = { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" }, exposure: { provider: "local", port: 4800, uiPort: 4801 } } };
 /** A ticket-only host's file, as the chairman's work Mac holds it: the clones and the tickets, and nothing of a project. */

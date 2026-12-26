@@ -44,6 +44,3 @@ export type FakeHerdrBody<T> = () => T;
 
 /** What a fake `herdr` run gives back: the body's result, and the calls the fake logged. */
 export type FakeHerdrResult<T> = { result: T; calls: string[]; };
-
-/** The files and environment a fake `herdr` is installed with. */
-export type FakeHerdrInstall = { bin: string; log: string; pane: string; home: string; };

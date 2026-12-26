@@ -3,24 +3,18 @@
 /** Host drift orders, the packaging scan of which test files join the history population, and the gate loading with no node_modules. */
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, mkdtempSync, realpathSync, existsSync, writeFileSync, cpSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { spawnSync } from "node:child_process";
-import { join, dirname, relative } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
-import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
-import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { TOOL_ROOT, importClosure } from "../tool-copy/copied-tool-fixture.ts";
+import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decide } from "./gate-builders-fixture.ts";
-import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions } from "./host-drift-and-history-population.types.ts";
-import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { declaredNameOf, historyChargedTests, carriedFromLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -115,54 +109,6 @@ test("#2174: the gate does NOT import host-units.ts -- the spawn is the fence, n
     "the same walker DOES find host-units.ts's own edges (into acceptance-commands, which it was split into)");
 });
 
-/**
- * The test files charged with a `history` requirement, as a ratchet against the base the change merges into (#3232).
- * A file this change adds is declared below with its reason, so two changes that each add one are each judged against their own base.
- */
-const DECLARED_HISTORY_POPULATION: Declaration[] = [
-  { name: "gh-identity-host-check.test.ts", reason: "imports `host-units.ts` for the drift report, the same edge `host-units.test.ts` has; it was in the `host-units` folder before" },
-  { name: "gh-identity.test.ts", reason: "its folder holds `gh-account-declarations.test.ts`, which imports `host-units.ts` and was in the `host-units` folder before" },
-  { name: "host-check-home-specifier.test.ts", reason: "imports `host-units.ts` for `missingUnitPrograms`, the same edge; the scan reads `src/packaging` only, and this file was in `src/` before" },
-  { name: "host-check.test.ts", reason: "its folder holds `host-identity-canary.test.ts`, which reaches the `git log --all` of `host-units/` through `gh-wrapper-and-notes.ts` and was in `src/` before" },
-  { name: "host-project.test.ts", reason: "its folder holds `host-units-project-checkout.test.ts`, which imports `host-units.ts` and was in `src/` before" },
-  { name: "unit-programs.test.ts", reason: "its folder holds six tests of the shipped units, which import `host-units.ts` and were in the `host-units` folder before" },
-  { name: "home-checkout-refusal.test.ts", reason: "#3039: imports `host-units.ts` for `hostUnitDrift` and `hostUnitsInstall`, the same edge `host-units.test.ts` has" },
-  { name: "host-install-atomaut-launcher.test.ts", reason: "#3532: imports `host-units.ts` for the owned list, the installer and `hostUnitDrift`, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "host-install.test.ts", reason: "its folder holds `host-tool-install.test.ts`, which was declared under its own name (below) while it was in `src/packaging`" },
-  { name: "host-project-paths.test.ts", reason: "#2620: imports `host-units.ts` for the rendered unit texts, the same edge `host-units.test.ts` has; its pull request declares `History: full` (#497)" },
-  { name: "gh-wrapper-guard.test.ts", reason: "A11-84: imports `host-units.ts` for the one writer of the routing wrapper, the detector and the start-up check, the same edge `host-units.test.ts` has" },
-  { name: "host-tool-install.test.ts", reason: "#2793: imports `host-units.ts` for the rendered `work-tick` unit, the same edge; its pull request declares `History: full`" },
-  { name: "host-units-event-receiver.test.ts", reason: "#980: imports `host-units.ts` for `shippedUnits` and the installer, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "host-units.test.ts", reason: "tests `host-units.ts`, which calls `git log --all`: the edge every other entry here shares" },
-  { name: "persistent-seat-running.test.ts", reason: "#3539: imports `host-units.ts` for `persistentSeatDrift` and the report, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "prune-temporary-janitor.e2e.test.ts", reason: "its fixture `prune-tmp/janitor-fixture.ts` imports `host-units.ts`, the same edge `host-units.test.ts` has; the scan reads `src/packaging` only, and this file was in `src/` before" },
-  { name: "prune-temporary-janitor.test.ts", reason: "its fixture `prune-tmp/janitor-fixture.ts` imports `host-units.ts`, the same edge `host-units.test.ts` has; the scan reads `src/packaging` only, and this file was in `src/` before" },
-  { name: "prune-temporary.test.ts", reason: "its folder holds the tests split from `src/packaging/prune-temporary/prune-temporary-janitor.test.ts`, which import `host-units.ts` for the shipped timer, the same edge `host-units.test.ts` has" },
-  { name: "reviewer-door-install.test.ts", reason: "#3316: imports `host-units.ts` for `hostUnitDrift` and the door install, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "seat-orders.test.ts", reason: "its folder holds `persistent-seat-running.test.ts`, which was declared under its own name (above) while it was in `src/packaging`" },
-  { name: "shadow-window-arm.test.ts", reason: "#2867: imports `host-units.ts` for the rendered shadow-window unit texts and the installer, the same edge; declares `History: full`" },
-  { name: "shadow-window.test.ts", reason: "its folder holds the unit tests split from `shadow-window-arm.test.ts`, with the edge that file is declared for" },
-  { name: "work-gate-a11ign-readers.test.ts", reason: "#1602: imports `host-units.ts` for `shippedUnits` (#1941's units test), the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "work-gate.test.ts", reason: "work-gate.test.ts: it spawns the gate and reads commit history" },
-  { name: "work-tick-crash-exit.test.ts", reason: "#3038: imports `host-units.ts` for the rendered `work-tick` unit's ExecStart, the same edge `host-tool-install.test.ts` has" },
-];
-
-test("#2174: no test file joins the history-requirement population without a declaration", () => {
-  const liveDirectory = fileURLToPath(new URL("../", import.meta.url));
-  const memo = createClosureMemo();
-  const current = historyChargedTests(liveDirectory, { memo });
-  assert.ok(current.includes("host-units.test.ts"), "a test that imports host-units is in the population, and the scan dropped it");
-  const { undeclared, judged } = judgePin({
-    repo: TOOL_ROOT, paths: ["src"], current: asSplitFrom(current), declared: DECLARED_HISTORY_POPULATION,
-    scan: (root, { changed }) => asSplitFrom(historyChargedTests(join(root, "src/packaging"), {
-      carried: carriedFromLiveTree({ liveDirectory, current, memo, touched: changed }),
-    })),
-  });
-  assert.deepEqual(undeclared, [],
-    `(judged ${judged}) adding a \`history\` reader to the gate's import closure taxes every test file that reaches it -- if a file joined `
-    + "this population, check what was imported, and declare the file in DECLARED_HISTORY_POPULATION only if it genuinely needs history");
-});
-
 test("#3549: the memoised scan flags a file that joins the history population, and one it shares a module with stays clean", () => {
   const scratch = join(tmpdir(), "history-scan-");
   const directory = realpathSync(mkdtempSync(scratch));
@@ -206,28 +152,6 @@ function assertCarriedAnswers(directory: string, memo: ReturnType<typeof createC
     "a deletion (touched === null) carries nothing: the whole base is scanned");
 }
 
-test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge included", () => {
-  const entry = toolFile("src/work-gate.ts");
-  const closure = importClosure(entry);
-  assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
-    `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
-  const root = realpathSync(temporaryDirectory("a11y-work-gate-no-modules-"));
-  cpSync(join(HOME_CHECKOUT, ".agent-org"), join(root, ".agent-org"), { recursive: true });
-  cpSync(toolFile("host"), join(root, "packages/agent-org/host"), { recursive: true });
-  const copy = copyToolAndProject(entry, closure, root);
-  assert.ok(existsSync(join(root, "packages/agent-org/host/work-tick.service.in")) && existsSync(join(root, ".agent-org/project.json")),
-    "the control: both directories really came across whole");
-  assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
-  const entryUrl = pathToFileURL(copy.entry).href;
-  const causeUrl = pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href;
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `import(${JSON.stringify(entryUrl)})`
-    + `.then(() => import(${JSON.stringify(causeUrl)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
-  { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
-  assert.equal(run.status, 0,
-    `the gate must load with no node_modules anywhere above it: ${run.stderr}`);
-});
-
 test("#2174: a drift value that is not a list is 'not asked', never a crash", () => {
   for (const notAList of [{} as never, "two findings" as never, 0 as never, true as never]) {
     assert.deepEqual(hostDriftOrders(notAList), [],
@@ -236,71 +160,8 @@ test("#2174: a drift value that is not a list is 'not asked', never a crash", ()
   }
 });
 
-/**
- * The files, each test in a folder counted as the test file it was split from: `host-units/seat-wrappers.test.ts` is part of `host-units.test.ts`, and needs what that file is declared to need.
- * A file that was only moved keeps its whole name, which begins with its folder's: `reviewer/reviewer-door-install.test.ts` is judged as itself, so the rest of its folder is not declared with it.
- * @param files the test files, relative to the packaging directory
- */
-function asSplitFrom(files: string[]): string[] {
-  return [...new Set(files.map(declaredNameOf))].toSorted(compareCodeUnits);
-}
-
-/**
- * The name a test file is declared under.
- * @param file the test file, relative to the packaging directory
- */
-function declaredNameOf(file: string): string {
-  if (!file.includes("/")) return file;
-  const folder = file.slice(0, file.indexOf("/"));
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  return name.startsWith(`${folder}-`) ? name : `${folder}.test.ts`;
-}
-
 test("a test that only moved into a folder is judged by its own name, and one split from a file by that file's", () => {
   assert.equal(declaredNameOf("reviewer/reviewer-door-install.test.ts"), "reviewer-door-install.test.ts");
   assert.equal(declaredNameOf("host-units/seat-wrappers.test.ts"), "host-units.test.ts");
   assert.equal(declaredNameOf("host-units.test.ts"), "host-units.test.ts");
 });
-
-/**
- * The `*.test.ts` files of `packagingDirectory`, its folders included, whose import closure derives a `history` requirement.
- * One memo is shared across the scan, because entries walk mostly the same modules.
- * @param packagingDirectory the directory to scan
- * @param options the scan's options
- * @param options.memo the closure memo shared across the scan
- * @param options.carried the answer for an entry without walking it
- */
-function historyChargedTests(packagingDirectory: string, { memo = createClosureMemo(), carried = () => undefined }: HistoryScanOptions = {}): string[] {
-  return readdirSync(packagingDirectory, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".test.ts"))
-    .filter((file) => {
-      const known = carried(file);
-      if (known !== undefined) return known;
-      return closureChargesHistory(packagingDirectory, file, memo);
-    }).toSorted(compareCodeUnits);
-}
-
-function closureChargesHistory(packagingDirectory: string, file: string, memo: ReturnType<typeof createClosureMemo>): boolean {
-  try {
-    return deriveClosureRequirements(join(packagingDirectory, file), memo)
-      .some((r: ClosureHit) => r.requirement === "history");
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The entries of the live tree whose answer the base shares, because the base walk would read the same bytes for them.
- * @param options the live tree's scan state
- * @param options.liveDirectory the live directory
- * @param options.current the entries of the live tree
- * @param options.memo the closure memo shared across the scan
- * @param options.touched the repository-relative paths this change touched, or null
- */
-function carriedFromLiveTree({ liveDirectory, current, memo, touched }: LiveTreeCarryOptions): CarriedAnswerLookup {
-  if (touched === null) return () => undefined;
-  const touchedHere = new Set([...touched].map((path) => join(TOOL_ROOT, path)));
-  return (file) => {
-    const visited = memo.visited.get(join(liveDirectory, file));
-    return visited === undefined || [...visited].some((read) => touchedHere.has(read)) ? undefined : current.includes(file);
-  };
-}

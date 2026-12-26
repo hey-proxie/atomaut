@@ -15,3 +15,6 @@ export type RefusalFailure = Readonly<{ what: string; look: string }>;
 
 /** The context a checkout test starts from: a reviewer and a code host, when the test gives them. */
 export type ContextOverrides = Readonly<{ reviewer?: ReturnType<typeof createFakeReviewer>; codeHost?: ReturnType<typeof createFakeCodeHost> }>;
+
+/** One try of a review checkout: what it made, or why it could not. */
+export type CheckOut<Checkout> = () => Promise<Checkout>;

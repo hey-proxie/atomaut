@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ledger reads files and a throwaway local git repository, and `orgHealthNow` is handed fake readers for everything else; nothing reaches `gh`, the fleet or the network
+// no-token: gh -- the ledger reads files, and `orgHealthNow` is handed fake readers for everything else; nothing reaches `gh`, the fleet or the network
 /**
  * agent-org#1135: A FLAG THE CODE SHIPS OFF AND A11IGN NEVER SET IS COUNTED BY THE TICK.
  *
@@ -24,17 +24,16 @@
  *   (8) agent-org#1372: THE OTHER TRACKERS. A canary-homed flag the home rows do not name is cleared by a `ready` or `in-progress` row in another declared tracker; the other trackers
  *       are asked only for such a flag, and a refused list is UNKNOWN. break: read the home rows only -- the first case goes red (no other list is asked, and the flag is counted).
  *
+ * (4) is run against a real repository, in `flag-switch-ledger.e2e.test.ts`.
  * The dynamic import of the tool comes after ATOMAUT_HOST is set, so the acceptance run's ATOMAUT_HOST is never read.
  * The thrown message of the refused read is not a rate-limit text, because a rate-limit refusal is remembered for the whole tick.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { byText } from "../../lib/text/by-text.ts";
@@ -51,7 +50,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const ledger = await import("../../flags/flag-switch-ledger.ts");
-const { discoverFlags, declaresKey, unsetFlags, mergeOf, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
+const { discoverFlags, declaresKey, unsetFlags, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { CANARY_STATE_FILE, flagSwitchReading } = await import("../../org-health/claim-and-tick-readings.ts");
 const { emptyCanaryState, orgHealthOrders, orgHealthReadings } = await import("../../org-health/fleet-build-readings.ts");
@@ -175,31 +174,6 @@ test("(3) the real tree against a declaration that sets nothing names the flags 
   const decided = readFlagLedger({ ...DECIDED, ...project("real-all", { "project.json": "{}", "decisions.json": JSON.stringify(all), "host.json": "{}" }), merge: () => ({ mergedAt: null, pr: null }) });
   assert.ok(!("unknown" in decided));
   assert.deepEqual(decided.unset, [], "every key set `false` is decided, so nothing is counted");
-});
-
-test("(4) the merge date is the first-parent merge that added the key, with its pull request, and not the branch commit under it", () => {
-  const repository = mkdtempSync(join(SCRATCH, "git-"));
-  const git = (when: string, ...commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: repository, encoding: "utf8", env: sandboxGitEnvironment({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
-    GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }) });
-  git("2026-10-01T00:00:00+0000", "init", "-q", "-b", "main");
-  mkdirSync(join(repository, "src"));
-  writeFileSync(join(repository, "src/f.ts"), "export const OTHER = 1;\n");
-  git("2026-10-01T00:00:00+0000", "add", ".");
-  git("2026-10-01T00:00:00+0000", "commit", "-q", "-m", "first");
-  git("2026-10-02T00:00:00+0000", "checkout", "-q", "-b", "agent/the-flag");
-  writeFileSync(join(repository, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing";\n');
-  git("2026-10-02T00:00:00+0000", "commit", "-q", "-am", "add the flag");
-  git("2026-10-03T00:00:00+0000", "checkout", "-q", "main");
-  writeFileSync(join(repository, "src/g.ts"), "export const UNRELATED = 1;\n");
-  git("2026-10-03T00:00:00+0000", "add", ".");
-  git("2026-10-03T00:00:00+0000", "commit", "-q", "-m", "unrelated");
-  git("2026-10-12T08:00:00+0000", "merge", "-q", "--no-ff", "agent/the-flag", "-m", "Merge pull request #42 from a11ign/agent/the-flag");
-  writeFileSync(join(repository, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing"; // reworded\n');
-  git("2026-10-13T00:00:00+0000", "commit", "-q", "-am", "reword");
-  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.newThing", "src/f.ts"), { toolRoot: repository }), { mergedAt: "2026-10-12T08:00:00Z", pr: 42 });
-  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.noSuchKey", "src/f.ts"), { toolRoot: repository }), { mergedAt: null, pr: null }, "a key history never held is no date, not a wrong one");
-  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.newThing", "src/f.ts"), { toolRoot: join(SCRATCH, "not-a-repository") }), { mergedAt: null, pr: null }, "no history (an installed tool) is no date, and the flag is still counted");
-  assert.deepEqual(mergeOf(FLAG("X", "rows.x"), { run: () => { throw new Error("git is not here"); } }), { mergedAt: null, pr: null });
 });
 
 const FACTS = { now: Date.parse("2026-10-12T09:30:00Z"), lastMergedAt: Date.parse("2026-10-12T09:00:00Z"), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };

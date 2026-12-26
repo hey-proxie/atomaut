@@ -16,12 +16,12 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { trackedProjectStandIn } from "../row-claim-file-overlap-rule/tracked-project.test.support.ts";
 import type { ExecOptions, GitAnswers, NumberedRow, PullsReadCall, RanCall, RowOrder, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
@@ -36,8 +36,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 mkdirSync(join(PROJECT, "docs"), { recursive: true });
 writeFileSync(join(PROJECT, "docs", "tracked"), "");
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnvironment() });
+after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
 const { partitionUnclaimed, rowBranchOrders } = await import("../../work-gate/causes/rows-claims.ts");
