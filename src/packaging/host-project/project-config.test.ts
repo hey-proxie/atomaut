@@ -10,41 +10,27 @@
  *      of a VALID base, so it is shown to fail for the named field and not an unrelated one, and the unmutated base is shown to
  *      pass (the positive control: a base that was itself invalid would make every refusal below true for the wrong reason).
  *
- * The non-test files of the tool's `src` that still carry the repository's name literally are a RATCHET against the base the change merges
- * into (#3232, `lib/test-runs/pin-ratchet.ts`): each is a surface a later row of #69 moves, so a file this change ADDS to them must be declared with
- * its reason, and a file that stops carrying it passes. Claims 1 and the constants test read a FIXTURE declaration, never the live one, which
- * gains a repository whenever the project does (a11ign#2990 landed between one pull request's green run and its queue run).
+ * Claims 1 and the constants test (`project-config-constants.test.ts`) read a FIXTURE declaration, never the live one, which gains a repository
+ * whenever the project does (a11ign#2990 landed between one pull request's green run and its queue run). The ratchet on the non-test files that
+ * carry the repository's name is `project-config.e2e.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import {
   HOME_CHECKOUT,
-  HOST_ENV,
   PROJECT_DECLARATION_PATH,
   ProjectDeclarationRefusal,
   SUPPORTED_SCHEMA,
   parseProjectDeclaration,
   readProjectDeclaration,
 } from "../../project/project-config.ts";
-import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
-import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { CarrierCandidate, FixtureRun, ThrownByReader } from "./project-config.types.ts";
+import { A11IGN_LITERAL, SECOND_PROJECT, filesCarryingTheLiteral, withFixtureProject } from "./project-config.test.support.ts";
+import type { ThrownByReader } from "./project-config.types.ts";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
-
-const A11IGN_LITERAL = "a11ign/a11ign";
-
-/** A VALID declaration that is not a11ign's in any field a project can set. */
-const SECOND_PROJECT = {
-  schema: 1,
-  tracker: [{ key: "", repo: "acme-corp/widgets", board: { owner: "acme-corp", number: 7 } }],
-  code: [{ key: "", repo: "acme-corp/widgets" }],
-};
 
 /** The valid declaration's text without the field at `path`: the ONE change that makes it invalid. */
 const withoutField = (path: string) => JSON.stringify(withoutFieldAt(SECOND_PROJECT, path));
@@ -92,34 +78,6 @@ const A11IGN_SHAPED = {
   code: [{ key: "", repo: A11IGN_LITERAL }, { key: "agent-org", repo: "a11ign/agent-org" }],
 };
 
-/**
- * A project directory holding `declaration` and a host file naming it primary: the one way a process is told which project it serves.
- * @param declaration the declaration written into the project
- * @param run what to do with the project's directory and host file
- */
-function withFixtureProject<T>(declaration: unknown, run: FixtureRun<T>): T {
-  const directory = mkdtempSync(join(tmpdir(), "project-config-fixture-"));
-  try {
-    const hostPath = writeFixtureProject(directory, declaration);
-    return run({ directory, hostPath });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-/**
- * Writes the declaration and the host file that names `directory` as the primary project; returns the host file's path.
- * @param directory the project directory to write into
- * @param declaration the declaration written into the project
- */
-function writeFixtureProject(directory: string, declaration: unknown): string {
-  mkdirSync(join(directory, ".agent-org"));
-  writeFileSync(join(directory, PROJECT_DECLARATION_PATH), JSON.stringify(declaration));
-  const hostPath = join(directory, ".agent-org/host.json");
-  writeFileSync(hostPath, JSON.stringify({ primary: "fixture", projects: [{ id: "fixture", checkout: directory }] }));
-  return hostPath;
-}
-
 testEach("the reader gives the declaration's values", [
   {
     name: "a declaration shaped like a11ign's, read through the reader, gives exactly its values",
@@ -150,18 +108,6 @@ testEach("the reader gives the declaration's values", [
   assert.deepEqual(declaration.tracker, testCase.declaration.tracker);
   testCase.check(declaration);
 }));
-
-test("the constants every importer reads are the declaration's values, read at import from the project the host file names", () => {
-  withFixtureProject(SECOND_PROJECT, ({ hostPath }) => {
-    const read = spawnSync(process.execPath, ["--input-type=module", "-e",
-      `const { REPO } = await import(${JSON.stringify(new URL("../../project/project-identity.ts", import.meta.url).href)});`
-      + `const { PROJECT_OWNER, PROJECT_NUMBER } = await import(${JSON.stringify(new URL("../../board/board-snapshot-scope.ts", import.meta.url).href)});`
-      + "console.log(JSON.stringify({ REPO, PROJECT_OWNER, PROJECT_NUMBER }));"],
-    { encoding: "utf8", env: { ...process.env, [HOST_ENV]: hostPath } });
-    assert.equal(read.status, 0, read.stderr);
-    assert.deepEqual(JSON.parse(read.stdout), { REPO: "acme-corp/widgets", PROJECT_OWNER: "acme-corp", PROJECT_NUMBER: 7 });
-  });
-});
 
 test("POSITIVE CONTROL: a11ign's declaration is non-empty and holds the empty key exactly once in each list", () => {
   const declaration = readProjectDeclaration(HOME_CHECKOUT);
@@ -267,60 +213,6 @@ test("a refusal for one field is not a refusal for another (each mutation fires 
 });
 
 /**
- * Directories the walk does not enter: `node_modules`, and `fixtures/`, which holds recorded text the tests read (the gate also copies the
- * project's own lab fixtures in beside the tests, e.g. `pr-584-body.md`, which quotes a repository URL). Neither is the tool reading its repository's name.
- */
-const NOT_THE_TOOL_DIRECTORIES = new Set(["node_modules", "fixtures"]);
-
-/**
- * A tracker reference (`a11ign/a11ign#2902`) points at a row on the project's board; it is not a place the tool reads the repository's name from
- * (#2616's rule is about the latter), and the tool's own source cites rows this way in comments AND in message templates.
- */
-const TRACKER_REFERENCE = /a11ign\/a11ign#\d+/g;
-
-/**
- * The non-test files under `sourceDirectory` that carry the repository's name literally, as paths relative to it. A directory walk rather than
- * `git ls-files`, so the test spawns nothing and counts a file added in this very change before it is tracked.
- */
-function filesCarryingTheLiteral(sourceDirectory: string): string[] {
-  const found: string[] = [];
-  const walk = (directory: string): void => {
-    const entries = readdirSync(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      const path = join(directory, entry.name);
-      if (!entry.isDirectory() && carriesTheLiteral({ path, name: entry.name })) found.push(relative(sourceDirectory, path));
-      else if (entry.isDirectory() && !NOT_THE_TOOL_DIRECTORIES.has(entry.name)) walk(path);
-    }
-  };
-  walk(sourceDirectory);
-  return found.toSorted(compareCodeUnits);
-}
-
-function carriesTheLiteral({ path, name }: CarrierCandidate): boolean {
-  return !/\.test\./.test(name) && namesTheRepository(readFileSync(path, "utf8"));
-}
-
-function namesTheRepository(text: string): boolean {
-  return text.replaceAll(TRACKER_REFERENCE, "").includes(A11IGN_LITERAL);
-}
-
-/**
- * Each is a surface a later row of #69 moves. A file that joins them is declared HERE, beside its reason. Since #1607 the tool's own source
- * names the repository only in row references: the files below are fixtures that only tests import (`no-project-names.test.ts` holds that).
- */
-const DECLARED_CARRIERS: Declaration[] = [
-  { name: "messaging/core-fixture.ts", reason: "a fixture the core tests share: the request key they expect is built from the repository's name" },
-  { name: "messaging/replies/reply-cli-fixture.ts", reason: "a fixture the reply command's tests share: the host project it writes names its repository" },
-  { name: "messaging/replies/reply-fixture.ts", reason: "a fixture the reply tests share: the stand-in answers name the repository they are about" },
-  { name: "messaging/sources/requests-fixture.ts", reason: "a fixture the request tests share: the stand-in rows are the repository's" },
-  { name: "packaging/door-stale-head/stale-head-cases-fixture.ts", reason: "a fixture the door's stale-head tests share: one mutant puts back the literal the door used to carry, so a door that falls back to it is caught" },
-  { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
-  { name: "trace/aggregate/aggregate-fixture.ts", reason: "a fixture the aggregate tests share: the pull requests they read are the repository's" },
-  { name: "trace/trace-fixture.ts", reason: "a fixture the trace tests share: the pull requests they read are the repository's" },
-  { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
-];
-
-/**
  * A bare literal in one file and a row reference to it in another: the scan must count only the first.
  * @param directory the directory to write the two files into
  */
@@ -337,13 +229,4 @@ test("#1607 POSITIVE CONTROL: the carrier scan counts a bare literal and not a r
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
-
-test("a file that newly carries the literal is DECLARED with a reason, against the base this change merges into", () => {
-  const carriers = filesCarryingTheLiteral(join(TOOL_ROOT, "src"));
-  const { undeclared, judged } = judgePin({
-    repo: TOOL_ROOT, paths: ["src"], scan: (root) => filesCarryingTheLiteral(join(root, "src")), current: carriers, declared: DECLARED_CARRIERS,
-  });
-  assert.deepEqual(undeclared, [], `a file carries the repository's name that no declaration covers (judged ${judged}): read it from the declaration instead (#2616), `
-    + "or declare it in DECLARED_CARRIERS with the reason it must name the repository");
 });

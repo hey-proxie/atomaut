@@ -1,16 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; `linkKeyedDependencies` runs against real temp directories and spawns nothing but the shim under test
+// no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; `linkKeyedDependencies` runs against real temp directories and nothing is spawned; the shim itself is run by `keyed-tree-pnpm-store.e2e.test.ts`
 /**
  * `wake.ts` reads the project it serves from `$ATOMAUT_HOST` at import, so this file sets it before `../../wake/reviewer-tokens-and-checkouts.ts` is imported below.
  * Nothing here reads a11ign's checkout.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { keyedTree, pnpmClone } from "./keyed-tree-pnpm-store.test.support.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "keyed-tree-pnpm-store-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -25,40 +25,15 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { linkKeyedDependencies } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 
-/** pnpm's POSIX shim shape: `basedir` from `$0` as written, so a symlinked `.bin` resolves relative to the symlink's own directory. */
-const SHIM = `#!/bin/sh
-basedir=$(dirname "$0")
-exec node "$basedir/../.pnpm/tool@1.0.0/node_modules/tool/cli.mjs" "$@"
-`;
-
-/**
- * A clone with one declared package `tool`, installed the way pnpm does: the store under `.pnpm`, a link to it, and a shim in `.bin`.
- *
- * @param root the clone's directory, which gets the store, the link and the shim
- */
-function pnpmClone(root: string) {
-  const store = join(root, "node_modules/.pnpm/tool@1.0.0/node_modules/tool");
-  mkdirSync(store, { recursive: true });
-  writeFileSync(join(store, "cli.mjs"), `console.log("tool ran");\n`);
-  symlinkSync(store, join(root, "node_modules/tool"));
-  mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
-  writeFileSync(join(root, "node_modules/.bin/tool"), SHIM);
-  chmodSync(join(root, "node_modules/.bin/tool"), 0o755);
-}
-
-function keyedTree(root: string) {
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "package.json"), JSON.stringify({ devDependencies: { tool: "1.0.0" } }));
-}
-
-test("a keyed tree's pnpm shim resolves its target through the linked store", () => {
-  const clone = join(SCRATCH, "shim/clone");
-  const tree = join(SCRATCH, "shim/tree");
+test("a keyed tree's pnpm shim finds its target in the linked store", () => {
+  const clone = join(SCRATCH, "target/clone");
+  const tree = join(SCRATCH, "target/tree");
   pnpmClone(clone);
   keyedTree(tree);
   assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone }), null);
-  const out = execFileSync(join(tree, "node_modules/.bin/tool"), { encoding: "utf8" });
-  assert.equal(out.trim(), "tool ran");
+  const fromShim = join(tree, "node_modules/.bin", "../.pnpm/tool@1.0.0/node_modules/tool/cli.mjs");
+  assert.ok(existsSync(join(tree, "node_modules/.bin/tool")), "the shim is in the tree");
+  assert.equal(realpathSync(fromShim), realpathSync(join(clone, "node_modules/.pnpm/tool@1.0.0/node_modules/tool/cli.mjs")));
 });
 
 test("the store is linked, and the clone is never written", () => {

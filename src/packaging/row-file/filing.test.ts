@@ -6,14 +6,11 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { testEach } from "../../lib/test-each.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import type { CliFailure } from "./filing.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { CLI, CLI_ENV, COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -170,62 +167,4 @@ test("#844 ACCEPTANCE, MUTATION TARGET: everything succeeds but the READ-BACK di
   assert.equal(code, 2);
   assert.match(stderr, /FILED as #900/);
   assert.match(stderr, /the `backlog` label/);
-});
-
-testEach("REAL CLI: an unrecognised flag is refused by name, before gh ever runs", [
-  {
-    name: "an unrecognised flag is refused by name, before gh ever runs",
-    args: [CLI, "--title", "x", "--body", "y", "--session=worker-contracts", ...RELEASE, "--bogus-flag"],
-    status: 2,
-    statusMessage: "expected exit 2 from refuseUnknownFlags, got: ",
-    says: [/--bogus-flag/],
-    notSays: [],
-  },
-  {
-    name: "--session= itself is a KNOWN flag to the guard, never refused as unrecognised",
-    args: [CLI, "--title", "x", "--body", "no sections", "--session=worker-contracts", ...RELEASE],
-    status: 1,
-    statusMessage: "expected the section-check refusal, got: ",
-    says: [],
-    notSays: [/unknown flag/i],
-  },
-], (scenario) => {
-  assert.throws(
-    () => execFileSync("node", scenario.args, { encoding: "utf8", env: CLI_ENV }),
-    (error: unknown) => {
-      const failure = error as CliFailure;
-      assert.equal(failure.status, scenario.status, `${scenario.statusMessage}${failure.stderr}`);
-      for (const re of scenario.says) assert.match(failure.stderr ?? "", re);
-      for (const re of scenario.notSays) assert.doesNotMatch(failure.stderr ?? "", re);
-      return true;
-    },
-  );
-});
-
-test("REAL CLI: a genuinely known gh flag (e.g. -l/--label) is NOT refused by the flag guard -- it is "
-  + "refused by the SECTION check instead, proving the guard did not swallow it as unknown", () => {
-  assert.throws(
-    () => execFileSync("node",
-      [CLI, "--title", "x", "--body", "no sections", "--session=worker-contracts", ...RELEASE, "-l", "backlog"],
-      { encoding: "utf8", env: CLI_ENV }),
-    (error: unknown) => {
-      const failure = error as CliFailure;
-      assert.equal(failure.status, 1, `expected the section-check refusal (exit 1), got: ${failure.stderr}`);
-      assert.match(failure.stderr ?? "", /missing/);
-      assert.doesNotMatch(failure.stderr ?? "", /unknown flag/i);
-      return true;
-    },
-  );
-});
-
-test("REAL CLI: no --session= at all refuses with its own message, distinct from the section refusal", () => {
-  assert.throws(
-    () => execFileSync("node", [CLI, "--title", "x", "--body", COMPLETE_BODY], { encoding: "utf8", env: CLI_ENV }),
-    (error: unknown) => {
-      const failure = error as CliFailure;
-      assert.equal(failure.status, 1);
-      assert.match(failure.stderr ?? "", /--session=<name> is required/);
-      return true;
-    },
-  );
 });

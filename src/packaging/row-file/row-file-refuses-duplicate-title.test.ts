@@ -7,9 +7,6 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue, promoteRow } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
@@ -17,6 +14,8 @@ import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtu
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { main } from "../../row-file.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import type { ExitCodeRun, FilingResult, StderrCapture, TrackerRow } from "./row-file-refuses-duplicate-title.types.ts";
 
@@ -26,7 +25,6 @@ afterEach(() => forgetActivation());
 const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SESSION = "product-manager";
 const TITLE = "layout: the long-form rows land in one place";
 /**
@@ -191,11 +189,11 @@ test("8. `--promote --allow-same-title` is refused, naming the flag, and nothing
   assert.deepEqual(calls, [], "a refused promotion reads and writes nothing");
 });
 
-test("9. the flag is in the tool's known-flag list: the unknown-flag refusal does not fire on it, and still fires on a near miss", () => {
-  const entry = join(HERE, "..", "..", "commands/row-file-cli.ts");
-  const run = (flag: string) => spawnSync(process.execPath, [entry, flag], { encoding: "utf8", env: process.env });
-  const known = run("--allow-same-title");
+test("9. the flag is in the tool's known-flag list: the unknown-flag refusal does not fire on it, and still fires on a near miss", async () => {
+  const entry = new URL("../../commands/row-file-cli.ts", import.meta.url);
+  const run = (flag: string) => inProcess(asProgram(entry, [flag], () => main()));
+  const known = await run("--allow-same-title");
   assert.doesNotMatch(known.stderr, /unknown flag/, "the flag is known");
-  const typo = run("--allow-same-titl");
+  const typo = await run("--allow-same-titl");
   assert.match(typo.stderr, /unknown flag --allow-same-titl/, "the control: the same guard still refuses a near miss");
 });
