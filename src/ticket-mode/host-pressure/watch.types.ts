@@ -1,4 +1,4 @@
-import type { HoldResource } from "./hold.types.ts";
+import type { HoldResource, ProcessIdentity } from "./hold.types.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 
@@ -31,8 +31,17 @@ export type StopTold = { unit: string; body: CommandStopped };
 /** Adds to the load a test puts on the host between two looks. */
 export type Grow = () => void;
 
-/** The process the board stopped, with when it was started and when it is to be ended. */
-export type KillTarget = { pid: number; started: number; at: number };
+/** The children a test's loop starts one after another, each by its number from 0: its start, its work at one look and its end. */
+export type Successive = Readonly<{ start: (nth: number) => void; work: (nth: number) => void; end: (nth: number) => void }>;
+
+/** What a test's made-up host holds: the starts that wait, the frozen runs, the pids another process has since, and what its disks have read. */
+export type MadeUpState = { held: number; frozen: string[]; reused: Set<number>; disk: number | null };
+
+/** What a watch did to a test's made-up host: the signals sent, the stops logged, and the lines told and logged. */
+export type MadeUpDone = { sent: string[]; stops: StopTold[]; told: string[]; logged: string[] };
+
+/** The processes the board stopped, each with when it was started, and when they are to be ended. */
+export type KillTarget = { processes: readonly ProcessIdentity[]; at: number };
 
 /** One part of a look: it reads and acts, and may fail. */
 export type Part = () => Promise<void>;

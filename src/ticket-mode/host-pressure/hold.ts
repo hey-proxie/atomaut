@@ -3,16 +3,19 @@
  * A hold of the pressure watch (HEY-159): a stretch of looks at a host that is pressed on the disk or the CPU while a start waits. It keeps the looks' count of quiet ones, what each process of each run moved or used since the
  * hold began, and the cause named from that.
  *
+ * A COMMAND THAT STARTS ONE CHILD AFTER ANOTHER (a loop, `xargs`, `make`) moves little itself (HEY-381): what an ended process added up to, with what its own ended children had, goes to its nearest living ancestor, which {@link Hold.choose}
+ * reads. It is kept apart from the ancestor's own total, so a run's figure has it once.
+ *
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  */
 import { ticketKeyOf } from "../host-memory/words.ts";
+import { choiceOf } from "./command-choice.ts";
+import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
 import type { RunProcess } from "./run-processes.types.ts";
-import type { HoldResource, Counting, Tally, Ended, Cause } from "./hold.types.ts";
-import type { ProcessIdentity } from "./hold.types.ts";
+import type { HoldResource, Counting, Tally, Ended, Cause, Choice, Passed, AmountOf } from "./hold.types.ts";
 
 
-/** The share of all runs' total that a run needs to be named the cause. */
-export const CAUSE_SHARE = 0.5;
+export { CAUSE_SHARE, keyOf } from "./command-keys.ts";
 
 /** The longest a command is kept in a message or an event. */
 const COMMAND_MAX = 160;
@@ -33,6 +36,9 @@ export class Hold {
   #since: number;
   #starts = 0;
   #cause: Cause | null = null;
+  #choice: Choice | null = null;
+  readonly #stopped = new Set<string>();
+  readonly #aboveStopped = new Set<string>();
   #quiet = 0;
   #baselined = false;
   readonly #counting: Counting;
@@ -70,6 +76,10 @@ export class Hold {
     return this.#cause;
   }
 
+  get choice(): Choice | null {
+    return this.#choice;
+  }
+
   /** Count a look with no hold, and answer how many in a row there have been. */
   countQuiet(): number {
     this.#quiet += 1;
@@ -87,17 +97,38 @@ export class Hold {
     this.#starts = starts;
     const guarded = guardedOf(processes);
     const alive = new Map(processes.map((process) => [keyOf(process), process]));
-    const reaped = this.#reapedBy(processes, alive);
+    const ended = this.#endedSince(alive);
+    const reaped = this.#reapedBy(ended, processes);
     for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
+    this.#keepEnded(ended, processes);
     this.#previous = alive;
     this.#baselined = true;
   }
 
-  /** What each of `processes` has had added to its figure by children that ended since the last look, by its key: their last readings. `alive` are the same processes by key. */
-  #reapedBy(processes: readonly RunProcess[], alive: ReadonlyMap<string, RunProcess>): Map<string, number> {
-    if (!this.#counting.reapedIntoParent) return new Map();
-    const ended = [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, last: this.#tallies.get(key)!.last }));
-    return passedUp(ended, processes);
+  /** The processes of the last look that are not among `alive`, each with its tally. */
+  #endedSince(alive: ReadonlyMap<string, RunProcess>): Ended[] {
+    return [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, tally: this.#tallies.get(key)! }));
+  }
+
+  /** What each of `processes` has had added to its figure by the `ended` children, by its key: their last readings. */
+  #reapedBy(ended: readonly Ended[], processes: readonly RunProcess[]): Map<string, number> {
+    const reaped = new Map<string, number>();
+    if (!this.#counting.reapedIntoParent) return reaped;
+    const passed = passedUp(ended, processes, (tally) => tally.last);
+    for (const { heir, amount } of passed) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
+    return reaped;
+  }
+
+  /** Keep, on the living ancestor among `processes` of each of the `ended`, what they added up to in the hold: the sum over its ended children, and the largest one. */
+  #keepEnded(ended: readonly Ended[], processes: readonly RunProcess[]): void {
+    const passed = passedUp(ended, processes, (tally) => tally.total + tally.endedSum);
+    for (const each of passed) this.#keepChild(each);
+  }
+
+  #keepChild({ heir, amount }: Passed): void {
+    const tally = this.#tallies.get(heir)!;
+    tally.endedSum += amount;
+    tally.endedMax = Math.max(tally.endedMax, amount);
   }
 
   #take(process: RunProcess, guarded: ReadonlySet<string>, reaped: number): void {
@@ -110,7 +141,7 @@ export class Hold {
   }
 
   #open(key: string, process: RunProcess, reading: number): Tally {
-    const tally = { process, total: 0, last: this.#baselined ? 0 : reading, guarded: false };
+    const tally = { process, total: 0, last: this.#baselined ? 0 : reading, endedSum: 0, endedMax: 0, guarded: false };
     this.#tallies.set(key, tally);
     return tally;
   }
@@ -134,6 +165,23 @@ export class Hold {
   }
 
   /**
+   * Choose what to stop for the cause {@link Hold.nameCause} named (see `command-choice.ts`).
+   *
+   * @param processes the processes that run now
+   */
+  choose(processes: readonly RunProcess[]): void {
+    const tallyOf = (process: RunProcess): Tally => this.#tallies.get(keyOf(process))!;
+    this.#choice = choiceOf(this.#cause, { processes, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
+  }
+
+  /** Remember that the board stopped the {@link Hold.choice}, for as long as the hold lasts. */
+  markStopped(): void {
+    const { command, below, above } = this.#choice!;
+    for (const process of [command.process, ...below]) this.#stopped.add(keyOf(process));
+    for (const key of above) this.#aboveStopped.add(key);
+  }
+
+  /**
    * Start the clocks again at `now`: what the processes added up to is forgotten, and each reading stays the baseline of the next look.
    *
    * @param now when the clocks start again
@@ -141,41 +189,36 @@ export class Hold {
   restartClocks(now: number): void {
     this.#since = now;
     this.#cause = null;
-    for (const tally of this.#tallies.values()) tally.total = 0;
+    this.#choice = null;
+    for (const tally of this.#tallies.values()) Object.assign(tally, { total: 0, endedSum: 0, endedMax: 0 });
   }
 }
 
 /**
- * A process by its pid and start time, so a pid another process reused is another key. PURE.
+ * What passes to the living from the `ended` processes: those that ended below one another are one child, the topmost, of its nearest ancestor among `processes`, and pass to none when it has none there. PURE.
  *
- * @param process the process, by `pid` and `started`
- * @param process.pid its pid
- * @param process.started its start time
- */
-export const keyOf = ({ pid, started }: Readonly<ProcessIdentity>): string => `${pid}:${started}`;
-
-/**
- * What passed to each living process from the `ended` ones, by its key: the last reading of each ended process goes to its nearest ancestor among `processes`, and to none when it has none there. PURE.
- *
- * @param ended the processes that ended, as they were last seen, each with its last reading
+ * @param ended the processes that ended, as they were last seen, each with its tally
  * @param processes the processes that live
+ * @param amountOf what of an ended process's tally passes
  */
-function passedUp(ended: readonly Ended[], processes: readonly RunProcess[]): Map<string, number> {
+function passedUp(ended: readonly Ended[], processes: readonly RunProcess[], amountOf: AmountOf): Passed[] {
   const living = new Map(processes.map((process) => [process.pid, keyOf(process)]));
   const endedByPid = new Map(ended.map((each) => [each.process.pid, each]));
-  const passed = new Map<string, number>();
-  for (const each of ended) {
-    const heir = living.get(livingAncestor(each, endedByPid));
-    if (heir !== undefined) passed.set(heir, (passed.get(heir) ?? 0) + each.last);
-  }
-  return passed;
+  const passed = new Map<Ended, Passed>();
+  const add = (each: Ended): void => {
+    const top = topmostEnded(each, endedByPid);
+    const heir = living.get(top.process.ppid);
+    if (heir !== undefined) passed.set(top, { heir, amount: (passed.get(top)?.amount ?? 0) + amountOf(each.tally) });
+  };
+  for (const each of ended) add(each);
+  return passed.values().toArray();
 }
 
-/** The pid of the first ancestor of the process of `gone` that is not itself among `ended`. PURE. */
-function livingAncestor(gone: Ended, ended: ReadonlyMap<number, Ended>): number {
-  let { ppid } = gone.process;
-  while (ended.has(ppid)) ppid = ended.get(ppid)!.process.ppid;
-  return ppid;
+/** The highest of `gone` and its ancestors that is among `ended`. PURE. */
+function topmostEnded(gone: Ended, ended: ReadonlyMap<number, Ended>): Ended {
+  let top = gone;
+  while (ended.has(top.process.ppid)) top = ended.get(top.process.ppid)!;
+  return top;
 }
 
 /**
