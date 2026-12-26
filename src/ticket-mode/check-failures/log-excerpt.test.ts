@@ -2,6 +2,8 @@
 // no-token: none -- pure functions over strings written here
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TEARDOWN_JOB_LOG } from "./fixture.ts";
+import { jobFailureOf } from "./job-failure.ts";
 import { logExcerpt } from "./log-excerpt.ts";
 
 /** The escape character that colours a log line. */
@@ -60,4 +62,34 @@ test("anything that looks like a token is hidden, before a line is cut", () => {
   const said = excerpt(stamped(...secrets.map((secret) => `saw ${secret}`), `${"y".repeat(280)} ghp_${"d4".repeat(20)}`));
   for (const secret of ["a1a1a1", "b2b2b2", "c3c3c3", "c2lnbmF0dXJl", "abcdefgh12345678", "hunter2", "pa55word", "AKIAABCDEFGHIJKLMNOP", "d4d4"]) assert.ok(!said.includes(secret), secret);
   assert.match(said, /\[redacted: /);
+});
+
+test("HEY-435: a log with no failed test gives the error the job ended on once, the lane's same one, without passed tests or table rows", () => {
+  const said = excerpt(TEARDOWN_JOB_LOG, 12_000);
+  assert.match(said, /^the job ended on:\nError during global teardown: .*\n {2}src\/ticket-mode\/board-server\/serve-ticket-only-gate\.e2e\.test\.ts started 66 programs, and its limit is 50 /);
+  assert.ok(said.replaceAll(/\n\s*/g, " ").startsWith(`the job ended on: ${jobFailureOf(TEARDOWN_JOB_LOG)!.text}`));
+  assert.equal(said.split("started 66 programs").length, 2);
+  assert.doesNotMatch(said, /class-match|✓|^\|/m);
+  assert.match(said, /last lines before the step failed:\n(.*\n)*.*Test Files/);
+});
+
+test("HEY-435: an ##[error] the job ended on is printed once", () => {
+  const said = excerpt(stamped("the lockfile is out of date", "##[error]no such version"));
+  assert.equal(said, "the job ended on:\nthe lockfile is out of date\n##[error]no such version");
+});
+
+test("HEY-435: a TAP failure names its test, and its message stops at the next passed test", () => {
+  const said = excerpt(stamped("not ok 1 - adds", "  expected 2", "ok 2 - a test that FAILS softly"));
+  assert.equal(said, "failing tests (1):\n- adds\nadds:\n    expected 2");
+});
+
+test("HEY-435: one rstest failure printed three ways is listed once", () => {
+  const said = excerpt(stamped(" ✗ src/b.test.ts (2)", "  ✗ group > adds (12ms)", " FAIL  src/b.test.ts > group > adds", "AssertionError: x"));
+  assert.match(said, /^failing tests \(1\):\n- src\/b\.test\.ts > group > adds\n/);
+});
+
+test("a failure's message keeps table rows and ticks of its own", () => {
+  const block = excerpt(stamped(" FAIL  src/a.test.ts > t", "- Expected", "| name | value |", "✓ done"));
+  assert.match(block, /\| name \| value \|\n {2}✓ done/);
+  assert.match(excerpt(stamped("not ok 1 - adds", "  expected: |-", "    ✓ done")), /expected: \|-\n +✓ done/);
 });

@@ -7,7 +7,7 @@ import { readChairmanPriorityOfOffer } from "../../work-gate/tick.ts";
 import { CHAIRMAN_PRIORITY_LABEL as LABEL } from "../../work-gate/vocabulary.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { seedLabelHistory } from "../../plugins/fakes/code-host-gate.ts";
+import { seedLabelHistory } from "../../plugins/fakes/checks/code-host-gate.ts";
 import type { RowLabeller, SilencedBody } from "./work-gate-chairman-claimed-holder.types.ts";
 
 const REGION = ["packages/guards/src/shared.ts"];

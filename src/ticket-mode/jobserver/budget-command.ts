@@ -18,6 +18,7 @@ import { JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } fro
 import type { BudgetRequest } from "./index.types.ts";
 import type { CommandDependencies } from "./index.types.ts";
 import { liveDependencies } from "./budget-host.ts";
+import { oneProcessCommand } from "./one-process.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import type { ShareTold } from "./index.types.ts";
@@ -35,9 +36,13 @@ const USAGE = [
   "       atomaut budget release <lease>",
   "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic] -- <command>",
   "       atomaut budget share --running=<n> [--jobs=<n>]",
+  "       atomaut budget [<verb>] --help",
+  "run gives one core to a command it knows runs one process at a time, when it is given no --jobs, --min-jobs, --single or --elastic.",
 ].join("\n");
 
-const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running="];
+const HELP_FLAGS = new Set(["--help", "-h"]);
+
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -52,12 +57,26 @@ export async function runFromShell(argv: readonly string[]): Promise<void> {
 
 /** The command on `argv` over `dependencies`; answers its exit code. */
 export async function main(argv: readonly string[], dependencies: CommandDependencies = liveDependencies()): Promise<number> {
+  if (isAskingHelp(argv)) return help(dependencies);
   const request = requestOf(argv);
   if (typeof request === "string") return usage(dependencies, request);
   const [verb] = request.words;
   if (verb === undefined) return show(dependencies, request);
   const act = VERBS[verb];
   return act === undefined ? usage(dependencies, `${verb} is not a verb of budget`) : act(dependencies, request);
+}
+
+/** Whether `argv` asks for the usage: a help flag before `--`, but not beside a `run` whose command has no `--` before it, since the flag may then be the command's. PURE. */
+function isAskingHelp(argv: readonly string[]): boolean {
+  const own = ownArguments(argv);
+  const [verb, ...more] = own.filter((each) => !each.startsWith("-"));
+  return own.some((each) => HELP_FLAGS.has(each)) && !(verb === "run" && more.length > 0);
+}
+
+/** `--help`, over `dependencies`: the usage on stdout, with nothing asked of the board. */
+function help(dependencies: CommandDependencies): number {
+  dependencies.out(USAGE);
+  return 0;
 }
 
 /** `atomaut budget`, over `dependencies`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
@@ -135,8 +154,17 @@ async function run(dependencies: CommandDependencies, request: BudgetRequest): P
   const outer = outerRun(dependencies.env);
   if (outer !== null) return nested(dependencies, outer);
   const unit = runUnitOf(dependencies);
-  return runShared(dependencies, { ask: askOf(dependencies, request, name), command, inRun: unit !== null, scope: await scopeFor(dependencies, unit) });
+  const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
+  const ask = askOf(dependencies, oneProcess === null ? request : { ...request, single: true }, name);
+  return runShared(dependencies, { ask, command, inRun: unit !== null, scope: await scopeFor(dependencies, unit), ...(oneProcess === null ? {} : { oneProcess }) });
 }
+
+/** Whether a request names none of `jobs`, `minJobs`, `single` and `elastic`, so the command may be read for the cores it needs (HEY-434). PURE. */
+const isNamingNoCores = ({ jobs, minJobs, single, elastic }: BudgetRequest): boolean => jobs === undefined && minJobs === undefined && !single && !elastic;
+
+/** Why the command read as `oneProcess` was given one core, and what asks for more; nothing for a command not read as one. PURE. */
+const oneCoreWords = (oneProcess: string | undefined): string =>
+  oneProcess === undefined ? "" : ` (${oneProcess} runs one process at a time, so it has one core: pass --jobs=<n> for more)`;
 
 /** How the `budget run` that `environment` is inside is named (` <name> (pid <N>)`), or null when it is inside none. A parent of an earlier release set only `JOBS_ENV`. PURE. */
 function outerRun(environment: NodeJS.ProcessEnv): string | null {
@@ -176,7 +204,7 @@ async function runShared(dependencies: CommandDependencies, shared: Shared): Pro
   const { ask, scope } = shared;
   const share = await shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true });
   if ("refused" in share) return refused(dependencies, share.refused);
-  dependencies.err(shareWords(share, ask));
+  dependencies.err(shareWords(share, ask) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);
 }

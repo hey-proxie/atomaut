@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { completionPath, writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { forgetActivation, type FakeRowsWorld } from "../../plugins/fakes/messaging-world.test.support.ts";
+import { forgetActivation, type FakeRowsWorld } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
 import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";

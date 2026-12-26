@@ -13,8 +13,8 @@ export type Answered = BudgetAnswer & Readonly<{ note?: string }>;
 /** A command's scope: its unit name, and whether it can be held to a memory cap. */
 export type Scope = Readonly<{ name: string; isCapped: boolean }>;
 
-/** A command to run under a share: what to ask for, the command, whether it is a run's, and the scope it gets, if any. */
-export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null }>;
+/** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, and, when it was read as one that runs one process, the words that name it (HEY-434). */
+export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string }>;
 
 /** A callback that runs when a `systemctl` change of a scope's cap is made. */
 export type OnRaise = () => void;

@@ -29,7 +29,7 @@ import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, de
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { trunkRunsKey } from "../../plugins/fakes/code-host-queue.ts";
+import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf } from "../fixtures/cross-repository-red-world.ts";
 import type { LabOptions } from "../fixtures/cross-repository-red-world.types.ts";

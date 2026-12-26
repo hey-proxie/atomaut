@@ -9,7 +9,7 @@ import { labelArmedPr, labelsWanted } from "../../pulls/arm-pr-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import type { CapturedBody, CapturedErrors, HeldRow } from "./arm-pr-row-repository.types.ts";
 
 const PR_REPO = "a11ign/agent-org";

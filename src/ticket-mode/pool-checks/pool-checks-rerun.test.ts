@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import { answerChecks } from "./pool-checks.ts";
 import type { ReadCheck } from "./pool-checks.ts";
+import { jobFailureOf } from "../check-failures/job-failure.ts";
 import { isCallingUnrelated, failedTestOf, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
@@ -235,13 +236,19 @@ test("A11-300: the words that say a failure is not the change's, and the words t
   assert.deepEqual([says.filter((text) => !hasSaidUnrelated(text)), not.filter(hasSaidUnrelated)], [[], []]);
 });
 
-const read = (lines: readonly string[], name = "suite (2)"): ReadCheck => ({ name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB });
+/** A readable check named `name`, with what its job's log of `lines` says. */
+function read(lines: readonly string[], name = "suite (2)"): ReadCheck {
+  const failure = jobFailureOf(lines.join("\n"));
+  return { name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB, ...(failure === null ? {} : { failure }) };
+}
 
-test("A11-300: the test a failing check names is the first failing test of its log, else the first test file, else the check itself", () => {
+test("A11-300: the test a failing check names is the first failing test of its log, else the error it ended on, else the check itself", () => {
   assert.equal(failedTestOf(read(["FAIL  src/a.test.ts > a thing > does it", "AssertionError: x"])), "src/a.test.ts > a thing > does it");
   assert.equal(failedTestOf(read(["not ok 3 - git spawn classification", "AssertionError: x"])), "git spawn classification");
-  assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41"])), "src/packaging/row-specification/region-paths-checkout.test.ts");
+  assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41", "##[error]Process completed with exit code 1."])),
+    "SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41 ##[error]Process completed with exit code 1.");
   assert.equal(failedTestOf(read(["npm error code ETARGET"], "publish")), "publish");
+  assert.equal(failedTestOf(read(["see 2026-12-26T12_00_00_123Z-debug-0.log", "##[error]boom"], "publish")), "see <time>-debug-0.log ##[error]boom", "a time is not part of the failure");
   const longFailure = `FAIL  ${"x".repeat(400)}`;
   assert.equal(failedTestOf(read([longFailure])).length, 160);
 });

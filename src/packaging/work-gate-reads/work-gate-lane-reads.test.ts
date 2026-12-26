@@ -11,7 +11,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
-import { askingRunFirst, standIn } from "../../plugins/fakes/waves.test.support.ts";
+import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answer, Call, ChairmanRow, FakeBatchOptions, FullPageCheck, KindRequest, LabelRequest, LanesWorldOptions, NamedLabel, NumberedRow, PrefixRequest } from "./work-gate-lane-reads.types.ts";
 

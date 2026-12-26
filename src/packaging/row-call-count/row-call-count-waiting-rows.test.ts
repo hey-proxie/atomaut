@@ -11,7 +11,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { FakeRowEvent } from "../../plugins/fakes/code-host-gate.ts";
+import type { FakeRowEvent } from "../../plugins/fakes/checks/code-host-gate.ts";
 import { rowCallCountSignals, ROW_CALL_COUNT_SPLIT_THRESHOLD } from "../../work-gate/row-call-count-orders.ts";
 import { readWaitClearedAt, rowDeclaresWait } from "../../work-gate/row-call-count-orders.ts";
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";

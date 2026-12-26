@@ -1,8 +1,8 @@
 import type { NewStateType } from "../contracts/tracker.types.ts";
 import type { Ticket } from "../contracts/tracker.ts";
-import type { BoardComment } from "./tracker-reads.types.ts";
-import type { FakeRelation, Tickets } from "./tracker-held.types.ts";
-import type { UpkeepPlan } from "./tracker-upkeep.types.ts";
+import type { BoardComment } from "./tickets/tracker-reads.types.ts";
+import type { FakeRelation, Tickets } from "./tickets/tracker-held.types.ts";
+import type { UpkeepPlan } from "./tickets/tracker-upkeep.types.ts";
 
 /** What the fake files a ticket with (contract 1.10): the instance's ticket label, the team `tickets.pick` names, and the labels each team has. A test changes them with `setFiling`. */
 export type FakeFiling = { ticketLabel: string | null; pickTeam: string | null; teams: string[]; labels: Record<string, string[]> };

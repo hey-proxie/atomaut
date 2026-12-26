@@ -7,7 +7,7 @@
  */
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import type { CiSeed, LabOptions, RowsWorld } from "./cross-repository-red-world.types.ts";
 

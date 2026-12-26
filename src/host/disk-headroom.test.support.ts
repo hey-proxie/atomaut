@@ -17,15 +17,19 @@ const PRELOAD = "const fs = require('node:fs');\n"
   + "require('node:module').syncBuiltinESMExports();\n";
 
 /**
- * A `journalctl` that reports one line repeating for 35 complete ticks, so the real gate has an order that does not depend on the machine it runs on: the real journal and a CI checkout's state both vary.
+ * The journal of one line repeating for 35 complete ticks, so the gate has an order that does not depend on the machine it runs on: the real journal and a CI checkout's state both vary.
  * Only the repeating-line order is stubbed; the disk order under test is still the gate's own.
  */
 const JOURNAL_TICKS = 35;
-const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n"
-  + "  printf '2026-10-02T10:%02d:00+00:00 host systemd[1]: Starting a11ign-work-tick.service - one tick of the org.\\n' $i\n"
-  + "  printf '2026-10-02T10:%02d:01+00:00 host node[1]: a standing fault the stub repeats every tick\\n' $i\n"
-  + "  printf '2026-10-02T10:%02d:02+00:00 host systemd[1]: Finished a11ign-work-tick.service - one tick of the org.\\n' $i\n"
-  + "  i=$((i+1))\ndone\n";
+const tickLines = (tick: number): string => {
+  const at = `2026-10-02T10:${String(tick).padStart(2, "0")}`;
+  return `${at}:00+00:00 host systemd[1]: Starting a11ign-work-tick.service - one tick of the org.\n`
+    + `${at}:01+00:00 host node[1]: a standing fault the stub repeats every tick\n`
+    + `${at}:02+00:00 host systemd[1]: Finished a11ign-work-tick.service - one tick of the org.\n`;
+};
+export const STUB_JOURNAL = Array.from({ length: JOURNAL_TICKS }, (_, tick) => tickLines(tick)).join("");
+/** A `journalctl` that prints {@link STUB_JOURNAL}. */
+const JOURNALCTL = `#!/bin/sh\ncat <<'END'\n${STUB_JOURNAL}END\n`;
 
 /**
  * Writes the preload and the stub `journalctl` into `dir`, and returns the preload's path.

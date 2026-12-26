@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
-import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
+import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";

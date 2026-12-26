@@ -22,7 +22,7 @@ import { readTrackerLanes } from "../../work-gate/tick.ts";
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
 import { ghReadyReader } from "../../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

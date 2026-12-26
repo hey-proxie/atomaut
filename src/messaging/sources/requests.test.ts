@@ -15,7 +15,7 @@ import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, Sent
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakeRowPull } from "../../plugins/fakes/code-host-messaging.ts";
+import { fakeRowPull } from "../../plugins/fakes/messages/code-host-messaging.ts";
 import { ACT, CHECKED, LINES, ONLY_YOU, OPTION_LINES, REPO, RECOMMEND, TRADE_OFF, WHAT, brief, goodReads, readOnlyFixture, row } from "./requests-fixture.ts";
 
 const START = Date.parse("2026-10-02T09:00:00Z");

@@ -373,3 +373,48 @@ test("HEY-395: an ask that memory cuts to jobs the runs leave room for is not to
   assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "13 jobs (4 fit in memory) need 2 of the 4 cores that leases hold; 2 can start now" }]);
   assert.equal(desk.waiting()[0]!.cannotStart, undefined);
 });
+
+test("HEY-434: a single ask that names no memory is one job, with its command's learnt total, not a share of it", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { "cmd:suite": [{ memoryBytes: 6 * GB, cores: 4, at: 0, jobs: 12 }] };
+  const lease = granted(asked(desk, { pid: 1, single: true }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [1, Math.ceil(6 * GB * 1.2)]);
+});
+
+test("HEY-434: a single ask with no history is given 2 GB, less where the room is less, never under 1 GB", () => {
+  const given = (availableBytes: number) => {
+    const { desk, world } = madeUpDesk();
+    world.sample = hostSample({ availableBytes });
+    const lease = granted(asked(desk, { pid: 1, single: true }));
+    return [lease.jobs, lease.memoryBytes];
+  };
+  assert.deepEqual(given(10 * GB + FLOOR), [1, 2 * GB]);
+  assert.deepEqual(given(3.5 * GB + FLOOR), [1, 1.5 * GB]);
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 0.5 * GB + FLOOR });
+  const short = asked(desk, { pid: 1, single: true });
+  assert.match(JSON.stringify(short.answers), /needs about 1\.0 GB/);
+});
+
+test("HEY-434: a learnt total past what is free is cut while nobody holds a lease, and is waited for otherwise", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 8 * GB + FLOOR });
+  world.peaks = { "cmd:suite": [{ memoryBytes: 20 * GB, cores: 1, at: 0 }] };
+  const alone = granted(asked(desk, { pid: 1, single: true }));
+  assert.ok(alone.memoryBytes <= 8 * GB, `${alone.memoryBytes}`);
+  const beside = asked(desk, { pid: 2, single: true });
+  assert.match(JSON.stringify(beside.answers), /needs about 24\.0 GB/);
+});
+
+test("HEY-434: --single with --jobs is one job, even with more jobs than the host could give", () => {
+  const { desk } = madeUpDesk();
+  const lease = granted(asked(desk, { pid: 1, single: true, jobs: 40 }));
+  assert.equal(lease.jobs, 1);
+});
+
+test("HEY-434: a single ask with no memory that waits is listed as asking for 1 job", () => {
+  const { desk, world } = madeUpDesk();
+  world.state = PRESSED;
+  asked(desk, { pid: 1, single: true, wait: true });
+  assert.deepEqual(desk.waiting().map(({ jobs }) => jobs), [1]);
+});

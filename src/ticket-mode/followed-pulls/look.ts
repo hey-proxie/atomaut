@@ -130,19 +130,22 @@ function standingOf(context: PoolContext, pull: FollowedPull, found: FoundOf): S
   const problem = withSpent(context, pull, { problem: problemOf(context, pull, found), records, head: found.read.state.head });
   const hold = holdAt(context, pull.url, found.read.state.head);
   if (hold === null) return { problem, words: joined(waits, problem?.words ?? found.held) };
-  const others = { causes: problem?.words ?? null, act: problem?.act ?? REVIEW_ACT };
+  const others = { causes: problem?.words ?? null, act: actOnProblem(problem) ?? REVIEW_ACT };
   const line = [others.causes ?? found.held, holdLine(hold)].filter((words) => words !== null).join("; ");
   return { problem: holdProblem(pull.url, { hold, others, now: context.now() }) ?? problem, words: joined(waits, line) };
 }
 
 const joined = (...parts: readonly (string | null)[]): string | null => parts.filter((part) => part !== null).join("; ") || null;
 
+/** What `problem` says a person is to do: nothing of one that is only watched, whose act is not for an item a person acts on. */
+const actOnProblem = (problem: FollowedProblem | null): string | undefined => (problem?.isWaiting === true ? undefined : problem?.act);
+
 /** `problem`, with what `records` say of a run of `pull` that is out of tries for a machine (HEY-394), which is then what waits on a person at `head` on `context`. */
 function withSpent(context: PoolContext, pull: FollowedPull, { problem, records, head }: SpentInput): FollowedProblem | null {
   const spent = waitSentences(records.filter(({ view }) => view?.state === "spent"));
   if (spent === null) return problem;
   const words = joined(spent, problem?.words ?? null)!;
-  return { words, since: sinceOf(pull, { head, words }) ?? context.now(), act: problem?.act ?? `rerun_checks(pull: "${pull.url}")` };
+  return { words, since: sinceOf(pull, { head, words }) ?? context.now(), act: actOnProblem(problem) ?? `rerun_checks(pull: "${pull.url}")` };
 }
 
 /** What waits on a person about `pull`, or is only watched, at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `context`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */
@@ -150,7 +153,7 @@ function problemOf(context: PoolContext, pull: FollowedPull, { read, told, held 
   const causes = problemWords(read, told?.words ?? null);
   if (causes === null) return null;
   const words = held === null ? causes : `${causes}; ${held}`;
-  const act = told !== undefined && told.words === causes ? { act: told.act } : bodyActOf(read, causes, pull.url);
+  const act = told !== undefined && told.words === causes ? { act: told.act, ...(told.isWaiting === true ? { isWaiting: told.isWaiting } : {}) } : bodyActOf(read, causes, pull.url);
   return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? context.now(), ...act };
 }
 
@@ -250,7 +253,7 @@ function endFollowing(context: PoolContext, url: string, why: string): void {
 }
 
 /**
- * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem, under "watching" while its description's rerun is to come. The file is written only when they changed.
+ * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem, under "watching" while nothing of it waits on a person: its description's rerun is to come, or the board queued it again. The file is written only when they changed.
  * @param context the board
  */
 export function writeFollowedSignals(context: PoolContext): void {

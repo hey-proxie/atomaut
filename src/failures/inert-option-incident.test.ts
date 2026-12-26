@@ -16,7 +16,7 @@ import { readInertOptions } from "../org-retro/retro-window-and-journal-patterns
 import { renderReport } from "../org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../plugins/fakes/reports/code-host-health.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");

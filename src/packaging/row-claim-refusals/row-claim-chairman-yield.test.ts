@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forgetActivation } from "../../plugins/active.ts";
 import { type WatchedCall } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { holdYieldWorld } from "../../plugins/fakes/yield-world.test.support.ts";
+import { holdYieldWorld } from "../../plugins/fakes/rows/yield-world.test.support.ts";
 import type { ClaimedOnly, ClaimAnswer } from "../../row-claim.types.ts";
 import type { World } from "./row-claim-chairman-yield.types.ts";
 

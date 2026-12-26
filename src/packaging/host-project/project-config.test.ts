@@ -313,6 +313,7 @@ const DECLARED_CARRIERS: Declaration[] = [
   { name: "messaging/replies/reply-cli-fixture.ts", reason: "a fixture the reply command's tests share: the host project it writes names its repository" },
   { name: "messaging/replies/reply-fixture.ts", reason: "a fixture the reply tests share: the stand-in answers name the repository they are about" },
   { name: "messaging/sources/requests-fixture.ts", reason: "a fixture the request tests share: the stand-in rows are the repository's" },
+  { name: "packaging/door-stale-head/stale-head-cases-fixture.ts", reason: "a fixture the door's stale-head tests share: one mutant puts back the literal the door used to carry, so a door that falls back to it is caught" },
   { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
   { name: "trace/aggregate/aggregate-fixture.ts", reason: "a fixture the aggregate tests share: the pull requests they read are the repository's" },
   { name: "trace/trace-fixture.ts", reason: "a fixture the trace tests share: the pull requests they read are the repository's" },

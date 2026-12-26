@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { buildLedger, gatherChanges, judgeChange } from "../../failures/hand-fix-ledger.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 
 afterEach(() => forgetActivation());
 
