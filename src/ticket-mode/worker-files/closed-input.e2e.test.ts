@@ -70,3 +70,9 @@ for (const shell of ["bash", "zsh"]) {
     });
   }
 }
+
+test("the command is not told where the script is, so it cannot append to it", async () => {
+  const cwd = temporaryDirectory("closed-input-");
+  const run = await runHeld("bash", `CLAUDE_ENV_FILE='${SCRIPT}'; export CLAUDE_ENV_FILE; . "$CLAUDE_ENV_FILE"; echo "\${CLAUDE_ENV_FILE-unset}"`, { cwd });
+  assert.equal(run.stdout, "unset\n");
+});
