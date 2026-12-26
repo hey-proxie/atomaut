@@ -18,3 +18,6 @@ export type ReadyCheck = () => boolean;
 
 /** A ticket, read by its key. */
 export type TicketKey = { key: string };
+
+/** What a child has said so far on its two streams. */
+export type Heard = { stdout: string; stderr: string };
