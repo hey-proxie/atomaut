@@ -6,9 +6,9 @@ import { ERRORS_SHOWN, FAILED_UNITS_SHOWN } from "../../ticket-mode/failure-aler
 import type { ErrorsAsk, ErrorsRead, FailedUnit, RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
 import { compiledPatterns, messageOf } from "../scan.ts";
-import { kindOf, shapeOf, terminalEventOf } from "./rules.ts";
-import type { TerminalEvent } from "./rules.types.ts";
-import type { Clock, Counted, DuePredicate, TallyLine } from "./tally.types.ts";
+import { KILL_WINDOW_MS, kindOf, memoryKillOf, shapeOf, terminalEventOf } from "./rules.ts";
+import type { MemoryKill, TerminalEvent } from "./rules.types.ts";
+import type { Clock, Counted, DuePredicate, NamedCgroup, TallyLine } from "./tally.types.ts";
 
 /** The journal fields a line is read from. */
 export const JOURNAL_FIELDS = ["MESSAGE", "MESSAGE_ID", "PRIORITY", "_HOSTNAME", ...UNIT_FIELDS] as const;
@@ -31,6 +31,9 @@ export class JournalTally {
   private readonly now: Clock;
   /** The first failure of each terminal episode that may yet recover. */
   private readonly episodes = new Map<string, TallyLine>();
+
+  /** The cgroup the kernel last named, by host. */
+  private readonly named = new Map<string, NamedCgroup>();
 
   /** A tally of what `ask` names, on the host called `host`, at the time `now` says. */
   constructor(ask: ErrorsAsk, host: string, now: Clock = Date.now) {
@@ -64,11 +67,23 @@ export class JournalTally {
     return (this.ask.unit === undefined || unit === this.ask.unit) && (this.ask.host === undefined || host === this.ask.host);
   }
 
-  /** Counts `line` when it is an error, or holds it when it is one event of a terminal's episode. */
+  /** Counts `line` when it is an error, holds it when it is one event of a terminal's episode, and judges a memory kill with the line that named its cgroup. */
   private judge(line: TallyLine): void {
+    const kill = memoryKillOf(line.unit, line.message);
+    if (kill !== null) this.addKill(line, kill);
     if (line.level === "error") return this.countError(line);
     const terminal = terminalEventOf(line.unit, line.message);
     if (terminal !== null) this.addEpisode(line, terminal);
+  }
+
+  /** Notes the cgroup `line` names, as `kill` says, or counts its kill once unless the cgroup named just before it was one break-check stopped on purpose. */
+  private addKill(line: TallyLine, kill: MemoryKill): void {
+    if (kill.kind === "named") return void this.named.set(line.host, { atMs: line.atMs, isDone: kill.isOnPurpose });
+    const named = this.named.get(line.host);
+    const isOfNamed = named !== undefined && line.atMs - named.atMs < KILL_WINDOW_MS;
+    if (isOfNamed && named.isDone) return;
+    if (isOfNamed) this.named.set(line.host, { atMs: named.atMs, isDone: true });
+    this.countError(line);
   }
 
   /** Keeps the failure `line` of `episode` until an event that says it `recovered` takes it away; one a minute old has had its chance, and is counted. */

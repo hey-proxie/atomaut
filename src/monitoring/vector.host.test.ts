@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
+import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
 import type { ConsoleLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
@@ -56,6 +56,32 @@ test("a terminal failure is an error of its own only when no recovery of its epi
   const stopped = linesOfTerminal([failed("lost")], 60_000, 1000);
   assert.deepEqual(stopped.filter((line) => line.level === "error"), [], "a Vector that ends before the minute is over judges nothing");
 });
+
+test("a memory kill is an error of its own only when the cgroup the kernel named is not one break-check held", { skip }, () => {
+  for (const [scope, errors] of MEMORY_KILLS) assertVectorKillErrors(scope, errors);
+});
+
+/** Check that Vector adds `errors` errors to the kernel's lines of a kill in `scope`, and stores each as it came. */
+function assertVectorKillErrors(scope: string, errors: number): void {
+  const said = linesOfKernel(memoryKillLines(scope));
+  assert.equal(said.filter((line) => line.level === "error").length, errors, scope);
+  assert.equal(said.filter((line) => line.level === "info").length, 4, "every line is stored as it came");
+}
+
+/** What the rendered transforms make of the kernel's `lines`. */
+function linesOfKernel(lines: readonly string[]): ConsoleLine[] {
+  const directory = temporaryDirectory("vector-kills-");
+  const { transforms } = numbersConfig(directory);
+  const source = { type: "remap", inputs: ["stand_in"], source: '.SYSLOG_IDENTIFIER = "kernel"\n.PRIORITY = "6"\nif starts_with(string!(.message), "Memory") { .PRIORITY = "3" }' };
+  const shape = { ...(transforms.shape as object), inputs: ["as_journal"] };
+  const config = join(directory, "vector.yaml");
+  writeFileSync(config, stringify({ data_dir: directory, sources: { stand_in: { type: "stdin" } },
+    transforms: { as_journal: source, shape, memory_kills: transforms.memory_kills, memory_kill_episodes: transforms.memory_kill_episodes, memory_kill_errors: transforms.memory_kill_errors },
+    sinks: { out: { type: "console", inputs: ["shape", "memory_kill_errors"], encoding: { codec: "json" } } } }));
+  const run = spawnSync("sh", ["-c", `(cat; sleep 7) | "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input: `${lines.join("\n")}\n`, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as ConsoleLine);
+}
 
 /** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`, its input held open for `openMs`. */
 function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = windowMs + 3000): ConsoleLine[] {

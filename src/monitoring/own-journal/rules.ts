@@ -7,7 +7,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { CODE_KIND } from "../../ticket-mode/failure-alerts/errors.ts";
 import { unitOf } from "../journal.ts";
-import type { Level, RuleLine, Shaped, TerminalEvent, WordsLine } from "./rules.types.ts";
+import type { Level, MemoryKill, RuleLine, Shaped, TerminalEvent, WordsLine } from "./rules.types.ts";
 
 export const EVENT_IDS: Readonly<Record<string, "failed" | "started" | "restart">> = {
   d9b373ed55a64feb8242e02dbe79a49c: "failed",
@@ -29,6 +29,8 @@ export const SHAPE_RULES = {
   keptPath: /^  (\/|\.\.\.and \d)/,
   testUnit: /-frozen-pages-test-\d+/,
   runScope: /^agent-org-run-.*\.scope$/,
+  breakCheckScope: /(^atomaut-break-check-.*|-cmd-\d+-break-check)\.scope$/,
+  memoryKill: /^Memory cgroup out of memory: Killed process /,
   statedError: / level=error$/,
   statedWarn: / level=warn(ing)?$/,
   statedInfo: / level=info$/,
@@ -56,6 +58,22 @@ export const SHAPE_RULES = {
   cleanRecap: /^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)/,
 } as const;
 
+/** The expressions of the `memory_kills` transform (HEY-439): the line with which the kernel names the cgroup whose limit was reached, and that of a cgroup break-check held a faulty run in. */
+export const KILL_RULES = {
+  namesCgroup: /^oom-kill:constraint=CONSTRAINT_MEMCG,/,
+  stoppedOnPurpose: /,oom_memcg=[^,]*\/(atomaut-break-check-[^\/,]*|[^\/,]*-cmd-\d+-break-check)\.scope,/,
+} as const;
+
+/** How long after the kernel names a cgroup its kill lines are still of that cgroup, as Vector's `memory_kill_episodes` waits. They follow at once, and the kernel leaves the naming line out when kills come fast, so it is short. */
+export const KILL_WINDOW_MS = 1_000;
+
+/** What the `line` of `unit` says of a kernel's kill for a cgroup's memory: that it names the cgroup, or that a process was killed. Null for any other line. PURE. */
+export function memoryKillOf(unit: string, line: string): MemoryKill | null {
+  if (unit !== "kernel") return null;
+  if (KILL_RULES.namesCgroup.test(line)) return { kind: "named", isOnPurpose: KILL_RULES.stoppedOnPurpose.test(line) };
+  return SHAPE_RULES.memoryKill.test(line) ? { kind: "killed" } : null;
+}
+
 /** The priority of a line that states none, and the worst one that is not by itself an error. */
 const INFO_PRIORITY = 6;
 const ERROR_PRIORITY = 3;
@@ -63,20 +81,27 @@ const ERROR_PRIORITY = 3;
 /** The unit, event and level of the journal `entry` whose message is `line`. */
 export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
   const unit = unitOf(entry);
-  if (SHAPE_RULES.testUnit.test(unit) || SHAPE_RULES.runScope.test(unit)) return { unit, event: "log", level: "info" };
+  if (isUnjudged(unit)) return { unit, event: "log", level: "info" };
   const messageId = String(entry.MESSAGE_ID);
   const event = EVENT_IDS[messageId] ?? "log";
   return { unit, event, level: levelOf({ unit, line, event, priority: priorityOf(entry.PRIORITY), isJobLine: JOB_LINE_IDS.includes(messageId) }) };
 }
 
-/** The level of the `line` that `unit` wrote, with its `event` and `priority`, where `isJobLine` says it is systemd's own of a unit that starts or stops. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
+/** Whether nothing of `unit` is judged: tests make their units fail on purpose, a run's own programs are not the board's errors, and a faulty run that break-check stopped is its normal result (HEY-439). */
+const isUnjudged = (unit: string): boolean => [SHAPE_RULES.testUnit, SHAPE_RULES.runScope, SHAPE_RULES.breakCheckScope].some((shape) => shape.test(unit));
+
+/** The level of the `line` that `unit` wrote, with its `event` and `priority`, where `isJobLine` says it is systemd's own of a unit that starts or stops. The missing link of an ended container is info at any priority. So is the kernel's line of a cgroup's memory kill: it names no cgroup, so it is judged with the line before it, which does ({@link memoryKillOf}). For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
 function levelOf({ unit, line, event, priority, isJobLine }: RuleLine): Level {
-  if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
+  if (isInfoAtAnyPriority(unit, line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
   const said = isJobLine || isQuoted(unit, line) ? "info" : (statedLevel(unit, line) ?? knownLevel(unit, line));
   if (said === null) return levelByWords({ unit, line, isFailure });
   return isFailure ? "error" : said;
 }
+
+/** Whether the `line` of `unit` is by itself no error, however urgent it is said to be. */
+const isInfoAtAnyPriority = (unit: string, line: string): boolean =>
+  (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) || (unit === "kernel" && SHAPE_RULES.memoryKill.test(line));
 
 /** Whether the `line` of `unit` only quotes text: a line of a diff the updater printed, what the board typed into a terminal, or Ansible's record of a command it starts. It is read before a stated level, which the quoted text may hold. */
 const isQuoted = (unit: string, line: string): boolean =>

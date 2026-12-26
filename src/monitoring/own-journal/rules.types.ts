@@ -12,3 +12,6 @@ export type WordsLine = Readonly<{ unit: string; line: string; isFailure: boolea
 
 /** One event of a terminal's episode: the episode's id, and whether it says the episode recovered. */
 export type TerminalEvent = Readonly<{ episode: string; recovered: boolean }>;
+
+/** A kernel line of a kill for a cgroup's memory: the one that names the cgroup, and says whether its kill was meant, or one of a killed process. */
+export type MemoryKill = Readonly<{ kind: "named"; isOnPurpose: boolean }> | Readonly<{ kind: "killed" }>;

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import type { UnitControl } from "./index.types.ts";
-import type { Capped, PeakAndCap } from "./command-cap.types.ts";
+import type { Capped, PeakAndCap, ScopeEnd } from "./command-cap.types.ts";
 
 const LEAST_HEADROOM = 2 * BYTES_PER_GB;
 const MOST_HEADROOM = 4 * BYTES_PER_GB;
@@ -42,13 +42,19 @@ export async function raiseCap(control: UnitControl, scope: string, leaseBytes: 
 }
 
 
-/** Why the command of `capped`, which ended killed, was stopped, read from its scope through `control`, which then forgets a failed scope; null when memory did not stop it or the scope cannot be read. */
+/** Why the command of `capped`, which ended killed, was stopped, read from its scope through `control`; null when memory did not stop it or its scope cannot be read. */
 export async function stoppedWords(control: UnitControl, capped: Capped): Promise<string | null> {
-  const read = await attemptAsync(() => settled(control, capped.scope));
+  const end = await scopeEnd(control, capped.scope);
+  return end?.result === "oom-kill" ? oomWords(capped, { peak: end.peakBytes, cap: end.capBytes }) : null;
+}
+
+/** How the ended scope `scope` ended, read through `control`, which then forgets a failed one; null when it cannot be read. */
+export async function scopeEnd(control: UnitControl, scope: string): Promise<ScopeEnd | null> {
+  const read = await attemptAsync(() => settled(control, scope));
   if (!read.ok) return null;
   const unit = read.value;
-  if (unit.ActiveState === "failed") await attemptAsync(() => control.systemctl(["reset-failed", capped.scope]));
-  return unit.Result === "oom-kill" ? oomWords(capped, { peak: Number(unit.MemoryPeak), cap: Number(unit.MemoryMax) }) : null;
+  if (unit.ActiveState === "failed") await attemptAsync(() => control.systemctl(["reset-failed", scope]));
+  return { result: unit.Result ?? "", peakBytes: Number(unit.MemoryPeak), capBytes: Number(unit.MemoryMax) };
 }
 
 /** The properties of `scope` once it has ended, read through `control`, or as they are once {@link SETTLE_TRIES} reads have been made. */

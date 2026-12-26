@@ -3,7 +3,7 @@
 /** HEY-294: what a command's memory cap is, when it rises, and what a stopped command is told */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capArguments, capOf, raiseCap, stoppedWords } from "./command-cap.ts";
+import { capArguments, capOf, raiseCap, scopeEnd, stoppedWords } from "./command-cap.ts";
 import type { UnitControl } from "./index.types.ts";
 
 const GB = 1024 ** 3;
@@ -83,4 +83,11 @@ test("HEY-294: a cap rises to a larger lease's, is never lowered, and a scope wi
   assert.deepEqual(raised.calls.at(-1), ["set-property", "--runtime", SCOPE, `MemoryMax=${12 * GB}`]);
   for (const present of [String(24 * GB), "infinity"]) await assertKept(present);
   assert.equal(await raiseCap(manager([{ MemoryMax: "1" }], "set-property").control, SCOPE, GB), "set-property refused");
+});
+
+test("HEY-439: how a scope ended is answered as data, a failed one is forgotten, and one that cannot be read is null", async () => {
+  const made = manager([{ ActiveState: "failed", Result: "timeout", MemoryPeak: "10", MemoryMax: "20" }]);
+  assert.deepEqual(await scopeEnd(made.control, SCOPE), { result: "timeout", peakBytes: 10, capBytes: 20 });
+  assert.deepEqual(made.calls.at(-1), ["reset-failed", SCOPE]);
+  assert.equal(await scopeEnd(manager([], "show").control, SCOPE), null);
 });

@@ -10,10 +10,11 @@ import { parse } from "yaml";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
+import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf, journalReader } from "./reader.ts";
-import { EVENT_IDS, JOB_LINE_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
+import { scopeNameOf } from "../../break-check/scope-name.ts";
+import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
 import { JournalTally } from "./tally.ts";
 
@@ -30,6 +31,8 @@ const record = (fields: Record<string, unknown>, minute = 0): string =>
 const said = (unit: string, message: unknown, more: Record<string, string> = {}) => record({ _SYSTEMD_USER_UNIT: unit, MESSAGE: message, ...more });
 
 const event = (unit: string, id: string, minute: number) => record({ UNIT: unit, MESSAGE_ID: id, MESSAGE: "x" }, minute);
+
+const errorCount = (records: readonly string[]): number => tallyOf(records).errors.reduce((sum, row) => sum + row.total, 0);
 
 function tallyOf(records: readonly string[], unit?: string) {
   const tally = new JournalTally({ sinceMs: SINCE, unit }, "agents");
@@ -97,6 +100,10 @@ test("every expression and message id of vector.yaml.in's shape is one of these 
   const theirs = code.matchAll(/r'([^']*)'/g).map((match) => match[1]).toArray();
   const ours = Object.values(SHAPE_RULES).map((rule) => `${rule.ignoreCase ? "(?i)" : ""}${rule.source.replaceAll(String.raw`\/`, "/")}`);
   assert.deepEqual([...new Set(theirs)].toSorted(compareCodeUnits), ours.toSorted(compareCodeUnits));
+  const kills = (parse(template) as VectorTemplate).transforms.memory_kills.source;
+  const killing = kills.matchAll(/r'([^']*)'/g).map((match) => match[1]).toArray();
+  const killRules = [...Object.values(KILL_RULES), SHAPE_RULES.memoryKill].map((rule) => rule.source.replaceAll(String.raw`\/`, "/"));
+  assert.deepEqual(killing.toSorted(compareCodeUnits), killRules.toSorted(compareCodeUnits));
   const events = shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g).map((match) => [match[1], match[2]]).toArray();
   assert.deepEqual(Object.fromEntries(events), EVENT_IDS);
   const jobLines = /includes\(\[([^\]]*)\], \.MESSAGE_ID\)/.exec(shape)?.[1] ?? "";
@@ -118,6 +125,32 @@ test("HEY-364: a terminal failure that recovers is no error, and one with no rec
   assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0), at(TERMINAL_RECOVERED, 61_000)], 120_000), lost, "it recovered too late");
   assert.deepEqual(errorsAfter([at(TERMINAL_FAILED, 0), at(TERMINAL_FAILED, 50_000)], 61_000), lost, "a failure that repeats is counted from its first");
 });
+
+/** The records of the kernel's `lines`, at `minute`, each with the priority the kernel gives it. */
+const kernelRecords = (lines: readonly string[], minute = 0): string[] =>
+  lines.map((line) => record({ SYSLOG_IDENTIFIER: "kernel", PRIORITY: line.startsWith("Memory") ? "3" : "6", MESSAGE: line }, minute));
+
+test("HEY-439: a memory kill is an error unless the kernel named a scope of break-check just before it", () => {
+  for (const [scope, errors] of MEMORY_KILLS) assertKillErrors(scope, errors);
+  const [named, killed] = memoryKillLines("atomaut-break-check-1-1.scope");
+  assert.equal(errorCount(kernelRecords([killed!])), 1, "a kill nothing named");
+  const late = [...kernelRecords([named!]), ...kernelRecords([killed!], 1)];
+  assert.equal(errorCount(late), 1, "a kill long after the name");
+});
+
+function assertKillErrors(scope: string, errors: number): void {
+  const records = kernelRecords(memoryKillLines(scope));
+  assert.equal(errorCount(records), errors, scope);
+}
+
+test("HEY-439: every name break-check gives a scope is one the rules judge nothing of", () => {
+  for (const unit of [undefined, "agent-org-run-t_HEY_1_worker"]) assertUnjudged(scopeNameOf({ unit, since: 1798300000000, pid: 12 }, 3));
+});
+
+function assertUnjudged(name: string): void {
+  assert.match(name, SHAPE_RULES.breakCheckScope);
+  assert.match(`,oom_memcg=/user.slice/${name},`, KILL_RULES.stoppedOnPurpose);
+}
 
 /** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */
 function readerOver(script: string, readMs?: number) {

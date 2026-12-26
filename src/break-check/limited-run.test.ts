@@ -1,0 +1,22 @@
+/** HEY-439: which limit a killed run is said to have reached */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import { scopeProperties, scopeStop } from "./limited-run.ts";
+
+const ended = (result: string, peak: number): UnitControl => ({
+  systemctl: async (commandArguments) => (commandArguments[0] === "show" ? `ActiveState=failed\nResult=${result}\nMemoryPeak=${peak}\nMemoryMax=1000\n` : ""),
+});
+
+test("HEY-439: a scope is held to its memory with no swap, is killed at once when its time ends, and has no time when none is given", () => {
+  const properties = scopeProperties({ memoryBytes: 1000, timeLimitMs: 12_345 });
+  assert.deepEqual(properties.filter((each) => each !== "-p"), ["MemoryMax=1000", "MemorySwapMax=0", "OOMPolicy=kill", "KillSignal=SIGKILL", "RuntimeMaxSec=12.345"]);
+  assert.ok(scopeProperties({ memoryBytes: 1000, timeLimitMs: null }).every((each) => !each.startsWith("RuntimeMaxSec")));
+});
+
+test("HEY-439: a time out is its time limit, a kill at the cap its memory limit, and a kernel kill below the cap the host's", async () => {
+  assert.equal(await scopeStop(ended("timeout", 1), "a.scope"), "time");
+  assert.equal(await scopeStop(ended("oom-kill", 999), "a.scope"), "memory");
+  assert.equal(await scopeStop(ended("oom-kill", 500), "a.scope"), "host");
+  assert.equal(await scopeStop(ended("success", 999), "a.scope"), "host");
+});

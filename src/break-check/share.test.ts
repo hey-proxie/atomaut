@@ -1,0 +1,27 @@
+/** HEY-439: the runs at once, from the share and the memory limit */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { grantedOf, budgetArguments, isInsideBudget, jobsFor } from "./share.ts";
+
+const GB = 1024 ** 3;
+
+test("HEY-439: inside a budget run, the jobs it gave, no more than its memory holds at the limit, and at least one", () => {
+  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_MEMORY: String(16 * GB) }, 4 * GB), 4);
+  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_MEMORY: String(9 * GB) }, 4 * GB), 2);
+  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "3", ATOMAUT_BUDGET_MEMORY: String(2 * GB) }, 4 * GB), 1);
+  assert.equal(isInsideBudget({ ATOMAUT_BUDGET_RUN: "1:x" }), true);
+});
+
+test("HEY-439: outside one, a budget run is asked for four times the limit, and with none to be had it is one job", () => {
+  assert.equal(isInsideBudget({}), false);
+  assert.equal(jobsFor({}, 4 * GB), 1);
+  assert.deepEqual(budgetArguments(4 * GB, ["node", "x"]), ["budget", "run", "--name=break-check", "--jobs=4", "--min-jobs=1", `--memory=${16 * GB}`, "--", "node", "x"]);
+});
+
+test("HEY-439: a stop asked while waiting for a share ends it, and nothing runs without one", () => {
+  const seen = { code: 1, isStopped: false, isBusy: false, isGranted: false };
+  assert.deepEqual(grantedOf({ ...seen, isStopped: true }), { kind: "ran", code: 130 });
+  assert.deepEqual(grantedOf({ ...seen, isStopped: true, isGranted: true }), { kind: "ran", code: 1 });
+  assert.deepEqual(grantedOf({ ...seen, isBusy: true }), { kind: "busy" });
+  assert.deepEqual(grantedOf(seen), { kind: "refused" });
+});

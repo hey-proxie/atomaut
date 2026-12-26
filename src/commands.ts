@@ -27,6 +27,7 @@ export const COMMANDS = {
   "board:report": "commands/board/board-report-cli.ts",
   "board:settle": "commands/settle-closed-rows-cli.ts",
   "board:summary-check": "commands/board/board-summary-check-cli.ts",
+  "break-check": "commands/break-check-cli.ts",
   "branches:inventory": "commands/worktree/branch-inventory-report-cli.ts",
   "budget": "commands/ticket-mode/jobserver/budget-cli.ts",
   "branches:stranded": "commands/worktree/stranded-branches-cli.ts",
