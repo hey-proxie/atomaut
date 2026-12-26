@@ -13,5 +13,4 @@ export type RunnableRun = Readonly<{ unit: string; runnable: number }>;
 /** What decides whether a scope is held to a share: the cores of its quota, when it has one, what was read of its processes, and the host's cores. */
 export type Share = Readonly<{ quota: number | null; counted: Runnable | null; cores: number }>;
 
-/** The scopes of a sample. */
 export type SampleScopes = readonly ScopeSample[];
