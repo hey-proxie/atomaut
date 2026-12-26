@@ -21,9 +21,9 @@ export type BranchFactsInput = {
   timeline?: TimelineEvent[];
 };
 
-/** The branch as read, for working out its owner: the row its name gives, or `null` or `undefined` when none was read. */
+/** The branch as read, for working out its owner: the row its name gives, or `null` when none was read. */
 export type OwnerInput = {
-  branch: string; row: RowOfBranch | null | undefined;
+  branch: string; row: RowOfBranch | null;
   timeline?: TimelineEvent[];
 };
 

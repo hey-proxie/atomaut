@@ -3,10 +3,10 @@ import type { GhRun } from "../../index.types.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
 
 /** The options of `readPrs`: how `gh` is run, the conditional reader, whether the read is of the checkout's own repository, and the scopes, memory file and clock it uses. */
-export type ReadPrsOptions = { run?: GhRun; conditional?: ConditionalReads | null; home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; };
+export type ReadPrsOptions = { run?: GhRun; conditional?: ConditionalReads; home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; };
 
 /** What `readPrs` hands the scopes-aware read: how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock. */
-export type ScopesReadPr = Readonly<{ run: GhRun; conditional: ConditionalReads | null; scopes: Scope[] | null; memoryPath: string | undefined; nowMs: number; }>;
+export type ScopesReadPr = Readonly<{ run: GhRun; conditional: ConditionalReads | undefined; scopes: Scope[] | null; memoryPath: string | undefined; nowMs: number; }>;
 
 /** What narrowing the open list is given: the scopes-aware read, the tick's scopes, the memory file and the repository. */
 export type NarrowedOpenPrsInput = { pr: ScopesReadPr; scopes: Scope[]; memoryFile: string; repo: string; };

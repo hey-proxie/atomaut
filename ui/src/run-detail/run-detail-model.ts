@@ -64,7 +64,7 @@ const HELP: Readonly<Partial<Record<RunBoard, string>>> = {
 /** The sentence beside the Ready board's button on a machine with no publisher. */
 export const MERGE_NOTE = "A person merges. Nothing is published from here.";
 
-const isPresent = (text: string | null | undefined): text is string => typeof text === "string" && text !== "";
+const isPresent = (text: string | null): text is string => typeof text === "string" && text !== "";
 
 /**
  * The review line of each open pull request the pool has read, `a11ign/lab #150: approved at 1f6009d`, as the Ready board's body says it.

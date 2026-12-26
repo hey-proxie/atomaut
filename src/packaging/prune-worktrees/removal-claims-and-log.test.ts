@@ -150,7 +150,7 @@ test("recordRemoval appends one JSON line naming the tree, the asker, the reason
     writeFileSync(join(tree, ".a11y-owner"), "worker-2623\n");
     const environment = { [REMOVAL_LOG_ENV]: join(directory, "logs", "worktree-removals") };
     recordRemoval({ path: tree, caller: "prune-worktrees.ts", reason: "merged", event: "removing", branch: "agent/x-2623" }, { env: environment });
-    recordRemoval({ path: tree, caller: "prune-worktrees.ts", reason: "merged", event: "removed" }, { env: environment });
+    recordRemoval({ path: tree, branch: null, caller: "prune-worktrees.ts", reason: "merged", event: "removed" }, { env: environment });
     const lines = readFileSync(removalLogPath(environment), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     assert.equal(lines.length, 2, "appended, never overwritten");
     assert.deepEqual(lines.map((entry) => entry.event), ["removing", "removed"]);
@@ -164,7 +164,7 @@ test("recordRemoval appends one JSON line naming the tree, the asker, the reason
 test("recordRemoval THROWS when the line cannot be written, so the caller can refuse the delete", () => {
   const directory = scratchDirectory();
   withRemoved([directory], () => {
-    assert.throws(() => recordRemoval({ path: "/r/wt-1", caller: "x", reason: "y", event: "removing" },
+    assert.throws(() => recordRemoval({ path: "/r/wt-1", branch: null, caller: "x", reason: "y", event: "removing" },
       { env: { [REMOVAL_LOG_ENV]: join(directory, "log") }, append: () => { throw new Error("ENOSPC"); } }), /ENOSPC/);
   });
 });

@@ -4,7 +4,7 @@
 import { DECLARED_STATES } from "./declaration-shapes.ts";
 import type { DeclaredState, DoneWhenReading, PrRef, Refusal } from "./index.types.ts";
 import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
-import type { BlockedArguments, BlockedOnArguments, DeclarationBase, DeclarationWords, DoneArguments, MetOutcome, ParseOptions, ParseOutcome, SplitArguments, TakeFlagArguments } from "./declare-parse.types.ts";
+import type { BlockedArguments, BlockedOnArguments, DeclarationBase, DeclarationWords, DoneArguments, MetOutcome, ParseOptions, ParseOptionsWithFlags, ParseOutcome, SplitArguments, TakeFlagArguments } from "./declare-parse.types.ts";
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 const PR_SHAPE = /^(?:([a-z][a-z0-9-]*))?#?(\d+)$/;
@@ -67,7 +67,21 @@ function takeFlag({ argv, index, named, out }: TakeFlagArguments): number {
  * @param ctx.on the row it waits on, from `--on`
  * @param ctx.met the reading of a `done`, from `--met`
  */
-export function parseDeclaration(words: string[], { session, now, to = null, on = null, met = null }: ParseOptions): ParseOutcome {
+export function parseDeclaration(words: string[], { session, now, to, on, met }: ParseOptions): ParseOutcome {
+  return parseWithFlags(words, { session, now, to: to ?? null, on: on ?? null, met: met ?? null });
+}
+
+/**
+ * `parseDeclaration` once its flags are read: a flag that was not given is `null`.
+ * @param words the positionals after the command name
+ * @param ctx the session, the clock and the flag values
+ * @param ctx.session the session the declaration is for, or null when none is known
+ * @param ctx.now the epoch milliseconds the declaration is stamped with
+ * @param ctx.to the session that owes the answer, from `--to`
+ * @param ctx.on the row it waits on, from `--on`
+ * @param ctx.met the reading of a `done`, from `--met`
+ */
+function parseWithFlags(words: string[], { session, now, to, on, met }: ParseOptionsWithFlags): ParseOutcome {
   if (words.length === 0) return parseRefusal("no-state", `no state given: say one of ${DECLARED_STATES.join(", ")}`);
   if (session === null || !SESSION_NAME_SHAPE.test(session)) return parseRefusal("no-session", "no session: pass --session=<you>, or run from a herdr workspace the listing names");
   const [state, ...rest] = words;

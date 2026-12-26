@@ -19,19 +19,19 @@ const withAfterMerge = (): RunFields[] => [
   working({ key: "A11-72", title: "A run at work", startedAgo: 5 * MINUTE }),
 ];
 
-type Extras = Readonly<{ held?: typeof HELD | null; claimWarning?: string | null; pulls?: Readonly<Record<string, string>>; reviewer?: string; runs?: RunFields[] }>;
+type Extras = Readonly<{ held?: typeof HELD; claimWarning?: string; pulls?: Readonly<Record<string, string>>; reviewer?: string; runs?: RunFields[] }>;
 
 /**
  * A stand whose queue holds the given notices and pull requests.
  * @param extras the notices, pull requests, reviewer setting and runs of the stand.
- * @param extras.held the check that holds every run, with its reason, or null.
- * @param extras.claimWarning the review claims GitHub refused, or null.
+ * @param extras.held the check that holds every run, with its reason, or none.
+ * @param extras.claimWarning the review claims GitHub refused, or none.
  * @param extras.pulls the pull requests no run has, by address, with their review line.
  * @param extras.reviewer the reviewer setting: on, off, off-required or none.
  * @param extras.runs the runs the queue holds.
  */
-function standWith({ held = null, claimWarning = null, pulls = {}, reviewer = "on", runs = withAfterMerge() }: Extras = {}): Stand {
-  const queue = { ...queueWith(runs), pulls, held, claimWarning };
+function standWith({ held, claimWarning, pulls = {}, reviewer = "on", runs = withAfterMerge() }: Extras = {}): Stand {
+  const queue = { ...queueWith(runs), pulls, held: held ?? null, claimWarning: claimWarning ?? null };
   return { connections: [PERSONAL], instances: { personal: { config: queueingConfig({ reviewer } as never), queue } } };
 }
 

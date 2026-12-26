@@ -10,7 +10,10 @@ export type SplitArguments = { words: string[]; flags: Record<string, string>; u
 export type TakeFlagArguments = { argv: string[]; index: number; named: RegExpExecArray; out: SplitArguments; };
 
 /** The options a declaration is parsed with: the session, the clock and the flag values. */
-export type ParseOptions = { session: string | null; now: number; to?: string | null; on?: string | null; met?: string | null; };
+export type ParseOptions = { session: string | null; now: number; to?: string; on?: string; met?: string; };
+
+/** The same options once the flags are read: a flag that was not given is `null`. */
+export type ParseOptionsWithFlags = { session: string | null; now: number; to: string | null; on: string | null; met: string | null; };
 
 /** The part every declaration shares: the session, the state and the time it was stamped. */
 export type DeclarationBase = { session: string; state: DeclaredState; at: number; };

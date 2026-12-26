@@ -56,13 +56,13 @@ export function removeRecorded(path: string, temporaryRoot: string, { remove, re
 }
 
 function removingLine(path: string, trees: string[]): RemovingLine {
-  return { path, caller: CALLER, reason: "a classified leftover no live session claims",
+  return { path, branch: null, caller: CALLER, reason: "a classified leftover no live session claims",
     detail: trees.length > 0 ? `holds worktree(s): ${trees.join(", ")}` : undefined };
 }
 
 function writeRemovingLine(record: typeof recordRemoval, line: RemovingLine, trees: string[]): string | null {
   try {
-    record({ ...line, event: "removing", owner: trees.map((tree) => `${tree}=${worktreeOwner(tree)}`).join(" ") || null });
+    record({ ...line, event: "removing", owner: { of: trees.map((tree) => `${tree}=${worktreeOwner(tree)}`).join(" ") || null } });
     return null;
   } catch (error) {
     return `the removal log could not be written, so nothing was removed (#2782): ${(error as Error).message}`;

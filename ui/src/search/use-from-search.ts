@@ -60,11 +60,11 @@ function moveToHandoff(view: Latest, handoff: Handoff): MoveResult {
 function useStayOnHandoff({ shown, setShown, project, scope, selected }: StayOnHandoffProps): void {
   useEffect(() => {
     if (shown === null) return;
-    if (shown.project === undefined) {
-      setShown({ ...shown, project });
+    if (shown.drawn === undefined) {
+      setShown({ ...shown, drawn: { project } });
       return;
     }
-    const same = project === shown.project && scope === ANYONE && selected.size === 1 && selected.has(shown.handoff.key);
+    const same = project === shown.drawn.project && scope === ANYONE && selected.size === 1 && selected.has(shown.handoff.key);
     if (!same) setShown(null);
   }, [shown, project, scope, selected]);
 }

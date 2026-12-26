@@ -37,7 +37,7 @@ const noFlip = (pr: PullRequestReport, required: string[] | null = REQUIRED) => 
  * @param required the required check names, or null when they were not read
  */
 function tick(pr: PullRequestReport, required: string[] | null = REQUIRED) {
-  const orders = decide({ prs: [pr], readyRows: [], required }) as PrOrder[];
+  const orders = decide({ prs: [pr], readyRows: [], required: required ?? undefined }) as PrOrder[];
   const host = createFakeCodeHost();
   host.rowsWorld.pulls.set(7, { number: 7, body: "", headRefName: "agent/x", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
   substituteCodeHost(host);

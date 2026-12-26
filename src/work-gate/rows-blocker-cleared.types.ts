@@ -34,13 +34,13 @@ export type RefusedReadInput = { row: any; cleared: number[]; closings: Closings
 export type ClearedDecision = { reason: BlockerClearedDropReason; at: number; };
 
 /** The options of the unclaimed-row asks: when each blocker closed, the clock, and the `origin/main` commit the gate read. */
-export type UnclaimedAskOptions = { today?: string; closings?: Map<number, number> | null; now?: number; head?: string | null; };
+export type UnclaimedAskOptions = { today?: string; closings?: Map<number, number>; now?: number; head?: string; };
 
 /** One order to `product-manager` for an unclaimed row whose blockers have closed. */
 export type UnclaimedOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; };
 
 /** The inputs of one ask: the row, what it cleared, when each blocker closed, the clock, and the head commit. */
-export type AskOrderInput = { row: any; cleared: number[]; closings: Map<number, number> | null; now: number; head: string | null; };
+export type AskOrderInput = { row: any; cleared: number[]; closings: Map<number, number> | null; now: number; head: string | undefined; };
 
 /** The ask window a clearing is in: the suffix its key carries (`""` for the first ask, else `@<hours>h`). */
 export type AskWindow = { suffix: string; };
@@ -52,7 +52,7 @@ export type UnclaimedClearing = { row: any; cleared: number[]; };
 export type AskableClearingInput = { row: any; today: string; nowMs: number; };
 
 /** The inputs of one promotion order: the row, what it cleared, the re-ask suffix, and the head commit. */
-export type PromotionOrderInput = { row: any; cleared: number[]; suffix?: string; head?: string | null; };
+export type PromotionOrderInput = { row: any; cleared: number[]; suffix?: string; head?: string; };
 
 /** The inputs of the promotion prompt: the row, what it cleared, and the head commit. */
-export type PromotionPromptInput = { row: any; cleared: number[]; head: string | null; };
+export type PromotionPromptInput = { row: any; cleared: number[]; head: string | undefined; };

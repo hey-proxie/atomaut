@@ -55,7 +55,7 @@ export type ShaCountInput = { entry: QueueEntry; head: QueueEntry | null; runs: 
 export type MemoryRecord = Record<string, any> | null;
 
 /** The options of one test entry: its age, state, place in the queue, and head commit. */
-export type EntryOptions = { age?: number; state?: string; position?: number; sha?: string | null };
+export type EntryOptions = { age?: number; state?: string; position?: number; sha?: string };
 
 /** The fake code host's queue for one test: its entries, runs, dequeue and queue-read behaviour, and the dequeue hook. */
 export type QueueOptions = {

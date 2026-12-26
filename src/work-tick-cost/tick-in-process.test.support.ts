@@ -31,12 +31,25 @@ const returned = ({ status = 0, stdout = "", stderr = "", error }: Answer): Spaw
  * @param answers what the gate, `wake` and the code host answer
  */
 export function tickHere(directory: string, answers: TickAnswers = {}): TickRead {
+  return tickWithHost(directory, answers, answers.host ?? createFakeCodeHost());
+}
+
+/**
+ * One tick that keeps the configured code host, whose `gh` the test must answer (the test answers the programs it starts).
+ * @param directory the folder holding the ledger and everything the tick leaves beside it
+ * @param answers what the gate, `wake` and the hands answer; `host` is not read
+ */
+export function tickWithConfiguredHost(directory: string, answers: Omit<TickAnswers, "host"> = {}): TickRead {
+  return tickWithHost(directory, answers, null);
+}
+
+function tickWithHost(directory: string, answers: TickAnswers, host: ReturnType<typeof createFakeCodeHost> | null): TickRead {
   const ledger = join(directory, "ledger.jsonl");
   const said: Said = { stdout: [], stderr: [] };
   const delivered: string[] = [];
   const atExit: ExitStep[] = [];
   const hands = handsOf(answers, { delivered, atExit });
-  substituteCodeHost(answers.host === undefined ? createFakeCodeHost() : answers.host);
+  substituteCodeHost(host);
   const status = exitOf(() => outsideAUnit(() => tickFrom(newRun(ledger, ["wake.ts"], hands), ledger)), said);
   for (const act of atExit) act();
   forgetActivation();

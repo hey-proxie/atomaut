@@ -24,7 +24,7 @@ export type CarryResult = CarriedResult | (CarryFailure & { carried: false; });
 export type DetachedCarry = { repositoryRoot: string; branch: string; directory: string; run: CommandRun; stamp: typeof stampWorktree; };
 
 /** The removal-log line a scratch tree's removal starts from. */
-export type ScratchRemovalLine = { path: string; caller: string; reason: string; };
+export type ScratchRemovalLine = { path: string; caller: string; reason: string; branch: null; };
 
 /** The outcome of deleting a scratch tree: removed, or failed with the detail. */
 export type ScratchRemoval = { event: "removed" | "failed"; detail?: string; };

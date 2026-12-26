@@ -141,11 +141,11 @@ function rowStateOf(rowNumber: number | null, row: RowOfBranch | null): string {
  * A pull request's labels are not a row claim, so a pull request yields no owner from its labels.
  * @param input the branch as read
  * @param input.branch the branch name
- * @param input.row the row its name gives, or null or undefined when none was read
+ * @param input.row the row its name gives, or null when none was read
  * @param input.timeline the row's timeline events, oldest first
  */
 export function ownerOfBranch({ branch, row, timeline = [] }: OwnerInput): BranchOwner {
-  const fromRow = row === null || row === undefined || row.isPullRequest ? null : sessionFromLabels(row.labels);
+  const fromRow = row === null || row.isPullRequest ? null : sessionFromLabels(row.labels);
   if (fromRow !== null) return { owner: fromRow, source: "row-label" };
   const fromHistory = sessionFromTimeline(timeline);
   if (fromHistory !== null) return { owner: fromHistory, source: "claim-history" };

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, OTHER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
+import { HERE, OTHER, queueingConfig, standFetch, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { ready } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 /** A11-312 as the ticket's scenarios name it: open, unassigned, in agent-org, under the Fleet goal. */
-export const A11_312 = ticket({ key: "A11-312", title: "Fleet status reads three worktree hashes", project: "agent-org", assignee: null, goals: ["Fleet"], statusType: "backlog" });
+export const A11_312 = unassignedTicket({ key: "A11-312", title: "Fleet status reads three worktree hashes", project: "agent-org", goals: ["Fleet"], statusType: "backlog" });
 export const A11_298 = ticket({ key: "A11-298", title: "Follow-up to A11-31: label the boxes", project: "a11ign", assignee: OTHER });
 export const A11_301 = ticket({ key: "A11-301", title: "Rotate the worktree keys", project: "control" });
 

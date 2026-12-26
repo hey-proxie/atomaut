@@ -27,8 +27,8 @@ const factsOf = (state: RefFact["state"]): WaitFacts => ({ items: { [REF]: fact(
  * @param readyRows the Ready rows, as `waiting` builds them
  * @param waitFacts the wait facts, or absent when they were not read
  */
-function split(readyRows: ReturnType<typeof waiting>[], waitFacts?: WaitFacts) {
-  const { offerable, blocked } = partitionUnclaimed(readyRows, [], { waitFacts });
+function split(readyRows: ReturnType<typeof waiting>[], waitFacts: WaitFacts | null | undefined) {
+  const { offerable, blocked } = partitionUnclaimed(readyRows, [], { waitFacts: waitFacts ?? undefined });
   return { offered: offerable.map((row) => Number(row.number)), blocked };
 }
 

@@ -74,7 +74,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
 
 /**
  * `claimStallsNow`'s orders beside the facts it built them from, as the two arguments `decide` takes: the facts reach `blockerClearedOrders` and the orders reach
- * `claim-stalled`. `claimFacts` stays `undefined` when the tick never reported one, which `blockerClearedReading` reads as "not asked".
+ * `claim-stalled`. `claimFacts` is `null` when no claim was evaluated, which `blockerClearedReading` reads as a tick that read no claim.
  *
  * @param rows the rows the stall pass reads
  * @param claimedComments the comments of the claimed rows
@@ -85,11 +85,11 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  * @param options.waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
-  { prs, otherScopes, seams = {}, waitFacts = null }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
-  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined;
+  { prs, otherScopes, seams = {}, waitFacts }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
+  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null = null;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
-    elsewhere: () => readElsewherePrs({ known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts: waitFacts ?? undefined, ...stubs });
+    elsewhere: () => readElsewherePrs({ known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
   return { claimStalls, claimFacts };
 }
 
