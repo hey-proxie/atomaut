@@ -20,8 +20,9 @@ export function wrapperToolRefusal({ host, hostFile, target, runsFrom }: Wrapper
   if (resolved !== null && resolved === resolvedPath(runsFrom)) return null;
   const named = host.tool === undefined ? `is not set, so the wrapper would run ${tool}` : `names ${tool}`;
   const found = resolved === null ? "which is not there" : `which resolves to ${resolved}`;
+  const pointed = host.tool === undefined ? "set `tool` in it to the installed version" : "point `tool` at the installed version with `atomaut tool:check --fix`";
   return new HostConfigRefusal("tool", `${named}, ${found}, not the tool this process runs from (${runsFrom}), so ${target} is not written: `
-    + "run the command from the tool the file names, or point `tool` at the installed version with `atomaut tool:check --fix`", { source: hostFile });
+    + `run the command from the tool the file names, or ${pointed}`, { source: hostFile });
 }
 
 function resolvedPath(path: string): string | null {

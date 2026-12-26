@@ -46,5 +46,7 @@ test("HEY-428: a tool that is not there is refused, and the message says so", ()
 test("HEY-428: a host that names no `tool` is judged by the project's own copy, which its wrapper would run", () => {
   const { release, own, checkout } = folders();
   assert.equal(judge(undefined, own, checkout), null);
-  assert.match(judge(undefined, release, checkout) ?? "", /`tool` is not set, so the wrapper would run .*packages\/agent-org, which resolves to /);
+  const refused = judge(undefined, release, checkout) ?? "";
+  assert.match(refused, /`tool` is not set, so the wrapper would run .*packages\/agent-org, which resolves to /);
+  assert.match(refused, /or set `tool` in it to the installed version$/, "`tool:check` has nothing to check on a host with no `tool`, so it is not offered");
 });

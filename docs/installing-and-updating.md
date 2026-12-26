@@ -66,7 +66,7 @@ It sets `tool` to the link, keeping the old host file beside it, and rewrites th
 
 ### When the `gh` wrapper is written
 
-The wrapper is rendered from the host file `ATOMAUT_HOST` names, and its token minter and authoring switch run from that file's `tool`. It is written only when `tool`, with links resolved, is the tool the writing process runs from, so `~/.atomaut/tool/current` and the release behind it are one tool. A host file that names no `tool` is judged by the primary project's `packages/agent-org`, which is what its wrapper would run. Otherwise nothing is written, and the refusal names the host file and both folders. This holds for every writer: the tick, the instance's start-up, `host:install` and `tool:check --fix`.
+The wrapper is rendered from the host file `ATOMAUT_HOST` names, and its token minter and authoring switch run from that file's `tool`. It is written only when `tool`, with links resolved, is the tool the writing process runs from, so `~/.atomaut/tool/current` and the release behind it are one tool. A host file that names no `tool` is judged by the primary project's `packages/agent-org`, which is what its wrapper would run. Otherwise the wrapper is not written, and the refusal names the host file and both folders. `host:install` run by a person stops there with an error, after it has written the units; the unattended one goes on to the launcher and the rest. This holds for every writer: the tick, the instance's start-up, `host:install` and `tool:check --fix`.
 
 `atomaut host:check --json` is not read-only: it rewrites the installed wrapper when its App identity or programs are not what the host file declares, under the rule above. When the rule refuses, it says so on stderr and leaves the file as it is.
 
