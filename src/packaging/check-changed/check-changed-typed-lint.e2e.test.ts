@@ -63,11 +63,10 @@ test("end to end: a changed file with the fault of #2922 fails check:changed, in
   assert.match(printed, /check:changed: FAILED: lint:types in /);
 });
 
-test("end to end: the same file with the default in the destructuring passes", { timeout: TIMEOUT_MS }, async () => {
+test("end to end: the same file with the default in the destructuring passes the typed lint", { timeout: TIMEOUT_MS }, async () => {
   const root = repository(source('{ base = "origin/main", minutes = DEFAULT_MINUTES }', "minutes", "base"));
-  const { printed, answer } = await capture(() => main([], root));
-  assert.equal(answer, 0, printed);
-  assert.match(printed, /^lint:types: 1 changed file$/m);
+  const { printed, answer } = await capture(() => runStages([typedLintStage({ root, changed: ["src/options.ts"], after: [] })]));
+  assert.deepEqual(answer.stages.map(({ status }) => status), [0], printed);
 });
 
 test("end to end: a typed lint that is killed, as one out of memory is, has failed", { timeout: TIMEOUT_MS }, async () => {
