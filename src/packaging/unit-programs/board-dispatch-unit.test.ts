@@ -4,7 +4,7 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { readFileSync, readdirSync, realpathSync, existsSync } from "node:fs";
@@ -14,6 +14,10 @@ import { shippedText, SYSTEMD_OK, NO_SYSTEMD } from "../host-units/host-units-fi
 import { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, entriesFromCommand, opaqueCommands, shellCommandWords, shellSpawnsGh, shippedHostScripts, unitEntryPoints, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { ghSpawnReachedFrom, unitsSpendingGh, supersededHostScripts } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitDrift, missingUnitPrograms } from "../../host-units.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+
+after(standInForFile(hostProbes));
 
 /**
  * The dispatch script that the board unit's relative `ExecStart` path lands on. The project's `packages/agent-org` is this tool, so the path is read through that link to the file this tool ships.

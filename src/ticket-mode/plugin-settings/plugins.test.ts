@@ -1,9 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the install record is handed in as text; nothing is read from the machine
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
 import type { HostFacts } from "./plugin-contract.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+
+after(standInForFile(hostProbes));
 
 const FOLDER = "/work/.tickets/NBF-1";
 /**

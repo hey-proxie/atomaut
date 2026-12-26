@@ -4,7 +4,7 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdirSync, rmSync, writeFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +15,10 @@ import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnitProblemEntry } from "./index.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+
+after(standInForFile(hostProbes));
 
 test("#4823: the seats are the roster's standing entries minus ceo: not spare, not a family, and a name herdr could label", () => {
   const projectRoot = roster([
