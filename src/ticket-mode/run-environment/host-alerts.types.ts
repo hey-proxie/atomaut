@@ -14,13 +14,16 @@ export type HostReading = { tmpEntries: number | null; tmpWriters: readonly Temp
 export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries: () => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TemporaryWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined; projectCheckouts?: () => Promise<readonly CheckoutAlert[]> }>;
 
 /** What the pool keeps of the host's alerts between passes. */
-export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; said: Set<string>; pending: Promise<void> | null; tmpHistory: TemporaryHistory };
+export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; misses: Map<string, number>; pending: Promise<void> | null; tmpHistory: TemporaryHistory };
 
 /** An alert before it has a time: its id and sentence, and the time the condition says of itself, when it does (a soft lockup's is its log line's). */
 export type Condition = Readonly<{ id: string; sentence: string; at?: number }>;
 
 /** What one read, called `name`, answered: its value, or the first line of why it has none. */
-export type Answer<T> = Readonly<{ name: string } & ({ value: T } | { error: string })>;
+export type Answer<T> = Readonly<{ name: string; value: T }> | FailedRead;
+
+/** A read that failed: what it is called, and the first line of why. */
+export type FailedRead = Readonly<{ name: string; error: string }>;
 
 /** The part of the host file the board reads: the primary project's name, when it names one. */
 export type HostFilePrimary = { primary?: string };
