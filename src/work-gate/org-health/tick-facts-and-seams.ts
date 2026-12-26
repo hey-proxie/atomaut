@@ -13,6 +13,7 @@ import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { readLatestMerge, primaryStandingSince, readTeamAccess } from "../../org-health/sweep-readings.ts";
 import type { DecideInput } from "../tick/tick-decisions-and-flags/decide-orders.types.ts";
+import { factOf, readOrNull } from "../../lib/unreadable.ts";
 import type { SweepFact } from "../../org-health/sweep-readings.types.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
@@ -128,8 +129,9 @@ function ordersOf(seams: OrdersSeams) {
   const { readings, stale, waits, openRowsRead, claimedComments = null, prsRead, keyedPrsRead, now } = seams;
   const { held: heldOnSatisfied, rest } = splitHeldOnSatisfied(stale);
   const cap = { limit: MAX_ROW_ORDERS_PER_TICK };
+  const claimed = claimedScopesOf({ openRows: openRowsRead, claimedComments: readOrNull(claimedComments), holderOf: sessionOf });
   return [...readings, ...staleWaitOrders(rest), ...heldOnSatisfiedOrders(heldOnSatisfied, cap), ...umbrellaEdgeOrders(waits?.umbrella ?? [], cap),
-    ...scopeAddedOrders(scopeAddedReadings({ claimed: claimedScopesOf({ openRows: openRowsRead, claimedComments, holderOf: sessionOf }) }), cap),
+    ...scopeAddedOrders(scopeAddedReadings({ claimed }), cap),
     ...idleHoldOrders(idleHoldIncidents({ prs: prsRead === null ? null : [...prsRead, ...keyedPrsRead], facts: waits?.facts ?? null, now, repo: repositoryNow() }), cap)];
 }
 
@@ -160,7 +162,7 @@ function factsOfTick(inputs: TickFactsInput) {
  * The facts a last-merge read becomes: a bare time (what a caller that names no repository hands back) or `{ at, repo }`.
  * @param read the last-merge read: a bare time, `{ at, repo }`, or `null`
  */
-const lastMerge = (read: LastMergeRead): LastMergeFact => (read !== null && typeof read === "object" ? { lastMergedAt: read.at, lastMergedIn: read.repo } : { lastMergedAt: read, lastMergedIn: null });
+const lastMerge = (read: LastMergeRead): LastMergeFact => (read !== null && typeof read === "object" ? { lastMergedAt: read.at, lastMergedIn: read.repo } : { lastMergedAt: read });
 
 /**
  * The landed facts: what could land (#2996), the red PRs, the review-gated ones, the overdue rows, the claim refusals, the
@@ -173,8 +175,8 @@ function landedFactsOf(seams: LandedFactsSeams) {
   return {
     work: prsRead === null || readyRead === null ? null : workThatCouldLand(decideArgs, { holdStands, stale }),
     redPrs: prsRead === null ? null : redPrFacts(withoutHeld(prs, held), decided, { holdStands }),
-    reviewGated: prsRead === null ? null : reviewGatedFacts(withoutHeld(prs, held), decided, seams.required),
-    overdue: overdueFacts({ prsRead, openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, required: seams.required, now: seams.now, holders: holdersForClock({ openRowsRead: seams.openRowsRead, claimFacts: seams.claimFacts, now: seams.now, readHolderAgents: seams.readHolderAgents }) }),
+    reviewGated: prsRead === null ? { unreadable: "the open pull requests" } : reviewGatedFacts(withoutHeld(prs, held), decided, seams.required),
+    overdue: overdueFacts({ prsRead, openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, required: seams.required, now: seams.now, holders: holdersForClock({ openRowsRead: seams.openRowsRead, claimFacts: seams.claimFacts === null ? { moves: null } : seams.claimFacts, now: seams.now, readHolderAgents: seams.readHolderAgents }) }),
     refusals: seams.claimRefusals ?? null,
     drift: seams.primaryDrift ?? null,
     primarySince: primaryStandingSince(seams.primaryDrift ?? null, { root: REPO_CHECKOUT }),
@@ -190,13 +192,13 @@ function landedFactsOf(seams: LandedFactsSeams) {
 function rowsFactsOf(seams: RowsFactsSeams) {
   const { prsRead, keyedPrsRead, readyRead, openRowsRead, pools, waits, now, readCaptures, readLabJobs, shelved, milestoneClock } = seams;
   return {
-    fleet: readCaptures(now), waiting: fleetWaitingFacts(openRowsRead, readLabJobs()),
-    waits,
+    fleet: readCaptures(now), waiting: fleetWaitingFacts(openRowsRead, readLabJobs()) ?? undefined,
+    waits: factOf(waits, "the waits"),
     ...(openRowsRead !== undefined && { stateRows: openRowsRead }),
     ...(openRowsRead !== undefined && { idle: idleFact({ openRowsRead, prsRead, readyRead, shelved, now }) }),
-    ...(openRowsRead !== undefined && { shelvedCircle: shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }) }),
-    ...(milestoneClock !== undefined && { milestoneClock }),
-    ...(pools !== undefined && { pools: pools.length > 0 ? pools : null }),
+    ...(openRowsRead !== undefined && { shelvedCircle: factOf(shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }), "the rows, the pull requests or the shelving list") }),
+    ...(milestoneClock !== undefined && { milestoneClock: factOf(milestoneClock, "the open rows") }),
+    ...(pools !== undefined && { pools: pools.length > 0 ? pools : { unreadable: "the API budgets" } }),
   };
 }
 
@@ -232,7 +234,7 @@ function gateFactsOf(seams: GateFactsSeams) {
     ...factOrNothing("sweeps", seams.readSweeps()),
     ...factOrNothing("tickHealth", seams.readTickHealth()),
     ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }),
-    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments ?? undefined, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
+    ...(seams.openRowsRead !== undefined && boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: Array.isArray(seams.claimedComments) ? seams.claimedComments : undefined, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth)),
   };
 }
 
@@ -276,7 +278,7 @@ function withoutHeld(prs: any[], held: HeldOrder[] | undefined) {
 const toolAgreementFact = (read: ReturnType<typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement>): ToolAgreementFact => (read === undefined ? {} : { toolAgreement: read });
 
 /**
- * THE FACT, OR NOTHING: `undefined` is a caller that does not ask (silent, the key left out), and `null` a refused read, which the signal says is unknown.
+ * THE FACT, OR NOTHING: `undefined` is a caller that does not ask (silent, the key left out); a refused read is a fact too, `{ unreadable }`, which the signal says is unknown.
  * @param key the fact's key
  * @param read the read's value, `undefined` when the caller does not ask
  */

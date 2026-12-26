@@ -26,6 +26,7 @@ import { pacedUnread } from "../../work-gate/pacing.ts";
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FactsOverrides, FiledIncident, MemoryIoOptions, SampledLanes, WakesHeldSetup, WakesHeldTick } from "./machinery-canary.types.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-10-11T12:00:00Z");
@@ -38,8 +39,8 @@ const run = () => "";
  * @param over the facts set over the defaults, with `refusalsAt` the times (ms) of the claim refusals
  */
 const facts = (over: FactsOverrides = {}): CanaryFacts => ({
-  claimRefusals: (over.refusalsAt ?? []).map((at) => ({ at, reason: "B4: the row's Region is held by another claim" })),
-  unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any, ...over,
+  ...QUIET_CANARY_FACTS, claimRefusals: (over.refusalsAt ?? []).map((at) => ({ at, reason: "B4: the row's Region is held by another claim" })),
+  releaseRuns: { runs: [] } as any, ...over,
 });
 
 /**

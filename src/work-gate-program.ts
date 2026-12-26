@@ -3,6 +3,7 @@
  * It costs two `gh` calls, `gh pr list` with comments and files for the reviewers and one `gh issue list --label ready` with bodies for the engineers, so it can run every two minutes inside the rate limit.
  * The tick must stay a script and never a model turn: a model is woken only with the answer already in its prompt.
  */
+import { factOf } from "./lib/unreadable.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -370,7 +371,8 @@ function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
 
 function orgHealthOrdersOf(tick: ReturnType<typeof readGateTick>, sides: ReturnType<typeof holderSidesOf>) {
   const { prs, otherScopes, readyRows, openRowsRead, allOpen, claimedComments, decideArgs, decided, incident, pools } = tick;
-  return endGateSpan("orgHealth", orgHealthSkipped(tick.pacing, { primaryRead: tick.primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
+  const commentsRead = factOf(claimedCommentsForClock(allOpen, claimedComments), "the claimed rows' comments");
+  return endGateSpan("orgHealth", orgHealthSkipped(tick.pacing, { primaryRead: tick.primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: commentsRead, decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
     raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repositoryNow() }); },
     readClassRepeat: () => readClassRepeat(defaultRun, repositoryNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
     orgHealthClockOf(sides, tick)));

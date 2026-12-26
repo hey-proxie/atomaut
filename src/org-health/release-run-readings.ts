@@ -24,16 +24,14 @@ const RELEASE_PUBLISH_JOB = "release / publish";
  */
 const isVerdict = (r: ReleaseRun): boolean => r.conclusion === "failure" || (r.conclusion === "success" && (r.event === "push" || (r.event === "workflow_dispatch" && r.published === true)));
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the failed run's jobs from GitHub: `null` is a refused read and the key is left out while the verdict is not a failure (see ReleaseRuns.jobs)
-export function failedJobsText(jobs: FailedJob[] | null | undefined): string {
+export function failedJobsText(jobs: FailedJob[] | undefined): string {
   if (!jobs) return "the failing job could not be read (read the run)";
   if (jobs.length === 0) return "no job of it reports failure (read the run)";
   const named = jobs.slice(0, MAX_NAMED).map(({ name, steps }) => `job \`${name}\`${steps.length > 0 ? ` (step ${steps.map((s) => `"${s}"`).join(", ")})` : ""}`);
   return `${named.join("; ")}${jobs.length > MAX_NAMED ? `; and ${jobs.length - MAX_NAMED} more` : ""}`;
 }
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the changesets pending on main from GitHub: `null` is a refused read and the key is left out while the verdict is not a failure (see ReleaseRuns.pending)
-export function pendingText(pending: string[] | null | undefined): string {
+export function pendingText(pending: string[] | undefined): string {
   if (!pending) return "the pending changesets could not be read";
   if (pending.length === 0) return "no changeset is pending in .changeset/";
   return `${pending.length} changeset(s) pending in .changeset/: ${pending.slice(0, MAX_NAMED).join(", ")}${pending.length > MAX_NAMED ? ", ..." : ""}`;
@@ -90,8 +88,8 @@ export function readReleaseRuns(run: RunCommand, repository: string): ReleaseRun
   if (verdict?.conclusion !== "failure") return { runs };
   const jobs = releaseJobsOf({ run, repo: repository, id: verdict.id, shape: "failed" });
   const files = tryJson(() => rows().changesetNamesOf({ repo: repository, run }));
-  return { runs, jobs: Array.isArray(jobs) ? jobs : null,
-    pending: Array.isArray(files) ? files.filter((name) => name.endsWith(".md") && name !== "README.md") : null };
+  return { runs, jobs: Array.isArray(jobs) ? jobs : undefined,
+    pending: Array.isArray(files) ? files.filter((name) => name.endsWith(".md") && name !== "README.md") : undefined };
 }
 
 /**

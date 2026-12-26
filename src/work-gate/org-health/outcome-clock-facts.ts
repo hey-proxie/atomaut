@@ -1,6 +1,7 @@
 /**
  * The outcome clock's facts: the claimed rows and open pull requests that have not moved, each named by the shape it is in and by whom it is held.
  */
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { labelsOf, sessionOf } from "../vocabulary.ts";
 import { openBlockers } from "../causes/rows-amended.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
@@ -35,7 +36,7 @@ export function overdueFacts({ prsRead, openRowsRead, claimedComments, required,
   const prs = stalledPrFacts(prsRead, required, { now });
   if (claimedComments === undefined) return { items: prs, unread: [] };
   if (openRowsRead === null) return { items: prs, unread: ["the open rows"] };
-  if (claimedComments === null) return { items: prs, unread: ["the claimed rows' comments"] };
+  if (isUnreadable(claimedComments)) return { items: prs, unread: ["the claimed rows' comments"] };
   const rows = claimedRowReadings(openRowsRead, claimedComments, holders);
   const unread = holders !== undefined && holders.moves === null && rows.items.length > 0 ? ["the claim-stall tick's reading of the claimed rows"] : [];
   return { items: [...prs, ...rows.items], unread: rows.unknown.length > 0 ? [...unread, "the herdr listing"] : unread };
@@ -172,7 +173,7 @@ export function stalledPrFacts(prs: any[], required: string[] | null, { now }: S
  */
 export function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: HoldersForClockInput): Holders | undefined {
   if (claimFacts === undefined) return undefined;
-  const moves = claimFacts?.moves ?? null;
+  const { moves } = claimFacts;
   return { moves, now, agents: openRowsRead !== null && needsHolderAgents(openRowsRead, moves, now) ? readHolderAgents() : null };
 }
 

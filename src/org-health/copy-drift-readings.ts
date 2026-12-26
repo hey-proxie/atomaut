@@ -35,7 +35,7 @@ function unreadCopiesReading(unread: JudgedCopy[]): Reading {
 function driftedCopiesReading(drifted: JudgedCopy[]): Reading {
   const named = drifted.slice(0, MAX_NAMED).map(({ pair, why }) => `${pair.copy} against ${pair.original}: ${why}`);
   const more = drifted.length > MAX_NAMED ? `, and ${drifted.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.COPIES, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.COPIES, status: "tripped",
     discriminator: `${SIGNALS.COPIES}@${drifted.map(({ pair }) => pair.copy).toSorted(compareCodeUnits).join(",")}`,
     detail: `${drifted.length} declared cop${drifted.length === 1 ? "y" : "ies"} drifted from the original: ${named.join("; ")}${more}` };
 }

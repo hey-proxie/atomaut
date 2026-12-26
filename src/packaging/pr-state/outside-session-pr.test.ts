@@ -25,6 +25,7 @@ import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../../r
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import type { OutsideSessionPrSwitch, Order, PullRequestFixture } from "./outside-session-pr.types.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const NOW = Date.parse("2026-10-17T09:00:00Z");
 const HEAD = "ab698778cafe0000";
@@ -150,7 +151,7 @@ test("SIGNAL: the reader names a classed pull request only with the flag on, and
  * The facts a machinery read takes, with only the classed-OUTSIDE pull requests varying.
  * @param outside the numbers of the pull requests classed OUTSIDE, or null when the pull requests are unread
  */
-const facts = (outside: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: outside });
+const facts = (outside: number[] | null) => ({ ...QUIET_CANARY_FACTS, sessionPrOutside: outside });
 
 test("CLOCK: the signal counts a pull request classed OUTSIDE at 10 minutes and not at 9", () => {
   assert.equal(SESSION_PR_OUTSIDE_MINUTES, 10);
@@ -196,8 +197,8 @@ test("CLOCK: a pull request classed OUTSIDE by a declared-login or a fork is nev
   const prs = [prOf(1648, { ...DECLARED_AUTHOR }), prOf(1649, { ...FORK_AUTHOR })];
   assert.deepEqual(sessionPrOutsideNow({ on: true, prs, declared: IDENTITIES }), []);
   const T0 = Date.parse("2026-10-17T09:00:00Z");
-  const seen = machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: [] }, since: T0 - 60_000, now: T0, memo: {} });
-  const later = machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: [] }, since: T0, now: T0 + 60 * 60_000, memo: seen.memo });
+  const seen = machineryValues({ facts: { ...QUIET_CANARY_FACTS, sessionPrOutside: [] }, since: T0 - 60_000, now: T0, memo: {} });
+  const later = machineryValues({ facts: { ...QUIET_CANARY_FACTS, sessionPrOutside: [] }, since: T0, now: T0 + 60 * 60_000, memo: seen.memo });
   assert.equal(later.values[MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE], 0, "an empty list counts nothing, however long");
 });
 

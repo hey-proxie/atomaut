@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { OverdueCandidate } from "../../org-health/overdue-readings.types.ts";
 
 /**
@@ -10,8 +11,7 @@ export type Holders = { moves: Map<number, ClaimMoves> | null, agents: { label: 
 export type ClaimMoves = import("../claim-stall-tick.ts").ClaimMoves;
 
 /** The inputs of `overdueFacts`: the pull requests, open rows, claimed rows' comments, the required checks, the clock and the holders. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- gh refuses the claimed rows comments as null (readClaimedRowComments, work-gate/reads.ts:300-306), and undefined is a caller that does not ask (the org-health.ts:98 contract)
-export type OverdueFactsInput = { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; required: string[] | null; now: number; holders?: Holders; };
+export type OverdueFactsInput = { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | Unreadable; required: string[] | null; now: number; holders?: Holders; };
 
 /** The outcome clock's candidates, with the reads it could not make named. */
 export type OverdueFacts = { items: OverdueCandidate[] | null; unread: string[]; };
@@ -30,8 +30,7 @@ export type StalledPrClock = { now: number; };
 
 /** The inputs of `holdersForClock`: the open rows, the claim facts, the clock and the herdr listing reader. */
 export type HoldersForClockInput = {
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- null is claim-stall-tick saying none were evaluated (onFacts(null), work-gate/claim-stall-tick.ts:70 and :161), and undefined is a tick that never reported facts (work-gate/tick.ts:89; the outcome-clock test passes undefined as not asked)
-  openRowsRead: any[] | null; claimFacts: import("../claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined; now: number;
+  openRowsRead: any[] | null; claimFacts: Pick<Holders, "moves"> | undefined; now: number;
   readHolderAgents: typeof import("../../agents/herdr-agents.ts").readAgents;
 };
 

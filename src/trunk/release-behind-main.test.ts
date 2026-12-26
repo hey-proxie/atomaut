@@ -320,7 +320,7 @@ test("the signal is in the readings only when the fact is given, and its order n
 test("the tick says an unread repository on stderr and offers nothing; a level one is silent", () => {
   const said: string[] = [];
   const io = { log: (line: string) => { said.push(line); }, readAutoOff: () => undefined as never };
-  assert.deepEqual(orgHealthTick({ ...QUIET, releaseBehind: null } as never, io), []);
+  assert.deepEqual(orgHealthTick({ ...QUIET, releaseBehind: { unreadable: "refused" } } as never, io), []);
   assert.match(said.join(""), /org-health: release-behind-main UNKNOWN -- the dora repositories could not be listed/);
   const silent: string[] = [];
   const silentTick = orgHealthTick({ ...QUIET, now: at("2026-10-08T11:00:00Z"), releaseBehind: [factOf(replayWorld())] } as never, { ...io, log: (line: string) => { silent.push(line); } });
