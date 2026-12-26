@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from "node:path";
 import { test } from "node:test";
 import type { CommandResult, Fetch, HomeBody, ProviderOf, RealEvents, RecordedRequest, ReplyStub, ThrowingExposure } from "./event-tunnel.types.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { withoutKeys } from "./lib/values/without-keys.ts";
 
 /**
  * The host declaration the live reading opens, from `ATOMAUT_HOST`. It is unset in the tool's own CI, which skips only that reading: the other tests always run.

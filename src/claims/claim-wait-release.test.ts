@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claim-stall.ts";
 import type { ReleaseOf } from "./claim-wait-release.types.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-09T21:00:00Z");

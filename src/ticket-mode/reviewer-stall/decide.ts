@@ -6,7 +6,7 @@
  * {@link MAX_CONTINUES} times a head, {@link CONTINUE_SPACING_MS} apart; stalled after those, it is replaced; a replacement that stalls is reported and left. A continue does not start the stall's own clock over.
  * A look `limited` by a usage limit (HEY-397) is replaced at once, with no continue: nothing a continue says brings the limit back.
  */
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import type { StallRecord } from "./record.types.ts";
 import type { Decision, Seen } from "./decide.types.ts";

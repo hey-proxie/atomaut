@@ -6,7 +6,7 @@
  */
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import type { AskedAfter, QueueLook, QueueWatch, Told } from "./queue-removal.types.ts";

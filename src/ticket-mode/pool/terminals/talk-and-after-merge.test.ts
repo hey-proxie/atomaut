@@ -24,7 +24,7 @@ import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
 import { enqueue, talkRound, type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { endWith, draftOfNbf1, doneTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { endedOn, BATCH_PLANNER, agentIs, approvedPr, ticket, BATCH, put, setup, completing, MERGED_PR, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { PostedComment } from "../fixtures/run-setup-fixture.types.ts";

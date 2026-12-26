@@ -8,7 +8,7 @@ import type { BaseOptions, RunFields } from "./stack-wait.types.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { noteOf } from "../../../ui/src/runs/runs-model.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const REPO = "agent-org";
 const BASE_URL = "https://github.com/a11ign/agent-org/pull/1982";

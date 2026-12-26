@@ -4,7 +4,7 @@ import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

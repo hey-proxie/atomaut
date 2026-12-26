@@ -1,7 +1,7 @@
 // @ts-check
 import type { FedTrouble } from "../wait-on/index.types.ts";
 import { replace, type PullRequest, type Queue } from "./queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /** Add the pull requests a running run opened (A11-358, `Entry.opened`) to those it has: an address it has already is kept as it is, and nothing is written when there is nothing new. PURE.
  * @param queue the queue to change

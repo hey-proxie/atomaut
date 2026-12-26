@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { aggregate, renderAggregate } from "../aggregate.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { costOf, PRICES } from "../store.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ModeledPriceRow, PrefixedPriceRow } from "./codex-price.types.ts";
 
 /**

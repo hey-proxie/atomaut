@@ -2,7 +2,7 @@
 import { pullLabel } from "./pull-label.ts";
 import { isParked, isWatched } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { StaleBlock, ViewStandoff, StandoffLook } from "./stale-block.types.ts";
 
 

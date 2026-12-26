@@ -25,7 +25,7 @@ import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { ToolPin } from "../queue/queue-pins.types.ts";

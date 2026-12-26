@@ -13,7 +13,7 @@ import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanS
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue-after-merge.ts";
 import { talk } from "./talk.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { choice, queuedA, ticket } from "./queue-fixture.ts";
 
 const FIRST_STEP_PR = "https://github.com/a11ign/agent-org/pull/1811";

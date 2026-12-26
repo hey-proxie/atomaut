@@ -23,7 +23,7 @@ import { parseTicketSettings } from "../../settings/settings.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import type { PlannedOptions, TicketTextUpdate, Tracking } from "./pool-after-merge-move.types.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";

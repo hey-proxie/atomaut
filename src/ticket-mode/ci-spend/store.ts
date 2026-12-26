@@ -1,6 +1,6 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { notInTotal } from "./total.ts";
 import type { CiTotal } from "./total.types.ts";
 import type { AdvisoryFlag, BudgetStepRecord, RecordedRead, TicketCi } from "./store.types.ts";

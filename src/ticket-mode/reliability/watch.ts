@@ -1,7 +1,7 @@
 // @ts-check
 import { doesBreach } from "./figures.ts";
 import type { FigureSpec } from "./figures.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Reading, Watch, Facts } from "./watch.types.ts";
 
 /**

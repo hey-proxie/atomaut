@@ -1,7 +1,7 @@
 // @ts-check
 /** The board thread is the queue's one writer: the request thread forwards each write here whole. */
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
 import { healthFigures } from "./instance-health/health-figures.ts";
 import type { HealthView } from "./health-route.types.ts";
