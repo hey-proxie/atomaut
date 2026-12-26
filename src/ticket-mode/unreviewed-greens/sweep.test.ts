@@ -20,7 +20,7 @@ import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
 import type { BoardOver } from "./sweep.types.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "a".repeat(40);

@@ -11,7 +11,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
-import { programStandIns } from "./program-stand-ins.test.support.ts";
+import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 

@@ -16,7 +16,7 @@ import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
-import { programStandIns } from "./program-stand-ins.test.support.ts";
+import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 
 const LIST = ["--session", "tickets", "workspace", "list"];
 const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w1:p1"];

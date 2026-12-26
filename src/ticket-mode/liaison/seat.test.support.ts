@@ -6,7 +6,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { keepLiaisonSeat, LIAISON_CONTEXT, liaisonSeatSettled, LIAISON_FOLDER } from "./seat.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { LastTurn } from "./index.types.ts";
 import type { SeatFixture } from "./seat.test.support.types.ts";
 import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";

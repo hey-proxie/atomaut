@@ -14,7 +14,7 @@ import { emptyQueue } from "./queue-store/queue.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
-import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "./pool/fixtures/program-stand-ins.test.support.ts";
 import type { AsyncWork, ErrorAnswer } from "./secret-route.types.ts";
 import type { ListeningPort } from "./ui-server.types.ts";
 import type { AnswerGiven, AnswerRefusal, AnswerWritten, LazyPool, OwnEntry } from "./server-answer.types.ts";

@@ -61,7 +61,7 @@ const EXEMPT: Record<string, ExemptEntry> = {
   "src/install/doctor/fake-machine-fixture.ts": { lines: 1, why: "test data: the doctor tests' fake pnpm reading names the `npm exec` runner the real reading can name; no operator reads it as a remedy" },
   "src/install/onboard/onboard-doctor-fixture.ts": { lines: 1, why: "test data: the onboard tests' fake pnpm reading names the `npm exec` runner the real reading can name; no operator reads it as a remedy" },
   "src/ticket-mode/dependency-updates/sweep/board-fixture.ts": { lines: 1, why: "test data: the log of a failed CI job as GitHub gives it, which the sweep reads and never runs" },
-  "src/ticket-mode/pool/plan-and-ci-fixture.test.support.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the pool reads and never runs" },
+  "src/ticket-mode/pool/fixtures/plan-and-ci-fixture.test.support.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the pool reads and never runs" },
   "src/ticket-mode/pool-merge-queue/merge-queue-fixture.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the watch reads and never runs" },
   "src/install/doctor/rows/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary-program.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },

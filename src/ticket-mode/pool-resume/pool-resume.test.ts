@@ -25,7 +25,7 @@ import { logOf } from "../queue/run-log.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, writeTranscript, stopOnIdleWatchRead, liveRuns, movableReads } from "./pool-resume-fixture.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
 
 const entry = (working?: Entry["working"]) => ({ ...poolFixture().entry("NBF-1"), ...(working === undefined ? {} : { working }) }) as Entry;

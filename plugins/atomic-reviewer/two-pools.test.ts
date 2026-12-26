@@ -23,7 +23,7 @@ import { atomicReviewerPort as portOver } from "./port.ts";
 import type { LogAct } from "./index.types.ts";
 import type { ClockTime, GithubOptions, GithubStatus, LaggingPoolOptions, RefusedPoolOptions, RestoreLog, TwoPoolsPortOptions } from "./two-pools.types.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import { programStandIns } from "../../src/ticket-mode/pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const HEAD = "h1";

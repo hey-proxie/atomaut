@@ -13,7 +13,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { SignalsFile, ErrorBody, KeyBody, TitleInput, NoteInput } from "./create-refused.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");

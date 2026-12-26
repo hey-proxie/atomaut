@@ -21,7 +21,7 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
 import type { CheckResult, CheckRunStub, Clock, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";

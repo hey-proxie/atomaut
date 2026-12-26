@@ -15,7 +15,7 @@ import { runTemporaryName } from "../test-host/session-temporary.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "./pool/fixtures/program-stand-ins.test.support.ts";
 import { isClosedOrGone } from "./pool-start/pool-drain.ts";
 import { didAnswerStartDialog } from "./pool-start/pool-start.ts";
 import assert from "node:assert/strict";

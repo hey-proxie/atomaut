@@ -4,8 +4,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
-import type { Repository } from "../pool/git-stand-in.test.support.types.ts";
+import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
+import type { Repository } from "../pool/fixtures/git-stand-in.test.support.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { logged, nextStepQueue, REPOSITORY, URL, until } from "../fixtures/pool-base-merge-fixture.ts";

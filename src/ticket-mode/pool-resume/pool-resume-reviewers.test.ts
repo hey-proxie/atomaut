@@ -16,7 +16,7 @@ import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
 import type { PassStep, Restore } from "./pool-resume-reviewers.types.ts";
 import assert from "node:assert/strict";

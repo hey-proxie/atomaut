@@ -6,7 +6,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { AnswerNotDelivered } from "./pool.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
-import { answerFixture } from "./pool-answer-fixture.ts";
+import { answerFixture } from "./fixtures/pool-answer-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { AnswerEvent, RefusalCase } from "./pool-answer.types.ts";

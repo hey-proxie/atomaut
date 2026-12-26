@@ -13,7 +13,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReplyFields } from "./pool-checks-rerun.types.ts";
-import { captureStderr } from "../pool/run-setup-fixture.test.support.ts";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import assert from "node:assert/strict";
 

@@ -11,7 +11,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { batchDirectory, herdrName, ticketDirectory } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
 import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
-import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
