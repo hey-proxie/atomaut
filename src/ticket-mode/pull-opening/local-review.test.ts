@@ -88,11 +88,11 @@ function recordedIn(ticketDirectory: string) {
 }
 
 /** A worktree's `git`, at `head`, with `status` its uncommitted tracked changes, `diff` its diff against the base and `fetch` the error a fetch fails with (none: it succeeds), and the calls it was asked. */
-function fakeGit({ head = HEAD, status = "", diff = DIFF, fetch = null }: FakeGitOptions = {}) {
+function fakeGit({ head = HEAD, status = "", diff = DIFF, fetch }: FakeGitOptions = {}) {
   const asked: string[][] = [];
   const git: GitAsync = async (commandArguments: string[]): Promise<string> => {
     asked.push(commandArguments);
-    if (commandArguments[0] === "fetch") { if (fetch !== null) throw fetch; return ""; }
+    if (commandArguments[0] === "fetch") { if (fetch !== undefined) throw fetch; return ""; }
     if (commandArguments[0] === "symbolic-ref") return "origin/main\n";
     if (commandArguments.includes("--show-toplevel")) return `${TREE}\n`;
     if (commandArguments[0] === "rev-parse") return `${head}\n`;

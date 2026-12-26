@@ -35,7 +35,7 @@ function boardOf(over: RunOverride = () => ({})) {
   const ticket = fakeTicket("A11-1", { description: DESCRIPTION });
   const tracker = createFakeTracker([ticket]);
   const queuePath = join(directory, "queue.json");
-  const queued = enqueue(emptyQueue(1), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+  const queued = enqueue(emptyQueue(1), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   saveQueue(queuePath, { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...over(ticket) })) });
   const pool = { tick: async () => {}, reviewNewHeads: noop, stopWriterRun: noop, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},
     refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, respond: async () => {} };

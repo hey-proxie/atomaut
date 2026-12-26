@@ -29,14 +29,14 @@ const delay = (ms: number): string => (ms < 1000 ? `${Math.round(ms)} ms` : `${(
 
 /**
  * The flags the figures and the watchdog's record call for, in the order the header shows them. Nothing is flagged when a figure is not there. PURE.
- * @param figures the health figures the board read, or null or undefined when none is there
- * @param watchdog the watchdog's record: its restarts in the last day, its last restart, and why it cannot be read, if it cannot
+ * @param figures the health figures the board read, or null when none is there
+ * @param watchdog the watchdog's record: its restarts in the last day, its last restart, and why it cannot be read, if it cannot; null when there is none
  */
-export function healthFlags(figures: HealthFigures | null | undefined, watchdog: Pick<WatchdogView, "restartsLastDay" | "last" | "unreadable"> | null | undefined): readonly HealthFlag[] {
+export function healthFlags(figures: HealthFigures | null, watchdog: Pick<WatchdogView, "restartsLastDay" | "last" | "unreadable"> | null): readonly HealthFlag[] {
   const flags: HealthFlag[] = [];
-  if (figures !== null && figures !== undefined) flags.push(...figureFlags(figures));
-  if (watchdog?.unreadable !== undefined) flags.push({ figure: "watchdog", text: `The watchdog's record cannot be read (${watchdog.unreadable}), so its restarts are not counted` });
-  if (watchdog !== null && watchdog !== undefined && watchdog.restartsLastDay > 0) {
+  if (figures !== null) flags.push(...figureFlags(figures));
+  if (watchdog !== null && watchdog.unreadable !== undefined) flags.push({ figure: "watchdog", text: `The watchdog's record cannot be read (${watchdog.unreadable}), so its restarts are not counted` });
+  if (watchdog !== null && watchdog.restartsLastDay > 0) {
     const last = watchdog.last === null ? "" : `; the last was for ${watchdog.last.reason}: ${watchdog.last.detail}`;
     flags.push({ figure: "watchdog", text: `The watchdog restarted the board ${watchdog.restartsLastDay} time${watchdog.restartsLastDay === 1 ? "" : "s"} in the last day${last}` });
   }

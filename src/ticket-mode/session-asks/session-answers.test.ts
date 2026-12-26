@@ -34,7 +34,7 @@ async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
 
 /** A queue holding the runs `keys` name, each with `note` as its working note. */
 function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queue {
-  const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+  const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...(note === undefined ? {} : { working: note }) })) };
 }
 

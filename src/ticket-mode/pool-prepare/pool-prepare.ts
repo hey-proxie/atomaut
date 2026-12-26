@@ -462,14 +462,14 @@ async function writeBatchBrief({ context, members, tickets, dir: directory, plan
  * @param deny.model The model the run starts with.
  * @param deny.writer The tracker writer, when the run may write to it.
  */
-export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny, readDirs, model, writer = null }: BoardRunFilesGiven): void {
+export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny, readDirs, model, writer }: BoardRunFilesGiven): void {
   const { hook, settings } = context;
   writeFileSync(join(place.dir, DENY_FILE), `${JSON.stringify(deny)}\n`);
   writeFileSync(join(place.dir, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
   writeFileSync(join(place.dir, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
   mkdirSync(join(place.folder, ".claude"), { recursive: true });
   writeFileSync(join(place.folder, SETTINGS_FILE),
-    `${JSON.stringify(workerSettings({ model, ticketDir: place.dir, readDirs, hook, plugins: settings.plugins, writer }), null, 2)}\n`);
+    `${JSON.stringify(workerSettings({ model, ticketDir: place.dir, readDirs, hook, plugins: settings.plugins, writer: writer ?? null }), null, 2)}\n`);
 }
 
 /**

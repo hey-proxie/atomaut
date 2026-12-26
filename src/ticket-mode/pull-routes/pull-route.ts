@@ -277,7 +277,7 @@ async function readRecord(dependencies: PullRouteDependencies, query: URLSearchP
   const record = await codeHost.readPullRecord(named.pull.url);
   if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
   const reviewGate = await reviewGateOf(codeHost, record);
-  return [200, { ...record, uncheckedSince: oldEnough(record.uncheckedSince, dependencies.now()), ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(dependencies.stateDir, record), ...waitsForRunnerAt(dependencies, record), ...(await failuresAsked(codeHost, record, query.get("failures"))), ...(await queueRunAsked(codeHost, record, query)) }];
+  return [200, { ...record, uncheckedSince: oldEnough(record.uncheckedSince ?? null, dependencies.now()), ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(dependencies.stateDir, record), ...waitsForRunnerAt(dependencies, record), ...(await failuresAsked(codeHost, record, query.get("failures"))), ...(await queueRunAsked(codeHost, record, query)) }];
 }
 
 /** The `waitsForRunner` field of the answer for `record` (HEY-394): what its runs in `stateDir` wait for from GitHub at its head, or nothing. `codeHost` and `now` are the board's. */

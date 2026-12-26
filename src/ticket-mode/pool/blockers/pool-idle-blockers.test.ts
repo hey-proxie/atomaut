@@ -45,7 +45,7 @@ function world(pulls: Readonly<Record<number, PullBody>>) {
   const { read, claims, complete, stateTypes } = tracker;
   const sweep = idleBlockerSweep({
     source: { read, claims, complete, stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => { lines.push(line); }, runChoice: () => choice,
-    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1_000, planFirst: null })); assert.deepEqual(options, { plan: false }); },
+    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1_000 })); assert.deepEqual(options, { plan: false }); },
   });
   return { ...made, tracker, pool, sweep, lines, choice };
 }

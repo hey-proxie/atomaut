@@ -30,7 +30,7 @@ export type TrustRecord = { dirs: string[]; at: number };
 export type ExtrasGiven = { root: string; settings: ReturnType<typeof parseTicketSettings>; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; git?: PoolDependencies["git"] };
 
 export type CompletingOptions = {
-  state?: string; pull?: PullState; refuse?: number; keywords?: TicketSource["keywords"]; note?: string | null; without?: "complete";
+  state?: string; pull?: PullState; refuse?: number; keywords?: TicketSource["keywords"]; note?: string; without?: "complete";
   pulls?: Record<string, PullState>; description?: string;
   comments?: PostedComment[];
   refuseComments?: number;

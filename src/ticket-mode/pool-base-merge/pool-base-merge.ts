@@ -206,7 +206,7 @@ export function keptPullRound(queue: Queue, key: string, given: Readonly<KeptRou
  * @param ready the open pull requests with a real conflict
  */
 function roundFeedback(context: PoolContext, ready: readonly OpenPull[]): string {
-  return ready.flatMap(({ url, read }) => [conflictLine(url, read.base), ...baseMergeLines(read.base, context.baseMerges.get(url)?.files)]).join("\n");
+  return ready.flatMap(({ url, read }) => [conflictLine(url, read.base), ...baseMergeLines(read.base, context.baseMerges.get(url)?.files ?? null)]).join("\n");
 }
 
 /**

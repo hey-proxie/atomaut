@@ -143,7 +143,7 @@ test("A11-506: an unknown ticket is a 404, and an unreadable pull request or sta
   const unknown = board();
   assert.deepEqual(await unknown.arm({ ...ARM, key: "A11-404" }), [404, { error: `the tracker has no ticket A11-404: ${NOTHING}` }]);
   assert.deepEqual(unknown.host.calls, [], "the pull request is not read for a ticket that is none");
-  const unread = board({ record: null });
+  const unread = board({ record: "unreadable" });
   assert.deepEqual(await unread.arm(), [503, { error: `could not read a11ign/lab#7 from the code host: ${NOTHING}` }]);
   const noFacts = board();
   noFacts.host.stackMergeFactsOf = async () => null;
@@ -192,7 +192,7 @@ function disarmedBoard({ hold = DISARMED, record = ready({ labels: HELD_LABELS }
 function board({ record = ready(), pull = {} }: ArmBoardOptions = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
-  host.seedPull(REPOSITORY, 7, { head: HEAD, record, ...pull });
+  host.seedPull(REPOSITORY, 7, { head: HEAD, record: record === "unreadable" ? null : record, ...pull });
   const dependencies: PullRouteDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
   const held = async (): Promise<string> => {
     const ticket = await tracker.read("A11-1");

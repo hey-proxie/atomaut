@@ -29,7 +29,7 @@ export type FetchedCheckout = { ref: string; record: CheckoutRecord };
 export type ScriptedRun = { status: number; output: string };
 
 /** What a test changes in the seams of the pass: the declared command (`beforeTick`), the clock (`now`), and the runs the stand-in answers in turn. */
-export type MoverOverrides = Readonly<{ beforeTick?: string | null; now?: number; results?: ScriptedRun[] }>;
+export type MoverOverrides = Readonly<{ beforeTick?: string | "none"; now?: number; results?: ScriptedRun[] }>;
 
 /** The seams a test made, with the commands the stand-in ran and the lines the pass said. */
 export type MoverFixture = { dependencies: MoverDependencies; runs: string[]; said: string[] };

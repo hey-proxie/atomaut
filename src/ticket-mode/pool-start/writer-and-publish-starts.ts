@@ -80,7 +80,7 @@ async function writeWriterFiles(context: PoolContext, { queued, writer, checkRun
   const isBoardFiles = context.source.runFiling !== undefined;
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(context.source, queued.ticket);
   writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles: isBoardFiles, grilled });
-  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: writing });
+  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: writing ?? undefined });
   return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile })] };
 }
 

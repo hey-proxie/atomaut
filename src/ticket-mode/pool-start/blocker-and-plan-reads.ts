@@ -156,8 +156,8 @@ const isBranchToRead = (blocker: Blocker): blocker is BranchedBlocker => blocker
  * @param entry the queued run, when it is known
  * @param key the ticket key of the run
  */
-const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, entry: Entry | undefined, key: string): string | null | undefined =>
-  summaries === undefined ? entry?.ticket.projectSummary : summaries.get(key) ?? null;
+const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, entry: Entry | undefined, key: string): string | null =>
+  summaries === undefined ? entry?.ticket.projectSummary ?? null : summaries.get(key) ?? null;
 
 /**
  * Whether a queued run among `keys` has a blocker whose branch is to be read (`readHeads`). PURE.

@@ -16,12 +16,12 @@ import type { Declaration } from "../ticket-source/ticket-references.types.ts";
  * @param declaration the pull request's declaration, or null for none
  * @param partOf the step its `Part-of:` line names, or null for none
  */
-const partIn = (declaration: Declaration | null, partOf: PlanStep | null | undefined): Part | null =>
+const partIn = (declaration: Declaration | null, partOf: PlanStep | null): Part | null =>
   partOf && declaration?.kind === "partial" && passOf(declaration) === null ? { remains: declaration.remains, partOf } : null;
 
 /** The part of the latest step among `read`, or null when none is a part. PURE. */
 const latestPartOf = (read: readonly ReadDeclaration[]): Part | null =>
-  read.map(({ declaration, partOf }) => partIn(declaration, partOf)).filter((part) => part !== null).toSorted((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
+  read.map(({ declaration, partOf }) => partIn(declaration, partOf ?? null)).filter((part) => part !== null).toSorted((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
 
 /**
  * The merged pull requests of a run, in the order the run lists them. PURE.
@@ -103,7 +103,7 @@ const doesNameLaterStep = (words: string): boolean => {
  */
 export function declare(read: readonly ReadDeclaration[], pullCount: number, merged: ReadonlySet<string> = new Set()): PullDeclared {
   const urls = read.map(({ url }) => url);
-  const notParts = read.filter(({ declaration, partOf }) => partIn(declaration, partOf) === null);
+  const notParts = read.filter(({ declaration, partOf }) => partIn(declaration, partOf ?? null) === null);
   const declarations = notParts.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && doesFinishRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
   if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);

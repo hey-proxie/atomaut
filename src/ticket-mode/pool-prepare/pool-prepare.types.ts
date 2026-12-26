@@ -25,5 +25,5 @@ export type BatchBriefGiven = Readonly<{ context: PoolContext; members: readonly
 
 /** What writing the files of a board run is given: the commands it may run, the directories it may read, its model and its tracker writer. */
 export type BoardRunFilesGiven = Readonly<{
-  deny: readonly DenyRule[]; readDirs: readonly string[]; model: string; writer?: Pick<TrackerWriting, "createTool"> | null;
+  deny: readonly DenyRule[]; readDirs: readonly string[]; model: string; writer?: Pick<TrackerWriting, "createTool">;
 }>;

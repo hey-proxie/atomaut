@@ -28,7 +28,7 @@ const CANNOT_RUN = /\b(?:ENOENT|EACCES|E2BIG|ENOBUFS)\b/;
  * `err` and the error it names as its `cause`, one level down: Node's `fetch` throws `TypeError("fetch failed")` and puts the reason in the cause. PURE.
  * @param error the error to read, with its cause
  */
-export const withCause = (error: unknown): unknown[] => [error, (error as ErrorCause | null | undefined)?.cause];
+export const withCause = (error: unknown): unknown[] => [error, (error as ErrorCause | undefined)?.cause];
 
 /**
  * What a call ends with: null when it answers, else the error it fails with.

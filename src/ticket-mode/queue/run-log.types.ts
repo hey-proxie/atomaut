@@ -56,7 +56,7 @@ export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "li
 export type TalkDroppedStep = "removed" | "failed";
 
 /** When a talk session failed to start, and the first line of why. With no time the failure is not logged. */
-export type TalkFailure = Readonly<{ now?: number; reason?: string | null }>;
+export type TalkFailure = Readonly<{ now?: number; reason?: string }>;
 
 /** A pull request the reviewer approved, and the head it approved. */
 export type ApprovedPull = Readonly<{ url: string; head: string }>;
@@ -99,6 +99,7 @@ export type EventBody =
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>
   | Readonly<{ kind: "auto-answered"; answer: string; confidence: number; sources: readonly string[] }>
   | Readonly<{ kind: "published"; link: string | null }>
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a merged event logged by sweep.ts:202 always has commit and mergedAt, null when the host did not say, while the events logged before those fields existed leave them out, and outcome-file.ts:45 tells the two apart
   | Readonly<{ kind: "merged"; url: string; commit?: string | null; mergedAt?: string | null }>
   | Readonly<{ kind: "base-merge"; url: string; base: string | null; step: BaseMergeStep }>
   | Readonly<{ kind: "cancelled-rerun"; url: string; head: string; checks: readonly string[]; refused?: string; stopped?: true }>

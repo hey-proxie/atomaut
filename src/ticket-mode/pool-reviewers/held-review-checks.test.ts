@@ -64,19 +64,19 @@ async function reviewRefusedUnlessSettled(run: Awaited<ReturnType<typeof world>>
 }
 
 /** The pool over pull request #1 of `REPO`, sent back at {@link FIRST}, whose head is {@link SECOND} with the checks `rollup`, of which `required` names those the branch requires. By default the board's review `hold` is recorded and `labels` names it.
- * `log` is each refusal job's log (null: unreadable), `checksCut` why the check list is cut, `unrequiredRed` the failed checks not required, and `record` overwrites the file of holds. */
+ * `log` is each refusal job's log ("unreadable": it cannot be read), `checksCut` why the check list is cut, `unrequiredRed` the failed checks not required, and `record` overwrites the file of holds. */
 async function world({ rollup = RUNNING, log = HELD_LOG, labels = ["hold:board"], hold = BOARD_HOLD, checksCut, unrequiredRed, record, required = ["gate"] }: World = {}) {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => NOW });
   const host = createFakeCodeHost("worker-bot");
-  if (log !== null) for (const run of [CODE_RUN, META_RUN]) host.checksAndClaims.logs.set(jobOf(run), log);
-  const view = { statusCheckRollup: rollup, requiredChecks: required, ...(labels === null ? {} : { labels }), ...(checksCut === undefined ? {} : { checksCut }) };
+  if (log !== "unreadable") for (const run of [CODE_RUN, META_RUN]) host.checksAndClaims.logs.set(jobOf(run), log);
+  const view = { statusCheckRollup: rollup, requiredChecks: required, ...(labels === "unnamed" ? {} : { labels }), ...(checksCut === undefined ? {} : { checksCut }) };
   const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: SENT_BACK, view, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
   const { stateDir: stateDirectory } = fixture.settings;
-  writeHolds(stateDirectory, hold === null ? {} : { [url]: hold });
+  writeHolds(stateDirectory, hold === "none" ? {} : { [url]: hold });
   if (record !== undefined) writeFileSync(mergeHoldsPath(stateDirectory), record);
   const pull = host.pullAt(url)!;
   const approve = (): void => {
@@ -108,13 +108,13 @@ const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
   ["a person's hold beside the review's", { hold: { ...BOARD_HOLD, person: {} as Hold["person"] } }],
   ["a disarm beside the review's", { hold: { ...BOARD_HOLD, byHand: { who: null, at: "2026-12-25T01:00:00Z" } } }],
   ["a hold with no review record", { hold: { key: "A11-955", since: NOW } }],
-  ["no record", { hold: null }],
+  ["no record", { hold: "none" }],
   ["a record that cannot be read", { record: "{" }],
-  ["a host that names no labels", { labels: null }],
+  ["a host that names no labels", { labels: "unnamed" }],
   ["a cut check list", { checksCut: "the check list could not be read whole: HTTP 502" }],
   ["a log that names another holder too", { rollup: FAILED, log: refusalLog("- #5827 IS HELD by board, hold:chairman, so it must not merge.") }],
   ["a log with another reason", { rollup: FAILED, log: refusalLog(BOARD_REASON, "- GITHUB'S HEAD IS NOT THE BRANCH TIP: recorded b2b2, real tip c3c3.") }],
-  ["a log that cannot be read", { rollup: FAILED, log: null }],
+  ["a log that cannot be read", { rollup: FAILED, log: "unreadable" }],
 ];
 
 test("HEY-404: under an ask's hold the reviewer starts too, and under a person's hold beside it it does not", async () => {
