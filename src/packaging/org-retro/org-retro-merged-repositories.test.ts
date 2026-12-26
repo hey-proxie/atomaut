@@ -11,7 +11,7 @@ import * as journalStats from "../../org-retro/journal-stats-and-verdicts.ts";
 import * as orgRetro from "../../org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";

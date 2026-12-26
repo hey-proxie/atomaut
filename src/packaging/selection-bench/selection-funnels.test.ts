@@ -11,7 +11,7 @@
  *   and reaches no file.
  * - the plugins' deps (`code-host-slot.ts`, `fakes/dependencies.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
  *   hand helpers that refuse by name, and `realPluginDependencies` hands the real ones.
- * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tracker-writing.ts`.
+ * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tickets/tracker-writing.ts`.
  * - the reviewer gate's removal log loaded the `worktree:whose` command, and with it the scope check, to read a stamp: that is `worktree-owner-file.ts`.
  *
  * The graph is the one `check:changed` selects by, so an edge here is an edge there: an import, a re-export, a literal `import()`, or a relative path in a string. Each failure names the chain
@@ -44,8 +44,8 @@ const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-e
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
   ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
-  ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tracker-writing.ts", "src/plugins/built-in.ts"],
-  ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
+  ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
+  ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 const forward: Forward = readForward();

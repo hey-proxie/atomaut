@@ -18,7 +18,7 @@ import type { Pool } from "../../gh/api-pool.ts";
 import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { greenUnheldPrNumbers } from "../../work-gate/causes/pr-checks.ts";
 import { readUnarmed } from "../../work-gate/reads.ts";
 import { greenUnarmedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";

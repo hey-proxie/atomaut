@@ -16,7 +16,7 @@ import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tempora
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
+import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";

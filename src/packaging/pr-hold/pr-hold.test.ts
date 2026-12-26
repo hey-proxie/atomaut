@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { holdDecision } from "../../pulls/pr-hold.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../../pulls/pr-hold-state.ts";
-import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import { DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {

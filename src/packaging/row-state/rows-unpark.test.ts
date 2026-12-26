@@ -10,7 +10,7 @@ import type { WaitFacts } from "../../holds/wait-condition.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { holdRepository } from "../../plugins/fakes/code-host-health.ts";
+import { holdRepository } from "../../plugins/fakes/reports/code-host-health.ts";
 
 afterEach(() => forgetActivation());
 

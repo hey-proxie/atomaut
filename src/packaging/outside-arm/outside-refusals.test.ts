@@ -19,7 +19,7 @@ import { MAX_REFUSAL_SHADOWS_PER_TICK, REFUSALS_JOB, REFUSALS_SHADOW_FILE, refus
 import { ORG_LOGINS } from "../../messaging/sources/readers.ts";
 import { readArmingOf } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { rows } from "../../plugins/rows.ts";
-import { forgetActivation, messagingHost } from "../../plugins/fakes/messaging-world.test.support.ts";
+import { forgetActivation, messagingHost } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import type { VerdictRequest } from "./outside-refusals.types.ts";
 
 const REPO = "owner/project";

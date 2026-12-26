@@ -9,7 +9,7 @@ import { createGhReaders } from "../placeholders.ts";
 import { createReply } from "./reply.ts";
 import { NOW, PLACEHOLDERS_ONLY, REPO, STAMP, scratch } from "./reply-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { fakeRow, fakeRowPull, messagingHost, noGh } from "../../plugins/fakes/messaging-world.test.support.ts";
+import { fakeRow, fakeRowPull, messagingHost, noGh } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 
 afterEach(() => forgetActivation());
 

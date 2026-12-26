@@ -1,6 +1,6 @@
 import type { ChangeRef } from "../contracts/code-host.ts";
 import type { CodeHost, RetargetRequest } from "../contracts/code-host.types.ts";
-import type { Pulls } from "./code-host-fake-state.types.ts";
+import type { Pulls } from "./repository/code-host-fake-state.types.ts";
 export type Retarget = { url: string; base: string };
 
 /** The seat a fake's push access is seeded on: the host's push answer. */

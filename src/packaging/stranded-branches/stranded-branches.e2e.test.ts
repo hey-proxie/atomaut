@@ -8,7 +8,7 @@ import { fetchPushedBranches, aheadCount } from "../../worktree/stranded-branche
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepository, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);

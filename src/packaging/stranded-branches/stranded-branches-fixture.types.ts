@@ -1,4 +1,4 @@
-import type { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import type { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 
 /** The fields a fake pull request takes beyond its number, as `fakePull` reads them. */
 export type FakePullFields = Parameters<typeof fakePull>[2];

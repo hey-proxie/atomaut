@@ -13,7 +13,7 @@ import { stuckRowOf } from "../../wake/merge-queue-wait.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeGhState, PullFixture, RunFixture, RunOptions, TickOrder, WorkflowRuns } from "./work-gate-trunk-red-atomaut.types.ts";
-import { trunkRunsKey } from "../../plugins/fakes/code-host-queue.ts";
+import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
 
 afterEach(() => forgetActivation());
 

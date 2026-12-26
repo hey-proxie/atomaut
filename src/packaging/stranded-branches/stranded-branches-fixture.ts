@@ -9,7 +9,7 @@ import { main as strandedMain } from "../../worktree/stranded-branches.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import type { FieldsByIndex, GitRunner, PushedWorkSpec } from "./stranded-branches-fixture.types.ts";
 
 /** The fake code host in place, with its world: the pull requests the cases seed are what the tool's reads of GitHub answer. */

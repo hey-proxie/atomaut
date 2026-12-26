@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { readFixRow } from "../messaging/sources/readers.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
+import { trunkRunsKey } from "../plugins/fakes/pulls/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "./trunk-red.ts";
 import type { FakeGhState, RunRef, RunSpec, TrunkReadOptions, TrunkSource } from "./trunk-red.types.ts";
 import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";

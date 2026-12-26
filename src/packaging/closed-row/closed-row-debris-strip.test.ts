@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { holdRepository, withRepositoryReads } from "../../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { stripClosedClaims } from "../../work-gate.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";

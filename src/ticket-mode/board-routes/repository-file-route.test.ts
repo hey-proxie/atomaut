@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
+import { repositoryPathKey } from "../../plugins/fakes/repository/code-host-repository-path.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 import { pathOf, refOf, repositoryOf } from "./repository-file-route.ts";
 

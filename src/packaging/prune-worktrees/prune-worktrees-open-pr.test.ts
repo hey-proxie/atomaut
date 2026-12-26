@@ -20,7 +20,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import type { HoldOpenPrOption, OpenPull, OpenPullsReader, PendingWork, Primary, PullListRead, StderrCapture, StderrRestore, WriteHolder } from "./prune-worktrees-open-pr.types.ts";
 

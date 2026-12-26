@@ -13,7 +13,7 @@ import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createReply } from "./replies/reply.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messaging-world.test.support.ts";
+import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 
 const NOW = Date.parse("2026-10-04T14:05:30Z");
 const STAMP = "as of 14:05Z";

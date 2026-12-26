@@ -21,7 +21,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import type { ArmFixture, Blocker, CallRecordingWorld, RowPut, RowSpec, VerdictLike, WorldArrangement } from "./arm-refuses-open-blocker.types.ts";
 
 const { runArmPr, EXIT } = armPr;

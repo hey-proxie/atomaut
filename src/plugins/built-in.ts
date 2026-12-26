@@ -2,7 +2,7 @@
 import type { Concern } from "./concerns.ts";
 import { CONCERNS } from "./concerns.ts";
 import { CODE_HOST_CONTRACT_VERSION, EXPOSURE_CONTRACT_VERSION, MESSAGING_CONTRACT_VERSION, PUBLISHER_CONTRACT_VERSION, REVIEWER_CONTRACT_VERSION, TRACKER_CONTRACT_VERSION } from "./contracts/versions.ts";
-import { FAKE_TRACKER_WRITING } from "./fakes/tracker-writing.ts";
+import { FAKE_TRACKER_WRITING } from "./fakes/tickets/tracker-writing.ts";
 import { NO_TOOLING } from "./manifest.ts";
 import type { Tooling } from "./manifest.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";

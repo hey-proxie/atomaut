@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
+import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { CLOSING_READS_MS, FINISHED_READ_MS, FIRST_READS_PER_SWEEP } from "./watch.ts";
 import { ciViewOf } from "./view.ts";
 import { runsOf } from "./store.ts";

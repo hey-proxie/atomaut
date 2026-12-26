@@ -8,7 +8,7 @@ import { ejectionVerdict } from "../../pulls/pr-armed-state.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import type { EjectionCase } from "./arm-refuses-an-ejected-pr.types.ts";
 
 const REPO = "a11ign/a11ign";

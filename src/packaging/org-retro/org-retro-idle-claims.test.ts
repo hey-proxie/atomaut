@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { buildReport, READINGS_FILE, parseReadings } from "../../org-retro/journal-stats-and-verdicts.ts";
 import { renderReport, recordReading } from "../../org-retro.ts";

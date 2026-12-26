@@ -16,7 +16,7 @@ import { renderReport, retrospectiveTick } from "../org-retro.ts";
 import { afterEach } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../plugins/fakes/reports/code-host-health.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
