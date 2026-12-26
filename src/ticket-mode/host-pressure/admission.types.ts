@@ -20,8 +20,8 @@ export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[]; review
 /** A start, with what it claims; or why it waits, in full for its card and `brief` for a list, and `on` what of the host. */
 export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string; on?: WaitOn }>;
 
-/** What a start needs, and where the figure comes from. */
-export type Need = Readonly<{ memoryBytes: number; tokens: number; source: string }>;
+/** What a start needs, and where the figure comes from; `coresMeasured` when its kind's past runs showed what CPU they used. */
+export type Need = Readonly<{ memoryBytes: number; tokens: number; coresMeasured: boolean; source: string }>;
 
 /** What is free for a start: its memory and CPU tokens. */
 export type Free = Readonly<{ memoryBytes: number; tokens: number }>;
@@ -29,8 +29,8 @@ export type Free = Readonly<{ memoryBytes: number; tokens: number }>;
 /** A host that can be read. */
 export type ReadHost = HostView & Readonly<{ sample: HostSample }>;
 
-/** Where a start stands on the host: what it needs and claims, what is free to it, what it may borrow (null when nothing), and whether it is short work or the idle board's one. */
-export type Standing = Readonly<{ need: Need; claim: Free; free: Free; room: Free | null; short: boolean; idle: boolean }>;
+/** Where a start stands on the host: what it needs and claims, what is free to it, the CPU tokens free before the reserve is taken off, what it may borrow (null when nothing), and whether it is short work or the idle board's one. */
+export type Standing = Readonly<{ need: Need; claim: Free; free: Free; unreservedTokens: number; room: Free | null; short: boolean; idle: boolean }>;
 
 /** What a test sets on a host view; the rest of the view takes its defaults. */
 export type ViewOverrides = { sample?: Sample; peaks?: Peaks; ledger?: HostView["ledger"]; state?: HostView["state"] };

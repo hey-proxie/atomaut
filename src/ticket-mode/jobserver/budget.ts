@@ -5,7 +5,7 @@
  * A CALM HOST GIVES ALL THAT IS FREE BUT A RESERVE, A BUSY ONE A FAIR SHARE, AND ONE UNDER PRESSURE NOTHING. A host that cannot be read (no PSI, as on macOS) holds nothing back: the answer is a local estimate that says so.
  *
  * A RESERVE OF CORES AND MEMORY IS KEPT FOR SHORT WORK (HEY-156): no lease takes it, however greedy, so a review or a planning run is never held for the whole run of a reading that was given every free core. It is kept from leases and
- * long starts, not from the pool (`host-pressure/admission.ts` lets short work use it).
+ * long starts, not from the pool (`host-pressure/admission.ts` lets short work use it, and one long start that needs one core take one of its cores: HEY-431).
  *
  * A CALLER THAT HOLDS NOTHING MAY TAKE ONE JOB WHEN NO CORE IS FREE, as each `make` has one token of its own: a full host slows it. But only while the leases' jobs together are under the cores less the reserve, or under
  * all the cores for a `single` process, which is the short work the reserve is kept for (HEY-339). And cores kept for an ask that has waited long come first, past the few leases of one job that may pass it (HEY-306,
