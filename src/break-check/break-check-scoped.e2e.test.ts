@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every run is of a made-up repository's own small runner; the only scopes ended are the ones these tests start
 /** HEY-439: faults that never end, each stopped by the limit of its own scope */
 import assert from "node:assert/strict";
 import { test } from "node:test";
