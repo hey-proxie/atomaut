@@ -11,8 +11,8 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { groupBy } from "../../lib/group-by.ts";
-import { isRecord } from "../../lib/is-record.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
 import type { ScopeSample } from "./sample.types.ts";
 import type { Peak, Peaks, Expected, PeakKeys, PeakRecord, Tracked, Seen, Look } from "./peaks.types.ts";
 import type { WithJobs, PeakFigure, SampleLook, LookName } from "./peaks.types.ts";

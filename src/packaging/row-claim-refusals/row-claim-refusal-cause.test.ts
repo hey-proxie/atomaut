@@ -8,7 +8,7 @@ import { fetchLabels, recordClaimRefusal } from "../../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { ThrowingCall } from "../../lib/thrown-by.types.ts";
+import type { ThrowingCall } from "../../lib/processes/thrown-by.types.ts";
 import type { GhStandIn } from "./row-claim-refusal-cause.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("row-claim-refusal-cause-");

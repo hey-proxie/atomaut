@@ -2,7 +2,7 @@
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../../lib/test-runs/copied-repository-fixture.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../../worktree-ready/worktree.ts";

@@ -2,7 +2,7 @@
 import { type Budget, meteredRun } from "../../../gh/gh-conditional.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { REPO } from "../../../project/project-identity.ts";
-import { projectRepositoryOrRefuse } from "../../../lib/settings-root.ts";
+import { projectRepositoryOrRefuse } from "../../../lib/state-files/settings-root.ts";
 import type { GhRunInRepository } from "../../index.types.ts";
 import type { HeldBudgetScope, RepositoryRead, AimedRepository, CodedError, CutCall, GhWithinOptions, StartedRunner } from "./gh-spawn.types.ts";
 

@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { BODY_CHECKS, job, bodyEdit } from "./ci-one-run-per-push.test.support.ts";
 import type { FakeGhOptions, RunState, World } from "./ci-one-run-per-push.types.ts";
 

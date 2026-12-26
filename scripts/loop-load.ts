@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { signalGroup, isGroupStopped } from "../src/lib/stop-child.ts";
+import { signalGroup, isGroupStopped } from "../src/lib/processes/stop-child.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
 import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
 import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";

@@ -2,7 +2,7 @@
 /**
  * A red `main` must wake a fixer without anyone looking, so `readTrunkRed` runs once per `work-gate.ts` tick, never on a cron or a retry loop.
  */
-import { refusalStatus } from "../lib/gh-status.ts";
+import { refusalStatus } from "../lib/text/gh-status.ts";
 import { markerPathOf, readMarker, writeMarker } from "../trunk-red/trunk-marker-file.ts";
 import type { WorkflowMarker } from "../trunk-red/trunk-marker-file.types.ts";
 import type { Addressee, AttributionInput, Attribution, CheckAnnotation, FactsSeams, KeyedRepository, NewestAfterRunsSeams, NoSuchWorkflowSeams, OriginPr, ReadAttempt, RecheckAnswer, RunListsAnswers, RunListsError, TrunkReadOptions, TrunkRedFacts, TrunkRedOrder, TrunkSource, VerdictInput, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";

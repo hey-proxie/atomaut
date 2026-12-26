@@ -1,5 +1,5 @@
 // @ts-check
-import { byText } from "../lib/by-text.ts";
+import { byText } from "../lib/text/by-text.ts";
 import type { DiffReadState, ReadDiff } from "./diff-score.types.ts";
 
 /** The folders whose files are named by their author, compared by folder. */

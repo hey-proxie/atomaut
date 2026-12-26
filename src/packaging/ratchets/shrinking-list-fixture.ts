@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { GitSandbox } from "../../lib/git/git-sandbox.ts";
 import { pinGitCli } from "../../lib/git/pin-git.ts";
-import { resolveBase, TOOL_REPO_ENV } from "../../lib/pin-ratchet.ts";
+import { resolveBase, TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BaseReads, CommittedList, LintCase, ListWriter, TextAtBase } from "./shrinking-list-fixture.types.ts";
 

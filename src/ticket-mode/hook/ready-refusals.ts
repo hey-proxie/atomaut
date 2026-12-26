@@ -1,7 +1,7 @@
 /**
  * The refusals of marking a pull request ready: the person's, except a review run's own approved pull requests, or a run's own, by URL.
  */
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { readyCallsOf } from "../shell-reading/git-commands.ts";
 import type { ReadyAllowance } from "./ready-refusals.types.ts";
 import type { Refusal } from "./refusal.types.ts";

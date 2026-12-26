@@ -21,7 +21,7 @@ import type {
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 export { copyDriftReading, readDeclaredCopies } from "./copy-drift-readings.ts";
-export { firstErrorLine } from "../lib/first-error-line.ts";
+export { firstErrorLine } from "../lib/text/first-error-line.ts";
 export { failureStreak, newestReleaseVerdict, readReleaseFailures, readReleaseRuns } from "./release-run-readings.ts";
 
 /**

@@ -36,7 +36,7 @@ export { ticketHoldFrom, isOpenPrHoldOn as openPrHoldOn } from "./prune-worktree
 export { formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/stranded-report.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
 export { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-export { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
+export { OPEN_PR_HOLD_FLAG } from "./lib/state-files/open-pr-hold-flag.ts";
 export { cleanliness, detachedMergeStatus, ignoredByAuthority, workingTreeCleanOf, mergeStatus, parseWorktreeList, primaryWorktreeOf } from "./lib/git/worktree-git.ts";
 export type { WorktreeEntry } from "./lib/git/worktree-git.types.ts";
 export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/git/worktree-records.ts";

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../../lib/test-each.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { TemporaryLogScene, TemporaryRootScene } from "./parent-recheck-summary.types.ts";
 
 /** The tool's own script, which sits beside this file, not the project's copy of it. */

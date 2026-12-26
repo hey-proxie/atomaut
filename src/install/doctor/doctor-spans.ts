@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { messageOf } from "../../lib/attempt.ts";
-import { clock } from "../../lib/reading-words.ts";
+import { clock } from "../../lib/text/reading-words.ts";
 import { waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
 import { parseSpanRecord, spanRecordPath } from "../../ticket-mode/span-record/file.ts";

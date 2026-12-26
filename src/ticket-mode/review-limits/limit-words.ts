@@ -1,7 +1,7 @@
 /**
  * What `check_in`, `board_status` and `doctor` say of Codex's limits (HEY-397), in the same words. PURE.
  */
-import { agoWords } from "../../lib/ago-words.ts";
+import { agoWords } from "../../lib/text/ago-words.ts";
 import type { LimitReading } from "./codex-limits.types.ts";
 import { spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
 import type { Following, LimitsSaid, ReviewLimits } from "./limit-words.types.ts";

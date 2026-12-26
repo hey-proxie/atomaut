@@ -10,11 +10,11 @@ import { tellBlocked, BLOCKED_TOLD_FILE } from "./agents/worker-state.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./sessions/pane-dialog.ts";
-import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
+import { completionPath, writeCompletion } from "./lib/state-files/tick-completion.ts";
 import { toolVersionLine } from "./lib/versions/tool-version.ts";
 import { clearOwnMarker, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker, isTickOrderDelivered } from "./ticks/work-tick-health.ts";
 import { readHandoffs, handoffQueuePath, ledgerPathFrom, tearDownReviewers } from "./wake/seat-reset.ts";
-import { CENSUS_ENV, GATE_SPANS_ENV, installSpawnCensus, readCensus } from "./lib/spawn-census.ts";
+import { CENSUS_ENV, GATE_SPANS_ENV, installSpawnCensus, readCensus } from "./lib/test-runs/spawn-census.ts";
 import { herdrAgentName, readAgents } from "./agents/herdr-agents.ts";
 import { tearDownSpares, recoverNow } from "./wake/ci-class-and-spares.ts";
 import { startAbsentSeats, checkChairmanPath } from "./wake/release-line-and-seats.ts";
@@ -29,7 +29,7 @@ import { refreshSnapshotOrSay } from "./work-tick/snapshot-refresh.ts";
 import { whatGhSaid } from "./work-tick/tick-error-text.ts";
 import type { Memory } from "./sessions/pane-dialog.types.ts";
 export { TICK_COST_FILE } from "./ticks/work-tick-health.ts";
-export { childrenCpuMs } from "./lib/spawn-census.ts";
+export { childrenCpuMs } from "./lib/test-runs/spawn-census.ts";
 export { EXIT, GATE, afterGate, githubStatusWallMs, wholeOrderLines } from "./work-tick/gate-outcome.ts";
 export { createMeter } from "./work-tick/tick-meter.ts";
 export type { Run, TickHands, TickRun } from "./work-tick/tick-run.types.ts";
@@ -345,7 +345,7 @@ function wakeSpawn({ wake }: TickHands): typeof spawnSync {
  */
 function startRun(ledgerPath: string, passthrough: string[]): TickRun {
   const censusPath = censusPathBeside(ledgerPath);
-  const preload = `--import=${new URL("./lib/spawn-census.ts", import.meta.url).href}`;
+  const preload = `--import=${new URL("./lib/test-runs/spawn-census.ts", import.meta.url).href}`;
   process.env[CENSUS_ENV] = censusPath;
   process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, preload].filter(Boolean).join(" ");
   installSpawnCensus(censusPath);

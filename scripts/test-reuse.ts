@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { checkCacheDirectory } from "../src/lib/check-stamp.ts";
+import { checkCacheDirectory } from "../src/lib/test-runs/check-stamp.ts";
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
 import type { TestSelection } from "./rstest/index.types.ts";
 import type { ReportEntry, ReportFile, ReportSummary, ReuseRecord, ReusePlan, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";

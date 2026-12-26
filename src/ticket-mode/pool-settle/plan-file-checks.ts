@@ -16,7 +16,7 @@ import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";
 import { ticketDecisionsDefect, isConflictDefect } from "../plan-claims/plan-ticket-decisions.ts";
 import type { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlanRungs, PlannedFiles, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 
 

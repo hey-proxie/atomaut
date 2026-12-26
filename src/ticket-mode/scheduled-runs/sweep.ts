@@ -6,7 +6,7 @@
  * writes one `scheduled-run-failed` signal for each red workflow, which `needs_attention` lists. The fix ticket is asked for by the dependency sweep (`fix-request.ts`). Only for a workflow that is red are two further reads made:
  * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
  */
-import { firstErrorLine } from "../../lib/first-error-line.ts";
+import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { setSignals } from "../board-signals/store.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { main, planInChild } from "../../../scripts/check-changed.ts";

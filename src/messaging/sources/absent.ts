@@ -2,7 +2,7 @@
  * A source the project does not have (HEY-340): each of these runs a read and says {@link NotApplicable} where the failure is that there is nothing to read.
  * @module
  */
-import { refusalStatus } from "../../lib/gh-status.ts";
+import { refusalStatus } from "../../lib/text/gh-status.ts";
 import type { ProjectFileRead, WorkflowLocation, WorkflowRunsRead } from "./absent.types.ts";
 import { NotApplicable } from "./stall.ts";
 import type { Repository } from "./readers.types.ts";

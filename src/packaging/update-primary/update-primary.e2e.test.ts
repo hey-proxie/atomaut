@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { updatePrimary, readPrimaryDrift } from "../../update-primary-program.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";
 
 /** An origin with `a.txt`, and a clone of it standing at `origin/main`. */

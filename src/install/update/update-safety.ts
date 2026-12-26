@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentOrgHome } from "../paths.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import { agoWords } from "../../lib/ago-words.ts";
+import { agoWords } from "../../lib/text/ago-words.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { Environment } from "../paths.types.ts";
 import type { StatusFile, StatusReader, UpdateStatus } from "./update-safety.types.ts";

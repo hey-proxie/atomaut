@@ -20,7 +20,7 @@ export { environmentDeclarations, identityDeclarations } from "./shipped-unit-te
 export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickToolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 export { SEAT_KEEPING_AUTO_MEMORY, autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
-export { shellCommandWords, shellSpawnsGh } from "../lib/shell-command-words.ts";
+export { shellCommandWords, shellSpawnsGh } from "../lib/text/shell-command-words.ts";
 export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDependencies, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
 
 

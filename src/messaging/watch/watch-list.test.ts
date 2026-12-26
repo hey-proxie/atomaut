@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { COMPLETION_FILE, writeCompletion } from "../../lib/tick-completion.ts";
+import { COMPLETION_FILE, writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";

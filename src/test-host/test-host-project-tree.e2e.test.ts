@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { withEnvironment } from "../lib/environment-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";

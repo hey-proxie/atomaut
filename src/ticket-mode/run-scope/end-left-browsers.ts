@@ -10,7 +10,7 @@
  * WHEN A READ FAILS NOTHING IS STOPPED: a leftover costs less than closing a person's browser.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { ProcInfo } from "./end-left-processes.types.ts";

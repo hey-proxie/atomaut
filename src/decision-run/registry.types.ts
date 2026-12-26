@@ -1,4 +1,4 @@
-import type { JsonSchema } from "../lib/json-schema-check.types.ts";
+import type { JsonSchema } from "../lib/values/json-schema-check.types.ts";
 import type { ItemRef } from "../ticket-port/port.ts";
 import type { StateChange, TicketPort } from "../ticket-port/port.types.ts";
 import type { BriefQuestion } from "./brief.types.ts";

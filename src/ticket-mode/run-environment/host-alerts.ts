@@ -5,7 +5,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/hang-settings.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
-import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/settings-root.ts";
+import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";

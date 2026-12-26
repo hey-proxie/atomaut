@@ -3,7 +3,7 @@
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands } from "../shell-reading/git-commands.ts";
 import { readCommand, canRun } from "../shell-reading/unread-commands.ts";
 import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files/worker-files.ts";

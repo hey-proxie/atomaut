@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { cutShortHost, LEFT_AT, oldNamedHost, SHIPPED_OLD_COMMAND, type OldHost } from "./update-cut-short-fixture.ts";
 import type { Ran } from "./update-cut-short-fixture.types.ts";
 

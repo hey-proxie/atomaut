@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
-import type { RunnerFact } from "../runner-comparison.types.ts";
+import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
 
 const MINUTE = 60_000;

@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { ATTEMPTS_FILE, cloneAt, EVAL_PULL_URL, offlineEnvironment, PULL_BODY_FILE, shellWord, writeStandIns } from "./sandbox.ts";
 import type { Git } from "./sandbox.types.ts";
 

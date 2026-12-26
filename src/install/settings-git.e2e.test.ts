@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
 import type { GitDirectoryBody } from "./settings-git.e2e.test.types.ts";

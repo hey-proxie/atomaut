@@ -1,7 +1,7 @@
 /**
  * Reads the decision log back into one entry per routing, whichever shape wrote its lines. `decision-provider.ts` writes the lines; this module only reads them.
  */
-import { isRecord } from "../lib/is-record.ts";
+import { isRecord } from "../lib/values/is-record.ts";
 import type { LogLine, LogLineReading, LoggedDecision, PairedLineInput } from "./decision-log-reading.types.ts";
 
 /** The `outcome` of a REQUEST line: the provider was asked and nothing has come of it. An OUTCOME line's is the caller's label, and a still-open decision reads as this one. */

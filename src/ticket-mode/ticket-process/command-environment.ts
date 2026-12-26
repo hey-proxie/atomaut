@@ -1,6 +1,6 @@
 // @ts-check
 /** The environment the supervisor of a ticket process gives its command (HEY-387). PURE. */
-import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import type { ProcessSpec } from "./record.types.ts";
 import { PASSED_ENV } from "./request.ts";
 

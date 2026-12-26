@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { launcherText } from "../shell-command/launcher.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { Put, Ran, Units } from "./update-cut-short-fixture.types.ts";
 
 const PROGRAM = fileURLToPath(new URL("../update-units.ts", import.meta.url));

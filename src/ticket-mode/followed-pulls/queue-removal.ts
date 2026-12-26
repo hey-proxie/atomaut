@@ -5,7 +5,7 @@
  * A head thrown out for failed checks is put back once; a second removal of it is left to the person, and a removal by a person is never undone. A new head after a thrown-out one is put in the queue once, when nothing stops it.
  */
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { timeOf } from "../../lib/time-of.ts";
+import { timeOf } from "../../lib/values/time-of.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";

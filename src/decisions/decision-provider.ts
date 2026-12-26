@@ -6,7 +6,7 @@
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { projectRootOrRefuse } from "../lib/settings-root.ts";
+import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host/host-config.ts";
 import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE } from "../routes/triage-provider.ts";
 import type { ProviderQuestion } from "../routes/triage-provider.types.ts";

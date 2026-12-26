@@ -1,7 +1,7 @@
 /**
  * One run's walk: the state a run starts with, the step it repeats for each candidate path, and the loop that stops when the run's budget or its time is spent.
  */
-import { isSetAsideByBoard } from "../lib/set-aside.ts";
+import { isSetAsideByBoard } from "../lib/state-files/set-aside.ts";
 import { isYoungByItself } from "./entry-age-and-owner.ts";
 import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
 import { heldEntries, processStrings, selfSessions } from "./process-holds.ts";

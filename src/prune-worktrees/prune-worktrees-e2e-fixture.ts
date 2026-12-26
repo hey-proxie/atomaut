@@ -7,7 +7,7 @@ import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit as git } from "../lib/git/git-fixture.ts";
 export { fixtureGit as git } from "../lib/git/git-fixture.ts";

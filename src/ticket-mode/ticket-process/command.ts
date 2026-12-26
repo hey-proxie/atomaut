@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
 import { liveMachine } from "./machine.ts";
 import type { Lock, ProcessMachine } from "./machine.types.ts";

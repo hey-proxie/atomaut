@@ -9,7 +9,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { WORKFLOW, jobs } from "./auto-arm-stack-merge.test.support.ts";
 import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";

@@ -19,7 +19,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { DIFFS, MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN, writeCheckout } from "../door-stale-head/stale-head-fixture.ts";
 import type { DoorCase, DoorCopy, DoorMutant, DoorRun, DoorScenario, Review, ReviewPlacement } from "./door-refuses-stale-head.types.ts";

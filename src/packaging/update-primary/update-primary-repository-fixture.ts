@@ -3,7 +3,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import type { PrimaryClone } from "./update-primary-repository-fixture.types.ts";
 

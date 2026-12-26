@@ -20,7 +20,7 @@ import { recoveryStateDirectory } from "../../crash-recover.ts";
 import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { TEST_STATE_DIR_ENV } from "../../lib/test-run-state.ts";
+import { TEST_STATE_DIR_ENV } from "../../lib/test-runs/test-run-state.ts";
 import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../../project/project-config.ts";
 import { REMOVAL_LOG_ENV, removalLogPath } from "../../worktree/worktree-removal.ts";
 

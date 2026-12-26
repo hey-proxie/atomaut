@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse } from "yaml";
-import { isRecord } from "../is-record.ts";
+import { isRecord } from "../values/is-record.ts";
 
 const CHANGESET_DIRECTORY = ".changeset";
 /** The markdown files `changeset version` does not read as changesets: these in any case, and {@link INSTRUCTION_FILES} only as spelled. */

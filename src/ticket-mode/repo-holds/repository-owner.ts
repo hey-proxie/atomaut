@@ -6,7 +6,7 @@
  * would be filed where no run can work them.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import { owningConnection, movedRepositoryNamed, movedRepositoryOfRepository } from "./owning-board.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";

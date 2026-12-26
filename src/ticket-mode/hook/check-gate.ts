@@ -2,7 +2,7 @@
  * The ticket-mode hook's gate on a worker's push: `check:changed` passed on the tree it sends (HEY-137).
  *
  * The brief told a worker to run `check:changed` before it pushed, and nothing checked that it had: a push went out with a lint error in a file it changed. The gate holds a push in a repository whose root
- * `package.json` has a `check:changed` script until the stamp that command leaves (`lib/check-stamp.ts`) names the tree of `HEAD`. A repository with no such script is never held.
+ * `package.json` has a `check:changed` script until the stamp that command leaves (`lib/test-runs/check-stamp.ts`) names the tree of `HEAD`. A repository with no such script is never held.
  *
  * It fails open, out loud, when it cannot tell what is pushed (no directory, no git there, a manifest it cannot parse), as the hook does for what it cannot read. A stamp it cannot read is no stamp, and refuses.
  *
@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../../lib/check-stamp.ts";
+import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../../lib/test-runs/check-stamp.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
 import type { CheckGate, CheckGitHolder, PushCheck, RefusalIn, Manifest, CheckGit } from "./check-gate.types.ts";
 
