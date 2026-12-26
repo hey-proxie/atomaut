@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- busctl and /proc are made up; no process of this host is read or stopped
 /**
  * HEY-294: the board stops the browser scopes a run left. Each case is the processes of a made-up host; what is stopped is what the fake `busctl` was asked to stop.
  */

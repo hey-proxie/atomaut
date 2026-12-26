@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here reaches the network or a real `gh`, and no program is started: `update-tool` on real clones is in `host-tool-install.e2e.test.ts`.
  * `DRAIN_MARKER`, `REVIEWER_STATE_DIR`, `LIVE_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.

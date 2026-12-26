@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, so no `gh` is spawned.
 /**
  * a11ign#4620 (incident #3846), agent-org#728: A DIRTY TREE IS REMOVED ONCE ITS WORK IS A REF THE PRUNE CAN READ BACK.
  *

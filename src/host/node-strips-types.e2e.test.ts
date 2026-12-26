@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: nothing here reaches a remote -- the `node` asked is a stand-in script in a scratch directory or the host's own, and the units are the shipped templates read from disk.
 /**
  * The real reads behind `node-strips-types.test.ts`: the default way a binary is asked, and the units as `renderedUnits` lists them.
  * `ATOMAUT_HOST` is set before the tool is imported, because `host-units.ts` resolves the project it serves at import.

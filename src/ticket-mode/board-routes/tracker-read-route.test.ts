@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the tracker is the fake in memory; nothing is spawned and no network is reached
- *
  * A11-507: the board's read of a ticket's own text answers through the tracker's source, and a comment read that fails does not fail it
  */
 import { test } from "node:test";

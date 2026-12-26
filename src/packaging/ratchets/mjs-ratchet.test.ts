@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- writes scratch trees in a temporary folder and reads them; nothing here reaches `gh` or `herdr`
 /**
  * The count of `.js`/`.mjs`/`.cjs` source files can only go down: a new file is `.ts`, and a `.ts` reaches the host by the route ADR 0043 sets, so no rise rule needs editing.
  * These are the controls of the check, over scratch trees. The real tree is judged in `mjs-ratchet.e2e.test.ts`, which lists it with git.

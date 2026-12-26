@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git, tar and curl run in temporary folders against a server on 127.0.0.1; nothing reaches the network
 /**
  * The contract of the {@link ReleaseWorld}: one list of cases, run against the real programs and against the stand-in in memory, so the stand-in cannot drift from git, `tar` and `curl`.
  * The cases of one world share its repositories, made once, and run in the order written.

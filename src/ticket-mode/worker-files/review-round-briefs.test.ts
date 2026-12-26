@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders
 /** The briefs of a review round: the feedback or approval it answers, the conflict it merges first, the checks it never waits for, and the review of its diff before the push. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

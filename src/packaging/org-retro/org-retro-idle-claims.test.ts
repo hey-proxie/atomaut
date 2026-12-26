@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Worker-hours idle on a claimed row: the read over the code host's claimed rows and open pull requests, and the readings line it is recorded on.
  */

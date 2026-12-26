@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` call is made here; the shelvings, the closed rows and the `blockedBy` edges are handed in (a11ign/a11ign#4625)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf } from "./b4-cycle.ts";

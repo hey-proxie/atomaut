@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure functions over a run and the review lines the pool read
 /** module: HEY-277 -- when a run that stopped on a reviewer's block leaves Needs you because the reviewer is looking at the block again */
 import { test } from "node:test";
 import assert from "node:assert/strict";

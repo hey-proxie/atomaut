@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure transitions
 /** HEY-56: the merge queue transitions of a pull request the queue never removed. The arm bot is asked once for a head that is approved, green and unarmed, and a removal that follows is answered as a first one is. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

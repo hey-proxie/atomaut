@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the clock is a function of facts handed in; nothing here reaches the real `gh`
 /**
  * The outcome clock: every open pull request and every claimed row has an age since it opened, and only a merge or a close stops it; no state exempts it.
  * The host file and the project are set before `org-health.ts` is imported, since the tool resolves the fixture project at import.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` is a stub that answers from a table and records each call: no network
 /**
  * HEY-109: the name a repository is known by now, as the code host reads it, so the board can tell a transferred repository from one that has not moved
  */

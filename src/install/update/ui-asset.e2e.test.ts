@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the downloads go to a static server on 127.0.0.1 that this file starts (`fixtures/release-server.ts`); nothing reaches GitHub
 /**
  * END TO END: a release's UI build fetched with the real `curl` and `tar` from the release's own packing. The decisions are in `ui-asset.test.ts`, which starts no program.
  */

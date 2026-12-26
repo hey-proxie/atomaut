@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gatherChanges` takes `git` as a seam and reads the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildLedger, gatherChanges, judgeChange } from "../../failures/hand-fix-ledger.ts";

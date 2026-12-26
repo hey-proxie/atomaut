@@ -1,9 +1,4 @@
 /**
- * no-token: gh -- nothing here reaches the network or a real `gh`: each reading of the default directories is a child `node` that imports the tool's own
- * modules against a `host.json` this file writes, with `HOME` pointed at a temporary directory.
- */
-
-/**
  * HEY-267: `run-job.yml` asks `atomaut state:path lab-jobs` where to write, so the gate reads that one directory
  * (`stateEntryPath("lab-jobs")`) and a finished lab job wakes the row's holder on every host.
  */

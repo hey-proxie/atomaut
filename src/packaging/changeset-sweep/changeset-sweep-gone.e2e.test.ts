@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no --file; nothing reaches the network
 /** `changeset-sweep-gone.ts` starts as a program; what it judges is `changeset-sweep-gone.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

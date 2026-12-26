@@ -1,7 +1,3 @@
-/**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- */
-
 import { test } from "node:test";
 import { byName, dependencies, linesOf, assertRow } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git builds one scratch repository and a node child imports the copied tool; nothing reaches a remote
 /**
  * The tool's `src` copied as the standalone repository lays it out, imported by a child that real git answers: the layout in which counting
  * directories up from a module lands outside the project. One scratch repository and one child serve every module.

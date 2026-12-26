@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host is the fake (the open rows are its world's, and the arguments of the pull request reads are its stand-in lines), every `run` is a recorder that answers from a table, so the real `gh` is never reached; the memory, the tick's scopes and the due-index are files in this run's private TMPDIR
 /**
  * An instant the previous tick already looked at is not due again.
  * An aged backlog row falls due one millisecond after the age, since the age check is strictly greater than `AGED_BACKLOG_MS`.

@@ -1,6 +1,4 @@
 /**
- * no-token: gh -- the retry runs against a stub `gh` first on PATH, and the wrapper against a stub `gh-real`; no real `gh` starts and nothing reaches the network or any account's config.
- *
  * (#4898) The gate's retry makes a queued call after the reset and not before, and what happens when it is refused again or fails otherwise.
  * The gate's `gh` takes the account from the directory it was found in. The retry's process is the code host's, while the account, directory, stdin and bound are the retry's, and they reach `gh` as they did through `spawnSync`.
  */

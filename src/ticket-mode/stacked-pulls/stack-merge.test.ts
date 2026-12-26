@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the decider is a pure function over the facts it is handed
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handBackNote, isStackMergeNote, refusalNote, STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";

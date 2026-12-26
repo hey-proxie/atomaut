@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the runs are values; nothing is read or spawned
 /** module: HEY-297 -- a run whose whole overlap is one file of pull requests in review starts beside them */
 import assert from "node:assert/strict";
 import { test } from "node:test";

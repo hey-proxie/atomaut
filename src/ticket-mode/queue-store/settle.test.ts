@@ -1,4 +1,3 @@
-/** no-token: none -- pure functions over queues held in memory */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

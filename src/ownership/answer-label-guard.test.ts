@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a pure function over fixtures; nothing reaches `gh`, `git` or the network
 /**
  * a11ign/a11ign#4679: `answer:<session>` WITH NO QUESTION. The 2026-10-09T23:00Z replay put `answer:orchestrator` and `answer:product-manager` on closed rows whose newest
  * comment was a report. POSITIVE CONTROLS: the two ALLOWED cases (an open row asking the session, a claim-release note naming it) are the non-empty side the refusals are read

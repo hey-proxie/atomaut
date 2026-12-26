@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a pool over fakes, its own state folder
 /** HEY-33: the board writes the record of queued waits from its pass, and it outlasts a restart. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

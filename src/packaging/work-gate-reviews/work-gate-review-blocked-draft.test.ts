@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the pull requests are in memory; nothing here spawns `gh`
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewBlocked } from "../../work-gate/causes/pr-reviews.ts";

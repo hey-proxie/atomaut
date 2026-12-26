@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `check:changed` with stand-ins for everything that starts a program, over folders of files; nothing reaches `gh`, `herdr` or the network
 /**
  * WHAT `check:changed` PASSED ON (HEY-137): the stamp is written when the whole run passed and removed when a stage failed. The tree git makes of a working copy is in `check-stamp-tree.e2e.test.ts`,
  * and the whole command over real git in `check-stamp-run.e2e.test.ts`.

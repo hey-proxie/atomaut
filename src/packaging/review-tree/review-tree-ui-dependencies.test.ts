@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: pnpm -- the install is a recording stand-in over a temporary disk; nothing here reaches a registry, a browser download or GitHub
 /**
  * `linkReviewTreeAsync` makes the install and the browser step itself, since the reviewer's sandbox cannot write `~/.cache` to fetch the browser.
  * It does so only in the async start, because the synchronous one runs on the board's thread and must stay spawn-free.

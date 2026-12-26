@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts` and `wake.ts`, whose default readers spawn `gh`; the gate's executor is an injected `run` that answers the open list under the arguments the fake code host builds for it, every per-tick read is a stub, and `git` and `herdr` are fakes, so nothing is spawned (#3264)
 /**
  * #3264: A KEYED REPOSITORY'S FIRST REVIEW CANNOT FOLLOW THE TICK'S OWN REMEDY, and a second host act the tick never names stands behind it.
  *

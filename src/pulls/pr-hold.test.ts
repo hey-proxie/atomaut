@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the hold-holder step is pure over the pull requests, the herdr listing and the declarations handed to it; `holdHolderOrdersNow` is given its listing and a temp state directory; the take-level cycle tests run the real CLI over the fake code host, in a child process with no `gh` on its PATH
 /**
  * Nothing here removes a hold's label.
  */

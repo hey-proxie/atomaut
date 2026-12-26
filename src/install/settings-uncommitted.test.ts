@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `git` is the stand-in (`settings-git.e2e.test.ts` holds it to git); no program starts
 /**
  * HEY-74: doctor says a settings folder's `project.json` changed and was not committed.
  */

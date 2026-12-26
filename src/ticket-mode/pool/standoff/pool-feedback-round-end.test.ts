@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /**
  * module: HEY-83 -- a feedback round that ends `reviewed` with the reviewer's block standing and nothing pushed or replied is a person's; a finding that has had two rounds starts no third; and a round that asks the person's session about a finding is
  * left waiting. The shape of A11-583 (a11ign/announcement-emulator#62): changes requested, a one-minute round, no commit, no reply.

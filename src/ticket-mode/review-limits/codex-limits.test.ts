@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads files in a temporary folder
 /** HEY-397: what Codex's session files say of its limits. The fixtures are cut from real sessions, with only `timestamp` and `rate_limits` kept; `over-the-limit.jsonl` is `under-the-limit.jsonl` with the weekly use raised to 98. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the readers and the clone are stand-ins; nothing here reaches `gh`
 /**
  * Faults planted in the reading that no test caught: each would have changed a figure and looked right.
  */

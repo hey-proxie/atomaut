@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CHAIRMAN'S WATCH AND ANSWERS ASK (`messaging-rows.ts`), which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now
  * (core's tests run on the fake code host's rows: `src/messaging/replies/github-writer.test.ts`, `placeholders.test.ts`, `reply.test.ts`, `reply-cli.test.ts`, `sources/requests.test.ts`, `sources/readers.test.ts`). What is held here can

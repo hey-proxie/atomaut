@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the processes, the clock and the signals are made up; no process is signalled and nothing is spawned
 /** HEY-159: when the disk or the CPU holds starts for 5 minutes the board names the run that causes it, and at 10 it stops that run's one heavy command */
 import assert from "node:assert/strict";
 import { test } from "node:test";

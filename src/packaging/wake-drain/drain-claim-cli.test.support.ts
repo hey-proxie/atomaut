@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is a stub on PATH under a scratch HOME; nothing here reaches the real one
 /**
  * The programs `drain-claim.e2e.test.ts` starts: a copy of the `row-claim` CLI as a one-commit repository, one run of it, and the writer the teardown control races.
  */

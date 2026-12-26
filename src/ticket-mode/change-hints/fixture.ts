@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the code host, the reviewer and the clock are injected fakes; the queue and cursor are files in a temporary folder
 /** A board with one ended run and its open pull request, the webhook source over a queue file, and what a test reads of it (HEY-287). */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every row read and write here is the fake code host's rows (A11-160, steps 6 and 9); `git`, `herdr` and `row-claim` are injected seams, and nothing imported reaches the real one
 /**
  * The shared fixtures of the closed-row tests: the agent list herdr gives, and the `gh` stand-in that no test may reach.
  */

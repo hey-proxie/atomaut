@@ -1,7 +1,3 @@
-/**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- */
-
 import { HOST, byName, dependencies, pluginsAs, loaded } from "../fake-machine-fixture.ts";
 import type { ContractRow } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginState } from "../../../ticket-mode/plugin-settings/plugins.ts";

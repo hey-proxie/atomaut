@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Tests for row-file's command as a program: the flag guard and the refusals that stop a filing before `gh` runs, so no case reaches GitHub. The rest of the filing is tested in `filing.test.ts`.
  */

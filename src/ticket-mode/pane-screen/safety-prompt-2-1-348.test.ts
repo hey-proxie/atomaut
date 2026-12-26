@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every input is an injected fake or a temporary file; no `gh` call is made
 /**
  * HEY-139: the dangerous-rm prompt as Claude Code 2.1.348 draws it, from two captured panes. A background subagent's heading carries a key hint, which hid its box from the reader; a command
  * with a blank line in it lost its warning; and a dialog the reader cannot parse is still read by the warning's fixed text.

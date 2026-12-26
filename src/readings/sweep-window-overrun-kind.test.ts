@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host is the fake's (A11-160, step 9); nothing here reaches the network (agent-org#1314)
 /**
  * The host file is set before `./sweep-window.ts` and `../row-claim.ts` are imported, since the project is resolved from it at import.
  */

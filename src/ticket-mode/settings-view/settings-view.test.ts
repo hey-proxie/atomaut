@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the view is pure: its inputs are objects written in the test, and a secret's file is written to a temporary folder only to prove its text never shows
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions, and files in a temporary directory; nothing here reaches `gh`, `herdr` or `git`
 /** HEY-22: what a page reports of an update it showed is views and times and nothing else, a report sent twice is kept once, and the file keeps the last five updates. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

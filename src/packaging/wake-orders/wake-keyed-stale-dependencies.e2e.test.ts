@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; nothing here calls one, and the only processes run are `mv`, `sh` and a `pnpm` shim on a scratch PATH (#3386)
 /**
  * The cases of `wake-keyed-stale-dependencies.test.ts` that run a program: the old `mv` remedy, the default install's `pnpm`, and the printed remedy run by `sh`.
  */

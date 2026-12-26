@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- one temporary git repository; no network is reached
 /** THE CONTRACT of `other-board.test.ts`'s stand-in for `origin`: what `realOriginRun` answers for a clone with one, and for a repository with none. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

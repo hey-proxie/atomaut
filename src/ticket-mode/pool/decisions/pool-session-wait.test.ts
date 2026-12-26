@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are injected; the board's two session routes are called over the pool's own queue and state directory
 import { test } from "node:test";
 import { utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";

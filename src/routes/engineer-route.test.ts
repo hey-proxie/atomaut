@@ -1,8 +1,6 @@
 /**
  * The tests use a fake `fetch`, a fake key, a fixture row and a temp directory only: they reach no network, no real key and no corpus.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAX_STATE_BYTES } from "../decisions/decision-provider.ts";

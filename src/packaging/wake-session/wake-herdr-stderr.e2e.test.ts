@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: herdr -- every probe here runs a stub `herdr` put first on PATH in a child process; the real herdr is never reached
 /**
  * agent-org#1487: A PROBE OF AN ENDED SEAT WRITES NOTHING TO THE TICK'S JOURNAL, AND ANY OTHER REFUSAL STILL DOES.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- real git in the sandboxes these cases make; nothing reaches a network remote
 /**
  * The case of `git-sandbox.test.ts` (which says what (1) to (3) pin) that asks a real sandbox repository for its settings, so that starts `git`.
  */

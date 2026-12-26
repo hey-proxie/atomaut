@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the fake and the board a fake over fixture reads; nothing is sent
 /** HEY-324: a ticket's decision that no more of a kind is wanted is read before its findings are filed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

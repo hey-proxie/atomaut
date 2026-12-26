@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- ledgers are files this test writes under a scratch directory; no `gh` starts and nothing reaches the network or any account's config.
 /**
  * The host file is set before `org-health.ts` is imported, because that import resolves the checkout it serves. `GH_CONFIG_DIR` is the workers' directory, as `a11ign-work-tick.service` declares it, and the scheduler's calls are in that ledger. A pool with nothing used has no divisor, so its sentence does not state used points.
  */

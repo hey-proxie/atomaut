@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every fact here is a fixture; nothing imported reaches `gh`, `git`, the network or a corpus
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";

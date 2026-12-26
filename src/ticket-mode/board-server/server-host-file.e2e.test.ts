@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the instance is this checkout's own `ticket:serve` on a throwaway host (`scripts/loop-load.ts`), with stand-ins for `gh`, `herdr`, `systemctl` and `tailscale` first on PATH
 /** HEY-258: the running instance refuses a start whose host file is gone, so the read it gives its pool is the real one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads three files of this checkout
 /**
  * HEY-362: what the package ships is cheap for pnpm 10 (CI's pin) to work out.
  * Its packer expands a `files` entry such as `!src/**\/*.test.ts` to one ignore rule for each file it matches, and tries every file of the tree against each rule, so the install slows with

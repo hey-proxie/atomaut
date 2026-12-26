@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a pure function over held filings; nothing is run and no network is reached
 /**
  * HEY-265: held findings that pile up are one item for the managing agent, which clears by itself
  */

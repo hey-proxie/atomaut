@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the board's list view, in memory; nothing is read or spawned
 /** HEY-114: `needs_attention` lists a running run whose declared wait ends more than 60 minutes ahead as `long-wait`, and no other. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

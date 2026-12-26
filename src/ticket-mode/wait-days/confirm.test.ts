@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is a stub, and the record is in a temporary state folder
 /** HEY-33: a wait still held on a pull request that merged without the board reading it is recorded as on merged files. */
 import { test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";

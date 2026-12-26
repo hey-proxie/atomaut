@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the words are worked out from a host the test makes up
 /** HEY-395: a queued ask is told what would let it start, and whether the runs now live rule it out */
 import assert from "node:assert/strict";
 import { test } from "node:test";

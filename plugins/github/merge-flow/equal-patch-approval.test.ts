@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` and `git patch-id` are stubs the test writes; nothing is spawned and nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gitPatchId, readEqualPatchApproval } from "./equal-patch-approval.ts";

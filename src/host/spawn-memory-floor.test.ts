@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr` here is an injected seam or a stand-in in this process, the claim is a fake, and the memory reading is a fixture; nothing imported reaches the real `gh`, `herdr` or `/proc/meminfo`
 /**
  * Every test hands the gate a fixture reading, so a host short of memory cannot turn one of them red.
  * The floor test reads the cap from the M1 module, so raising the cap past the floor turns it red.

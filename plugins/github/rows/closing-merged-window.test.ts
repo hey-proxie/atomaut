@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): WHAT `close-rows-sweep.ts`'s `mergedPrsInWindow` ASKS OF GITHUB, AS THE PLUGIN READS IT. Moved from `src/packaging/closed-row/close-rows-sweep.test.ts`, where the cases drove `mergedPrsInWindow` with an injected `gh`
  * (#394, #5076): the sweep's window, its number list and its refusal are core's and its test runs on the fake code host; the argument list the sweep's request builds (a connection of MERGED pull requests,

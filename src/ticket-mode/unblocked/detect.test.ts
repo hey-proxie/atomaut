@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure decisions over tickets and times
 /**
  * HEY-171: which tickets the board queues once their last blocker is done, and when it lists one as unblocked-idle: a ticket seen blocked and then unblocked is queued; one never seen blocked is listed, after more than 15 minutes, and not
  * before; a ticket that is queued or blocked again leaves the list.

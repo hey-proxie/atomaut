@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- drives readLedger/undelivered/deliver with an injected `run`; `gh` is reached only through escalateStuck's default runner, which this file never imports
 /**
  * #2280: does a delivery re-hand a session the same subject at the same commit? Its own file, and not a
  * block in `wake.test.ts`, because the acceptance job has no `gh` token and that file spawns `route`, which

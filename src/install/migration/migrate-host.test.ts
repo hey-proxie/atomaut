@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the planner is given each host file as text, and the one write is injected; no program is started (`doctor` as its own process is in `migrate-host-doctor.e2e.test.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";

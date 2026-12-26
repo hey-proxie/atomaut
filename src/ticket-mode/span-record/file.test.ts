@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary state folder
 /** HEY-48: the span record's file is written by rename, and one that cannot be read is moved aside, never written over. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

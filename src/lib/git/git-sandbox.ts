@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a test helper over `@hey-proxie/toolchain/lib/git-sandbox`; it spawns `git` only through the sandbox that helper makes
 /**
  * (A11-301) `withGitSandbox` THAT WAITS OUT A LATE WRITER AND NEVER STARTS THE USUAL ONE.
  *

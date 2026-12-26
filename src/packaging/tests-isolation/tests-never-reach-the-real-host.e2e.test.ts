@@ -1,6 +1,4 @@
 /**
- * no-token: none -- runs rstest and `node --test` on canary files in a temporary directory, against a sentinel host there; nothing here reaches `gh` or `herdr`
- *
  * HEY-74: NO TEST RUN REACHES THE MACHINE'S LIVE HOST. A test run's shell may name one, and on 2026-12-13 a run overwrote the live `project.json`
  * through it. Each case here plants a SENTINEL host in that shell, runs a canary test under the real config's `globalSetup` and `setupFiles` (or the
  * `node --test` preload, or a project of `ui/`'s runner), and reads what the canary resolved and what the run said of the sentinel. The writer canaries are the control: a check that

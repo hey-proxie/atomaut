@@ -1,8 +1,6 @@
 /**
  * The commands the page shows, put to the real shells: a suggested value reaches the command line as one word, and every secret command parses.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: a host object and the real catalog; the programs are shells that are handed text
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";

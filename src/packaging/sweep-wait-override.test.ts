@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: auto-arm-sweep -- `confirmArmed` and `mergedMeanwhile` are driven with an injected `read` and `sleep`; nothing here reaches `gh`
 /**
  * With the variable unset, the sweep sleeps the real wait between re-reads: a default that quietly became zero would make every test fast and the production race window silently empty.
  */

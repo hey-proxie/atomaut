@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the publish run's protocol is files the suite writes into a scratch folder; no Slack is called, since the plugin posts nothing itself
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runPublisherConformance } from "../../src/plugins/conformance/publisher.ts";

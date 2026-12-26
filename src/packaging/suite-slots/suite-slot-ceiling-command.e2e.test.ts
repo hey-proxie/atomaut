@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- starts only `node`, `sh` and `flock` on slot directories this file makes; nothing here prompts or clears a session
 /**
  * NO COMMAND HOLDS A SUITE SLOT FOR MORE THAN ITS CEILING (HEY-147): the timer of a command started in a slot (`runUnderSlot`), with the watcher behind it. Each case uses a private slot directory, never the
  * host's, and a ceiling of seconds. HEY-244: the teardown sends `SIGKILL` to every process of this file's slot directories. The process that holds a slot for itself is in `suite-slot-ceiling.e2e.test.ts`.

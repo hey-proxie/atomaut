@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every herdr call is a stub `herdr` on PATH and `git` is a stub that fails; nothing here reaches gh
 /**
  * #4385: the TICK delivers a held digest. `triage-route.test.ts` pins the routing module; this drives `wake.ts`'s own entry with a stub herdr to show the wiring: a
  * quiet tick (no gate order, no queued handoff) still flushes an item held an hour, and one held less is left alone.

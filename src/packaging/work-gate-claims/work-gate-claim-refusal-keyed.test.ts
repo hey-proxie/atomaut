@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `claimRefusalOf` is pure here: the filesystem questions are injected `exists` and `owner` seams
 /**
  * agent-org#819: THE STUCK-CLAIM REPORT READS A KEYED ROW'S OWN TREE.
  *

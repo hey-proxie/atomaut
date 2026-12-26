@@ -1,4 +1,3 @@
-/** no-token: none -- the board's files in a temporary directory; nothing is spawned */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

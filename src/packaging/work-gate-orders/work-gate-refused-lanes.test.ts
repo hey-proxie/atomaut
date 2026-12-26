@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports the gate, whose default readers spawn `gh`; every lane is read through an injected `run` that refuses, and the per-tick reads are stubs, so nothing is spawned
 /**
  * A lane whose read was refused is `null`, and the tick turns it into an empty list once. The functions that make the orders take a list and
  * no longer allow for `null`, so a lane that reached them unread would stop the tick for every repository.

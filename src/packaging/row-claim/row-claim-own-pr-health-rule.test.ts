@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * The import closure reaches `gh` through `lookups.ts`, but every function driven here is pure or takes its `run` injected, so no test may let a real spawn happen.
  * The Region reading and the directory-prefix rule are asked of the tree's own parser, so new Region grammar reaches this rule without an edit here.

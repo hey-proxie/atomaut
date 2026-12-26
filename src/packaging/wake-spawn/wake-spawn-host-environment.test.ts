@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `spawnEnvironment` and the brief sentences only build values and the fixture roles directories are temp dirs; nothing here reaches `gh` or `herdr`
 import { test } from "node:test";
 import type { HostVariableBody, HostVariableRestore } from "./wake-spawn-host-environment.types.ts";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the manifest is served by a stub `download`, every case is refused before a program would run, and the rows are read from plain answers
 /** HEY-19: what `atomaut onboard:herdr-check <dir>` refuses, and the rows it prints (`herdr-scratch.e2e.test.ts` installs and runs the stub binary). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

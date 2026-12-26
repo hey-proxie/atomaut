@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, herdr and the clock are all injected fakes; nothing is spawned
 import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
 import { test } from "node:test";
 import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";

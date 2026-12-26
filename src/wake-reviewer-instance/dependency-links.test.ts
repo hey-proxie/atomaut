@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the links are made on temporary directories; nothing is spawned
 /**
  * #2498 and #3201: a review tree's dependencies, linked from the tick's checkout and from the tree's own packages under the names
  * they declare.

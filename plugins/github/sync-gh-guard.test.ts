@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the source is read off disk, and the code host is built over stand-in seams: nothing is spawned
 import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";

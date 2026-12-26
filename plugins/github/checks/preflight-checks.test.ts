@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` and the minter are stand-ins handed to the plugin; nothing is spawned and nothing reaches the network
 /**
  * The declaration and the host file are written into a temporary folder.
  *

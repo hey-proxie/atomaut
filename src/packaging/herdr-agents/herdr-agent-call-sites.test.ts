@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is a recording fake (a `run` seam, or a `herdr` program on a temporary PATH); nothing reaches a real herdr, `gh` or a Claude process
 /**
  * tidyRoster keeps its told-once memory in the state directory, so the test stands a shadow copy in for it and no run touches the real one.
  */

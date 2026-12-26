@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, busctl, /proc and the scope listing are injected; no unit of this host is read or stopped
 /**
  * HEY-244: the board ends the run scopes a finished run left. Each case is the scopes of a fake host, the open panes' shells, and the run folders of a temporary state directory; what the pass stops is what the fake `StopUnit` was asked.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake exposure serves into a map, and runs no tailscale
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runExposureConformance } from "../conformance/exposure.ts";

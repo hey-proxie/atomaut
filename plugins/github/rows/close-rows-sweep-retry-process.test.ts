@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the sweep runs in this process and every program it starts is answered here; nothing reaches the real `gh` or the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";

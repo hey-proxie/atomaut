@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- #3448. The reading is pure, `readRowsOffBoard` is handed a fake `run`, and `orgHealthNow` is handed every read as a seam; nothing here spends a point.
 /**
  * #3448: A POOL BELOW A FIFTH OF ITS LIMIT IS A HEALTH SIGNAL, NAMING THE ACCOUNT, THE POOL AND THE RESET.
  *

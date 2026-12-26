@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes; nothing is spawned
 /** HEY-367: the pool tells a run of its stalled command only when it waits on that background shell, and once */
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";

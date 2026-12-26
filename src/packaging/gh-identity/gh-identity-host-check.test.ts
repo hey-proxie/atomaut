@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a temp directory. `git config` is read by a stand-in (`git-config.test.support.ts`), which `gh-identity-host-check.e2e.test.ts` compares with git. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */

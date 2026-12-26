@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 7): THE FAKE CODE HOST'S OPERATIONS FOR THE CLAIM'S CLOCK, THE PROVENANCE AUDIT, THE REACHABILITY CHECK, THE DUPLICATE-ROW CHECK AND THE LABEL STRIP. Core's tests of those callers seed the world and call them
  * with no `run`; these cases hold what they rely on: a row's label history, the three texts the audit reads (rendered from the rows and events, in the shape the plugin's reads answer), the pull request states, the

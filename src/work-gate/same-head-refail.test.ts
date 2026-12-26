@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `perPullRequestOrders` and `decide` over in-memory pull requests, and the flag's reader over a throwaway state directory; nothing reaches `gh`, `git`, herdr or the fleet
 /**
  * agent-org#1185 (half 2 of #1166): A SAME-HEAD RE-FAIL REACHES THE OWNER A SECOND TIME, BEHIND `checks.sameHeadRefail`.
  *

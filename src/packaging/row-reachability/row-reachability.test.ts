@@ -19,8 +19,6 @@
  * Driven against the pure verdict: the states worth testing are combinations of lookup results, and
  * arranging them against real refs would mean creating branches at the moment the test runs.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- nothing here reaches `gh`: `row-reachability.ts` asks the code host's rows for the issue fetch (A11-160), a path none of these tests take, and every one of them drives git against a real local tree or hands `startability` a facts object built here. The reads that module makes of GitHub (the pull request listing and the row's fields) are the plugin's to test (`plugins/github/rows/misc-rows.test.ts`).
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";

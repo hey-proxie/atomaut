@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the CLI cases run the command's entry here over the fake code host; no test lets a real `gh` run (the one real release is in the end-to-end file).
 /**
  * Calls that name no repository, such as the merge and the auto-merge read, are aimed at the checkout's own repository, so the expected list writes them as (own).
  */

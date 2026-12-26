@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the real gate runs with a stub `gh` first on PATH under a scratch HOME; nothing here reaches the real one
 /**
  * The real gate run as a process on a healthy GitHub: it asks the org-health question and reports a refused merge read. One gate run is some 40 programs, so the incident run is `org-health-incident.e2e.test.ts`.
  * It leaves out the flag-without-a-switch order, since that counts what the project under test has not set.

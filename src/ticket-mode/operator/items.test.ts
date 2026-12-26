@@ -1,5 +1,4 @@
 /**
- * no-token: none -- pure functions over fixture items; nothing is run and no network is reached
  * A11-555: the actions the board allows for each kind of needs-attention item, and the sort into offered, waiting and routed.
  */
 import assert from "node:assert/strict";

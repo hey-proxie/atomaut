@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every child runs `ticket:serve` against a fake herdr on PATH and a key file; nothing reaches GitHub, Linear or the real herdr
 /**
  * Nothing is reviewed, approved or queued by a person for the ticket a writer run files. This one runs the board in this process; what `ticket:serve` does as a process is in the
  * `serve-ticket-only-*.e2e.test.ts` files beside it.

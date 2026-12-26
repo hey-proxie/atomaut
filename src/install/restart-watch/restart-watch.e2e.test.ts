@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the service manager, the logs and the sample file are stand-ins; `doctor` reads this checkout's version with `git tag`
 /** HEY-374: the whole `doctor` report has a row for a service that keeps restarting. It runs every row, and one of them starts git, so it is not a unit test. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes temporary directories, and serves the board's page on 127.0.0.1; nothing here reaches `gh`, `herdr` or `git`
 /** HEY-17: a run without the board key says which UI the board serves at `/`, `atomaut ticket:ui-served`, so an After-merge check about the build can be verified. */
 import { test } from "node:test";
 import { createServer } from "node:http";

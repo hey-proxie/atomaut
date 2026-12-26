@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the pages are text handed in; nothing here spawns `gh`
 /**
  * A11-160 (step 8, review of #1834): A PAGE THAT SAYS ANOTHER FOLLOWS AND NAMES NO CURSOR IS A MALFORMED ANSWER, NOT A WHOLE READ. `foldPage` reads a null cursor as "the read is whole", so a page with
  * `hasNextPage: true` and no `endCursor` used to end the window short and answer the rows so far as if they were all of them. It throws now, in the sync reader's `parsePage` and so in the async one the chairman's watch uses.

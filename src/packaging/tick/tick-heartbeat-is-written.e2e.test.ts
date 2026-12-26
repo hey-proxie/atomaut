@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * The heartbeat through a real tick process: the exact `gh` arguments and their order after the completion file, and no write after a crash.
  * The tick runs from a temporary `src/`, with PATH pointing at one directory holding a `gh` stub. What a refused write does is `tick-heartbeat-is-written.test.ts`'s, in process.

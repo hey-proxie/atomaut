@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * A11-375: which names are branches is git's own behaviour, so it is asked of real git: `baseNameRefusal` reads git's rules without running git, and is held to `git check-ref-format` here.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: GH_READS -- #3045. Importing anything from `work-gate.ts` reaches `defaultRun`, and this file never lets it run: every read is answered by the fake code host's rows (A11-160, step 6), which `install` seeds. Measured 2026-10-02 with `gh` off `PATH` and `GH_TOKEN`/`GITHUB_TOKEN`/`GH_CONFIG_DIR` unset.
 /**
  * The gate decides whether two heads are the same work by their patch alone, never by the commit headline or by ancestry.
  * An unread patch is never an equal one.
@@ -91,7 +89,7 @@ function install(seed: Seed, number: number) {
 }
 const awaiting = (orders: Order[]) => orders.filter((o) => o.cause === "draft-awaiting-verdict");
 
-test("#3045 the patch read is declared in GH_READS, which is also what the `no-token` header above names", () => {
+test("#3045 the patch read is declared in GH_READS", () => {
   assert.match(GH_READS.conditionalOnUnreviewedGreenPr, /compare\/\{base\}\.\.\.\{head\}/);
 });
 

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- builds text and reads JSON; nothing here reaches `gh`, `git`, `claude` or the tracker
 /** A11-431: the eval's worker gets the brief the board would write today, the worker's settings without the board's hooks, the board's flags headless, and its tokens are read from its result. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

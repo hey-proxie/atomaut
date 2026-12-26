@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every case is a string in and a verdict out; `wake.ts` is imported only for `ledgerLine` and `wakeIdOf`, which build text, so nothing reaches `gh`, herdr or the ledger on disk
 /**
  * The ledger lines are written by the real `ledgerLine` in `wake.ts`, so a change to the format breaks these tests.
  */

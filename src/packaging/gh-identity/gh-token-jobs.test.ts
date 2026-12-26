@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: GH_TOKEN
 /**
  * The regex in the last test accepts two spellings of the same module: `agent-org/src/...` where the tool sat in the monorepo, and `../...` since this file lives beside it.
  */

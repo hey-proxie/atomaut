@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the wrapper runs against a stub `gh-real` that writes a file, so no real `gh` is reached and there is no network call.
 /**
  * The two things of `gh-identity-declared.test.ts` that need a process of their own: the `gh` wrapper, a shell script, and a host declaration that cannot be read. `homeHostConfig` memoises its read for the life of the process, so that refusal is provoked in a subprocess, and the file must name a primary project that exists because project-config.ts reads that first.
  */

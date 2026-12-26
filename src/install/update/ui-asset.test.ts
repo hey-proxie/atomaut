@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the downloads and `tar` are answered in this process (`release-server-memory.ts`); no program is started and nothing reaches GitHub
 /** The stand-in's `curl` and `tar` are held to the real ones in `release-server-memory.e2e.test.ts`, and whole fetches with the real ones are in `ui-asset.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

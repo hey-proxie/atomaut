@@ -8,10 +8,6 @@ import { blankComments } from "../../lib/blank-comments.ts";
 import { NOW, pr, tableWorld } from "./queue-table-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ArmedRow } from "./open-pulls.types.ts";
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: git
 
 afterEach(() => forgetActivation());
 

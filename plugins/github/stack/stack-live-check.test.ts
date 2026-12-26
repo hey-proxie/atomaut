@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- GitHub is a fake that keeps branches and pull requests in memory: no network, and no repository is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { liveCheckNames, runLiveCheck } from "./stack-live-check.ts";

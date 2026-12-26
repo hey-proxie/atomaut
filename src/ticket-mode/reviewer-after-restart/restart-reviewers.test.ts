@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the port, the code host, the listing, the two restarts, the clock and the log are fakes; nothing is spawned
 /** HEY-141: after a restart, every reviewer whose pane is gone is started again at once, and only the reviewer of a pull request's current head */
 import { test } from "node:test";
 import assert from "node:assert/strict";

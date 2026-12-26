@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reads .github/workflows/ci.yml, release.yml, package.json and pnpm-lock.yaml; no network, no `gh`
 /**
  * Every check is also run on a copy with the thing it checks broken, since a check that passes on everything would pass the real files too.
  */

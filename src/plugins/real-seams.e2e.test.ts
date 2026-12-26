@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the only programs run are `cat`, a sleeping `node` and a `tailscale` script this file writes, the only one on its `PATH`; nothing reaches the network
 /**
  * A11-279: A TEST NEVER RUNS THE REAL `tailscale`. On 2026-10-25 a test reached the real Tailscale plugin's `release` through `realExec`, and the agents host's live serves (:9443, :9444) went
  * off twice. The stand-in here records every call it is given, so "refused" means nothing was spawned at all, not that the call failed.

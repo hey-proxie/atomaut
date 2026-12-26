@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is never reached: the two cases here start the gate's own process over a stub `gh` first on PATH that only counts.
 /** agent-org#1095: the gate's own process holds the read memo from import, which only a process started as the gate can show (`work-gate-read-memo.test.ts` holds the rest). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

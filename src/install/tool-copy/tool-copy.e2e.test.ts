@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs only in repositories this file builds in a temporary directory; nothing reaches the network, `gh` or the real home
 /**
  * END TO END: real checkouts compared with an installed release, with the reads the tool itself uses. The decision is in `tool-copy.test.ts`, which starts no program.
  */

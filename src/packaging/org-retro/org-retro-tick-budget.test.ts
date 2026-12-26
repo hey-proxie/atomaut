@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read is a seam that refuses; HOME is a temp directory, so no transcript is read
 /**
  * a11ign/agent-org#1089: THE RETRO READ HAS ITS OWN TICK BUDGET. The DORA read was cut into ticks (#3736), but once it was complete the rest of the read ran in ONE
  * tick with no budget: the merged lists, the journal, the transcripts and the GitHub reads, past the gate's 300 s. The tick was cut before the order was written, so the

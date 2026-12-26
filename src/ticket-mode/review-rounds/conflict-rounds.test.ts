@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- A11-374: a conflict round answers no review, so it is not one of the board's own rounds
 import { test } from "node:test";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

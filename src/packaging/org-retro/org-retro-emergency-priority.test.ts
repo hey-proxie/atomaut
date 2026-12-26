@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `buildReport` takes every read as a value, so nothing here reaches `gh`
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

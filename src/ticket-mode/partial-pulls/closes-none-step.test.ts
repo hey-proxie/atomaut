@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a plan step's pull request that leaves its ticket open declares `Closes: none — <reason>` (HEY-185)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ciClosesReport, closesDeclarationReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";

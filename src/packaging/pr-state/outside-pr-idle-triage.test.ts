@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `fileOutsideIdleTriage` over in-memory pull requests and the fake code host's world (the rows already filed, the rows it files); nothing here reaches `gh`, `git` or the network (A11-160, step 9)
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "../../work-gate/pr-orders.ts";

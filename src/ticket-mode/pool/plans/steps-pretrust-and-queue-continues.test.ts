@@ -10,8 +10,6 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { loadUpkeep, saveUpkeep } from "../../tracker-upkeep/state.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";

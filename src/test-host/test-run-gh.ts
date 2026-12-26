@@ -1,8 +1,6 @@
 /**
  * library + rstest globalSetup: every test run has a `gh` SHIM first on `PATH`, on every host and in CI (HEY-178)
  *
- * no-token: gh -- the shim passes four local-only calls on with an empty GH_CONFIG_DIR and no token variable, and refuses the rest; nothing here reaches GitHub.
- *
  * THE GAP (HEY-111 / A11-587, atomaut#2311): a test that spawns `gh` without a stub of its own reaches the host's `gh`. HEY-133 made the agents host's wrapper refuse
  * a call that inherits the run's environment, but that holds only where the wrapper is the `gh` on `PATH`. On a plain CLI, and in CI, an unstubbed call goes to the
  * real `gh`, authenticated when the environment carries a token. Nothing recorded what the suite asks of it, and nothing failed the next test that writes through it.

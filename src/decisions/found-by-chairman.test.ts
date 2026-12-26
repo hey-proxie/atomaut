@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: LABEL -- every read here is an injected issue list; the live read is run by hand and pasted on the pull request a11ign/a11ign#4124: the weekly count of rows the chairman originated, with the target zero printed beside it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LABEL, TARGET, foundByChairman, foundByChairmanLine, weeksBefore } from "./found-by-chairman.ts";

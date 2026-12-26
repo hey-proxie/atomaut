@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is a fake in memory and the queue a value; nothing is spawned and no network is reached
 /** module: HEY-297 -- a Start anyway that says why records the reason in the ticket's Decisions, then starts the run */
 import { boardRecordsOf } from "./board-records.ts";
 import { decisionWritingRoute } from "./decision-writing-route.ts";

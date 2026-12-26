@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `launchctl` and `systemctl` are recording stand-ins, and every plist is written into a temporary HOME; no microphone and no launchd are reached
 /** HEY-71: the `listener` service. `atomaut start listener` writes a launchd user agent that runs `messaging:listen` from a stable node path, restarts a crash, and does not restart a refusal. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

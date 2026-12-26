@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every transcript, ledger and store is a file this test writes; `ingestTranscripts` is the half of a run that never reaches GitHub
 /** HEY-403: a run reads and writes in proportion to what is new, counted from `/proc/self/io` */
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

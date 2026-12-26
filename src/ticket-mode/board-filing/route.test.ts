@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the routes read and write files in a temporary directory; no host file is read
 /**
  * HEY-160: `GET /api/filings` lists held filings in groups, and the release, dismiss and merge routes write the person's marks and file nothing
  */

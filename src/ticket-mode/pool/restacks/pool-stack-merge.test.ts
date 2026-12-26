@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the arm bot is asked only through the fake's `requestStackMerge`
 import { test } from "node:test";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";

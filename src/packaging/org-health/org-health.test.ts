@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the four readings are functions of values handed in and the last-merge readings run on the fake code host's pull requests (A11-160, step 8); nothing here starts a program
 /**
  * The thresholds are written as literals in the tests, never as the exported constants: a test built from a constant moves with it, so raising one would leave the test green.
  * The two positive controls replay the record and must trip, since every clear and unknown here is only worth anything because they do.

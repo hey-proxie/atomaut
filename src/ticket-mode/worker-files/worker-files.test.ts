@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders
 /** The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads JSON and the source tree off disk; nothing is spawned
 /**
  * (A11-433) A FILE `blocking-calls.baseline.json` NAMES AS A COMMAND IS A CLI ENTRY POINT A PERSON RUNS, so the ban in `eslint.config.ts` may leave it out by name.
  *

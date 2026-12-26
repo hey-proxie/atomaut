@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a scratch home folder and host file; the Keychain is a stand-in for `security`, and no plugin is loaded
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, chmodSync, existsSync } from "node:fs";

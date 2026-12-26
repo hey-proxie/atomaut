@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every source is an injected fixture; `aggregate` is a pure function and calls no `gh`
 /** The reading of the log as run, on a real merge, is in `merge-paths.e2e.test.ts`; this file starts no program. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

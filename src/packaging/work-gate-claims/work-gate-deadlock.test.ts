@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` call is made here; the shelvings, the pull request's holder and the rows' `blockedBy` edges are handed in, and every effect (record file, ledger, row write) is a seam (agent-org#5009)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { B4_DEADLOCK_KIND, blockingImpactTick, DEADLOCK_ESCALATION_SESSION, deadlockSummary, MAX_TICK_GAP_MS, parseRecord, resolverOf, type BlockingOrder, type Shelved } from "../../blocking-impact.ts";

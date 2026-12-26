@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /** module: HEY-288, over the real pool and the contract's in-memory tracker with its calls counted: a ticket's state and text are read again only when the tracker says it changed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

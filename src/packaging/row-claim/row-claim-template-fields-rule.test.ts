@@ -7,8 +7,6 @@
  *
  * No test here calls `gh`: both functions tested are pure over a string and `REQUIRED_FIELDS`.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 import { declareWalkScope } from "../../lib/walk-scope.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

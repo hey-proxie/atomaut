@@ -1,11 +1,7 @@
 /**
  * #1053: THE FIVE SPAWN HELPERS ACTUALLY CALL THE GUARD — the call site, not the closure.
  *
- * THIS FILE HAS NO `// no-token: gh` DECLARATION, AND THAT IS DELIBERATE. It calls helpers that spawn
- * `gh`, so the declaration would be untrue and the acceptance parser refuses it correctly (#827: the claim
- * is verified shallowly, and a file that calls the thing cannot declare the exemption). It lives apart
- * from `tracker-writer-population.test.ts` for exactly that reason: the WALK needs no token and belongs in
- * the acceptance job; this probe does not and runs in the full suite.
+ * It lives apart from `tracker-writer-population.test.ts` because it calls helpers that spawn `gh`, and that walk starts nothing.
  *
  * WHY IT EXISTS AT ALL: reachability through the import closure proves a helper CAN see the guard, never
  * that it CALLS it. A helper importing `assertNoLeakInArgv` and not using it passes the walk and checks

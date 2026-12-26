@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure checks over values in memory
 /** HEY-30: a draw report is a page name, a kind, a time and a flag, and nothing else. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

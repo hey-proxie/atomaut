@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fetches go to a static server on 127.0.0.1 that this file starts (`fixtures/release-server.ts`); nothing reaches GitHub
 /**
  * A missing UI build is fetched with the real `curl` and `tar` from a local release server.
  */

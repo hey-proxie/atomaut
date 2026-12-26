@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** #1080: a gate killed at its budget is a real process's ending, which only real processes show (`work-tick-gate-budget.test.ts` holds the rest). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

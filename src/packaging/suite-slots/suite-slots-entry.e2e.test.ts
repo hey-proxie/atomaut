@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- starts only `node`, `sh`, `flock`, `nice` and `ionice` in a temp directory; nothing here prompts or clears a session
 /**
  * The ways into the slot wrapper, with the real `flock`, `nice` and `ionice`: the priority a command gets, the command line, what a command in a slot knows, and a caller whose sandbox must not give it a slot directory of its own.
  * A file of its own, because the waiting cases in `suite-slots.e2e.test.ts` use most of the 50 programs a file may start.

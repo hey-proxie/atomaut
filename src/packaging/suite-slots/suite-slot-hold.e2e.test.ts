@@ -1,6 +1,4 @@
 /**
- * no-token: none -- starts only `node`, `sh` and `flock` on slot directories this file makes; nothing reaches `gh`, `herdr` or the network
- *
  * EVERY TEST RUN TAKES A SUITE SLOT, FROM ITS OWN CONFIG (HEY-55): the cases that need real `flock` locks held between real processes. What is only decided is in `suite-slot-hold.test.ts`.
  * Each case uses a private slot directory, never the host's. A "run" here is a `node` process that does what an rstest config does (`holdSuiteSlot` at its top level) and then lives until the test
  * lets it go. The command line (`low`, `report`) is in `suite-slot-hold-cli.e2e.test.ts`. A run costs about four programs and a file may start 50, so the cases share the two runs of one full host (`fullHost`).

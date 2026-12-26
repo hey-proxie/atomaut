@@ -1,6 +1,4 @@
 /**
- * no-token: none -- starts only `node`, `rstest`, `sh` and `flock` on slot directories this file makes; nothing reaches `gh`, `herdr` or the network
- *
  * A REFUSED SUITE SLOT STOPS THE RUN (HEY-346). rstest's loader drops the error a config throws and loads the config again in the same process, so a refusal must leave that process
  * as it found it: no {@link SLOT_ENV} and no slot held. Each case has a private slot directory and a stub `ionice`; the limits are far below the suite's, so that a run waiting on
  * itself fails soon.

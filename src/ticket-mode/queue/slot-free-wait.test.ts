@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the queue is built in memory; nothing is run and no network is reached
 /** HEY-447: each condition under which a run's note is marked as holding no slot, and each way the mark goes */
 import assert from "node:assert/strict";
 import { test } from "node:test";

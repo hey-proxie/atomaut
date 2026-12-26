@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the plugin is handed fake dependencies: no GitHub CLI, program, file or network is touched
 import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import assert from "node:assert/strict";

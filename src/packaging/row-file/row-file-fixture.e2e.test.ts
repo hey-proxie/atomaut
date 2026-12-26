@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git on one scratch repository; nothing reaches `gh` or a remote
 /** The row-file fixture answers `git ls-files -- <prefix>` itself; this holds that answer to real git's. */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

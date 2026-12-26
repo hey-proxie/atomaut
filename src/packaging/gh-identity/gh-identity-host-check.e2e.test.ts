@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * The identity checks run for real: `host:check` and `host:install` as programs on a temp HOME, and git itself beside the stand-in the unit tests read a config with. Nothing here spawns `gh` or reaches the network.
  */

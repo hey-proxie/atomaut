@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- only pre-tool-use verdicts, which decide on text; no stop reads a pull request, so nothing reaches a GitHub account
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

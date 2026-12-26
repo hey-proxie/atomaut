@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is an injected `run` and the roster is a fixture file, so nothing here reaches gh
 /**
  * agent-org#1052: `startAbsentSeats` SHARES THE TICK'S START BUDGET (agent-org#1025), so a herdr restart that leaves N persistent seats absent
  * cannot make the `seats` phase wait N x 30 s before `wake` begins.

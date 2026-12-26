@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: `decide` is pure and the one reader of local state is handed a temporary directory
 /**
  * A product row is decided by its Region, never by a label: a Region entry under a `releasablePaths` entry of a `dora` repository other than `a11ign/agent-org`.
  * The declaration below is the project's own, trimmed to what the rule reads.

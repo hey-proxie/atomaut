@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the code host and the tracker are the fakes in memory, and the state is a directory of the test's own; nothing is spawned and no network is reached
- *
  * HEY-368: the board takes a pull request out of the merge queue and holds it there, or refuses with nothing written
  */
 import assert from "node:assert/strict";

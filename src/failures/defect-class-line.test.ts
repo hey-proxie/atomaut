@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `row-file`'s read-back runs on the fake code host's rows (A11-160, step 7); `defect-class-line.ts` reads a row's labels only through the reader it is given, `pr-open`'s `main` and `row-file`'s `createIssue` take `git`, `gh` and the label reader as seams, and every one here is a fake; nothing reaches GitHub
 /**
  * Every code host call here is a fake, so no test reaches GitHub.
  */

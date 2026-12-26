@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders over text; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, OFF_LIST_PREFIX, SESSION_WAIT_SENTENCE, escalationItem, escalationList, escalationReason, offListRefusal, questionEscalation, questionText } from "./escalation.ts";

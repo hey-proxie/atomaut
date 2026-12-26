@@ -4,10 +4,6 @@ import { loadavg } from "node:os";
 import { renderHost, hostContention, reliefFor, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue/queue-table.ts";
 import { NOW } from "./queue-table-fixture.ts";
 
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: git
 
 /**
  * macOS keeps free memory small by design, so a low free figure is never a verdict. The pageout counters are since boot, so only a delta says anything.

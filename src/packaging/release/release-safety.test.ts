@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh a11ign/a11ign#3965 (earlier #3069, #3134, #3187, #3958): this file reads release.yml, CHANGELOG.md, package.json and README.md; nothing here spawns a process or needs the network.
 /**
  * Nothing here spawns a process or needs the network.
  */

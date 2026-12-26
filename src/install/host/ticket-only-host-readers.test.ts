@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is answered in this process and nothing reaches GitHub; the commands started as programs are in the end-to-end file
 /**
  * HEY-149: A TICKET-ONLY HOST'S BLANK ROOT IS REFUSED, BY NAME, AND NEVER REACHES A PATH OR `gh`.
  *

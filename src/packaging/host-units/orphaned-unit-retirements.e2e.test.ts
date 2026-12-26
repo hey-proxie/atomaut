@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * A unit's history as real git tells it: a repository built in a temp directory, and the contract of the stand-in `unit-history-memory.test.support.ts`.
  */

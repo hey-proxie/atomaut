@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no gh and no journalctl here: the lines come from blocking-impact.ts's own formatter, the allowlist is read from disk, and the ticks are text
 /** The below-threshold readout is not a fault, so the shipped allowlist covers it; the episode form (`(episode open)`, at BLOCKING_MIN_ROWS rows for BLOCKING_MIN_MINUTES, recorded in the failure ledger) is an incident and is not allowed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

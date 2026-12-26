@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git, tar and curl run in temporary folders against a server on 127.0.0.1; the services and the dependency install are stand-ins
 /** An update from end to end with real git, `tar` and `curl`, in a temporary home: it moves, and it goes back. Every other test of it uses the stand-in in memory. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

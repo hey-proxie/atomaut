@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: `readOpenRows` over the fake code host's rows and a fake REST `ask`; nothing reaches `gh` or the network (A11-160, step 6)
 /**
  * agent-org#1624: EVERY WAY THE OPEN ROWS COME BACK `null` SAYS WHY ON STDERR, IN THE SAME TICK THAT PRINTS `NO claim was evaluated`.
  *

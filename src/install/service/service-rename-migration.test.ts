@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: none -- the machine is a temporary HOME of real files and `systemctl`/`launchctl` are a recording stand-in; no token, key or GitHub call is made
 /** The one-time unit rename migration: each service's old-named unit torn down and its new-named one written in its place, and herdr held while its runs are live */
 import { test } from "node:test";
 import assert from "node:assert/strict";

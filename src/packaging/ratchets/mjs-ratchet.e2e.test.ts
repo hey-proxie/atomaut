@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- lists files with `git ls-files` and reads JSON; nothing here reaches `gh` or `herdr`
 /**
  * The real tree holds no script source: the count of `.js`/`.mjs`/`.cjs` files can only go down (ADR 0043). The controls of the check are in `mjs-ratchet.test.ts`.
  */

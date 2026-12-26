@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- importing `org-health.ts` reaches `defaultRun`, and this file never lets it run: every read step reads the fake code host's rows, watched so that any effect is caught, and the effect steps are handed a fake `release` or a fake `post`.
 /**
  * agent-org#1209: THE READS OF `orgHealthNow`'s readers are separated from their EFFECTS, with no behaviour change. Each reader that interleaved the two is split into a READ step
  * (returns data, performs no effect) and an EFFECT step (consumes that data, performs the effects, in the order the reader always did):

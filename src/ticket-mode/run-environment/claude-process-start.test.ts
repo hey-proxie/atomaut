@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr and /proc are fakes; nothing is read from the machine
 /** HEY-182: when a pane's Claude process started, from `/proc/<pid>/stat` and `/proc/stat`'s `btime`, so work of an earlier process is not read as live. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

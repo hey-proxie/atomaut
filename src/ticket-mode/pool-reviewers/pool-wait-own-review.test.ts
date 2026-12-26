@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host, the reviewer and the clock are injected; the hook's record is a file in the run's own state folder
 /** HEY-155: a run whose worker wrote `working` and waits on its own pull request to merge gets that pull request reviewed, as a ready-pr's is, once its required checks are green; the reviewer's block wakes the idle worker at once */
 import { test } from "node:test";
 import { utimesSync, writeFileSync } from "node:fs";

@@ -1,6 +1,4 @@
 /** A run's folders are recorded as trusted in Claude Code's config before it starts, so `--add-dir` raises no trust dialog. No test here writes the real `~/.claude.json`. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure config edits, and a temp file
 import { test } from "node:test";
 import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

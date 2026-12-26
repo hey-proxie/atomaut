@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` runs here; every fact the teardown reads is an injected seam
 /**
  * `packages/agent-org/src/wake.ts`, #2860: `endFinishedSpares` settles a spare-registry entry whose workspace is gone.
  * Since #2469 a spare is named `worker-<row>`, so an address is never spawned twice and `settleAbsentInstance` (which

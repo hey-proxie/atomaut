@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` or file outside a temp directory is touched; the merged pull requests are the fake code host's, the acceptance files and the clock are fixtures, and every other `gh` is answered in this process with exit 1 (agent-org#1092; A11-160, step 8)
 /**
  * a11ign/agent-org#1092: THE RETRO'S MEMORY IS WRITTEN AS IT IS READ. The memory was written only after a class had finished, so a class the gate SIGTERMed kept nothing and the
  * next tick read every acceptance file again. Now each new acceptance text and each new merged mark is kept the moment it is read, and a class that reaches an item past the

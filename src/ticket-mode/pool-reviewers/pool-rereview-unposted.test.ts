@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /**
  * A re-review that ended without posting its verdict is retried (HEY-145): its verdict file posted again, its reviewer prompted, a fresh re-review started, and a retry scheduled
  *

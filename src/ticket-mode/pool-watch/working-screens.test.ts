@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the tracker and the clock are injected fakes; nothing is spawned
 /** HEY-427: a permission prompt on a pane herdr calls working is found, answered and recorded as one on a blocked pane is, and the screen reads that takes are bounded. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

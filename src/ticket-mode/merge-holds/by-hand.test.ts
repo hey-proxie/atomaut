@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
 /**
  * HEY-368: A HOLD `disarm` PLACED. No round, commit or review lifts it: only `arm` does, or the pull request merging or closing.
  */

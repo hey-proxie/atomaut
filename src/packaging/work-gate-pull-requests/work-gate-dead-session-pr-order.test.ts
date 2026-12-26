@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `perPullRequestOrders` over in-memory pull requests and `routeWithFallback` over an in-memory agent list; nothing reaches `gh`, `git` or herdr
 /**
  * #3078: A `pr-checks-failing` ORDER WHOSE SESSION NO LONGER EXISTS HAS A WAY OUT.
  *

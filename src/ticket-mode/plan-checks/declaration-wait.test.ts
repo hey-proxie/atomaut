@@ -1,8 +1,6 @@
 /**
  * A run that has just merged waits, off the Needs-you lane, while the board reads what its pull request declared (HEY-408). The tests use the in-memory tracker, code host and clock, and judge the queue as the board serves it.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "../pool/pool-fixture.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: none -- the machine is a temporary HOME of real files; no token, key or GitHub call is made
 /** The tool-home migration: `~/.agent-org` moves into `~/.atomaut`, and the host file's pointer and the atomaut command follow it */
 import { test } from "node:test";
 import assert from "node:assert/strict";

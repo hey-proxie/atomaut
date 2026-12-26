@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure reads of an in-memory queue
 /**
  * A verdict line recorded by an older board stays on a run after its pull requests merge, because the pool watches no run with nothing open.
  */

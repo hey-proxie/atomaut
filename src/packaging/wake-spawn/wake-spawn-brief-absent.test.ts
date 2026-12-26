@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `herdr`, `git` and `row-claim` call here is an injected seam (the claim's `exec`, the pane's `run`); nothing imported reaches them
 /**
  * The project is the overlap rule's recorded one with no `engineer.md`, which `wake-spawn-worktree.test.ts` adds for its own spawns. A spawn with the brief absent is refused
  * before the claim, since a pane started then is sent to a path that is not there and sits idle on it.

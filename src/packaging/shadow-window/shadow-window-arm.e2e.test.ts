@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * The shadow window run as programs: the command line, `--arm` over the real gate's closure, and the real candidate child beside the stand-in the unit tests answer it with. Nothing here reaches the network or a real `gh`.
  */

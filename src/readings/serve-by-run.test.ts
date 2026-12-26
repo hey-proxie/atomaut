@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every `gh`, `claude` and herdr call is an injected stub; nothing here reaches a tracker, a model or a pane.
 /**
  * A served line the store already holds is not built into a wake event twice. The real apply re-reads the item, so one that gained an event after the brief was read is stale and nothing is written. The default registry test names only some classes, since pinning the whole set would make every new class edit it.
  */

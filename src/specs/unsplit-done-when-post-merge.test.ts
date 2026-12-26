@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * No test here reaches the network: the bodies, the labels, the blocked-by list and the clock are fixtures.
  */

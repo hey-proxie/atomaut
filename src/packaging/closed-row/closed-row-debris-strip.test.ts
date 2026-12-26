@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every row read and write here is the fake code host's rows; `git`, `herdr` and `row-claim` are injected seams, and nothing imported reaches the real one
 /**
  * Closed rows whose holder herdr no longer lists lose their claim labels, and the standing seats' days and the ten-minute grace that govern them (#3883, #3900, #745).
  */

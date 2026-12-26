@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure functions over facts, and the repository's list read from its file; nothing is spawned
 /** module: HEY-369 -- whether a head's red checks are the description's to mend, with the times of #2759 */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

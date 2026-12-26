@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is a stub first on PATH that answers one listing; nothing here reaches GitHub
 /** What only a real process can show of `prune-tmp`: that `/proc` reports a child holding a file open, and that the command started as a program reads its argv and lists through `gh`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

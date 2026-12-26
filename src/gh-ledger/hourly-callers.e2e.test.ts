@@ -2,8 +2,6 @@
  * The ledger keeps only the first 160 characters of a caller, so a preload ahead of a script can push the script's name past the cut.
  */
 /**
- * no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
- *
  * (a11ign/a11ign#4148 residual) WHO SPENT THE POOL, PER HOUR: the caller reaches the ledger WITH its script's name (the unit's `--import` preload is taken out before the
  * 160-character cut), and the hourly rollup carries that script, so `--per-hour --top` can say which caller spent an hour the raw ledger no longer holds.
  */

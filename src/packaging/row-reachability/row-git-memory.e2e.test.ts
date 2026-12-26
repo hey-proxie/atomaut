@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a throwaway git repository in a temporary directory; nothing reaches GitHub
 /**
  * THE CONTRACT of the row walk's stand-in git (`row-git-memory.test.support.ts`): one list of cases, run against real git and against the stand-in.
  */

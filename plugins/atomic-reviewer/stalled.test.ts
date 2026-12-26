@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, the checkout, the spawn and the clock are injected; nothing is spawned
 /** HEY-260: what the atomic reviewer does with a stalled reviewer: reads its pane, continues it, retires it although herdr calls it working, and starts a replacement on the fallback model. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

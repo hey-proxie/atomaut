@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is answered in this process and git is refused; nothing here reaches GitHub
 /**
  * agent-org#1574: the second actor through the real commands (`board-outside.test.ts` holds the flag, the reads and the workflow). Each command's `main` runs here over a project of this file's own,
  * whose `decisions.json` each case writes, with a `gh` that answers only the three reads and logs every call.

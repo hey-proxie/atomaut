@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run` or a stub `herdr` on PATH; nothing here reaches gh
 /**
  * #2483: A PER-ROW INSTANCE IS NEVER `/clear`ed (chairman, via `ceo`, 2026-09-25). A spawned `worker-<n>` and a
  * `reviewer-<n>` have one row as their whole life, so a failing check or a refusal on THEIR pull request is the same

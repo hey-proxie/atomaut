@@ -1,6 +1,4 @@
 /**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- *
  * THE FAKE MACHINE the doctor's tests read: every dependency of `diagnose` answered in memory, as a working install answers it.
  */
 

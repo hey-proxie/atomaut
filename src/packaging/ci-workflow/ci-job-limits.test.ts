@@ -1,6 +1,4 @@
 /**
- * no-token: gh -- reads .github/workflows/; no network, no `gh`
- *
  * Ticket HEY-278: no job of `ci.yml` had a time limit, so GitHub's default of 6 hours applied, and a `ui` job held a pull request for 28 minutes until a person cancelled it.
  * Every job of every workflow has `timeout-minutes`: about three times its usual duration, rounded up to 5 minutes. A new workflow file is covered without an edit here.
  *

@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the code host is the fake in memory; nothing is spawned and no network is reached
- *
  * A11-505: the board's repository file route reads one path of a repository of the board's organisation through the code host, and refuses any other before it asks
  */
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- GitHub is a recorded `fetch` that answers from an in-memory repository (`fake-github.ts`), and the board is the fault-injection fixture instance over in-memory fakes; nothing reaches GitHub
 import { test } from "node:test";
 import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs only in a repository this file builds in a temporary directory; nothing reaches the network, `gh` or the real home
 /** The module's own git over a real checkout install: held, not held, and another repository. `running.test.ts` holds every case. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

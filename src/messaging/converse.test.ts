@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- the real `promptOrQueue` is driven over a RECORDING herdr and a temp queue file; nothing here clears or prompts a session
 // @ts-check
 
 import assert from "node:assert/strict";

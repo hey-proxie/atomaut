@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- throwaway git repositories in temporary directories; nothing real is touched
 /**
  * THE CONTRACT of the crash recovery's stand-in git: what `git-repair.ts` asks, run against real git and against `memoryRepairGit`.
  */

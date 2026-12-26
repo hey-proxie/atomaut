@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every read is the fake code host's rows (A11-160, step 9); `git` is an injected seam, and the clock is a constant; nothing imported reaches the network or a worktree
 /**
  * #3821: THE GATE READS THE NEWEST COMMENTS OF A CLAIMED ROW, WHATEVER THE ROW'S COMMENT COUNT.
  *

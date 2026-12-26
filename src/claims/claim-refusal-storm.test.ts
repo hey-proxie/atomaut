@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: pure -- the reading is a function of values handed in; the one disk read (`readClaimRefusals`) is given a real temporary file, and nothing here calls `gh`, ssh or the fleet.
 /**
  * The thresholds are written out in these tests and never taken from the exports, because a test built from the constant moves with it.
  * `ATOMAUT_HOST` is set before the `org-health` modules are imported, because they resolve the checkout from it when imported, and with none set that is wherever the suite runs and it refuses.

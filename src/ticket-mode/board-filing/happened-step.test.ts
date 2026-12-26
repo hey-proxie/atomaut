@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is an object in memory, and the release a temporary directory
 /**
  * HEY-265: a finding that only asks for a step is dropped on proof that the step has happened, and kept on anything less
  */

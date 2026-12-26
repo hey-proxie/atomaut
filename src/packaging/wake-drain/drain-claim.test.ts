@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker here is the fake code host, and nothing imported reaches the real one
 /**
  * The claim of a row by a drained role, through `claimRow`. The `row-claim` CLI and the teardown of the fixture repository it runs in are `drain-claim.e2e.test.ts`; nothing here starts a program.
  */

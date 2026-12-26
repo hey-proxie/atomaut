@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, and the run of the command's policy uses trees whose names carry no row number, so no `gh` is spawned.
 /**
  * Every tree is a folder of a primary held in memory (`worktree-git-memory.ts`), so no program starts and none of them can reach this checkout.
  * The host is named before the `await import` lines run, because the tool's modules resolve their project when imported; a host the caller named is kept.

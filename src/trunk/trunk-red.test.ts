@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `readFixRow` answers from an injected `github` seam, `trunkRedOrders` takes a fixture reading and `readTrunkRed` reads the fake code host's world (A11-160, step 9); no real `gh` is spawned (one test puts a shim named `gh` first on a child's PATH)
 /**
  * A null read is a green, and an undefined read is not read: the failure ledger ends a standing red on a green and must not on a refused read.
  */

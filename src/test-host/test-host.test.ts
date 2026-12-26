@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads and writes temporary directories; `git` is the stand-in, and nothing here reaches `gh` or `herdr`
- *
  * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one. What needs real git or a process of its own is in `test-host.e2e.test.ts`.
  */
 import { test } from "node:test";

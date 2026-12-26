@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: pure -- both readings are functions of values handed in; the one disk read (`readDeclaredCopies`) is given a fake `list`/`read` or reads this checkout's own files, and nothing here calls `gh`, ssh or the fleet.
 /**
  * `packages/agent-org/src/org-health.ts`, #2937: TWO MORE QUESTIONS THE GATE ASKS ABOUT THE ORG -- a fleet that has captured nothing for a day while something waits for it,
  * and two copies of the same file that have stopped being the same.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the files are in a temporary directory; the one real process is `node` running `bin.ts ticket:checks`, which reads them
 /** HEY-42: a run without the board key reads how a ticket's After-merge checks stand, `atomaut ticket:checks <KEY>`. */
 import { test } from "node:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

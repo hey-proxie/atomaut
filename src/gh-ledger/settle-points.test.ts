@@ -1,5 +1,4 @@
 /**
- * no-token: none -- the ledger's text is written here and read back: no `gh` starts and nothing reaches the network or any account's config.
  * A baseline is a floor, so another window's baseline between a line and its own window's next reading does not take the line.
  */
 

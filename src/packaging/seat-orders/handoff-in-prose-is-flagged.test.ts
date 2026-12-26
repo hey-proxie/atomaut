@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the audit reaches `gh` only through the code host's rows; every read in this file is the fake code host a11ign/a11ign#4232 (chairman, 2026-10-08, root cause 1): A HANDOFF WRITTEN AS A SENTENCE MOVES NOBODY. `ceo`'s 10:22Z comment on #4090 asked `product-manager` to file a defect; no order was sent and no row existed for ten hours. The board-truth audit now reads the last day's comments by org accounts and flags (1) a comment that hands off in prose with no row filed and no `answer:<session>` label by the same author within 15 minutes, and (2) a reading comment with no `Defect-row:` field.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PROSE_QUESTIONS, boardTruthAudit, postDaysTable, proseAudit, readProseFacts } from "../../board/board-truth-audit.ts";

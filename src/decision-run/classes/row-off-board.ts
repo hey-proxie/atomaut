@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads an item through the port it is handed and returns actions for the caller to apply; nothing here writes, spawns or reaches a tracker.
 import type { BriefQuestion } from "../brief.types.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 import type { ChangeCall, Clock, DeclaredScope, DecisionActionCall, OffBoardFacts, ScopeOfKey } from "./row-off-board.types.ts";

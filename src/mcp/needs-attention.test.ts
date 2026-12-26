@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over fixture runs; nothing is run and no network is reached
 import { test } from "node:test";
 import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { testEach } from "../lib/test-each.ts";

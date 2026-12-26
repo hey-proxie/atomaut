@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every journal and row read here is an injected seam; nothing imported reaches the real `gh` or `journalctl`
 /**
  * `packages/agent-org/src/ticks/repeating-lines.ts` and its wiring in `work-gate.ts`, #2848: A LOG LINE THAT REPEATS ABOUT A FAULT IS A DEFECT,
  * AND THE GATE NOW COUNTS THEM.

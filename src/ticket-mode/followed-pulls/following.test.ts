@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
 /** follow_pr: the board sees a pull request that no run opened through review, over the board's own routes, sweeps and hints */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

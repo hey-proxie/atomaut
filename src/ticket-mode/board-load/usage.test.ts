@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the counters are made up; nothing is spawned
 /** HEY-274: the board's counters are read apart from its ended programs' and beside the whole disks' and the host's, and what cannot be read is null */
 import assert from "node:assert/strict";
 import { test } from "node:test";

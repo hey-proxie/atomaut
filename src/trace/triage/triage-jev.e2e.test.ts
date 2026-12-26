@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no --out, refused before any request; nothing reaches the network
 /** `triage-jev.ts` starts as a program; what a run does is `triage-jev.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

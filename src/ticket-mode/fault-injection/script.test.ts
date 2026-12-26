@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the script's own function, on an unknown name, so no scenario runs; nothing reaches the network
 import { test } from "node:test";
 import { faultInjection } from "./command.ts";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- the claim is given its tracker, run and git, and its account is not what this file tests
 /**
  * Whether a worktree is clean, and the implicit adoption that depends on that reading; `clean-tree.e2e.test.ts` reads the four ways over real git.
  */

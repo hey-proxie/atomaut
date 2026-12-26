@@ -8,8 +8,6 @@
  * The unit tests call only pure functions, so none reaches gh; the tests that run the CLI do so over a gh stub.
  * A steal names the holders it displaces and then reads the labels back, because two label writes can half-succeed and a zero exit only means the request was accepted.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneTemporary` here is handed a fake `run`, and no family that reads the pull request list is run
 /**
  * HEY-429: the `/tmp` prune finishes the directories the board's sweep set aside, and states the level of what it reports. It imports nothing of the janitor's shared fixture, which needs the repository's history.
  */

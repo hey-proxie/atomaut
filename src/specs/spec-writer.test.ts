@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every input is injected (the prompt file's reader, the model call, the test run, the promotion); nothing reaches `gh`.
 /**
  * An oracle that already passes is no oracle: it specifies no behaviour change, so a worker handed it can claim "done" having changed nothing, which is why the writer proves the tests fail on main before it promotes the row.
  */

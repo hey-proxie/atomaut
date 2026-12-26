@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every operation is handed a stub `run` that records the argument list (or an answering one that records its standard input); nothing here spawns `gh` or reaches the network
 /**
  * A11-160 (step 9): WHAT THE DAILY CONFIDENCE POST AND THE SAFE TRACKER-COMMENT TOOL SAY TO `gh`, and how a comment is told from a 404, which core's tests of those callers used to assert over a stubbed `gh` and which are
  * the plugin's now (core's tests run on the fake code host's comments). The argument lists are copied from the modules they were moved from.

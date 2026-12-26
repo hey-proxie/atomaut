@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing reaches the real one
 /**
  * The `wake` entry as a process over a real ledger: an escalation is remembered from one run to the next. The other cases are `wake-escalation-answered.test.ts`'s, in process.
  */

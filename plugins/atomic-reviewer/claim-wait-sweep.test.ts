@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a fake code host holds two pull requests and their statuses; herdr, the spawn, the checkout and the wait are injected, and nothing is spawned
 /**
  * HEY-337: a sweep goes on while a claim waits to be read back. The pool is core's and the port is the plugin's real one; GitHub hides the claim on one head from its reads for as long as the test says, and the port's wait ends only when the test lets it.
  */

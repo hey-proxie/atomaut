@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host and tracker are the fakes in memory; no network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";

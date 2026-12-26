@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: REPO
 /**
  * #2435: `issues()` pages to exhaustion. It refused a listing of exactly its 1000-row limit, and the tracker passed
  * 1000, so `npm run board:report`, `board-document.ts` and `collect()` all failed together. Raising the number only

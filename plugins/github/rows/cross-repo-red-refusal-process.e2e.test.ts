@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /** The one real start of the sweep for `cross-repository-red-refusal-process.test.ts`: the real program reaches a real `gh` through the plugin. */
 import { test } from "node:test";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";

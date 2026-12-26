@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the in-memory fake, the queue is in memory and the state directory is temporary
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every command is `git`, in a throwaway checkout this test makes and removes
 /** #3566: what real `git status` says of the build stamp. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

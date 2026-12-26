@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `herdr` is an injected seam and the row's reads and its comment go to the fake code host's rows (A11-160, step 7); nothing imported reaches `gh`
 /** No network: `fetch` is replaced by a throw for the whole file, so no provider, key or corpus is reached. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * `update-tool` against real clones of a real upstream. Nothing here reaches the network or a real `gh`: every git command runs in disposable repositories under this file's temporary directory.
  */

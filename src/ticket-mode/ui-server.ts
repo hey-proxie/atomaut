@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * command: ticket:ui -- ticket mode's board (Atomaut) on 127.0.0.1, showing each instance its connections file names: this machine's, and others'
+ * `ticket:ui`: ticket mode's board (Atomaut) on 127.0.0.1, showing each instance its connections file names: this machine's, and others'
  *
  * THE PAGE'S SERVICE HOLDS NO QUEUE. It serves the page and passes a paired browser's `/c/<connection>/api/...` calls on to that connection's
  * instance with the instance's key (`connections.ts`, `remote-proxy.ts`). Each instance keeps its own queue, workers and limit. The page never

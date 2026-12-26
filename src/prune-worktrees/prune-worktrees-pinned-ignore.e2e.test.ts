@@ -1,8 +1,6 @@
 /**
  * #2012 against real git: a tree's own `.gitignore` is pinned at its commit, the primary's rules decide, and `git clean` removes a symlink, never its target.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the prune here is handed its own `claim`, so no `gh` is spawned.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";

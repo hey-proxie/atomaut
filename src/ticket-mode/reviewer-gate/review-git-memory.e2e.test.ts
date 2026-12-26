@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * THE CONTRACT of the review's stand-in git (`review-git-memory.test.support.ts`): one list of the calls a review makes, run against real git through `defaultGitAsync` and against the stand-in.
  */

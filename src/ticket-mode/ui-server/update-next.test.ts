@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tool folder is a temporary directory and the process check is injected
 /**
  * The tool folder test replaces the process check, as the test runner refuses `process.kill`.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `git` and `herdr` here is answered in this process or is an injected seam; nothing imported reaches the real one
 /**
  * #4888: `ci-failure-class` (#4632) and `review-depth` (#4635) were built, tested and switched on, and NOTHING CALLED THEM. This file reaches each from its REAL caller: the wake
  * tick, which classifies a settled-red order and sizes a reviewer's start just before delivery (`work-gate.ts` is synchronous and cannot await a provider).

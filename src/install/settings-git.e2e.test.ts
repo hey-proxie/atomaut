@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- runs `git` in temporary repositories; nothing here reaches `gh` or `herdr`
 /**
  * THE CONTRACT of the settings row's stand-in git: its three reads, run against real git and against `memorySettingsGit`; and that real git reads no hook's `GIT_DIR`.
  */

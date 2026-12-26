@@ -3,8 +3,6 @@
  *
  * The host the runner lays declares one (`test-host.ts`, HEY-96), and a declared `stateDir` wins over `HOME`: a child that inherits that host shares
  * the run's one state directory with every other test, whatever `HOME` it was given.
- *
- * no-token: none -- reads a host file and writes a copy of it to a temporary directory; nothing here reaches `gh`, `herdr` or `git`
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

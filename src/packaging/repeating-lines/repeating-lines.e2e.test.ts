@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` and `journalctl` are stubs on PATH under a scratch HOME; nothing here reaches the real one
 /**
  * `repeatingLinesTick` IS WIRED INTO THE GATE: the one case of `repeating-lines.test.ts` that needs the real process.
  */

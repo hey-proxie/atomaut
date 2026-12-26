@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reached only through fleet-gated-nightly.ts's own import closure (the board's `gh` runner), never called here: the rows are the fake code host's (A11-160, step 9) and every `performFiring` test below injects its own `herdrRun` stub, so this file never spawns a real `gh` or `herdr`.
 import { afterEach, test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";

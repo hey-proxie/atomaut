@@ -1,6 +1,4 @@
 /**
- * no-token: gh -- the trees' names carry no row number, so no claim is read from GitHub
- *
  * HEY-84: A TICKET-MODE WORKTREE IS HELD WHILE THE BOARD'S QUEUE STILL HAS ITS TICKET. Such a tree carries no `.a11y-owner` stamp and no row claim,
  * so the ten-minute activity window was its only guard: the hourly prune removed the tree of a worker that ran a long benchmark, and of a finished
  * run whose review round was still to come. Every tree here is a folder of a primary held in memory; none of them can reach this checkout.

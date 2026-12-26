@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /**
  * HEY-253: a planner's round (round cap, stand-off) does not brief the worker (HEY-195), so the plan it amends is checked and stamped against the text its own agent read, not the one the worker was last briefed with. Built on
  * `pool-standoff-fixture.ts`: a finished run NBF-1 whose worker was briefed with `BEFORE`, over a tracker whose ticket a test then changes.

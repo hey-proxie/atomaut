@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a pool over the caller's fakes; nothing is spawned
 import { beforeRemoval } from "../../lib/temporary-fixture.ts";
 import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
 import { createPool } from "../pool/pool.ts";

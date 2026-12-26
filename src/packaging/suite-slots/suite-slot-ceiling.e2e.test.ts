@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- starts only `node`, `sh`, `sleep`, `mkfifo`, `dd` and `flock` on slot directories this file makes; nothing here prompts or clears a session
 /**
  * NO RUN HOLDS A SUITE SLOT FOR MORE THAN ITS CEILING (HEY-147). Each case uses a private slot directory, never the host's, and a ceiling of seconds. HEY-244: a child that ignores `SIGTERM` outlived this
  * file when its pid file was overwritten or its parent was gone, so the teardown sends `SIGKILL` to every process of this file's slot directories, and the loops that ignore `SIGTERM` end by themselves after a minute. Here the holder is the shell that holds a slot for the process that asked (`holdSuiteSlot`).

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
 /**
  * `wake.ts`, agent-org#1025: THE SPAWNS OF ONE TICK SHARE A START BUDGET, AND THE COST LINE NAMES `agent start`.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `tailscale` is a stand-in that holds a serve config in memory, and `probe` answers from a list
 import { test } from "node:test";
 import { DEFAULT_TERMINAL_PORT as CORE_TERMINAL_PORT } from "../../src/install/terminal.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";

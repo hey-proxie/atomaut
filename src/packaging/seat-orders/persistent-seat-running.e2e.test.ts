@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `host:check` runs on a fixture machine whose `herdr` and `systemctl` are stubs, so nothing here reaches gh
 /** #3539: `host:check` itself, run for real over the persistent seats. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

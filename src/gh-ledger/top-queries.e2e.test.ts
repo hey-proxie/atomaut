@@ -1,6 +1,3 @@
-/**
- * no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
- */
 import { parseLedger } from "./parse-ledger.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";

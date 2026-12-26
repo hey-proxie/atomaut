@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads and the arm are the fake code host's rows (A11-160, step 6); the two reads whose answer core still parses (the queue's timeline and the open pull requests) are a `run` that answers from fixtures; nothing here spawns `gh`
 /**
  * A PR's own test file counts as own by its name, even when the diff touches nothing else.
  * The third case, the pin guard skipping a PR that touches no pinned doc, is not tested here: it runs in a11ign/a11ign's own suite, because this host's checkout of main does not hold the change until it merges.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` and this tree's `eslint` over repositories this file builds in temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * What is seeded and published, over a stand-in for git's one answer; the runs that lint, typecheck and ask git are in `check-changed-warm-caches.e2e.test.ts`.
  *

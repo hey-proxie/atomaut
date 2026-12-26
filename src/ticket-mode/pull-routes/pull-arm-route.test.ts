@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the code host and the tracker are the fakes in memory; nothing is spawned and no network is reached
- *
  * A11-506: the board asks the arm bot for an approved, green, unheld pull request, after recording the person's decision, and refuses naming every unmet condition
  */
 import assert from "node:assert/strict";

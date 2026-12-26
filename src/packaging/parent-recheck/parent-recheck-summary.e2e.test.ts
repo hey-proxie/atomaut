@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- temporary git repositories and the summary script; nothing reaches the network or `gh`
 /** #744, #775: the summary's command as it is run, and what git itself does with `origin/main` in the two ways a re-check can pin a tree. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
